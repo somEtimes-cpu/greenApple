@@ -1,0 +1,653 @@
+# IMPLEMENTATION_PLAN.md
+
+# V1 Implementation Plan & Codex Tickets
+
+Execute in order unless an ADR explicitly changes sequencing.
+
+Each ticket must include tests and should be a reviewable commit/PR-sized unit.
+
+---
+
+# Milestone 0 — Repository Foundation
+
+## PEI-001 Initialize monorepo
+
+Create:
+- frontend Next.js/TypeScript app;
+- backend Python/FastAPI package;
+- root documentation;
+- Docker Compose skeleton;
+- root Makefile/task runner if desired.
+
+Acceptance:
+- frontend boots;
+- backend `/health/live` responds;
+- repository lint scripts exist.
+
+## PEI-002 Configure backend tooling
+
+Add:
+- `uv`;
+- Pydantic v2;
+- SQLAlchemy 2;
+- Alembic;
+- psycopg;
+- pytest;
+- Ruff;
+- mypy/pyright.
+
+Acceptance:
+- lint/type/test commands pass on empty baseline.
+
+## PEI-003 Configure frontend tooling
+
+Add:
+- pnpm;
+- TypeScript strict;
+- Tailwind;
+- Vitest;
+- Playwright.
+
+Acceptance:
+- build, lint, typecheck, unit test commands pass.
+
+## PEI-004 Docker Compose infrastructure
+
+Add:
+- PostgreSQL;
+- Redis;
+- MinIO;
+- health checks;
+- persistent volumes.
+
+Acceptance:
+- clean machine can start infrastructure with one documented command.
+
+## PEI-005 GitHub CI
+
+Run:
+- backend lint/type/tests;
+- frontend lint/type/tests;
+- build;
+- no live AI API calls.
+
+---
+
+# Milestone 1 — Authentication & Tenancy
+
+## PEI-010 User/Ledger/Membership schema
+
+Implement:
+- users;
+- ledgers;
+- ledger_memberships;
+- migration.
+
+Acceptance:
+- model tests;
+- role constraint;
+- unique membership.
+
+## PEI-011 External JWT verifier
+
+Implement OIDC/JWT verifier abstraction and Supabase Auth provider.
+
+Acceptance:
+- valid test token accepted;
+- invalid issuer/audience/expiry rejected;
+- auth subject extracted.
+
+## PEI-012 `/me` provisioning
+
+On first login:
+- create local user;
+- create Personal ledger;
+- create owner membership;
+- seed categories.
+
+Acceptance:
+- repeated call idempotent;
+- one default ledger only.
+
+## PEI-013 Ledger authorization dependency
+
+Implement reusable ledger access check.
+
+Acceptance:
+- owner accepted;
+- unrelated user denied.
+
+## PEI-014 Cross-tenant security test harness
+
+Create fixtures for User A/Ledger A and User B/Ledger B.
+
+Acceptance:
+- reusable helper exists for later endpoint tests.
+
+## PEI-015 Frontend login/session
+
+Implement login page/provider integration and authenticated app shell.
+
+Acceptance:
+- logged-out user cannot access application pages;
+- logged-in user sees personal ledger.
+
+---
+
+# Milestone 2 — Manual Financial Journal
+
+## PEI-020 Category schema/API
+
+Implement category CRUD/deactivation.
+
+Acceptance:
+- seeded categories visible;
+- historical referenced category cannot be destructively removed.
+
+## PEI-021 Payment method schema/API
+
+Implement Cash + cards metadata.
+
+Acceptance:
+- last-four validated;
+- full PAN not accepted/stored.
+
+## PEI-022 Transaction schema
+
+Implement transaction table/enums.
+
+Acceptance:
+- Decimal money;
+- transfer kind available;
+- void status.
+
+## PEI-023 Transaction allocation schema
+
+Implement allocation model/service.
+
+Acceptance:
+- sum must exactly equal transaction amount;
+- foreign-ledger category rejected.
+
+## PEI-024 Transaction CRUD API
+
+Create/list/detail/edit/void.
+
+Acceptance:
+- pagination;
+- ledger scoped;
+- cross-ledger access tests.
+
+## PEI-025 Manual transaction UI
+
+Mobile-friendly form supporting:
+- expense/income;
+- amount/date;
+- merchant/source;
+- payment method;
+- allocations;
+- notes.
+
+Acceptance:
+- can replace basic spreadsheet manual entry.
+
+## PEI-026 Transaction history UI
+
+Mobile list + desktop table.
+
+Acceptance:
+- filters for date/direction/category;
+- responsive.
+
+## PEI-027 Monthly basic report
+
+Return/display:
+- inflows;
+- outflows;
+- net;
+- category totals.
+
+Acceptance:
+- deterministic backend tests.
+
+## PEI-028 Monthly targets
+
+Implement total monthly reference target.
+
+Acceptance:
+- neutral target/actual/difference wording.
+
+---
+
+# Milestone 3 — Evidence
+
+## PEI-030 Evidence bundle/file schema
+
+Implement tables/migrations.
+
+Acceptance:
+- ledger scoped;
+- file order preserved.
+
+## PEI-031 Private storage adapter
+
+Implement S3-compatible `EvidenceStorage`.
+
+Acceptance:
+- MinIO works locally;
+- no permanent public URL.
+
+## PEI-032 Upload endpoint
+
+Implement multi-file multipart upload.
+
+Acceptance:
+- size/type/file-count limits;
+- MIME validation;
+- cross-ledger denied.
+
+## PEI-033 Image preprocessing
+
+Implement:
+- orientation;
+- safe crop;
+- archival derivative;
+- processing derivative;
+- thumbnail;
+- EXIF stripping.
+
+Acceptance:
+- original deleted only after derivative verification;
+- color preserved when required.
+
+## PEI-034 Evidence viewer
+
+Show thumbnails/full authorized image.
+
+Acceptance:
+- signed URL/stream authorization;
+- user B cannot view user A image.
+
+## PEI-035 Multi-image reorder
+
+Allow reorder before processing.
+
+Acceptance:
+- persisted `file_order`.
+
+## PEI-036 Evidence attached to manual transaction
+
+Allow an EvidenceBundle to support an existing transaction.
+
+Acceptance:
+- transaction detail displays evidence.
+
+---
+
+# Milestone 4 — Processing Infrastructure
+
+## PEI-040 Redis/RQ worker
+
+Create background worker image/process.
+
+Acceptance:
+- queued test job executes;
+- retry/failure visible.
+
+## PEI-041 Evidence processing state machine
+
+Implement statuses and idempotent transitions.
+
+Acceptance:
+- duplicate process call does not create duplicate transaction.
+
+## PEI-042 OCR provider interface
+
+Create typed provider protocol + mock provider.
+
+Acceptance:
+- fixture extraction passes without external API.
+
+## PEI-043 Document extraction persistence
+
+Store raw/normalized objective extraction.
+
+Acceptance:
+- version/provider metadata retained.
+
+## PEI-044 Multi-image overlap representation
+
+Implement provenance/data structures for overlapping pages/items.
+
+Acceptance:
+- fixture does not double-count known overlap.
+
+---
+
+# Milestone 5 — Semantic AI & Proposals
+
+## PEI-050 Semantic provider interface
+
+Create typed provider protocol.
+
+Acceptance:
+- mock proposal validates through Pydantic.
+
+## PEI-051 Interpretation context service
+
+Retrieve:
+- categories;
+- payment methods;
+- merchant history;
+- exact item mappings;
+- open reimbursement groups.
+
+Acceptance:
+- bounded context;
+- ledger scoped.
+
+## PEI-052 Transaction proposal schema/API
+
+Persist pending proposal separately from transaction.
+
+Acceptance:
+- malformed semantic result rejected;
+- raw output retained safely.
+
+## PEI-053 Semantic provider implementation
+
+Integrate selected large model.
+
+Acceptance:
+- structured output;
+- provider behind adapter;
+- cost telemetry captured.
+
+## PEI-054 Deterministic proposal validator
+
+Check:
+- amount/date/currency;
+- allocation total;
+- category IDs;
+- ledger ownership;
+- payment method references.
+
+Acceptance:
+- model cannot bypass rules.
+
+## PEI-055 Proposal review UI
+
+Show compact card; allow corrections.
+
+Acceptance:
+- item-level cleanup not required;
+- Unclassified allowed.
+
+## PEI-056 Accept proposal transaction
+
+Atomic conversion proposal→confirmed transaction.
+
+Acceptance:
+- evidence linked;
+- allocations saved;
+- repeat accept idempotent.
+
+## PEI-057 Natural-language entry
+
+Text→proposal using semantic model.
+
+Acceptance examples:
+- `paid 18 cash for lunch at Panera`;
+- income entry;
+- ambiguous entry remains reviewable.
+
+---
+
+# Milestone 6 — Personalization
+
+## PEI-060 Correction events
+
+Record proposal/user changes.
+
+Acceptance:
+- no duplicate event spam for unchanged fields.
+
+## PEI-061 Merchant item mapping
+
+Exact merchant+descriptor learned mapping.
+
+Acceptance:
+- user-confirmed correction increases confidence/observation data.
+
+## PEI-062 Merchant category statistics
+
+Implement recency-weighted statistics.
+
+Acceptance:
+- history is ledger-specific;
+- recent observations receive greater weight.
+
+## PEI-063 Explicit category preferences
+
+Support learned/user-defined concept mapping.
+
+Acceptance:
+- `skincare → Health/Medical` can override generic model prior.
+
+## PEI-064 Personalization context integration
+
+Feed relevant memory to semantic provider.
+
+Acceptance:
+- no other ledger's history appears in context.
+
+## PEI-065 Learned rules UI
+
+View/remove explicit learned rules and merchant summaries.
+
+Acceptance:
+- deleting a rule does not delete historical transactions.
+
+---
+
+# Milestone 7 — Refunds & Reimbursements
+
+## PEI-070 Transaction relations
+
+Implement refund/reversal/duplicate relation model.
+
+Acceptance:
+- partial relation amount supported.
+
+## PEI-071 Reimbursement group schema/API
+
+Implement groups/status.
+
+Acceptance:
+- open/submitted/partial/reimbursed lifecycle.
+
+## PEI-072 Reimbursement expenses
+
+Attach multiple expenses, with partial reimbursable amount.
+
+Acceptance:
+- foreign-ledger transaction rejected.
+
+## PEI-073 Reimbursement payments
+
+Attach one/multiple inflow payments.
+
+Acceptance:
+- backend recomputes reimbursed total.
+
+## PEI-074 Reimbursement group UI
+
+Create/view/edit claim.
+
+Acceptance:
+- displays submitted/reimbursed/difference.
+
+## PEI-075 Optional reimbursement suggestion
+
+Semantic system may surface candidates.
+
+Acceptance:
+- dismiss leaves transaction untouched;
+- suggestion never mandatory.
+
+## PEI-076 Refund matching suggestion
+
+Provide optional candidate match.
+
+Acceptance:
+- no auto-link solely on amount.
+
+---
+
+# Milestone 8 — Reporting & Search
+
+## PEI-080 Cash-flow report
+
+Acceptance:
+- timing reflects actual inflow/outflow dates;
+- transfers excluded from spending/income totals.
+
+## PEI-081 Adjusted personal-spending report
+
+Acceptance:
+- later linked reimbursement/refund adjusts original economic period;
+- original transaction remains visible.
+
+## PEI-082 Desktop reports
+
+Category/month/merchant views.
+
+Acceptance:
+- clear distinction cash flow vs adjusted spending.
+
+## PEI-083 Structured search
+
+Search/filter by:
+- merchant;
+- category;
+- date;
+- amount;
+- payment;
+- evidence;
+- reimbursement.
+
+## PEI-084 Evidence inbox
+
+List processed bundles/proposals.
+
+Acceptance:
+- ready/review/failed states;
+- bulk actions optional.
+
+## PEI-085 Export
+
+CSV + JSON.
+
+Acceptance:
+- exported totals reconcile with database.
+
+---
+
+# Milestone 9 — XPS Production
+
+## PEI-090 Production Compose
+
+Add:
+- frontend;
+- backend;
+- worker;
+- postgres;
+- redis;
+- minio;
+- proxy.
+
+Acceptance:
+- persistent volumes;
+- health checks;
+- restart policies.
+
+## PEI-091 Tailscale private access
+
+Document/configure private-only access.
+
+Acceptance:
+- phone can use app off home Wi-Fi through tailnet;
+- DB/Redis/MinIO admin not publicly exposed.
+
+## PEI-092 Production auth redirect configuration
+
+Acceptance:
+- login works on private hostname;
+- no auth bypass.
+
+## PEI-093 Backup automation
+
+Postgres + object storage encrypted offsite backup.
+
+Acceptance:
+- scheduled job;
+- backup failure visible.
+
+## PEI-094 Restore drill
+
+Acceptance:
+- restore into clean test environment;
+- transactions + evidence verified.
+
+## PEI-095 Production smoke tests
+
+Playwright or scripted checks:
+- login;
+- manual transaction;
+- upload;
+- proposal;
+- evidence view;
+- reimbursement;
+- report.
+
+---
+
+# Milestone 10 — Hardening Before Sharing
+
+## PEI-100 Rate limiting
+
+Protect auth-adjacent and upload/processing endpoints.
+
+## PEI-101 MFA settings/documentation
+
+Support provider MFA where appropriate.
+
+## PEI-102 Account export/deletion plan
+
+Implement or finalize before public signup.
+
+## PEI-103 Signup/invite policy
+
+Decide:
+- invite-only;
+- allowlist;
+- public signup.
+
+## PEI-104 Production monitoring
+
+Alerts for:
+- backup failure;
+- disk/object capacity;
+- worker failures;
+- server errors.
+
+## PEI-105 Security review
+
+Run:
+- tenant isolation suite;
+- dependency scan;
+- upload abuse tests;
+- signed URL tests;
+- secret scan.
+
+Only after PEI-100..105 should the app be treated as ready for broader sharing.

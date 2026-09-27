@@ -1,0 +1,17 @@
+[project]
+name = "personal-expense-intelligence"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "somEtimes-cpu", email = "hanc85648@icloud.com" }
+]
+requires-python = ">=3.12"
+dependencies = []
+
+[project.scripts]
+personal-expense-intelligence = "personal_expense_intelligence:main"
+
+[build-system]
+requires = ["uv_build>=0.12.19,<0.13.0"]
+build-backend = "uv_build"

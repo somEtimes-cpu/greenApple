@@ -1,0 +1,104 @@
+# CODEX_START_HERE.md
+
+# Personal Expense Intelligence — Codex Start Here
+
+This repository implements a receipt-first personal financial record application.
+
+## Read this first
+
+Before making architectural changes, read:
+
+1. `DESIGN.md` — product behavior and domain intent.
+2. `V1_ENGINEERING_SPEC.md` — concrete V1 implementation contract.
+3. `SECURITY.md` — authentication, authorization, tenant isolation, evidence privacy.
+4. `DEPLOYMENT.md` — local development, Dell XPS deployment, backups, and cloud migration.
+5. `IMPLEMENTATION_PLAN.md` — ordered tickets and acceptance criteria.
+6. `AGENTS.md` — repository-wide rules for Codex and other coding agents.
+
+If two documents conflict, do not silently choose one. Preserve the safer/product-consistent interpretation and record the discrepancy as an ADR before changing behavior.
+
+## North-star workflow
+
+The most important V1 flow is:
+
+```text
+phone capture/upload
+        ↓
+EvidenceBundle + EvidenceFiles
+        ↓
+preprocessing
+        ↓
+small-model/objective extraction
+        ↓
+personal context retrieval
+        ↓
+large-model semantic interpretation
+        ↓
+deterministic validation
+        ↓
+TransactionProposal
+        ↓
+user review/save
+        ↓
+Transaction + Allocations + Evidence links
+```
+
+The common user experience must remain approximately:
+
+```text
+take picture
+    ↓
+looks correct
+    ↓
+save
+```
+
+## Non-negotiable domain rules
+
+- Evidence and transactions are separate.
+- A transaction may have multiple allocations/categories.
+- Itemization is optional enrichment.
+- Unknown/unclassified is valid.
+- Receipt totals are authoritative over imperfect item extraction.
+- Reimbursements use explicit groups/claims when known.
+- Refunds and reimbursements are distinct.
+- Reimbursement matching/suggestions are optional.
+- Cash is a first-class payment method.
+- User corrections become durable personalization data.
+- Small models extract facts; large models perform semantic reasoning.
+- Application code validates financial math.
+- Authentication and ledger-level authorization are V1 requirements.
+- Every tenant-owned record must be scoped to a ledger.
+- Evidence storage is private.
+- Bank integration is future reconciliation, not the product foundation.
+
+## Initial stack
+
+- Frontend: Next.js + React + TypeScript + Tailwind
+- Backend: Python 3.12 + FastAPI + Pydantic v2 + SQLAlchemy 2 + Alembic
+- Database: PostgreSQL
+- Object storage: S3-compatible; MinIO locally/XPS
+- Jobs: Redis + RQ
+- Auth: external OIDC/JWT provider; V1 default is Supabase Auth
+- Tests: pytest, Vitest, Playwright
+- Local orchestration: Docker Compose
+- Package managers: `pnpm` and `uv`
+
+## Do not begin with AI integration
+
+Build the financial/evidence model and authorization boundaries first. The first implementation order is:
+
+1. repository + containers + CI
+2. auth + user/ledger/membership
+3. categories/payment methods
+4. transactions + allocations
+5. evidence storage
+6. processing job framework
+7. OCR/objective extraction
+8. semantic interpretation/proposals
+9. personalization
+10. reimbursement/refund workflows
+11. reporting/search polish
+12. optional external reconciliation
+
+See `IMPLEMENTATION_PLAN.md` for concrete tickets.
