@@ -167,3 +167,22 @@ and container recreation, then deletes only that test project's volumes.
 Application package lockfiles and
 frozen install commands above remain unchanged. Deployment and application
 containerization remain outside this ticket.
+
+## GitHub CI (PEI-005)
+
+`.github/workflows/ci.yml` runs on pushes, pull requests, and manual dispatch.
+Separate Ubuntu 24.04 jobs perform frozen installs from fresh checkouts, using
+immutable Action commits and the toolchain versions above. Backend checks include
+Ruff lint/format, mypy, pytest, lockfile consistency, and a real process startup
+with an HTTP `/health/live` check. Frontend checks include ESLint, TypeScript,
+Vitest, the production build, and Playwright desktop/mobile Chromium smoke tests
+against a server started and stopped by Playwright.
+
+Reproduce with the frozen installation commands above, `make check-backend`,
+`make check-frontend`, and `pnpm --filter frontend test:e2e` after installing
+Chromium. The existing local startup commands exercise the same app entry points.
+CI has read-only repository permissions and does not persist checkout credentials.
+It needs no application secrets, private fixtures, infrastructure services or AI
+API calls. It does not deploy. Job timeouts and per-ref cancellation bound runs.
+A successful hosted run for the delivered commit is required before PEI-005 review;
+its exact commit and run link are recorded in the task handoff.
