@@ -1,7 +1,7 @@
 # Personal Expense Intelligence
 
-A receipt-first personal financial record application. The PEI-001 foundation
-contains a minimal Next.js App Router frontend and a FastAPI liveness endpoint.
+A receipt-first personal financial record application. The foundation contains a minimal
+Next.js App Router frontend, a FastAPI liveness endpoint, and pinned backend tooling.
 
 Read [CODEX_START_HERE.md](CODEX_START_HERE.md) before implementation. Product,
 security, engineering, deployment, and ticket decisions remain in the linked
@@ -64,14 +64,32 @@ make test
 make build
 ```
 
-The backend test calls the ASGI app through HTTP without external services.
+For backend-only validation (including formatting, strict typing, and tests):
+
+```sh
+uv lock --check
+uv sync --frozen --all-packages --group dev
+make check-backend
+```
+
+Individual targets are `make lint-backend`, `make typecheck-backend`, and
+`make test-backend`. The backend directly pins Pydantic v2, SQLAlchemy 2,
+Alembic, and psycopg 3 with its binary extra, so local installation does not
+require a system libpq build. pytest/httpx, Ruff, and mypy are pinned in the
+backend development dependency group. `uv.lock` records transitive versions
+and artifact hashes; `--frozen` installs that resolution without changing it.
+
+Backend tests call the ASGI app through HTTP and load the PostgreSQL driver and
+Alembic dialect without connecting to a database. No credentials, database,
+private fixtures, or paid API calls are required. Database schema, Alembic
+migration environment, and domain migrations begin with their later tickets.
 Frontend browser and unit-test tooling begins in PEI-003. The current homepage
 is a static foundation placeholder, not a completed product flow.
 
 ## Layout and scope
 
 - `frontend/`: Next.js, React, strict TypeScript, ESLint.
-- `backend/`: FastAPI package, liveness test, minimal lint/type/test tooling.
+- `backend/`: FastAPI package, backend dependency smoke tests, lint/type/test tooling.
 - `worker/`: reserved for the worker that will reuse the backend package.
 - `evals/`: synthetic/public fixtures only; no paid AI calls in normal tests.
 - `docs/adr/`: architecture decision records and preserved template.

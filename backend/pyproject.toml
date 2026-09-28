@@ -3,7 +3,14 @@ name = "personal-expense-intelligence-backend"
 version = "0.1.0"
 description = "Personal Expense Intelligence API"
 requires-python = ">=3.12,<3.13"
-dependencies = ["fastapi==0.141.1", "uvicorn==0.54.0"]
+dependencies = [
+    "alembic==1.16.5",
+    "fastapi==0.141.1",
+    "psycopg[binary]==3.2.10",
+    "pydantic==2.13.5",
+    "sqlalchemy==2.0.43",
+    "uvicorn==0.54.0",
+]
 
 [dependency-groups]
 dev = ["httpx==0.28.1", "pytest==8.4.2", "ruff==0.13.2", "mypy==1.18.2"]

@@ -1,20 +1,28 @@
-.PHONY: install lint typecheck test build dev-frontend dev-backend
+.PHONY: install lint lint-backend typecheck typecheck-backend test test-backend check-backend build dev-frontend dev-backend
 
 install:
 	pnpm install --frozen-lockfile
 	uv sync --frozen --all-packages --group dev
 
-lint:
+lint: lint-backend
 	pnpm --filter frontend lint
+
+lint-backend:
 	uv run --frozen --package personal-expense-intelligence-backend ruff check backend
 	uv run --frozen --package personal-expense-intelligence-backend ruff format --check backend
 
-typecheck:
+typecheck: typecheck-backend
 	pnpm --filter frontend typecheck
+
+typecheck-backend:
 	uv run --frozen --package personal-expense-intelligence-backend mypy --config-file backend/pyproject.toml backend/app backend/tests
 
-test:
+test: test-backend
+
+test-backend:
 	uv run --frozen --package personal-expense-intelligence-backend pytest backend/tests
+
+check-backend: lint-backend typecheck-backend test-backend
 
 build:
 	pnpm --filter frontend build
