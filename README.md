@@ -1,36 +1,84 @@
-# Architecture Decision Records
+# Personal Expense Intelligence
 
-Use ADRs for decisions that materially change the product or engineering contract.
+A receipt-first personal financial record application. The PEI-001 foundation
+contains a minimal Next.js App Router frontend and a FastAPI liveness endpoint.
 
-Suggested initial records:
+Read [CODEX_START_HERE.md](CODEX_START_HERE.md) before implementation. Product,
+security, engineering, deployment, and ticket decisions remain in the linked
+specifications. ADR guidance is preserved in [docs/adr](docs/adr/README.md).
 
-- ADR-001 Evidence is independent from transactions
-- ADR-002 Transactions use allocations instead of one category
-- ADR-003 Itemization is optional enrichment
-- ADR-004 Reimbursements use claim groups
-- ADR-005 Small models extract; large model interprets
-- ADR-006 Application code orchestrates and validates
-- ADR-007 Personal preferences are explicit persisted context
-- ADR-008 Large original uploads are ephemeral after derivative verification
-- ADR-009 Bank integration is reconciliation, not foundation
-- ADR-010 Cash flow and adjusted personal spending are separate report concepts
-- ADR-011 Authentication uses external OIDC/JWT identity
-- ADR-012 Authorization is ledger-membership based
-- ADR-013 Private XPS deployment uses Tailscale before public cloud exposure
+## Toolchains and frozen installation
 
-## Template
+Use Node **25.9.0** (`.node-version`), pnpm **12.6.0** (`packageManager`),
+Python **3.12.12** (`.python-version`), and uv **0.12.19** (`required-version`).
+Install these tool versions before running the commands below. uv can download
+the pinned Python interpreter when it is unavailable locally.
 
-```markdown
-# ADR-NNN Title
+From the repository root:
 
-Status: Proposed | Accepted | Superseded
-Date: YYYY-MM-DD
-
-## Context
-
-## Decision
-
-## Consequences
-
-## Alternatives considered
+```sh
+pnpm install --frozen-lockfile
+uv sync --frozen --all-packages --group dev
 ```
+
+Commit both `pnpm-lock.yaml` and `uv.lock` when intentionally updating dependencies.
+The root Python project is a uv workspace; the installable API package lives in
+`backend/`. No environment variables or infrastructure services are needed for
+these two app skeletons.
+
+## Start locally
+
+In separate terminals, from the repository root:
+
+```sh
+make dev-backend
+```
+
+```sh
+make dev-frontend
+```
+
+Open <http://127.0.0.1:3000>. Check API liveness:
+
+```sh
+curl --fail http://127.0.0.1:8000/health/live
+# {"status":"ok"}
+```
+
+Both development servers bind to loopback. Stop each with Ctrl-C. Liveness only
+confirms the API process responds; dependency readiness comes with infrastructure.
+
+To test the frontend production build locally:
+
+```sh
+make build
+pnpm --filter frontend start
+```
+
+## Validation
+
+```sh
+make lint
+make typecheck
+make test
+make build
+```
+
+The backend test calls the ASGI app through HTTP without external services.
+Frontend browser and unit-test tooling begins in PEI-003. The current homepage
+is a static foundation placeholder, not a completed product flow.
+
+## Layout and scope
+
+- `frontend/`: Next.js, React, strict TypeScript, ESLint.
+- `backend/`: FastAPI package, liveness test, minimal lint/type/test tooling.
+- `worker/`: reserved for the worker that will reuse the backend package.
+- `evals/`: synthetic/public fixtures only; no paid AI calls in normal tests.
+- `docs/adr/`: architecture decision records and preserved template.
+
+`docker-compose.yml` remains a **non-runnable infrastructure skeleton** until
+PEI-004 supplies and verifies the services and container setup. Its host bindings
+are loopback-only and credentials must be supplied locally. Do not use it as a
+deployment manifest. `.env.example` contains names only, never secret values.
+Authentication, financial resources, evidence processing, AI, and deployment are
+outside this ticket. Follow `IMPLEMENTATION_PLAN.md` sequentially after review.
