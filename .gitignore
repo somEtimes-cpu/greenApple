@@ -221,3 +221,6 @@ Desktop.ini
 *.swo
 *~
 *.tsbuildinfo
+
+# Isolated local ticket checkouts
+.worktrees/

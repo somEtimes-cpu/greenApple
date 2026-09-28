@@ -1,4 +1,4 @@
-.PHONY: install lint lint-backend typecheck typecheck-backend test test-backend check-backend build dev-frontend dev-backend
+.PHONY: install lint lint-backend typecheck typecheck-backend test test-backend check-backend build dev-frontend dev-backend check-frontend test-e2e
 
 install:
 	pnpm install --frozen-lockfile
@@ -18,6 +18,7 @@ typecheck-backend:
 	uv run --frozen --package personal-expense-intelligence-backend mypy --config-file backend/pyproject.toml backend/app backend/tests
 
 test: test-backend
+	pnpm --filter frontend test
 
 test-backend:
 	uv run --frozen --package personal-expense-intelligence-backend pytest backend/tests
@@ -32,3 +33,13 @@ dev-frontend:
 
 dev-backend:
 	uv run --frozen --package personal-expense-intelligence-backend uvicorn app.main:app --host 127.0.0.1 --port 8000
+
+check-frontend:
+	pnpm --filter frontend lint
+	pnpm --filter frontend typecheck
+	pnpm --filter frontend test
+	pnpm --filter frontend build
+
+# Build first so browser tests always exercise the current production output.
+test-e2e: build
+	pnpm --filter frontend test:e2e
