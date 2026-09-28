@@ -14,7 +14,8 @@ export default defineConfig({
     { name: "mobile-chromium", use: { ...devices["Pixel 7"] } },
   ],
   webServer: {
-    command: "pnpm start --port 3103",
+    command: "node node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port 3103",
+    gracefulShutdown: { signal: "SIGTERM", timeout: 5_000 },
     url: "http://127.0.0.1:3103",
     reuseExistingServer: false,
     timeout: 60_000,
