@@ -46,7 +46,7 @@ def verify() -> None:
     if not PARTIAL:
         assert storage("mc cat local/infra-probe/probe.txt") == "synthetic-persistence"
     if not PARTIAL:
-        assert storage("curl -s -o /dev/null -w '%{http_code}' http://localhost:9000/infra-probe/probe.txt") == "403"
+        assert "403 Forbidden" in storage("wget -S -O /dev/null http://localhost:9000/infra-probe/probe.txt 2>&1 && exit 1 || true")
     for service in SERVICES:
         container = json.loads(run(["docker", "inspect", compose("ps", "-q", service)]))[0]
         assert container["State"]["Health"]["Status"] == "healthy"
@@ -58,6 +58,8 @@ def verify() -> None:
 
 
 try:
+    if not PARTIAL:
+        subprocess.run([*COMPOSE, "build", "minio"], env=ENV, cwd=ROOT, check=True)
     compose("up", "-d", "--wait", "--wait-timeout", "120", *SERVICES)
     execute("postgres", "psql", "-U", "expense_app", "-d", "expense_app", "-v",
             "ON_ERROR_STOP=1", "-c", "CREATE TABLE infra_probe(value text); INSERT INTO infra_probe VALUES ('synthetic-persistence')")

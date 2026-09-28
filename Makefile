@@ -49,7 +49,7 @@ COMPOSE ?= docker compose
 .PHONY: infra-up infra-down infra-check
 infra-up:
 	python3 scripts/init-infra-env.py
-	$(COMPOSE) up -d --wait --wait-timeout 120
+	$(COMPOSE) up --build -d --wait --wait-timeout 120
 
 infra-down:
 	$(COMPOSE) down

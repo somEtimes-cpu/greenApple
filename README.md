@@ -119,7 +119,7 @@ The homepage remains a static foundation placeholder, not a completed product fl
 - `evals/`: synthetic/public fixtures only; no paid AI calls in normal tests.
 - `docs/adr/`: architecture decision records and preserved template.
 
-## Local infrastructure (PEI-004, pending MinIO source decision)
+## Local infrastructure (PEI-004)
 
 Prerequisites: Docker Engine and Compose (validated CLI versions: Engine 29.8.0,
 Compose 5.5.1), Python 3.12+. From the repository root:
@@ -129,13 +129,18 @@ make infra-up
 ```
 
 This creates a mode-600 ignored `.env` with random local credentials if absent,
-then waits for PostgreSQL, Redis and MinIO health checks. Existing `.env` files
+then builds MinIO from pinned upstream source and waits for PostgreSQL, Redis
+and MinIO health checks. The first build requires Internet access and may take
+several minutes; subsequent starts reuse Docker build cache. Existing `.env` files
 are never overwritten; supply all names listed in `.env.example` if using one.
 Do not print rendered Compose configuration into logs: it contains credentials.
 
-**Currently blocked:** the pinned MinIO image cannot be pulled from Docker Hub
-or Quay in the validation environment. Do not treat this command as validated
-until the Engineer Lead resolves the image-source decision in PERA-5.
+MinIO is restricted to isolated local development with synthetic data. Its
+community upstream is no longer maintained; this source build does not restore
+security maintenance. XPS production or real financial evidence requires a
+separate reviewed storage/security decision. Exact server/client commits,
+builder/runtime digests and provenance are recorded in
+[ADR 0001](docs/adr/0001-minio-distribution-proposal.md).
 
 Docker Desktop installations without the CLI plugin on PATH can use:
 
@@ -159,14 +164,6 @@ volume credentials.
 credentials and synthetic probes. It checks health, effective port bindings,
 internal networking, anonymous object rejection and data survival across restart
 and container recreation, then deletes only that test project's volumes.
-The full check is pending MinIO availability. Application package lockfiles and
+Application package lockfiles and
 frozen install commands above remain unchanged. Deployment and application
 containerization remain outside this ticket.
-
-For reproducible partial PostgreSQL/Redis verification while that decision is pending:
-
-```sh
-COMPOSE=/Applications/Docker.app/Contents/Resources/cli-plugins/docker-compose python3 scripts/check-infra.py --without-minio
-```
-
-This partial command does not satisfy PEI-004 acceptance.
