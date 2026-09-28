@@ -119,9 +119,54 @@ The homepage remains a static foundation placeholder, not a completed product fl
 - `evals/`: synthetic/public fixtures only; no paid AI calls in normal tests.
 - `docs/adr/`: architecture decision records and preserved template.
 
-`docker-compose.yml` remains a **non-runnable infrastructure skeleton** until
-PEI-004 supplies and verifies the services and container setup. Its host bindings
-are loopback-only and credentials must be supplied locally. Do not use it as a
-deployment manifest. `.env.example` contains names only, never secret values.
-Authentication, financial resources, evidence processing, AI, and deployment are
-outside this ticket. Follow `IMPLEMENTATION_PLAN.md` sequentially after review.
+## Local infrastructure (PEI-004, pending MinIO source decision)
+
+Prerequisites: Docker Engine and Compose (validated CLI versions: Engine 29.8.0,
+Compose 5.5.1), Python 3.12+. From the repository root:
+
+```sh
+make infra-up
+```
+
+This creates a mode-600 ignored `.env` with random local credentials if absent,
+then waits for PostgreSQL, Redis and MinIO health checks. Existing `.env` files
+are never overwritten; supply all names listed in `.env.example` if using one.
+Do not print rendered Compose configuration into logs: it contains credentials.
+
+**Currently blocked:** the pinned MinIO image cannot be pulled from Docker Hub
+or Quay in the validation environment. Do not treat this command as validated
+until the Engineer Lead resolves the image-source decision in PERA-5.
+
+Docker Desktop installations without the CLI plugin on PATH can use:
+
+```sh
+make infra-up COMPOSE=/Applications/Docker.app/Contents/Resources/cli-plugins/docker-compose
+```
+
+Services communicate on the internal `infrastructure` Docker network. No host
+ports are published. Internal endpoints are `postgres:5432`, `redis:6379`,
+`minio:9000` (S3), and `minio:9001` (console). PostgreSQL database/user are
+`expense_app`. Host application skeletons still need no infrastructure; use
+`docker compose exec` for local service diagnostics. No evidence bucket or
+application integration is created in this ticket. Buckets must stay private.
+
+`make infra-down` removes containers/network while preserving all named data
+volumes. `make infra-up` reuses them. Do not use `down --volumes` on development
+data you want to retain. Changing `.env` does not rotate existing PostgreSQL
+volume credentials.
+
+`make infra-check` creates a unique disposable Compose project with random
+credentials and synthetic probes. It checks health, effective port bindings,
+internal networking, anonymous object rejection and data survival across restart
+and container recreation, then deletes only that test project's volumes.
+The full check is pending MinIO availability. Application package lockfiles and
+frozen install commands above remain unchanged. Deployment and application
+containerization remain outside this ticket.
+
+For reproducible partial PostgreSQL/Redis verification while that decision is pending:
+
+```sh
+COMPOSE=/Applications/Docker.app/Contents/Resources/cli-plugins/docker-compose python3 scripts/check-infra.py --without-minio
+```
+
+This partial command does not satisfy PEI-004 acceptance.

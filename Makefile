@@ -43,3 +43,16 @@ check-frontend:
 # Build first so browser tests always exercise the current production output.
 test-e2e: build
 	pnpm --filter frontend test:e2e
+
+# Override COMPOSE with the Docker Desktop plugin path if it is not on PATH.
+COMPOSE ?= docker compose
+.PHONY: infra-up infra-down infra-check
+infra-up:
+	python3 scripts/init-infra-env.py
+	$(COMPOSE) up -d --wait --wait-timeout 120
+
+infra-down:
+	$(COMPOSE) down
+
+infra-check:
+	COMPOSE='$(COMPOSE)' python3 scripts/check-infra.py
