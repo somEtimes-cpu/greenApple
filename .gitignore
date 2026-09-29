@@ -132,6 +132,7 @@ coverage/
 # ------------------------------------------------------------
 
 models/
+!backend/app/models/
 model-cache/
 .ai-cache/
 .cache/

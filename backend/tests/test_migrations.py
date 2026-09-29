@@ -1,0 +1,29 @@
+from pathlib import Path
+
+from alembic.config import Config
+from sqlalchemy import create_engine, inspect
+
+from alembic import command
+
+
+def test_initial_migration_upgrades_and_downgrades_sqlite(tmp_path: Path) -> None:
+    config = Config(str(Path(__file__).parents[1] / "alembic.ini"))
+    database_url = f"sqlite:///{tmp_path / 'migration.sqlite'}"
+    config.set_main_option("sqlalchemy.url", database_url)
+
+    command.upgrade(config, "head")
+    engine = create_engine(database_url)
+    try:
+        assert {"users", "ledgers", "ledger_memberships"}.issubset(
+            inspect(engine).get_table_names()
+        )
+        assert any(
+            index["column_names"] == ["user_id"]
+            for index in inspect(engine).get_indexes("ledger_memberships")
+        )
+        command.downgrade(config, "base")
+        assert not {"users", "ledgers", "ledger_memberships"}.intersection(
+            inspect(engine).get_table_names()
+        )
+    finally:
+        engine.dispose()
