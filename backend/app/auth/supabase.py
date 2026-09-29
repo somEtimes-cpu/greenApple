@@ -1,0 +1,100 @@
+from datetime import UTC, datetime
+
+import jwt
+
+from app.auth.identity import AuthenticationError, ExternalIdentity
+from app.auth.jwks import JwksCache
+from app.auth.settings import AuthSettings
+
+
+def _metadata(value: object, limit: int) -> str | None:
+    return (
+        value
+        if isinstance(value, str) and value.strip() and len(value) <= limit
+        else None
+    )
+
+
+class SupabaseIdentityVerifier:
+    def __init__(self, settings: AuthSettings, cache: JwksCache) -> None:
+        self.settings = settings
+        self.cache = cache
+
+    async def verify(self, bearer_token: str) -> ExternalIdentity:
+        if (
+            not bearer_token.isascii()
+            or len(bearer_token) > 16384
+            or len(bearer_token.split(".")) != 3
+            or not all(bearer_token.split("."))
+            or any(c.isspace() or ord(c) < 32 for c in bearer_token)
+        ):
+            raise AuthenticationError()
+        try:
+            header = jwt.get_unverified_header(bearer_token)
+        except jwt.InvalidTokenError:
+            raise AuthenticationError() from None
+        kid, algorithm = header.get("kid"), header.get("alg")
+        if (
+            not isinstance(kid, str)
+            or not kid.strip()
+            or len(kid) > 128
+            or not isinstance(algorithm, str)
+            or algorithm not in self.settings.allowed_algorithms
+            or any(name in header for name in ("jwk", "jku", "x5u", "b64", "crit"))
+            or header.get("typ", "JWT") != "JWT"
+        ):
+            raise AuthenticationError()
+        key = await self.cache.get_key(kid)
+        if key.algorithm_name != algorithm:
+            raise AuthenticationError()
+        try:
+            claims = jwt.decode(
+                bearer_token,
+                key,
+                algorithms=[key.algorithm_name],
+                issuer=self.settings.issuer,
+                audience=self.settings.audience,
+                leeway=self.settings.clock_skew_seconds,
+                options={
+                    "require": ["iss", "aud", "sub", "exp", "iat"],
+                    "verify_jti": False,
+                },
+            )
+        except jwt.InvalidTokenError:
+            raise AuthenticationError() from None
+        subject, audience = claims["sub"], claims["aud"]
+        if (
+            not isinstance(subject, str)
+            or not subject.strip()
+            or len(subject) > 255
+            or claims.get("role") != "authenticated"
+            or claims.get("is_anonymous") is not False
+        ):
+            raise AuthenticationError()
+        if isinstance(audience, list):
+            if not audience or not all(isinstance(a, str) and a for a in audience):
+                raise AuthenticationError()
+        elif not isinstance(audience, str) or not audience:
+            raise AuthenticationError()
+        for name in ("exp", "iat", "nbf"):
+            if name in claims:
+                value = claims[name]
+                if type(value) is not int or not 0 <= value <= 253402300799:
+                    raise AuthenticationError()
+        if claims["iat"] >= claims["exp"] or (
+            "nbf" in claims and claims["nbf"] >= claims["exp"]
+        ):
+            raise AuthenticationError()
+        profile = claims.get("user_metadata")
+        display_name = None
+        if isinstance(profile, dict):
+            display_name = _metadata(profile.get("full_name"), 255) or _metadata(
+                profile.get("name"), 255
+            )
+        return ExternalIdentity(
+            issuer=self.settings.issuer,
+            subject=subject,
+            expires_at=datetime.fromtimestamp(claims["exp"], tz=UTC),
+            email=_metadata(claims.get("email"), 320),
+            display_name=display_name,
+        )
