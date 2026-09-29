@@ -15,10 +15,11 @@
 - Implement only PEI-010; no provisioning, auth services, categories, APIs, or PEI-011+ work.
 - PostgreSQL is authoritative; SQLite is only the portable migration smoke path.
 - Use UUID primary keys and timezone-aware SQL timestamp types.
-- `ledgers.base_currency` is `NOT NULL`, has server default `USD`, and enforces exactly three characters in the database.
+- `ledgers.base_currency` is `NOT NULL`, has server default `USD`, and enforces exactly three characters with a portable database check such as `length(base_currency) = 3`.
 - Do not add currency lookup tables, broader currency validation, or `updated_at` triggers.
 - `ledger_memberships.user_id` has an index.
-- The PostgreSQL test database must be empty before migration tests alter it.
+- The PostgreSQL test fixture must refuse suspicious or non-test database targets and require an empty schema before migrating; it must never clean an existing schema automatically.
+- SQLite checks migration portability and timezone-aware column metadata; only PostgreSQL proves timezone-aware datetime round trips.
 
 ## Review Focus
 
@@ -69,7 +70,7 @@ Run: `git log --oneline --decorate -10 && test -f backend/tests/test_tooling.py 
 
 - [ ] **Step 1: Write failing model tests**
 
-Add tests that persist and retrieve all three typed models through SQLite, prove all required fields map correctly, and assert timezone-aware SQL column types plus the membership `user_id` index metadata.
+Add tests that persist and retrieve all three typed models through SQLite, prove all required fields map correctly, and assert timezone-aware SQL column types plus the membership `user_id` index metadata. Do not assert timezone-aware SQLite datetime round trips.
 
 - [ ] **Step 2: Run the model tests and verify they fail because the model modules do not exist**
 
@@ -77,7 +78,7 @@ Run: `uv run --frozen --package personal-expense-intelligence-backend pytest bac
 
 - [ ] **Step 3: Implement the minimal typed models**
 
-Use named database constraints, a composite membership primary key, `DateTime(timezone=True)`, a role string check, and a three-character currency check. Give `base_currency` the database default `'USD'`; give timestamps database defaults without update triggers.
+Use named database constraints, a composite membership primary key, `DateTime(timezone=True)`, a role string check, and `length(base_currency) = 3`. Give `base_currency` the database default `'USD'`; give timestamps database defaults without update triggers.
 
 - [ ] **Step 4: Run the model tests and verify they pass**
 
@@ -110,13 +111,13 @@ Run: `uv run --frozen --package personal-expense-intelligence-backend pytest bac
 
 - [ ] **Step 1: Write PostgreSQL integration tests**
 
-The test fixture must refuse a non-PostgreSQL URL, require an empty database, apply `base` to `head`, and downgrade after the session. Tests must cover every Review Focus item, including retrieved timezone-aware timestamps and the actual `ledger_memberships.user_id` index.
+The test fixture must refuse a non-PostgreSQL URL and suspicious or non-test database names, require an empty schema, apply `base` to `head`, and downgrade after the session. It must not clean an existing schema automatically. Tests must cover every Review Focus item, including retrieved timezone-aware timestamps and the actual `ledger_memberships.user_id` index.
 
-- [ ] **Step 2: Run against an empty real PostgreSQL test database and verify the tests fail before any necessary test support is completed**
+- [ ] **Step 2: Run against an empty real PostgreSQL test database and inspect actual results**
 
 Run: `PEI_TEST_DATABASE_URL='<ephemeral PostgreSQL URL>' uv run --frozen --package personal-expense-intelligence-backend pytest backend/tests/test_identity_postgres.py -v`
 
-- [ ] **Step 3: Complete only the minimal model or migration corrections exposed by PostgreSQL**
+- [ ] **Step 3: Make only minimal model or migration corrections exposed by actual PostgreSQL failures, if any**
 
 Do not weaken PostgreSQL assertions to accommodate SQLite behavior.
 
