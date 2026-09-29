@@ -77,6 +77,11 @@ def test_valid_signed_identity_and_metadata(
         ("exp", 1893459600.5),
         ("exp", 253402300800),
         ("exp", None),
+        ("exp", float("inf")),
+        ("exp", float("nan")),
+        ("exp", []),
+        ("iat", float("inf")),
+        ("nbf", float("inf")),
         ("iat", 1893456031),
         ("iat", True),
         ("iat", -1),
@@ -270,6 +275,59 @@ def test_time_boundaries_metadata_fallback_and_expiry_during_wait(
             release.set()
             with pytest.raises(AuthenticationError):
                 await task
+            await cache.aclose()
+
+    asyncio.run(scenario())
+
+
+def test_signed_rotation_and_optional_metadata(
+    auth_settings: AuthSettings,
+    signing_keys: list[SigningKey],
+    claims: dict[str, object],
+) -> None:
+    async def scenario() -> None:
+        now = [0.0]
+        keys = [signing_keys[0].jwk()]
+        calls = 0
+
+        def respond(_: httpx.Request) -> httpx.Response:
+            nonlocal calls
+            calls += 1
+            return httpx.Response(200, json={"keys": keys})
+
+        async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
+            cache = JwksCache(auth_settings, client, monotonic=lambda: now[0])
+            verifier = SupabaseIdentityVerifier(auth_settings, cache)
+            a, b = [key.token(claims) for key in signing_keys]
+            await verifier.verify(a)
+            with pytest.raises(AuthenticationError):
+                await verifier.verify(b)
+            assert calls == 1
+            keys.append(signing_keys[1].jwk())
+            now[0] = 30
+            await verifier.verify(b)
+            await verifier.verify(a)
+            keys[:] = [signing_keys[1].jwk()]
+            now[0] = 330
+            await verifier.verify(b)
+            with pytest.raises(AuthenticationError):
+                await verifier.verify(a)
+            assert calls == 3
+            metadata: object
+            for metadata in (None, [], {}, {"full_name": "x" * 256}, {"full_name": 1}):
+                identity = await verifier.verify(
+                    signing_keys[1].token(
+                        {
+                            **claims,
+                            "email": "x" * 321,
+                            "user_metadata": metadata,
+                            "jti": {},
+                            "user_id": "ignored",
+                            "ledger_id": "ignored",
+                        }
+                    )
+                )
+                assert identity.email is None and identity.display_name is None
             await cache.aclose()
 
     asyncio.run(scenario())

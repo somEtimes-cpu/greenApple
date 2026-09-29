@@ -25,14 +25,20 @@ uv sync --frozen --all-packages --group dev
 
 Commit both `pnpm-lock.yaml` and `uv.lock` when intentionally updating dependencies.
 The root Python project is a uv workspace; the installable API package lives in
-`backend/`. No environment variables or infrastructure services are needed for
-these two app skeletons.
+`backend/`. Installation and the frontend need no auth configuration. Backend
+startup requires the four public auth settings below, but does not fetch keys
+until an authenticated request needs them.
 
 ## Start locally
 
 In separate terminals, from the repository root:
 
 ```sh
+# Export the real project's public settings before starting the backend.
+export AUTH_PROVIDER=supabase
+export AUTH_ISSUER=https://YOUR_PROJECT.supabase.co/auth/v1
+export AUTH_AUDIENCE=authenticated
+export AUTH_JWKS_URL=https://YOUR_PROJECT.supabase.co/auth/v1/.well-known/jwks.json
 make dev-backend
 ```
 
@@ -47,6 +53,7 @@ curl --fail http://127.0.0.1:8000/health/live
 # {"status":"ok"}
 ```
 
+Host startup reads exported environment variables, not `.env` automatically.
 Both development servers bind to loopback. Stop each with Ctrl-C. Liveness only
 confirms the API process responds; dependency readiness comes with infrastructure.
 
@@ -77,14 +84,66 @@ make check-backend
 Individual targets are `make lint-backend`, `make typecheck-backend`, and
 `make test-backend`. The backend directly pins Pydantic v2, SQLAlchemy 2,
 Alembic, and psycopg 3 with its binary extra, so local installation does not
-require a system libpq build. pytest/httpx, Ruff, and mypy are pinned in the
+require a system libpq build. PyJWT with cryptography and httpx are runtime
+dependencies. pytest, Ruff, and mypy are pinned in the
 backend development dependency group. `uv.lock` records transitive versions
 and artifact hashes; `--frozen` installs that resolution without changing it.
 
-Backend tests call the ASGI app through HTTP and load the PostgreSQL driver and
-Alembic dialect without connecting to a database. No credentials, database,
-private fixtures, or paid API calls are required. Database schema, Alembic
-migration environment, and domain migrations begin with their later tickets.
+Auth tests use locally signed synthetic RSA/EC JWTs, mocked JWKS HTTP responses,
+controlled clocks and real verification. They need no live Supabase project,
+credentials, network, database or Redis. CI boot uses a synthetic `.invalid`
+issuer for network-independent liveness; it cannot authenticate real users and
+does not disable verification. No product endpoint is protected or added yet;
+PEI-011 provides the reusable dependency, not provisioning or ledger access.
+
+The default suite includes SQLite migration smoke tests and skips PostgreSQL
+integration tests unless `PEI_TEST_DATABASE_URL` is exported. For authoritative
+schema verification, point it at an empty disposable local PostgreSQL database
+named `pei_*_test` and rerun `make check-backend`. The fixture refuses suspicious
+targets or populated schemas and applies/downgrades the PEI-010 migration. Never
+point it at a database containing data to retain.
+
+### Authentication settings and operations
+
+The four required variables above are public configuration, not secrets. No
+Supabase service-role key, JWT signing secret, private key or client secret is
+needed. Use an ES256 or RS256 signing key; HS256 is intentionally unsupported.
+Issuer and JWKS must be exact HTTPS URLs with JWKS at the issuer's
+`/.well-known/jwks.json` path. This deployment trusts one immutable issuer and
+audience; changing issuer against an existing database requires explicit identity
+migration review, not just editing an environment variable.
+
+Optional defaults (omit optional variables to use defaults; blank is invalid):
+
+| Variable | Default | Allowed |
+|---|---|---|
+| `AUTH_ALLOWED_ALGORITHMS` | `ES256,RS256` | Nonempty comma-separated subset |
+| `AUTH_CLOCK_SKEW_SECONDS` | `30` | 0–60 |
+| `AUTH_JWKS_TTL_SECONDS` | `300` | 30–600 |
+| `AUTH_JWKS_REFRESH_COOLDOWN_SECONDS` | `30` | 5–60; no greater than TTL |
+| `AUTH_JWKS_CONNECT_TIMEOUT_SECONDS` | `2` | Positive; no greater than total timeout |
+| `AUTH_JWKS_TIMEOUT_SECONDS` | `5` | Positive; at most 10 |
+
+JWKS refresh is single-flight per process, not fleet-wide. Failed refreshes,
+including zero eligible keys, return 503 when verification needs unavailable
+keys. Existing fresh keys remain usable only until their original expiry; no
+stale-key fallback. A waiter's timeout does not cancel the refresh: Retry-After
+is 1 second without a completed-attempt cooldown, otherwise the remaining
+cooldown. Malformed bearer requests return 400, invalid credentials 401, provider
+failures 503 and unexpected defects 500; request cancellation propagates.
+
+Publish standby keys before rotation and allow Supabase's upstream cache plus
+the local TTL/cooldown to propagate. Clearing a worker cache cannot clear the
+upstream cache. Local JWT verification does not guarantee immediate logout,
+session revocation or account-disable detection. During a trust incident, stop
+protected traffic if necessary; never enable a verification bypass.
+
+Never enable HTTP wire logging, log tokens/headers/claims, or capture request
+locals in error-reporting tools. Diagnostics use fixed event codes and generated
+request IDs, not subject/email/kid values. Unsanitized Uvicorn access logs are
+suppressed at startup because they can expose query credentials. Configure any
+external proxy/access logger to omit credentials and query strings too. See the
+[approved design](docs/superpowers/specs/2026-09-28-pei-011-external-jwt-verifier-design.md).
 
 Frontend checks and browser smoke tests:
 
@@ -132,7 +191,8 @@ This creates a mode-600 ignored `.env` with random local credentials if absent,
 then builds MinIO from pinned upstream source and waits for PostgreSQL, Redis
 and MinIO health checks. The first build requires Internet access and may take
 several minutes; subsequent starts reuse Docker build cache. Existing `.env` files
-are never overwritten; supply all names listed in `.env.example` if using one.
+are never overwritten; infrastructure-only startup needs the infrastructure
+credentials, not the AUTH_* settings listed in `.env.example`.
 Do not print rendered Compose configuration into logs: it contains credentials.
 
 MinIO is restricted to isolated local development with synthetic data. Its

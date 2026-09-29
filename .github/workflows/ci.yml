@@ -32,6 +32,11 @@ jobs:
       - run: uv lock --check
       - run: make check-backend
       - name: Boot API and verify liveness
+        env:
+          AUTH_PROVIDER: supabase
+          AUTH_ISSUER: https://auth.example.invalid/auth/v1
+          AUTH_AUDIENCE: authenticated
+          AUTH_JWKS_URL: https://auth.example.invalid/auth/v1/.well-known/jwks.json
         shell: bash
         run: |
           set -euo pipefail

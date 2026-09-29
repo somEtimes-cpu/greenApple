@@ -8,6 +8,7 @@ from conftest import SigningKey
 from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
 
+from app.auth import jwks
 from app.auth.http import get_external_identity
 from app.auth.identity import ExternalIdentity
 from app.auth.settings import AuthSettings
@@ -161,6 +162,18 @@ def test_startup_validation_is_lazy_and_sanitized(
     assert "secret-config-sentinel" not in str(error.value)
 
 
+def test_startup_disables_unsanitized_server_access_logs(
+    auth_settings: AuthSettings,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.DEBUG, logger="uvicorn.access")
+    with TestClient(create_app(auth_settings=auth_settings)):
+        logging.getLogger("uvicorn.access").info(
+            "GET /test-identity?access_token=query-secret-sentinel"
+        )
+    assert "query-secret-sentinel" not in caplog.text
+
+
 def test_http_request_cancellation_propagates_without_500(
     auth_settings: AuthSettings,
     signing_keys: list[SigningKey],
@@ -195,5 +208,63 @@ def test_http_request_cancellation_propagates_without_500(
                 response = await client.get("/test-identity", headers=headers)
                 assert response.status_code == 200 and calls == 1
         assert "internal_error" not in caplog.text
+
+    asyncio.run(scenario())
+
+
+def test_inflight_http_timeout_returns_one_second_and_does_not_refetch(
+    auth_settings: AuthSettings,
+    signing_keys: list[SigningKey],
+    claims: dict[str, object],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def scenario() -> None:
+        entered, release, waiting = asyncio.Event(), asyncio.Event(), asyncio.Event()
+        deadlines: list[asyncio.Timeout] = []
+        real_timeout = asyncio.timeout
+        calls = 0
+
+        def capture(delay: float) -> asyncio.Timeout:
+            deadline = real_timeout(delay)
+            task = asyncio.current_task()
+            if task is not None and task.get_name() == "waiting-http":
+                deadlines.append(deadline)
+                waiting.set()
+            return deadline
+
+        monkeypatch.setattr(jwks, "timeout", capture)
+
+        async def respond(_: httpx.Request) -> httpx.Response:
+            nonlocal calls
+            calls += 1
+            entered.set()
+            await release.wait()
+            return httpx.Response(200, json={"keys": [signing_keys[0].jwk()]})
+
+        app = protected_app(auth_settings, httpx.MockTransport(respond))
+        async with app.router.lifespan_context(app):
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app), base_url="https://test"
+            ) as client:
+                headers = {"Authorization": "Bearer " + signing_keys[0].token(claims)}
+                leader = asyncio.create_task(
+                    client.get("/test-identity", headers=headers)
+                )
+                await entered.wait()
+                waiter = asyncio.create_task(
+                    client.get("/test-identity", headers=headers), name="waiting-http"
+                )
+                await waiting.wait()
+                deadlines[0].reschedule(asyncio.get_running_loop().time() - 1)
+                response = await waiter
+                assert response.status_code == 503
+                assert response.headers["retry-after"] == "1"
+                assert not leader.done()
+                release.set()
+                assert (await leader).status_code == 200
+                assert (
+                    await client.get("/test-identity", headers=headers)
+                ).status_code == 200
+                assert calls == 1
 
     asyncio.run(scenario())

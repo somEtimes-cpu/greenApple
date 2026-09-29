@@ -1,8 +1,11 @@
 import asyncio
+import json
 
 import httpx
+import jwt
 import pytest
 from conftest import SigningKey
+from cryptography.hazmat.primitives.asymmetric import ec, rsa
 
 from app.auth import jwks
 from app.auth.identity import AuthenticationError, IdentityProviderUnavailable
@@ -144,9 +147,11 @@ def test_cache_rotation_and_failure_expiry(
     asyncio.run(scenario())
 
 
+@pytest.mark.parametrize("kind", ["known", "same-unknown", "different-unknown"])
 def test_concurrent_unknown_keys_share_one_attempt(
     auth_settings: AuthSettings,
     signing_keys: list[SigningKey],
+    kind: str,
 ) -> None:
     async def scenario() -> None:
         calls = 0
@@ -162,12 +167,26 @@ def test_concurrent_unknown_keys_share_one_attempt(
         async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
             cache = JwksCache(auth_settings, client)
             tasks = [
-                asyncio.create_task(cache.get_key(f"unknown-{i}")) for i in range(50)
+                asyncio.create_task(
+                    cache.get_key(
+                        "rsa-a"
+                        if kind == "known"
+                        else "unknown"
+                        if kind == "same-unknown"
+                        else f"unknown-{i}"
+                    )
+                )
+                for i in range(50)
             ]
             await entered.wait()
             release.set()
             results = await asyncio.gather(*tasks, return_exceptions=True)
-            assert all(isinstance(result, AuthenticationError) for result in results)
+            if kind == "known":
+                assert all(isinstance(result, jwt.PyJWK) for result in results)
+            else:
+                assert all(
+                    isinstance(result, AuthenticationError) for result in results
+                )
             assert calls == 1
             assert (await cache.get_key("rsa-a")).key_id == "rsa-a"
             await cache.aclose()
@@ -403,6 +422,74 @@ def test_fresh_key_during_refresh_and_ttl_from_completion(
             release.set()
             with pytest.raises(AuthenticationError):
                 await unknown
+            await cache.aclose()
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize(
+    "mode",
+    [
+        "duplicate",
+        "small-rsa",
+        "wrong-curve",
+        "encryption",
+        "infer-alg",
+        "mixed",
+        "key-ops",
+    ],
+)
+def test_jwk_selection_policy(
+    auth_settings: AuthSettings,
+    signing_keys: list[SigningKey],
+    mode: str,
+) -> None:
+    keys = [signing_keys[0].jwk()]
+    if mode == "duplicate":
+        keys.append(signing_keys[0].jwk())
+    elif mode == "small-rsa":
+        keys = [
+            {
+                **json.loads(
+                    jwt.algorithms.RSAAlgorithm.to_jwk(
+                        rsa.generate_private_key(65537, 1024).public_key()
+                    )
+                ),
+                "kid": "rsa-a",
+            }
+        ]
+    elif mode == "wrong-curve":
+        keys = [
+            {
+                **json.loads(
+                    jwt.algorithms.ECAlgorithm.to_jwk(
+                        ec.generate_private_key(ec.SECP384R1()).public_key()
+                    )
+                ),
+                "kid": "rsa-a",
+            }
+        ]
+    elif mode == "encryption":
+        keys[0]["use"] = "enc"
+    elif mode == "infer-alg":
+        del keys[0]["alg"]
+    elif mode == "mixed":
+        keys.extend([{"kty": "oct"}, {"kty": "RSA", "use": "enc"}])
+    else:
+        keys[0]["key_ops"] = ["verify"]
+
+    async def scenario() -> None:
+        async with httpx.AsyncClient(
+            transport=httpx.MockTransport(
+                lambda _: httpx.Response(200, json={"keys": keys})
+            )
+        ) as client:
+            cache = JwksCache(auth_settings, client)
+            if mode in {"infer-alg", "mixed", "key-ops"}:
+                assert (await cache.get_key("rsa-a")).algorithm_name == "RS256"
+            else:
+                with pytest.raises(IdentityProviderUnavailable):
+                    await cache.get_key("rsa-a")
             await cache.aclose()
 
     asyncio.run(scenario())

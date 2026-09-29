@@ -35,7 +35,7 @@ def create_app(
         except ValueError:
             raise ValueError("Invalid authentication configuration") from None
         # No HTTP wire/debug output: URLs and exception context can expose inputs.
-        for name in ("httpx", "httpcore"):
+        for name in ("httpx", "httpcore", "uvicorn.access"):
             logging.getLogger(name).setLevel(logging.WARNING)
         async with httpx.AsyncClient(
             transport=auth_transport,
