@@ -27,17 +27,16 @@ def _checked_test_database_url(raw_url: str) -> str:
     return raw_url
 
 
-def _require_empty_schema(engine: Engine) -> None:
-    with engine.connect() as connection:
-        occupied = connection.execute(
-            text(
-                "SELECT count(*) FROM pg_class c "
-                "JOIN pg_namespace n ON n.oid = c.relnamespace "
-                "WHERE n.nspname NOT LIKE 'pg_%' "
-                "AND n.nspname <> 'information_schema' "
-                "AND c.relkind IN ('r', 'p', 'v', 'm', 'S')"
-            )
-        ).scalar_one()
+def _require_empty_schema(connection: Connection) -> None:
+    occupied = connection.execute(
+        text(
+            "SELECT count(*) FROM pg_class c "
+            "JOIN pg_namespace n ON n.oid = c.relnamespace "
+            "WHERE left(n.nspname, 3) <> 'pg_' "
+            "AND n.nspname <> 'information_schema' "
+            "AND c.relkind IN ('r', 'p', 'v', 'm', 'S')"
+        )
+    ).scalar_one()
     if occupied:
         raise ValueError("PEI-010 PostgreSQL test database is not empty")
 
@@ -53,7 +52,8 @@ def postgres_engine() -> Iterator[Engine]:
     config = Config(str(Path(__file__).parents[1] / "alembic.ini"))
     config.set_main_option("sqlalchemy.url", raw_url.replace("%", "%%"))
     try:
-        _require_empty_schema(engine)
+        with engine.connect() as connection:
+            _require_empty_schema(connection)
         command.upgrade(config, "head")
         try:
             yield engine
@@ -95,9 +95,61 @@ def test_postgres_fixture_refuses_suspicious_targets(raw_url: str) -> None:
 
 
 def test_postgres_fixture_refuses_nonempty_schema(postgres_engine: Engine) -> None:
-    with pytest.raises(ValueError, match="not empty"):
-        _require_empty_schema(postgres_engine)
+    with postgres_engine.connect() as connection:
+        with pytest.raises(ValueError, match="not empty"):
+            _require_empty_schema(connection)
     assert "users" in inspect(postgres_engine).get_table_names()
+
+
+def test_postgres_fixture_refuses_pgdata_and_preserves_data(
+    postgres_engine: Engine,
+) -> None:
+    # Move only this fixture's tables; rollback restores them even on failure.
+    with postgres_engine.connect() as connection:
+        transaction = connection.begin()
+        try:
+            connection.execute(text("CREATE SCHEMA pgdata"))
+            tables = ("users", "ledgers", "ledger_memberships", "alembic_version")
+            for table in tables:
+                connection.execute(
+                    text(f"ALTER TABLE public.{table} SET SCHEMA pgdata")
+                )
+            connection.execute(text("SET LOCAL search_path TO pgdata"))
+            user_id, ledger_id = _identity_pair(connection, subject="preserve-me")
+            connection.execute(
+                insert(LedgerMembership).values(
+                    user_id=user_id, ledger_id=ledger_id, role="owner"
+                )
+            )
+            assert inspect(connection).get_table_names(schema="public") == []
+            assert (
+                connection.execute(text("SELECT current_schema()")).scalar_one()
+                == "pgdata"
+            )
+
+            with pytest.raises(ValueError, match="not empty"):
+                _require_empty_schema(connection)
+
+            assert set(inspect(connection).get_table_names(schema="pgdata")) == set(
+                tables
+            )
+            assert (
+                connection.execute(select(User.auth_subject)).scalar_one()
+                == "preserve-me"
+            )
+            assert connection.execute(select(Ledger.id)).scalar_one() == ledger_id
+            assert (
+                connection.execute(select(LedgerMembership.role)).scalar_one()
+                == "owner"
+            )
+            assert (
+                connection.execute(
+                    text("SELECT version_num FROM alembic_version")
+                ).scalar_one()
+                == "20260928_0001"
+            )
+        finally:
+            transaction.rollback()
 
 
 def test_postgres_migration_created_tables_and_membership_lookup_index(
