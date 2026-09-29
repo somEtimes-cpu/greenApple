@@ -131,8 +131,8 @@ coverage/
 # AI / model artifacts
 # ------------------------------------------------------------
 
-models/
-!backend/app/models/
+# Root model artifacts; backend/app/models contains application source.
+/models/
 model-cache/
 .ai-cache/
 .cache/
