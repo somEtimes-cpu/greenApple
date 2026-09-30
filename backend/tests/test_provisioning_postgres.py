@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.auth.identity import ExternalIdentity
 from app.categories import seed_default_categories
+from app.db.errors import database_unavailable
 from app.models import Category, Ledger, LedgerMembership, User
 from app.provisioning import ProvisioningStateConflict, ProvisioningUnavailable, service
 from app.provisioning.service import provision_me
@@ -507,8 +508,11 @@ def test_arbitrary_statement_operational_error_is_not_availability(
         ("40001", True),
         ("08006", True),
         ("57P01", True),
+        ("57P02", True),
         ("57P03", True),
         ("53300", True),
+        ("53400", True),
+        ("25006", False),
         ("23505", False),
         ("23503", False),
         ("42601", False),
@@ -517,6 +521,4 @@ def test_arbitrary_statement_operational_error_is_not_availability(
 )
 def test_sqlstate_classification_is_narrow(state: str, available: bool) -> None:
     driver_error = psycopg.errors.lookup(state)("private-sentinel")
-    assert (
-        service._database_unavailable(DBAPIError(None, None, driver_error)) is available
-    )
+    assert database_unavailable(DBAPIError(None, None, driver_error)) is available

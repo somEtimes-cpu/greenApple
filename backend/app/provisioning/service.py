@@ -2,7 +2,6 @@ import re
 from typing import Literal, cast
 from uuid import UUID, uuid4
 
-import psycopg
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select, text, update
 from sqlalchemy.dialects.postgresql import insert
@@ -10,12 +9,13 @@ from sqlalchemy.exc import DBAPIError, TimeoutError
 from sqlalchemy.orm import Session
 
 from app.auth.identity import ExternalIdentity
+from app.auth.ledger import Role
 from app.categories import check_default_categories, seed_default_categories
+from app.db.errors import database_unavailable
 from app.models import Ledger, LedgerMembership, User
 from app.provisioning import ProvisioningStateConflict, ProvisioningUnavailable
 from app.provisioning.settings import ProvisioningSettings, validate_timezone
 
-Role = Literal["owner", "editor", "viewer"]
 ProvisioningOutcome = Literal["created", "completed", "existing"]
 
 
@@ -73,36 +73,6 @@ def _ledger_response(membership: LedgerMembership, ledger: Ledger | None) -> MeL
     )
 
 
-def _database_unavailable(error: DBAPIError) -> bool:
-    # SQLSTATE is authoritative. No string matching or blanket DBAPI translation.
-    state = getattr(error.orig, "sqlstate", None)
-    return (
-        isinstance(state, str)
-        and (
-            state.startswith("08")
-            or state
-            in {
-                "55P03",
-                "57014",
-                "40P01",
-                "40001",
-                "57P01",
-                "57P02",
-                "57P03",
-                "53300",
-                "53400",
-            }
-        )
-        or (
-            state is None
-            and error.connection_invalidated
-            and isinstance(
-                error.orig, (psycopg.OperationalError, psycopg.InterfaceError)
-            )
-        )
-    )
-
-
 def provision_me(
     *,
     identity: ExternalIdentity,
@@ -120,12 +90,7 @@ def provision_me(
             except TimeoutError:
                 raise ProvisioningUnavailable from None
             except DBAPIError as error:
-                if _database_unavailable(error) or (
-                    getattr(error.orig, "sqlstate", None) is None
-                    and isinstance(
-                        error.orig, (psycopg.OperationalError, psycopg.InterfaceError)
-                    )
-                ):
+                if database_unavailable(error, during_acquisition=True):
                     # Only acquisition recognizes unclassified driver failures.
                     raise ProvisioningUnavailable from None
                 raise
@@ -220,6 +185,6 @@ def provision_me(
             )
         return body, outcome
     except DBAPIError as error:
-        if _database_unavailable(error):
+        if database_unavailable(error):
             raise ProvisioningUnavailable from None
         raise
