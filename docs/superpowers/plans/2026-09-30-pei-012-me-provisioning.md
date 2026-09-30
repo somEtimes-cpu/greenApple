@@ -12,7 +12,7 @@
 
 **Baseline:** Accepted PEI-011 at `552c8f8b9daa3dfcd5a53daedee0f34c2ebf0a1b`.
 
-**Status:** Approved for sequential implementation of Tasks 1–5. The deployment timezone value remains a live-use configuration choice, not a blocker to tests with explicit synthetic settings.
+**Status:** Tasks 1–5 implemented and verified sequentially. See [acceptance evidence](../../validation/pei-012.md). Final independent review found no issues. The deployment timezone value remains a live-use configuration choice, not a blocker to tests with explicit synthetic settings.
 
 **Execution clarification:** Classify SQLAlchemy pool-checkout `TimeoutError` and recognized connection-acquisition failures without SQLSTATE narrowly as `ProvisioningUnavailable`/503. A no-SQLSTATE psycopg connection error is availability only at acquisition, not arbitrary statement/commit `OperationalError` or `DBAPIError`. Integrity and programming defects remain 500. Deterministic tests must distinguish these paths. Production transaction-local values remain lock 5s / statement 10s; real PostgreSQL timeout tests may use shorter local values while separately asserting production settings. Preserve real SQLSTATE and fresh-observer rollback assertions.
 
@@ -79,7 +79,7 @@ only as needed; do not introduce a general tenant test framework.
 - `make_engine(settings: ProvisioningSettings) -> Engine`: synchronous PostgreSQL/psycopg engine; READ COMMITTED, UTC connection timezone, `hide_parameters=True`, echo disabled, 5-second pool and connection timeouts; no eager connection.
 - `ProvisioningStateConflict` and `ProvisioningUnavailable`: plain typed exceptions with no identity-bearing message/payload.
 
-- [ ] **Step 1: Write runtime/configuration tests.**
+- [x] **Step 1: Write runtime/configuration tests.**
 
   In `test_provisioning_settings.py`, define:
   - `test_required_provisioning_environment`: either missing required variable fails; explicit `America/Chicago` is retained, not inferred.
@@ -101,14 +101,14 @@ only as needed; do not introduce a general tenant test framework.
   This checks installed rule data rather than reusing an already-cached ZoneInfo
   object. No stdout contains environment values or private configuration.
 
-- [ ] **Step 2: Run the new settings tests and observe the intended failure.**
+- [x] **Step 2: Run the new settings tests and observe the intended failure.**
 
   Run: `uv run --frozen --package personal-expense-intelligence-backend pytest backend/tests/test_provisioning_settings.py -v`
 
   Expected: missing provisioning module/runtime dependency or missing policy,
   not a live network failure accepted as the red condition.
 
-- [ ] **Step 3: Implement the settings/engine boundary and install the locked timezone data as runtime data.**
+- [x] **Step 3: Implement the settings/engine boundary and install the locked timezone data as runtime data.**
 
   Implement the listed interfaces without adding new setting knobs. Store the
   URL as SecretStr, use Pydantic's `hide_input_in_errors=True`, and never format
@@ -133,7 +133,7 @@ only as needed; do not introduce a general tenant test framework.
   membership creation rule. Link the approved design/plan from PEI-012 in
   `IMPLEMENTATION_PLAN.md`; do not mark implementation complete.
 
-- [ ] **Step 4: Run the focused tests and frozen dependency checks.**
+- [x] **Step 4: Run the focused tests and frozen dependency checks.**
 
   Run `uv lock --check`, then the Step 2 command. Repeat that command with
   `PYTHONTZPATH=""` in a fresh process. Expected: tests pass in both configurations;
@@ -143,7 +143,7 @@ only as needed; do not introduce a general tenant test framework.
   dependency/check into any later container image; do not claim an unbuilt image
   was verified or build PEI-090 here.
 
-- [ ] **Step 5: Commit only this coherent settings/data deliverable after review.**
+- [x] **Step 5: Commit only this coherent settings/data deliverable after review.**
 
   Suggested message: `feat(provisioning): validate runtime timezone and database settings`.
 
@@ -168,7 +168,7 @@ only as needed; do not introduce a general tenant test framework.
 - Alembic revision `20260930_0002`, `down_revision="20260928_0001"`.
 - Existing guarded `postgres_engine() -> Iterator[Engine]` fixture becomes shared with session scope; test cases own their transactions/committed cleanup.
 
-- [ ] **Step 1: Write category/schema/seed tests.**
+- [x] **Step 1: Write category/schema/seed tests.**
 
   `test_categories.py` checks the independent golden manifest transcribed from
   design §6, SQLite model persistence, required fields, and migration smoke.
@@ -205,7 +205,7 @@ only as needed; do not introduce a general tenant test framework.
   remove only that case's owned synthetic rows. Run migration tests sequentially,
   never concurrently with request tests or against unknown schemas.
 
-- [ ] **Step 2: Run the focused portable and PostgreSQL tests and verify intended failures.**
+- [x] **Step 2: Run the focused portable and PostgreSQL tests and verify intended failures.**
 
   Run: `uv run --frozen --package personal-expense-intelligence-backend pytest backend/tests/test_categories.py backend/tests/test_categories_postgres.py backend/tests/test_migrations.py -v`
 
@@ -213,7 +213,7 @@ only as needed; do not introduce a general tenant test framework.
   database. Missing PostgreSQL/missing modules are distinct; a skip is not proof
   of a failing or passing database constraint.
 
-- [ ] **Step 3: Implement the minimum mapping, migration, and seed service.**
+- [x] **Step 3: Implement the minimum mapping, migration, and seed service.**
 
   Use checks `ck_categories_name_nonblank` (`length(trim(name)) > 0`) and
   `ck_categories_direction_scope`, and unique expression index
@@ -234,14 +234,14 @@ only as needed; do not introduce a general tenant test framework.
   tables and to expect head revision `20260930_0002`; preserve their refusal and
   data-preservation assertions. Test-owned schema teardown stays explicit.
 
-- [ ] **Step 4: Run category tests and accepted schema regression tests against real PostgreSQL.**
+- [x] **Step 4: Run category tests and accepted schema regression tests against real PostgreSQL.**
 
   Run the Step 2 command plus `backend/tests/test_identity_models.py` and
   `backend/tests/test_identity_postgres.py`. Expected: portable smoke passes,
   authoritative PostgreSQL cases execute without skips, and the safety guards
   retain their original refusal behavior. Leave no test data for subsequent cases.
 
-- [ ] **Step 5: Commit the reviewed schema/seed deliverable.**
+- [x] **Step 5: Commit the reviewed schema/seed deliverable.**
 
   Suggested message: `feat(categories): add ledger-scoped provisioning seeds`.
 
@@ -259,7 +259,7 @@ only as needed; do not introduce a general tenant test framework.
 - `provision_me(*, identity: ExternalIdentity, session: Session, settings: ProvisioningSettings, trusted_issuer: str) -> tuple[bytes, ProvisioningOutcome]`.
 - The byte body is validated/serialized before commit; it is returned only after the transaction context confirms commit. Service consumes no Request, token, claims dict, or separately supplied subject.
 
-- [ ] **Step 1: Write service tests using independent real commits and observer connections.**
+- [x] **Step 1: Write service tests using independent real commits and observer connections.**
 
   Define `test_first_and_repeat_provisioning` with explicit synthetic settings:
 
@@ -303,14 +303,14 @@ only as needed; do not introduce a general tenant test framework.
   state; a healthy retry yields exactly one complete graph. Schema fixtures and
   cases delete only their own synthetic committed rows in FK order.
 
-- [ ] **Step 2: Run the service tests against the guarded migrated PostgreSQL database.**
+- [x] **Step 2: Run the service tests against the guarded migrated PostgreSQL database.**
 
   Run: `uv run --frozen --package personal-expense-intelligence-backend pytest backend/tests/test_provisioning_postgres.py -v`
 
   Expected red: missing service/required behavior. Record missing PostgreSQL as
   an unmet prerequisite, never replace this suite with SQLite.
 
-- [ ] **Step 3: Implement the service exactly along design §§4–9.**
+- [x] **Step 3: Implement the service exactly along design §§4–9.**
 
   Own `session.begin()` on a fresh session, with transaction-local timeouts.
   Use the design §5 SQL order, resolving only the exact verified subject. Read
@@ -331,7 +331,7 @@ only as needed; do not introduce a general tenant test framework.
   failures. Do not turn arbitrary integrity/SQL defects into successful
   idempotency or availability. The HTTP task sanitizes unexpected failures.
 
-- [ ] **Step 4: Run the service and category regression tests.**
+- [x] **Step 4: Run the service and category regression tests.**
 
   Run the Step 2 command with `backend/tests/test_categories_postgres.py` and
   `backend/tests/test_provisioning_settings.py`. Expected: actual PostgreSQL
@@ -340,7 +340,7 @@ only as needed; do not introduce a general tenant test framework.
   Service test sessions must use `make_engine` with the guarded test URL; the
   migration fixture's plain engine is not proof of production connection policy.
 
-- [ ] **Step 5: Commit the reviewed atomic service.**
+- [x] **Step 5: Commit the reviewed atomic service.**
 
   Suggested message: `feat(provisioning): provision local identity graph atomically`.
 
@@ -361,7 +361,7 @@ only as needed; do not introduce a general tenant test framework.
 - Async `me_auth_error_response(request: Request, exc: Exception) -> JSONResponse`: delegate to the accepted auth handler and add no-store only on `/api/v1/me`.
 - Extend `create_app` with optional `provisioning_settings: ProvisioningSettings | None = None`; preserve its existing arguments. Store the validated settings, engine and configured trusted issuer on application state; never obtain configuration by inspecting a vendor-specific verifier.
 
-- [ ] **Step 1: Write authenticated HTTP/startup/privacy tests.**
+- [x] **Step 1: Write authenticated HTTP/startup/privacy tests.**
 
   Use existing synthetic signing keys, frozen JWT clock and MockTransport;
   signature verification remains real. Define:
@@ -397,14 +397,14 @@ only as needed; do not introduce a general tenant test framework.
   may supply the two valid required names; missing-setting tests explicitly clear
   them. Do not introduce a production bypass/default or mask auth-startup tests.
 
-- [ ] **Step 2: Run the focused HTTP tests and observe missing route/wiring failures.**
+- [x] **Step 2: Run the focused HTTP tests and observe missing route/wiring failures.**
 
   Run: `uv run --frozen --package personal-expense-intelligence-backend pytest backend/tests/test_me_http.py backend/tests/test_auth_http.py backend/tests/test_health.py -v`
 
   Valid provisioning cases use the real PostgreSQL fixture; auth rejection and
   liveness checks must still execute without a database connection.
 
-- [ ] **Step 3: Implement the route/lifespan/error wiring and minimal operations documentation.**
+- [x] **Step 3: Implement the route/lifespan/error wiring and minimal operations documentation.**
 
   Reuse `get_external_identity` unchanged. Synchronous handlers run blocking
   database work in FastAPI's documented
@@ -433,7 +433,7 @@ only as needed; do not introduce a general tenant test framework.
   pipeline or production service; the full PostgreSQL acceptance run remains
   explicitly required in Task 5 even where default CI skips database tests.
 
-- [ ] **Step 4: Run focused HTTP plus all accepted verifier/liveness regression tests.**
+- [x] **Step 4: Run focused HTTP plus all accepted verifier/liveness regression tests.**
 
   Run the Step 2 command and the remaining `backend/tests/test_auth_*.py`
   modules via `make test-backend` with the guarded PostgreSQL URL exported.
@@ -441,7 +441,7 @@ only as needed; do not introduce a general tenant test framework.
   outages do not alter bad-token outcomes or liveness; success/failed-commit
   diagnostics remain private.
 
-- [ ] **Step 5: Commit the reviewed authenticated boundary.**
+- [x] **Step 5: Commit the reviewed authenticated boundary.**
 
   Suggested message: `feat(api): expose authenticated me provisioning boundary`.
 
@@ -459,7 +459,7 @@ the real PEI-011 verifier, and the guarded shared PostgreSQL fixture. Coordinati
 is test-only stdlib events/barriers plus PostgreSQL activity observations; no
 production hooks or shared application mutex.
 
-- [ ] **Step 1: Write deterministic contention, isolation, and failure tests.**
+- [x] **Step 1: Write deterministic contention, isolation, and failure tests.**
 
   Define these cases and their exact gates/assertions:
 
@@ -499,7 +499,7 @@ production hooks or shared application mutex.
   assert shared_unclassified_count == 1
   ```
 
-- [ ] **Step 2: Run concurrency tests against real PostgreSQL and inspect observations.**
+- [x] **Step 2: Run concurrency tests against real PostgreSQL and inspect observations.**
 
   Run: `uv run --frozen --package personal-expense-intelligence-backend pytest backend/tests/test_provisioning_concurrency_postgres.py -v`
 
@@ -508,14 +508,14 @@ production hooks or shared application mutex.
   Tests may already pass correct earlier code; do not intentionally break it
   just to manufacture a red result.
 
-- [ ] **Step 3: Fix only actual defects exposed by those tests.**
+- [x] **Step 3: Fix only actual defects exposed by those tests.**
 
   Keep the approved locking/state/response policies. Never replace a failing
   deterministic gate with arbitrary sleeps, fake signature verification,
   SQLite concurrency, or weakened counts. A required design change must be
   recorded/reviewed rather than silently relaxing the approved contract.
 
-- [ ] **Step 4: Run the full acceptance gates once fixes are complete.**
+- [x] **Step 4: Run the full acceptance gates once fixes are complete.**
 
   With `PEI_TEST_DATABASE_URL` set to the guarded disposable database, run:
 
@@ -535,7 +535,7 @@ production hooks or shared application mutex.
   or synthetic-token contents. Any skipped PostgreSQL case leaves acceptance
   incomplete even if CI's default unit checks are green.
 
-- [ ] **Step 5: Review the final ticket diff and commit verified evidence.**
+- [x] **Step 5: Review the final ticket diff and commit verified evidence.**
 
   Compare against the accepted PEI-011 commit; inspect for identity-schema
   changes, unapproved endpoints/resources, secrets, broad dependency upgrades,
@@ -550,9 +550,8 @@ production hooks or shared application mutex.
 The user authorized sequential implementation of Tasks 1–5 after approving
 this plan. No PEI-013+ implementation is authorized.
 
-The tasks depend on the same service/seed/HTTP contracts; sequential native
-execution is a reasonable default when implementation is authorized. The header
-does not authorize spawning agents now. Confirm execution method at that later
-handoff, preserve the approved design and plan when isolating a PEI-012 branch,
-and record any actual ADR-worthy deviation. The category sequencing exception
-and audit-table deferral remain approved; no PEI-013+ work is included.
+The tasks were executed sequentially inline, followed by one read-only
+independent whole-branch review. The approved design and plan were preserved on
+the PEI-012 branch. No ADR-worthy implementation deviation was required. The
+category sequencing exception and audit-table deferral remain approved;
+no PEI-013+ work is included.
