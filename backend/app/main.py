@@ -3,6 +3,7 @@
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from http.cookiejar import CookieJar, DefaultCookiePolicy
 from typing import Literal
 
 import httpx
@@ -41,6 +42,8 @@ def create_app(
             transport=auth_transport,
             trust_env=False,
             follow_redirects=False,
+            # JWKS retrieval is stateless even when a provider sets cookies.
+            cookies=CookieJar(policy=DefaultCookiePolicy(allowed_domains=[])),
         ) as client:
             cache = JwksCache(settings, client)
             application.state.auth_client = client

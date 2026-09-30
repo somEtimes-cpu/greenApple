@@ -23,7 +23,7 @@ completed cooldown, continued shared refresh without refetch, and propagation
 of task/request cancellation (never HTTP 500).
 
 **Execution status:** Tasks 1–5 implemented in order. Full backend verification
-with disposable PostgreSQL after review corrections: 163 passed; Ruff lint/format
+with disposable PostgreSQL after review corrections: 181 passed; Ruff lint/format
 and strict mypy passed.
 See delivery report and git history for final review corrections and commit.
 

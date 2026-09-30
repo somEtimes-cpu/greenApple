@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 
 from app.auth import jwks
 from app.auth.http import get_external_identity
-from app.auth.identity import ExternalIdentity
+from app.auth.identity import ExternalIdentity, IdentityProviderUnavailable
 from app.auth.settings import AuthSettings
 from app.main import create_app
 
@@ -304,3 +304,105 @@ def test_malformed_unicode_is_credential_error_or_ignored_metadata(
             assert response.json()["email"] is None
         else:
             assert response.json()["display_name"] == "fallback"
+
+
+@pytest.mark.parametrize(
+    "operations",
+    [
+        ["encrypt"],
+        ["decrypt"],
+        ["wrapKey"],
+        ["unwrapKey"],
+        ["deriveKey"],
+        ["deriveBits"],
+        ["encrypt", "decrypt"],
+        ["wrapKey", "unwrapKey"],
+    ],
+)
+def test_encryption_operations_do_not_break_mixed_jwks(
+    auth_settings: AuthSettings,
+    signing_keys: list[SigningKey],
+    claims: dict[str, object],
+    operations: list[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def scenario() -> None:
+        now = [0.0]
+        calls = 0
+        encryption_key = {
+            **signing_keys[0].jwk(),
+            "kid": "encryption",
+            "alg": "RSA-OAEP-256",
+            "key_ops": operations,
+        }
+        del encryption_key["use"]
+
+        def respond(_: httpx.Request) -> httpx.Response:
+            nonlocal calls
+            calls += 1
+            keys = [signing_keys[0].jwk()]
+            if calls > 1:
+                keys.append(encryption_key)
+            return httpx.Response(200, json={"keys": keys})
+
+        app = protected_app(auth_settings, httpx.MockTransport(respond))
+        async with app.router.lifespan_context(app):
+            monkeypatch.setattr(
+                app.state.identity_verifier.cache, "monotonic", lambda: now[0]
+            )
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app), base_url="https://test"
+            ) as client:
+                for instant in (0.0, 300.0):
+                    now[0] = instant
+                    response = await client.get(
+                        "/test-identity",
+                        headers={
+                            "Authorization": "Bearer " + signing_keys[0].token(claims)
+                        },
+                    )
+                    assert response.status_code == 200
+                    assert response.json()["subject"] == "subject-sentinel"
+            assert calls == 2
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("first_status", [200, 503])
+def test_jwks_client_never_stores_or_resends_provider_cookies(
+    auth_settings: AuthSettings,
+    signing_keys: list[SigningKey],
+    monkeypatch: pytest.MonkeyPatch,
+    first_status: int,
+) -> None:
+    async def scenario() -> None:
+        now = [0.0]
+        sent_cookies: list[str | None] = []
+
+        def respond(request: httpx.Request) -> httpx.Response:
+            sent_cookies.append(request.headers.get("cookie"))
+            return httpx.Response(
+                first_status if len(sent_cookies) == 1 else 200,
+                json={"keys": [signing_keys[0].jwk()]},
+                headers={"set-cookie": "provider_state=sentinel; Path=/; Secure"},
+            )
+
+        app = create_app(
+            auth_settings=auth_settings, auth_transport=httpx.MockTransport(respond)
+        )
+        async with app.router.lifespan_context(app):
+            cache = app.state.identity_verifier.cache
+            monkeypatch.setattr(cache, "monotonic", lambda: now[0])
+            if first_status == 503:
+                with pytest.raises(IdentityProviderUnavailable):
+                    await cache.get_key("rsa-a")
+            else:
+                assert (await cache.get_key("rsa-a")).key_id == "rsa-a"
+            retained_after_first = list(app.state.auth_client.cookies.jar)
+            now[0] = 300
+            assert (await cache.get_key("rsa-a")).key_id == "rsa-a"
+            assert sent_cookies == [None, None]
+            assert retained_after_first == []
+            assert list(app.state.auth_client.cookies.jar) == []
+
+    asyncio.run(scenario())

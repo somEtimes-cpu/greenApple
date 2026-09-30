@@ -41,6 +41,28 @@ def _parse_keys(body: bytes, algorithms: frozenset[str]) -> Mapping[str, jwt.PyJ
             raise ValueError("invalid key")
         if item.get("kty") not in ("RSA", "EC") or item.get("use", "sig") == "enc":
             continue
+        operations = item.get("key_ops")
+        # With no use hint, valid encryption-only operations still exclude a key.
+        if (
+            "use" not in item
+            and isinstance(operations, list)
+            and operations
+            and all(
+                isinstance(op, str)
+                and op
+                in {
+                    "encrypt",
+                    "decrypt",
+                    "wrapKey",
+                    "unwrapKey",
+                    "deriveKey",
+                    "deriveBits",
+                }
+                for op in operations
+            )
+            and len(set(operations)) == len(operations)
+        ):
+            continue
         algorithm = "RS256" if item["kty"] == "RSA" else "ES256"
         kid = item.get("kid")
         if (

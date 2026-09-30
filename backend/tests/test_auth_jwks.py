@@ -556,3 +556,58 @@ def test_jwk_selection_policy(
             await cache.aclose()
 
     asyncio.run(scenario())
+
+
+@pytest.mark.parametrize(
+    "operations",
+    [
+        ["encrypt", "encrypt"],
+        ["encrypt", "verify"],
+        ["encrypt", "sign"],
+        ["encrypt", "unknown"],
+        ["encrypt", {}],
+        [],
+        "encrypt",
+    ],
+)
+def test_malformed_or_signing_operations_are_not_ignored(
+    auth_settings: AuthSettings,
+    signing_keys: list[SigningKey],
+    operations: object,
+) -> None:
+    async def scenario() -> None:
+        candidate = {**signing_keys[0].jwk(), "kid": "candidate", "key_ops": operations}
+        del candidate["use"]
+        async with httpx.AsyncClient(
+            transport=httpx.MockTransport(
+                lambda _: httpx.Response(
+                    200, json={"keys": [signing_keys[0].jwk(), candidate]}
+                )
+            )
+        ) as client:
+            cache = JwksCache(auth_settings, client)
+            with pytest.raises(IdentityProviderUnavailable):
+                await cache.get_key("rsa-a")
+            await cache.aclose()
+
+    asyncio.run(scenario())
+
+
+def test_encryption_operations_only_is_still_provider_failure(
+    auth_settings: AuthSettings,
+    signing_keys: list[SigningKey],
+) -> None:
+    async def scenario() -> None:
+        key = {**signing_keys[0].jwk(), "key_ops": ["encrypt"]}
+        del key["use"]
+        async with httpx.AsyncClient(
+            transport=httpx.MockTransport(
+                lambda _: httpx.Response(200, json={"keys": [key]})
+            )
+        ) as client:
+            cache = JwksCache(auth_settings, client)
+            with pytest.raises(IdentityProviderUnavailable):
+                await cache.get_key("rsa-a")
+            await cache.aclose()
+
+    asyncio.run(scenario())
