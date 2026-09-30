@@ -99,6 +99,12 @@ Acceptance:
 
 ## PEI-012 `/me` provisioning
 
+Approved [design](docs/superpowers/specs/2026-09-30-pei-012-me-provisioning-design.md)
+and [implementation plan](docs/superpowers/plans/2026-09-30-pei-012-me-provisioning.md).
+The category sequencing exception and audit-table deferral are recorded in
+[ADR 0002](docs/adr/0002-pei-012-provisioning-scope.md). Implementation is authorized;
+PEI-013+ remains out of scope.
+
 On first login:
 - create local user;
 - create Personal ledger;
