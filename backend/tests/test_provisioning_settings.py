@@ -5,6 +5,7 @@ from collections.abc import Mapping
 
 import pytest
 from pydantic import SecretStr, ValidationError
+from sqlalchemy import event
 
 from app.provisioning.settings import ProvisioningSettings, make_engine
 
@@ -89,6 +90,17 @@ def test_engine_policy_is_lazy_and_private() -> None:
         assert engine.hide_parameters and not engine.echo
         assert engine.pool.timeout() == 5  # type: ignore[attr-defined]
         assert engine.get_execution_options() == {}
+
+        @event.listens_for(engine, "do_connect")
+        def inspect_connection_policy(
+            dialect: object, record: object, args: object, kwargs: dict[str, object]
+        ) -> None:
+            assert kwargs["connect_timeout"] == 5
+            assert kwargs["options"] == "-c timezone=UTC"
+            raise RuntimeError("Connection policy inspected without network")
+
+        with pytest.raises(RuntimeError, match="Connection policy inspected"):
+            engine.connect()
     finally:
         engine.dispose()
 

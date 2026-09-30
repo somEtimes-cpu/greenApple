@@ -496,3 +496,27 @@ def test_arbitrary_statement_operational_error_is_not_availability(
     with pytest.raises(OperationalError):
         run(provisioning_engine, provisioning_settings, owned_rows[0][0])
     assert counts(provisioning_engine) == (0, 0, 0, 0)
+
+
+@pytest.mark.parametrize(
+    "state,available",
+    [
+        ("55P03", True),
+        ("57014", True),
+        ("40P01", True),
+        ("40001", True),
+        ("08006", True),
+        ("57P01", True),
+        ("57P03", True),
+        ("53300", True),
+        ("23505", False),
+        ("23503", False),
+        ("42601", False),
+        ("XX000", False),
+    ],
+)
+def test_sqlstate_classification_is_narrow(state: str, available: bool) -> None:
+    driver_error = psycopg.errors.lookup(state)("private-sentinel")
+    assert (
+        service._database_unavailable(DBAPIError(None, None, driver_error)) is available
+    )

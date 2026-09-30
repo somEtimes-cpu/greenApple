@@ -203,3 +203,16 @@ def test_category_upgrade_preserves_existing_identity_rows(
             )
             connection.execute(delete(Ledger).where(Ledger.id == ledger_id))
             connection.execute(delete(User).where(User.id == user_id))
+
+
+def test_migration_head_matches_model_metadata(postgres_engine: Engine) -> None:
+    from alembic.autogenerate import compare_metadata
+    from alembic.migration import MigrationContext
+
+    from app.db.base import Base
+
+    with postgres_engine.connect() as connection:
+        context = MigrationContext.configure(
+            connection, opts={"compare_type": True, "compare_server_default": True}
+        )
+        assert compare_metadata(context, Base.metadata) == []

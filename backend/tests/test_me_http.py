@@ -11,7 +11,7 @@ import pytest
 from conftest import SigningKey
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
-from sqlalchemy import Engine, event, insert, select, update
+from sqlalchemy import Engine, create_engine, event, insert, select, update
 from sqlalchemy.exc import IntegrityError, OperationalError, TimeoutError
 from sqlalchemy.orm import Session
 from test_provisioning_postgres import counts
@@ -399,3 +399,53 @@ def test_me_cancellation_propagates(
     with pytest.raises(BaseException) as caught:
         client.get("/api/v1/me", headers=headers)
     assert not isinstance(caught.value, boundary.ProvisioningHTTPError)
+
+
+def test_real_pool_checkout_timeout_is_private_503(
+    me_client: tuple[TestClient, dict[str, str]],
+    postgres_engine: Engine,
+) -> None:
+    client, headers = me_client
+    original_engine = client.app.state.provisioning_engine  # type: ignore[attr-defined]
+    small_pool = create_engine(
+        postgres_engine.url,
+        pool_size=1,
+        max_overflow=0,
+        pool_timeout=0,
+        hide_parameters=True,
+        isolation_level="READ COMMITTED",
+        connect_args={"connect_timeout": 5, "options": "-c timezone=UTC"},
+    )
+    client.app.state.provisioning_engine = small_pool  # type: ignore[attr-defined]
+    try:
+        with small_pool.connect():
+            response = client.get("/api/v1/me", headers=headers)
+            assert response.status_code == 503
+            assert response.json()["error"]["code"] == "provisioning_unavailable"
+            assert response.headers["retry-after"] == "1"
+            assert counts(postgres_engine) == (0, 0, 0, 0)
+        assert client.get("/api/v1/me", headers=headers).status_code == 200
+    finally:
+        client.app.state.provisioning_engine = original_engine  # type: ignore[attr-defined]
+        small_pool.dispose()
+
+
+def test_driver_acquisition_without_sqlstate_is_private_503(
+    me_client: tuple[TestClient, dict[str, str]],
+    postgres_engine: Engine,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client, headers = me_client
+    engine = client.app.state.provisioning_engine  # type: ignore[attr-defined]
+
+    def refused(*args: Any, **kwargs: Any) -> Any:
+        raise psycopg.OperationalError("credential-sentinel")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(engine.dialect, "connect", refused)
+        response = client.get("/api/v1/me", headers=headers)
+    assert response.status_code == 503
+    assert response.json()["error"]["code"] == "provisioning_unavailable"
+    assert "credential-sentinel" not in response.text
+    assert counts(postgres_engine) == (0, 0, 0, 0)
+    assert client.get("/api/v1/me", headers=headers).status_code == 200
