@@ -1,66 +1,12 @@
-import os
-from collections.abc import Iterator
-from pathlib import Path
 from uuid import UUID, uuid4
 
 import pytest
-from alembic.config import Config
-from sqlalchemy import Connection, Engine, create_engine, insert, inspect, select, text
-from sqlalchemy.engine import make_url
+from conftest import _checked_test_database_url, _require_empty_schema
+from sqlalchemy import Connection, Engine, insert, inspect, select, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.sql.base import Executable
 
-from alembic import command
 from app.models import Ledger, LedgerMembership, User
-
-
-def _checked_test_database_url(raw_url: str) -> str:
-    url = make_url(raw_url)
-    if (
-        url.get_backend_name() != "postgresql"
-        or url.host not in {"127.0.0.1", "localhost"}
-        or url.database is None
-        or not (url.database.startswith("pei_") and url.database.endswith("_test"))
-        or url.query
-    ):
-        raise ValueError("PEI-010 tests require a local PostgreSQL pei_*_test database")
-    return raw_url
-
-
-def _require_empty_schema(connection: Connection) -> None:
-    occupied = connection.execute(
-        text(
-            "SELECT count(*) FROM pg_class c "
-            "JOIN pg_namespace n ON n.oid = c.relnamespace "
-            "WHERE left(n.nspname, 3) <> 'pg_' "
-            "AND n.nspname <> 'information_schema' "
-            "AND c.relkind IN ('r', 'p', 'v', 'm', 'S')"
-        )
-    ).scalar_one()
-    if occupied:
-        raise ValueError("PEI-010 PostgreSQL test database is not empty")
-
-
-@pytest.fixture(scope="module")
-def postgres_engine() -> Iterator[Engine]:
-    raw_url = os.environ.get("PEI_TEST_DATABASE_URL")
-    if raw_url is None:
-        pytest.skip(
-            "PEI_TEST_DATABASE_URL is required for PostgreSQL integration tests"
-        )
-    engine = create_engine(_checked_test_database_url(raw_url))
-    config = Config(str(Path(__file__).parents[1] / "alembic.ini"))
-    config.set_main_option("sqlalchemy.url", raw_url.replace("%", "%%"))
-    try:
-        with engine.connect() as connection:
-            _require_empty_schema(connection)
-        command.upgrade(config, "head")
-        try:
-            yield engine
-        finally:
-            command.downgrade(config, "base")
-    finally:
-        engine.dispose()
 
 
 def _identity_pair(
@@ -109,7 +55,13 @@ def test_postgres_fixture_refuses_pgdata_and_preserves_data(
         transaction = connection.begin()
         try:
             connection.execute(text("CREATE SCHEMA pgdata"))
-            tables = ("users", "ledgers", "ledger_memberships", "alembic_version")
+            tables = (
+                "users",
+                "ledgers",
+                "ledger_memberships",
+                "categories",
+                "alembic_version",
+            )
             for table in tables:
                 connection.execute(
                     text(f"ALTER TABLE public.{table} SET SCHEMA pgdata")
@@ -146,7 +98,7 @@ def test_postgres_fixture_refuses_pgdata_and_preserves_data(
                 connection.execute(
                     text("SELECT version_num FROM alembic_version")
                 ).scalar_one()
-                == "20260928_0001"
+                == "20260930_0002"
             )
         finally:
             transaction.rollback()

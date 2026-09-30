@@ -14,7 +14,7 @@ def test_initial_migration_upgrades_and_downgrades_sqlite(tmp_path: Path) -> Non
     command.upgrade(config, "head")
     engine = create_engine(database_url)
     try:
-        assert {"users", "ledgers", "ledger_memberships"}.issubset(
+        assert {"users", "ledgers", "ledger_memberships", "categories"}.issubset(
             inspect(engine).get_table_names()
         )
         assert any(
@@ -22,8 +22,11 @@ def test_initial_migration_upgrades_and_downgrades_sqlite(tmp_path: Path) -> Non
             for index in inspect(engine).get_indexes("ledger_memberships")
         )
         command.downgrade(config, "base")
-        assert not {"users", "ledgers", "ledger_memberships"}.intersection(
-            inspect(engine).get_table_names()
-        )
+        assert not {
+            "users",
+            "ledgers",
+            "ledger_memberships",
+            "categories",
+        }.intersection(inspect(engine).get_table_names())
     finally:
         engine.dispose()

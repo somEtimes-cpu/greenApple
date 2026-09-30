@@ -1,13 +1,77 @@
 import json
+import os
+from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import datetime, tzinfo
+from pathlib import Path
 from typing import Self
 
 import jwt
 import pytest
+from alembic.config import Config
 from cryptography.hazmat.primitives.asymmetric import ec, rsa
+from sqlalchemy import Connection, Engine, create_engine, text
+from sqlalchemy.engine import make_url
 
+from alembic import command
 from app.auth.settings import AuthSettings
+
+
+def _checked_test_database_url(raw_url: str) -> str:
+    url = make_url(raw_url)
+    if (
+        url.get_backend_name() != "postgresql"
+        or url.host not in {"127.0.0.1", "localhost"}
+        or url.database is None
+        or not (url.database.startswith("pei_") and url.database.endswith("_test"))
+        or url.query
+    ):
+        raise ValueError("PEI tests require a local PostgreSQL pei_*_test database")
+    return raw_url
+
+
+def _require_empty_schema(connection: Connection) -> None:
+    occupied = connection.execute(
+        text(
+            "SELECT count(*) FROM pg_class c "
+            "JOIN pg_namespace n ON n.oid = c.relnamespace "
+            "WHERE left(n.nspname, 3) <> 'pg_' "
+            "AND n.nspname <> 'information_schema' "
+            "AND c.relkind IN ('r', 'p', 'v', 'm', 'S')"
+        )
+    ).scalar_one()
+    if occupied:
+        raise ValueError("PEI PostgreSQL test database is not empty")
+
+
+def migration_config(engine: Engine) -> Config:
+    config = Config(str(Path(__file__).parents[1] / "alembic.ini"))
+    config.set_main_option(
+        "sqlalchemy.url",
+        engine.url.render_as_string(hide_password=False).replace("%", "%%"),
+    )
+    return config
+
+
+@pytest.fixture(scope="session")
+def postgres_engine() -> Iterator[Engine]:
+    raw_url = os.environ.get("PEI_TEST_DATABASE_URL")
+    if raw_url is None:
+        pytest.skip(
+            "PEI_TEST_DATABASE_URL is required for PostgreSQL integration tests"
+        )
+    engine = create_engine(_checked_test_database_url(raw_url))
+    try:
+        with engine.connect() as connection:
+            _require_empty_schema(connection)
+        config = migration_config(engine)
+        command.upgrade(config, "head")
+        try:
+            yield engine
+        finally:
+            command.downgrade(config, "base")
+    finally:
+        engine.dispose()
 
 
 @pytest.fixture
