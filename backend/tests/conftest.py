@@ -5,16 +5,20 @@ from dataclasses import dataclass
 from datetime import datetime, tzinfo
 from pathlib import Path
 from typing import Self
+from uuid import UUID, uuid4
 
 import jwt
 import pytest
 from alembic.config import Config
 from cryptography.hazmat.primitives.asymmetric import ec, rsa
-from sqlalchemy import Connection, Engine, create_engine, text
+from pydantic import SecretStr
+from sqlalchemy import Connection, Engine, create_engine, delete, select, text
 from sqlalchemy.engine import make_url
 
 from alembic import command
 from app.auth.settings import AuthSettings
+from app.models import Category, Ledger, LedgerMembership, User
+from app.provisioning.settings import ProvisioningSettings, make_engine
 
 
 def _checked_test_database_url(raw_url: str) -> str:
@@ -72,6 +76,59 @@ def postgres_engine() -> Iterator[Engine]:
             command.downgrade(config, "base")
     finally:
         engine.dispose()
+
+
+@pytest.fixture
+def provisioning_settings(postgres_engine: Engine) -> ProvisioningSettings:
+    return ProvisioningSettings(
+        database_url=SecretStr(
+            postgres_engine.url.render_as_string(hide_password=False)
+        ),
+        default_ledger_timezone="America/Chicago",
+    )
+
+
+@pytest.fixture
+def provisioning_engine(
+    provisioning_settings: ProvisioningSettings,
+) -> Iterator[Engine]:
+    engine = make_engine(provisioning_settings)
+    try:
+        yield engine
+    finally:
+        engine.dispose()
+
+
+@pytest.fixture
+def owned_rows(postgres_engine: Engine) -> Iterator[tuple[list[str], list[UUID]]]:
+    subjects: list[str] = [str(uuid4())]
+    ledger_ids: list[UUID] = []
+    try:
+        yield subjects, ledger_ids
+    finally:
+        with postgres_engine.begin() as connection:
+            user_ids = list(
+                connection.scalars(
+                    select(User.id).where(User.auth_subject.in_(subjects))
+                )
+            )
+            ledger_ids.extend(
+                connection.scalars(
+                    select(LedgerMembership.ledger_id).where(
+                        LedgerMembership.user_id.in_(user_ids)
+                    )
+                )
+            )
+            connection.execute(
+                delete(Category).where(Category.ledger_id.in_(ledger_ids))
+            )
+            connection.execute(
+                delete(LedgerMembership).where(
+                    LedgerMembership.ledger_id.in_(ledger_ids)
+                )
+            )
+            connection.execute(delete(Ledger).where(Ledger.id.in_(ledger_ids)))
+            connection.execute(delete(User).where(User.id.in_(user_ids)))
 
 
 @pytest.fixture
