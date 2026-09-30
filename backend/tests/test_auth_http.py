@@ -268,3 +268,39 @@ def test_inflight_http_timeout_returns_one_second_and_does_not_refetch(
                 assert calls == 1
 
     asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("malformed", ["\ud800", "\udfff"])
+@pytest.mark.parametrize("field", ["sub", "email", "full_name"])
+def test_malformed_unicode_is_credential_error_or_ignored_metadata(
+    auth_settings: AuthSettings,
+    signing_keys: list[SigningKey],
+    claims: dict[str, object],
+    field: str,
+    malformed: str,
+) -> None:
+    values = {**claims}
+    if field == "full_name":
+        values["user_metadata"] = {"full_name": malformed, "name": "fallback"}
+    else:
+        values[field] = malformed
+    app = protected_app(
+        auth_settings,
+        httpx.MockTransport(
+            lambda _: httpx.Response(200, json={"keys": [signing_keys[0].jwk()]})
+        ),
+    )
+    with TestClient(app, raise_server_exceptions=False) as client:
+        response = client.get(
+            "/test-identity",
+            headers={"Authorization": "Bearer " + signing_keys[0].token(values)},
+        )
+    if field == "sub":
+        assert response.status_code == 401
+        assert response.json()["error"]["code"] == "invalid_token"
+    else:
+        assert response.status_code == 200
+        if field == "email":
+            assert response.json()["email"] is None
+        else:
+            assert response.json()["display_name"] == "fallback"

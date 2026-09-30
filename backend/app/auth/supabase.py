@@ -8,11 +8,13 @@ from app.auth.settings import AuthSettings
 
 
 def _metadata(value: object, limit: int) -> str | None:
-    return (
-        value
-        if isinstance(value, str) and value.strip() and len(value) <= limit
-        else None
-    )
+    if not isinstance(value, str) or not value.strip() or len(value) > limit:
+        return None
+    try:
+        value.encode("utf-8")
+    except UnicodeEncodeError:
+        return None
+    return value
 
 
 class SupabaseIdentityVerifier:
@@ -64,9 +66,7 @@ class SupabaseIdentityVerifier:
             raise AuthenticationError() from None
         subject, audience = claims["sub"], claims["aud"]
         if (
-            not isinstance(subject, str)
-            or not subject.strip()
-            or len(subject) > 255
+            _metadata(subject, 255) is None
             or claims.get("role") != "authenticated"
             or claims.get("is_anonymous") is not False
         ):

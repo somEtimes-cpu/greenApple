@@ -1,5 +1,7 @@
 import asyncio
+import gc
 import json
+import weakref
 
 import httpx
 import jwt
@@ -104,9 +106,11 @@ def test_malformed_eligible_keys_fail(
     asyncio.run(scenario())
 
 
+@pytest.mark.parametrize("ineligible", [False, True])
 def test_cache_rotation_and_failure_expiry(
     auth_settings: AuthSettings,
     signing_keys: list[SigningKey],
+    ineligible: bool,
 ) -> None:
     async def scenario() -> None:
         now = [0.0]
@@ -133,7 +137,7 @@ def test_cache_rotation_and_failure_expiry(
             now[0] = 330
             with pytest.raises(AuthenticationError):
                 await cache.get_key("rsa-a")
-            keys.clear()
+            keys[:] = [{"kty": "oct", "kid": "ignored"}] if ineligible else []
             now[0] = 360
             with pytest.raises(IdentityProviderUnavailable):
                 await cache.get_key("unknown")
@@ -349,7 +353,7 @@ def test_shutdown_cancels_refresh_and_propagates_to_waiters(
     asyncio.run(scenario())
 
 
-def test_fetch_deadline_and_abandoned_failure_are_observed(
+def test_fetch_deadline_is_shared_with_later_waiter(
     auth_settings: AuthSettings,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -386,6 +390,65 @@ def test_fetch_deadline_and_abandoned_failure_are_observed(
             with pytest.raises(IdentityProviderUnavailable):
                 await cache.get_key("rsa-a")
             assert unexpected == []
+            await cache.aclose()
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("unexpected_failure", [False, True])
+def test_abandoned_refresh_failure_is_observed_and_recovers(
+    auth_settings: AuthSettings,
+    signing_keys: list[SigningKey],
+    unexpected_failure: bool,
+) -> None:
+    async def scenario() -> None:
+        now = [0.0]
+        calls = 0
+        entered, release, completed = asyncio.Event(), asyncio.Event(), asyncio.Event()
+        unobserved: list[object] = []
+        refresh_ref: weakref.ReferenceType[asyncio.Task[object]] | None = None
+
+        async def respond(_: httpx.Request) -> httpx.Response:
+            nonlocal calls, refresh_ref
+            calls += 1
+            if calls == 1:
+                current = asyncio.current_task()
+                assert current is not None
+                refresh_ref = weakref.ref(current)
+                entered.set()
+                await release.wait()
+                completed.set()
+                if unexpected_failure:
+                    raise RuntimeError("synthetic defect")
+                raise httpx.ConnectError("synthetic provider outage")
+            return httpx.Response(200, json={"keys": [signing_keys[0].jwk()]})
+
+        loop = asyncio.get_running_loop()
+        loop.set_exception_handler(lambda _, context: unobserved.append(context))
+        async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
+            cache = JwksCache(auth_settings, client, monotonic=lambda: now[0])
+            waiter = asyncio.create_task(cache.get_key("rsa-a"))
+            await entered.wait()
+            waiter.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await waiter
+            del waiter
+            release.set()
+            await completed.wait()
+            # Drain completion callbacks without awaiting/retrieving the refresh.
+            checkpoint: asyncio.Future[None] = loop.create_future()
+            loop.call_soon(checkpoint.set_result, None)
+            await checkpoint
+            gc.collect()
+            assert refresh_ref is not None and refresh_ref() is None
+            assert unobserved == []
+            now[0] = 29
+            with pytest.raises(IdentityProviderUnavailable) as error:
+                await cache.get_key("rsa-a")
+            assert error.value.retry_after_seconds == 1 and calls == 1
+            now[0] = 30
+            assert (await cache.get_key("rsa-a")).key_id == "rsa-a"
+            assert calls == 2
             await cache.aclose()
 
     asyncio.run(scenario())
