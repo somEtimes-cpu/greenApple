@@ -31,12 +31,16 @@ jobs:
       - run: uv sync --frozen --all-packages --group dev
       - run: uv lock --check
       - run: make check-backend
+      - name: Verify packaged timezone rules without platform data
+        run: PYTHONTZPATH="" uv run --frozen --package personal-expense-intelligence-backend pytest backend/tests/test_provisioning_settings.py -v
       - name: Boot API and verify liveness
         env:
           AUTH_PROVIDER: supabase
           AUTH_ISSUER: https://auth.example.invalid/auth/v1
           AUTH_AUDIENCE: authenticated
           AUTH_JWKS_URL: https://auth.example.invalid/auth/v1/.well-known/jwks.json
+          DATABASE_URL: postgresql+psycopg://localhost/pei_ci_test
+          DEFAULT_LEDGER_TIMEZONE: America/Chicago
         shell: bash
         run: |
           set -euo pipefail

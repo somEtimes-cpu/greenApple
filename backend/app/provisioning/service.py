@@ -76,20 +76,30 @@ def _ledger_response(membership: LedgerMembership, ledger: Ledger | None) -> MeL
 def _database_unavailable(error: DBAPIError) -> bool:
     # SQLSTATE is authoritative. No string matching or blanket DBAPI translation.
     state = getattr(error.orig, "sqlstate", None)
-    return isinstance(state, str) and (
-        state.startswith("08")
-        or state
-        in {
-            "55P03",
-            "57014",
-            "40P01",
-            "40001",
-            "57P01",
-            "57P02",
-            "57P03",
-            "53300",
-            "53400",
-        }
+    return (
+        isinstance(state, str)
+        and (
+            state.startswith("08")
+            or state
+            in {
+                "55P03",
+                "57014",
+                "40P01",
+                "40001",
+                "57P01",
+                "57P02",
+                "57P03",
+                "53300",
+                "53400",
+            }
+        )
+        or (
+            state is None
+            and error.connection_invalidated
+            and isinstance(
+                error.orig, (psycopg.OperationalError, psycopg.InterfaceError)
+            )
+        )
     )
 
 

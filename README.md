@@ -39,6 +39,10 @@ export AUTH_PROVIDER=supabase
 export AUTH_ISSUER=https://YOUR_PROJECT.supabase.co/auth/v1
 export AUTH_AUDIENCE=authenticated
 export AUTH_JWKS_URL=https://YOUR_PROJECT.supabase.co/auth/v1/.well-known/jwks.json
+# Also export DATABASE_URL (postgresql+psycopg) and your chosen IANA zone:
+export DEFAULT_LEDGER_TIMEZONE=America/Chicago
+# Apply migrations with DATABASE_URL configured before authenticated use:
+uv run --frozen --package personal-expense-intelligence-backend alembic -c backend/alembic.ini upgrade head
 make dev-backend
 ```
 
@@ -93,15 +97,50 @@ Auth tests use locally signed synthetic RSA/EC JWTs, mocked JWKS HTTP responses,
 controlled clocks and real verification. They need no live Supabase project,
 credentials, network, database or Redis. CI boot uses a synthetic `.invalid`
 issuer for network-independent liveness; it cannot authenticate real users and
-does not disable verification. No product endpoint is protected or added yet;
-PEI-011 provides the reusable dependency, not provisioning or ledger access.
+does not disable verification. `GET /api/v1/me` uses that verifier and provisions
+local state atomically; liveness remains public and connection-free.
 
 The default suite includes SQLite migration smoke tests and skips PostgreSQL
 integration tests unless `PEI_TEST_DATABASE_URL` is exported. For authoritative
 schema verification, point it at an empty disposable local PostgreSQL database
 named `pei_*_test` and rerun `make check-backend`. The fixture refuses suspicious
-targets or populated schemas and applies/downgrades the PEI-010 migration. Never
+targets or populated schemas and applies/downgrades the complete migration chain. Never
 point it at a database containing data to retain.
+
+### `/me` provisioning (PEI-012)
+
+Startup requires `DATABASE_URL` using `postgresql+psycopg` and an explicit valid
+`DEFAULT_LEDGER_TIMEZONE`; no zone is inferred or substituted. Database credentials
+are secrets. The engine connects lazily, so liveness is not database readiness.
+New ledgers use the database USD default. Existing zone/currency values remain.
+
+The authenticated `GET /api/v1/me` returns only local user ID/profile metadata and
+membership-scoped ledger ID/name/role/currency/timezone, with `Cache-Control:
+no-store`. Initial access atomically creates user, Personal ledger, owner membership
+and 21 default categories; repeat calls preserve IDs. Client IDs and profile roles
+are ignored. Existing membership prevents a new Personal ledger in V1; shared or
+ambiguous owned workspaces needing seed repair return 409, without guessed repair.
+
+Authentication errors retain their 400/401/503 contract. Provisioning state conflict
+is 409, recognized database availability failure is 503 with `Retry-After: 1`, and
+unexpected defects are 500. Retry may resolve an unknown COMMIT outcome; no
+compensating deletion occurs. Diagnostics contain fixed outcomes, not identity,
+tokens, parameters or credentials, and are not durable audit events (ADR 0002).
+SQLAlchemy pool and driver connection waits are 5s; local lock/statement limits
+are 5s/10s. These are individual bounds, not a total request deadline.
+
+Pinned runtime `tzdata==2026.4` supplies rules when platform IANA files are absent.
+Verify the installed backend (and later container images) without platform paths:
+
+```sh
+PYTHONTZPATH="" uv run --frozen --package personal-expense-intelligence-backend pytest backend/tests/test_provisioning_settings.py -v
+```
+
+PostgreSQL 17 migration/service/concurrency tests are required acceptance evidence.
+SQLite is only the portable model/migration smoke path. Default CI has no live
+provider or database dependency and does not substitute for PostgreSQL acceptance.
+Use a fresh empty test database for each run; even an owned Alembic version table
+left after downgrade makes a reused database nonempty and is refused.
 
 ### Authentication settings and operations
 

@@ -21,6 +21,14 @@ from app.models import Category, Ledger, LedgerMembership, User
 from app.provisioning.settings import ProvisioningSettings, make_engine
 
 
+@pytest.fixture(autouse=True)
+def synthetic_provisioning_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(
+        "DATABASE_URL", "postgresql+psycopg://localhost/pei_unreachable_test"
+    )
+    monkeypatch.setenv("DEFAULT_LEDGER_TIMEZONE", "America/Chicago")
+
+
 def _checked_test_database_url(raw_url: str) -> str:
     url = make_url(raw_url)
     if (
