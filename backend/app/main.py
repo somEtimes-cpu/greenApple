@@ -12,6 +12,10 @@ from pydantic import BaseModel
 
 from app.auth.http import AuthHTTPError
 from app.auth.jwks import JwksCache
+from app.auth.ledger_http import (
+    LedgerAuthorizationHTTPError,
+    ledger_authorization_error_response,
+)
 from app.auth.settings import AuthSettings
 from app.auth.supabase import SupabaseIdentityVerifier
 from app.provisioning.http import (
@@ -78,6 +82,9 @@ def create_app(
 
     application = FastAPI(title="Personal Expense Intelligence", lifespan=lifespan)
     application.add_exception_handler(AuthHTTPError, me_auth_error_response)
+    application.add_exception_handler(
+        LedgerAuthorizationHTTPError, ledger_authorization_error_response
+    )
     application.add_exception_handler(
         ProvisioningHTTPError, provisioning_error_response
     )

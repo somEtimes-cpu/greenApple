@@ -116,5 +116,7 @@ async def get_external_identity(
 async def auth_error_response(request: Request, exc: Exception) -> JSONResponse:
     error = cast(AuthHTTPError, exc)
     return JSONResponse(
-        error.detail, status_code=error.status_code, headers=error.headers
+        error.detail,
+        status_code=error.status_code,
+        headers={**(error.headers or {}), "Cache-Control": "no-store"},
     )

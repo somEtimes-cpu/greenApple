@@ -64,6 +64,7 @@ def test_raw_bearer_error_contract(
     assert response.json()["error"]["code"] == code
     assert response.json()["error"]["details"] == {}
     assert response.headers["www-authenticate"].startswith("Bearer")
+    assert response.headers["cache-control"] == "no-store"
 
 
 def test_http_identity_lifecycle_and_openapi(
