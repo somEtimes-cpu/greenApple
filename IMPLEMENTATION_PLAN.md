@@ -117,11 +117,22 @@ Acceptance:
 
 ## PEI-013 Ledger authorization dependency
 
-Implement reusable ledger access check.
+Implement the approved reusable ledger access boundary; no product endpoints,
+migrations, membership management or PEI-014+ work. The accepted artifacts are
+[design](docs/superpowers/specs/2026-09-30-pei-013-ledger-authorization-design.md),
+[implementation plan](docs/superpowers/plans/2026-09-30-pei-013-ledger-authorization.md)
+and [ADR 0003](docs/adr/0003-pei-013-authorization-diagnostics.md).
 
 Acceptance:
 - owner accepted;
 - unrelated user denied.
+- explicit viewer/editor/owner requirements enforced at HTTP and core boundaries;
+- fresh committed membership state, read-only transaction completion and
+  non-revealing errors verified against PostgreSQL;
+- later services require context, enforce their own minimum role and scope queries.
+
+Implementation and required validation are complete. Measured acceptance is in
+[PEI-013 validation](docs/validation/pei-013.md). Stop after this ticket.
 
 ## PEI-014 Cross-tenant security test harness
 

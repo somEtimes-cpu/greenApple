@@ -142,6 +142,50 @@ provider or database dependency and does not substitute for PostgreSQL acceptanc
 Use a fresh empty test database for each run; even an owned Alembic version table
 left after downgrade makes a reused database nonempty and is refused.
 
+### Ledger authorization (PEI-013)
+
+Product handlers must declare a minimum role explicitly; `_get_ledger_access`
+is an internal resolver, not the public authorization API:
+
+```python
+access: Annotated[LedgerAccess, Depends(require_ledger_role("editor"))]
+```
+
+The frozen context contains only local `user_id`, `ledger_id`, and stored role.
+The role order is viewer < editor < owner. The dependency verifies the token,
+then resolves the exact subject's local membership in a fresh read-only
+PostgreSQL transaction. It never provisions users, refreshes profiles or seeds
+categories; an unprovisioned identity must explicitly call `/api/v1/me` first.
+Context is returned only after successful transaction completion and Session
+closure. Multiple role dependencies share one resolution within a request,
+never across requests or app instances.
+
+Later services must require this context, check their own minimum role with
+`require_minimum_role`, reject a mismatched ledger ID, and constrain every
+tenant-owned query/write to `access.ledger_id`. Client user IDs, role hints and
+ledger IDs are never permission sources. A saved context is not ongoing
+authority for background work; such work must reauthorize at its own boundary.
+
+Committed membership removal or downgrade applies on the next authorization
+query without a new token or cache expiry. It does not retroactively cancel a
+request already authorized under its statement snapshot. Transaction limits
+are READ COMMITTED / READ ONLY / UTC, 5s lock and 10s statement timeout; these
+settings end with the transaction and do not prevent later `/me` writes.
+
+Authentication keeps its existing 400/401/503 contract. Malformed ledger UUIDs,
+missing ledgers, unrelated users and unprovisioned identities share 404
+`not_found`; an existing member with insufficient role receives 403
+`insufficient_ledger_role`. Recognized database availability errors return 503
+`authorization_unavailable` with `Retry-After: 1`; unexpected defects return 500
+`internal_error`. Dependency errors have empty details and `Cache-Control:
+no-store`. Authorization errors have no Bearer challenge. Private diagnostics
+contain only fixed event/outcome, generated request ID and duration, not context,
+tokens, URLs or exception contents; they are not durable audit events
+([ADR 0003](docs/adr/0003-pei-013-authorization-diagnostics.md)).
+
+PEI-013 introduces no product endpoint; role probes exist only in tests.
+PostgreSQL acceptance evidence is in [pei-013.md](docs/validation/pei-013.md).
+
 ### Authentication settings and operations
 
 The four required variables above are public configuration, not secrets. No
