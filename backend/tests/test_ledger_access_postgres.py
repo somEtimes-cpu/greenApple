@@ -143,6 +143,88 @@ def test_authorization_has_no_persistence_effects(
     assert snapshot(provisioning_engine) == before
 
 
+@pytest.mark.parametrize("pending", [False, True], ids=["empty", "pending-sql"])
+@pytest.mark.parametrize("missing", [False, True], ids=["member", "missing"])
+def test_connection_owned_transaction_is_rejected_untouched(
+    provisioning_engine: Engine,
+    owned_rows: tuple[list[str], list[UUID]],
+    pending: bool,
+    missing: bool,
+) -> None:
+    subject, _, ledger_id = member(provisioning_engine, owned_rows)
+    pending_subject = str(uuid4())
+    owned_rows[0].append(pending_subject)
+    with provisioning_engine.connect() as connection, connection.begin() as transaction:
+        if pending:
+            connection.execute(insert(User).values(auth_subject=pending_subject))
+        with Session(connection) as session:
+            assert not session.in_transaction()
+            operations: list[str] = []
+
+            def sql(*args: Any) -> None:
+                operations.append("sql")
+
+            def lifecycle(*args: Any) -> None:
+                operations.append("transaction-end")
+
+            event.listen(connection, "before_cursor_execute", sql)
+            event.listen(connection, "commit", lifecycle)
+            event.listen(connection, "rollback", lifecycle)
+            try:
+                with pytest.raises(ValueError):
+                    require_ledger_access(
+                        identity=identity(subject),
+                        ledger_id=uuid4() if missing else ledger_id,
+                        minimum_role="viewer",
+                        session=session,
+                        trusted_issuer=ISSUER,
+                    )
+                assert operations == []
+                assert not session.in_transaction() and transaction.is_active
+            finally:
+                event.remove(connection, "before_cursor_execute", sql)
+                event.remove(connection, "commit", lifecycle)
+                event.remove(connection, "rollback", lifecycle)
+        assert transaction.is_active
+        assert (
+            connection.scalar(
+                select(User.id).where(User.auth_subject == pending_subject)
+            )
+            is not None
+        ) == pending
+        assert tuple(
+            connection.exec_driver_sql(
+                "SELECT current_setting('transaction_read_only'), "
+                "current_setting('lock_timeout'), current_setting('statement_timeout')"
+            ).one()
+        ) == ("off", "0", "0")
+        transaction.rollback()
+    with provisioning_engine.connect() as connection:
+        assert (
+            connection.scalar(
+                select(User.id).where(User.auth_subject == pending_subject)
+            )
+            is None
+        )
+
+
+def test_inactive_connection_bound_session_completes_authorization(
+    provisioning_engine: Engine,
+    owned_rows: tuple[list[str], list[UUID]],
+) -> None:
+    subject, _, ledger_id = member(provisioning_engine, owned_rows)
+    with provisioning_engine.connect() as connection, Session(connection) as session:
+        access = require_ledger_access(
+            identity=identity(subject),
+            ledger_id=ledger_id,
+            minimum_role="owner",
+            session=session,
+            trusted_issuer=ISSUER,
+        )
+        assert access.role == "owner"
+        assert not session.in_transaction() and not connection.in_transaction()
+
+
 @pytest.mark.parametrize("state", ["dirty", "deleted", "failed"])
 def test_persistent_or_failed_caller_work_is_untouched(
     provisioning_engine: Engine, owned_rows: tuple[list[str], list[UUID]], state: str

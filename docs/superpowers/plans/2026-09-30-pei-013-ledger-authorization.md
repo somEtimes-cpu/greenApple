@@ -12,7 +12,7 @@
 
 **Baseline:** Accepted PEI-012 at `c5afdbfdd6637f0b2a3df12bd7be5b59ae1c6400`.
 
-**Status:** Approved for sequential implementation of Tasks 1–4. PEI-014+ remains unauthorized.
+**Status:** Tasks 1–4 implemented and validated sequentially; see [acceptance evidence](../../validation/pei-013.md). PEI-014+ remains unauthorized.
 
 **Execution clarifications:** Successful LedgerAccess returns only after confirmed authorization transaction completion; transaction-end failure fails closed. `_get_ledger_access` is an internal shared resolver, not the public authorization API. Product handlers declare explicit `require_ledger_role(...)` dependencies and later services still enforce their minimum role.
 
@@ -78,7 +78,7 @@ they must not become the PEI-014 resource harness.
 - `require_minimum_role(*, access: LedgerAccess, minimum_role: Role) -> None`.
 - `database_unavailable(error: DBAPIError, *, during_acquisition: bool = False) -> bool` in `app.db.errors`; explicit acquisition context, no exception-string matching.
 
-- [ ] **Step 1: Write contract and classification tests.**
+- [x] **Step 1: Write contract and classification tests.**
 
   `test_ledger_access_is_immutable_and_strict` rejects string-coerced UUIDs,
   unknown roles, extra fields, and mutation; valid UUIDs/roles produce exactly
@@ -102,14 +102,14 @@ they must not become the PEI-014 resource harness.
   DBAPI/operational/integrity defects remain false. Keep existing provisioning
   acquisition tests unchanged except necessary imports.
 
-- [ ] **Step 2: Run the focused tests and observe missing-contract failures.**
+- [x] **Step 2: Run the focused tests and observe missing-contract failures.**
 
   Run: `uv run --frozen --package personal-expense-intelligence-backend pytest backend/tests/test_ledger_access.py backend/tests/test_provisioning_postgres.py::test_sqlstate_classification_is_narrow backend/tests/test_provisioning_postgres.py::test_acquisition_without_sqlstate_is_classified_narrowly -v`
 
   Expected red: missing new module/contract or missing intended behavior. These
   cases need no live database or provider; no network failure counts as red.
 
-- [ ] **Step 3: Implement the contract and extract only the existing classification policy.**
+- [x] **Step 3: Implement the contract and extract only the existing classification policy.**
 
   Use one fixed rank mapping and validate requirements rather than supplying
   defaults. Extract PEI-012's SQLSTATE/invalidated-connection predicate plus its
@@ -119,12 +119,12 @@ they must not become the PEI-014 resource harness.
   introduce an exception hierarchy, capability registry, or compatibility shim
   for the old private predicate. No core-query stub is needed yet.
 
-- [ ] **Step 4: Re-run the Step 2 command and verify the matrix/classifier.**
+- [x] **Step 4: Re-run the Step 2 command and verify the matrix/classifier.**
 
   Expected: all selected cases pass; no skipped database proof is claimed.
   Full provisioning regressions run with PostgreSQL in the later gates.
 
-- [ ] **Step 5: Review and commit the coherent contracts change.**
+- [x] **Step 5: Review and commit the coherent contracts change.**
 
   Suggested message: `feat(authz): define ledger access and minimum-role policy`.
 
@@ -140,7 +140,7 @@ they must not become the PEI-014 resource harness.
 Caller creates/closes Session; core rejects unsuitable state and owns only its
 new authorization transaction. It returns no ORM entities or Session.
 
-- [ ] **Step 1: Write precondition, query and PostgreSQL policy tests.**
+- [x] **Step 1: Write precondition, query and PostgreSQL policy tests.**
 
   Pure tests: `test_issuer_and_role_guards_precede_acquisition` and
   `test_active_or_pending_session_is_rejected`. Cover explicit begin without
@@ -188,7 +188,7 @@ new authorization transaction. It returns no ORM entities or Session.
     Simulate impossible row corruption in a narrow test seam, not by changing
     schema constraints. Each owned transaction ends without returning context.
 
-- [ ] **Step 2: Run the focused unit and PostgreSQL tests.**
+- [x] **Step 2: Run the focused unit and PostgreSQL tests.**
 
   Run: `uv run --frozen --package personal-expense-intelligence-backend pytest backend/tests/test_ledger_access.py backend/tests/test_ledger_access_postgres.py -v`
 
@@ -196,7 +196,7 @@ new authorization transaction. It returns no ORM entities or Session.
   database. Missing core behavior is intended red; missing PostgreSQL is an unmet
   prerequisite, and skipped integration cases do not count as red/green evidence.
 
-- [ ] **Step 3: Implement the guarded transaction and joined SELECT.**
+- [x] **Step 3: Implement the guarded transaction and joined SELECT.**
 
   Before beginning, check issuer, required role, `session.in_transaction()` and
   `session.new`/`dirty`/`deleted`; use sanitized ValueError for caller defects.
@@ -221,14 +221,14 @@ new authorization transaction. It returns no ORM entities or Session.
   See [PostgreSQL transaction characteristics](https://www.postgresql.org/docs/17/sql-set-transaction.html)
   and [SQLAlchemy driver SQL](https://docs.sqlalchemy.org/en/20/core/connections.html#sqlalchemy.engine.Connection.exec_driver_sql).
 
-- [ ] **Step 4: Verify PostgreSQL behavior and accepted provisioning regressions.**
+- [x] **Step 4: Verify PostgreSQL behavior and accepted provisioning regressions.**
 
   Run the Step 2 command plus `backend/tests/test_provisioning_postgres.py` with
   the guarded database enabled. All PostgreSQL cases must execute. Confirm
   measured transaction characteristics, pool cleanup and unchanged provisioning
   outcomes; Session configuration or source-text checks alone are insufficient.
 
-- [ ] **Step 5: Review and commit the database boundary.**
+- [x] **Step 5: Review and commit the database boundary.**
 
   Suggested message: `feat(authz): resolve ledger membership in read-only transactions`.
 
@@ -247,7 +247,7 @@ new authorization transaction. It returns no ORM entities or Session.
 - `LedgerAuthorizationHTTPError(HTTPException)` and async `ledger_authorization_error_response(request: Request, exc: Exception) -> JSONResponse` follow the existing scoped-error pattern.
 - Test-local `add_ledger_probes(app: FastAPI) -> None` registers fixed viewer/editor/owner probes and a mixed-requirement probe. No production import or environment switch references it.
 
-- [ ] **Step 1: Write HTTP, input and service-boundary tests.**
+- [x] **Step 1: Write HTTP, input and service-boundary tests.**
 
   Use real signing keys/verifier, fixed clock and MockTransport. Database-backed
   cases use committed test-owned rows and the real runtime engine.
@@ -288,14 +288,14 @@ new authorization transaction. It returns no ORM entities or Session.
     `create_app()` still exposes only baseline product/liveness routes plus
     framework documentation routes. Test probes retain Bearer OpenAPI metadata.
 
-- [ ] **Step 2: Run focused HTTP tests and observe missing dependency/wiring failures.**
+- [x] **Step 2: Run focused HTTP tests and observe missing dependency/wiring failures.**
 
   Run: `uv run --frozen --package personal-expense-intelligence-backend pytest backend/tests/test_ledger_access_http.py backend/tests/test_auth_http.py -v`
 
   Valid authorization cases require real PostgreSQL; authentication/pre-parse
   rejection remains connection-free. Do not override the verifier to get green.
 
-- [ ] **Step 3: Implement the adapter and scoped handlers.**
+- [x] **Step 3: Implement the adapter and scoped handlers.**
 
   Use raw path text to avoid reflected framework UUID errors. After PEI-011
   supplies identity, guard issuer and enforce the approved 36-character UUID
@@ -315,14 +315,14 @@ new authorization transaction. It returns no ORM entities or Session.
   response; the existing `/me` wrapper may remain, with its behavior unchanged.
   Do not refactor the verifier, lifespan, engine names or unrelated handlers.
 
-- [ ] **Step 4: Verify the HTTP boundary and accepted auth/provisioning behavior.**
+- [x] **Step 4: Verify the HTTP boundary and accepted auth/provisioning behavior.**
 
   Run the Step 2 command plus `backend/tests/test_me_http.py` and
   `backend/tests/test_health.py` with PostgreSQL enabled. Expected: all cases
   execute, exact error/privacy assertions pass, `/me` contract remains stable,
   and liveness needs no database connection.
 
-- [ ] **Step 5: Review and commit the reusable dependency.**
+- [x] **Step 5: Review and commit the reusable dependency.**
 
   Suggested message: `feat(authz): add ledger dependency and private denial responses`.
 
@@ -340,7 +340,7 @@ new authorization transaction. It returns no ORM entities or Session.
 baseline signing, guarded database and owned-row fixtures. Use stdlib threading
 events/futures and separate connections; no production synchronization hooks.
 
-- [ ] **Step 1: Write deterministic freshness and isolation tests.**
+- [x] **Step 1: Write deterministic freshness and isolation tests.**
 
   | Test | Required order and result |
   |---|---|
@@ -358,14 +358,14 @@ events/futures and separate connections; no production synchronization hooks.
   No pytest-xdist or concurrent migration/cleanup against the shared guarded
   schema. Observe fresh committed state through independent connections.
 
-- [ ] **Step 2: Run these cases against real PostgreSQL.**
+- [x] **Step 2: Run these cases against real PostgreSQL.**
 
   Run: `uv run --frozen --package personal-expense-intelligence-backend pytest backend/tests/test_ledger_access_concurrency_postgres.py -v`
 
   Every case must execute. Correct earlier code may already pass; do not break
   it to manufacture red or weaken a deterministic gate to conceal a failure.
 
-- [ ] **Step 3: Fix exposed defects and document the implemented boundary.**
+- [x] **Step 3: Fix exposed defects and document the implemented boundary.**
 
   Keep approved transaction/role/error semantics. README documents usage,
   mandatory service context and ledger scoping, no provisioning inside the
@@ -374,7 +374,7 @@ events/futures and separate connections; no production synchronization hooks.
   complete only after the next step passes. Do not build future resource APIs,
   membership administration, or PEI-014 fixtures to demonstrate these rules.
 
-- [ ] **Step 4: Run final acceptance gates and record measured evidence.**
+- [x] **Step 4: Run final acceptance gates and record measured evidence.**
 
   With `PEI_TEST_DATABASE_URL` set to a fresh guarded disposable database:
 
@@ -396,7 +396,7 @@ events/futures and separate connections; no production synchronization hooks.
   No dependency or migration changes are expected; no CI infrastructure change
   is needed. Repeat broad checks only for a new change/failure/unresolved concern.
 
-- [ ] **Step 5: Review the baseline diff and commit verified evidence.**
+- [x] **Step 5: Review the baseline diff and commit verified evidence.**
 
   Compare to `c5afdbfdd6637f0b2a3df12bd7be5b59ae1c6400`. Confirm only the approved
   dependency/contracts, narrow shared predicate/imports, scoped error wiring,
@@ -406,12 +406,8 @@ events/futures and separate connections; no production synchronization hooks.
 
 ## Review and execution boundary
 
-This plan is ready for user review. The design and ADR are approved; no design
-decision requires reauthorization. No task checkbox is complete and no runtime,
-migration or PostgreSQL test was executed while writing this document.
-
-The current instruction explicitly withholds implementation authorization.
-Execution method can be selected at that later handoff; sequential native
-execution fits these four dependent tasks. The skill header does not authorize
-agent delegation or coding now. Preserve the approved artifacts when isolating
-the later implementation branch and stop after PEI-013 acceptance.
+The user authorized Tasks 1–4 with the transaction-completion and internal-resolver
+clarifications above. All tasks have been executed sequentially on the PEI-013
+branch, and PostgreSQL acceptance plus lint/type/lock checks are recorded in the
+linked validation document. The design and ADR remain the approved contracts.
+No PEI-014+ implementation is authorized.

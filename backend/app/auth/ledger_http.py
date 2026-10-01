@@ -59,7 +59,7 @@ def _error(error: Exception, started: float) -> LedgerAuthorizationHTTPError:
             "internal_error",
         )
     try:
-        logger.info(
+        logger.warning(
             json.dumps(
                 {
                     "event": "ledger_authorization",

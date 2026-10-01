@@ -159,6 +159,8 @@ categories; an unprovisioned identity must explicitly call `/api/v1/me` first.
 Context is returned only after successful transaction completion and Session
 closure. Multiple role dependencies share one resolution within a request,
 never across requests or app instances.
+Direct core callers must supply an inactive, clean Session; an existing
+transaction on a bound Connection is also rejected without touching caller work.
 
 Later services must require this context, check their own minimum role with
 `require_minimum_role`, reject a mismatched ledger ID, and constrain every
@@ -179,7 +181,8 @@ missing ledgers, unrelated users and unprovisioned identities share 404
 `authorization_unavailable` with `Retry-After: 1`; unexpected defects return 500
 `internal_error`. Dependency errors have empty details and `Cache-Control:
 no-store`. Authorization errors have no Bearer challenge. Private diagnostics
-contain only fixed event/outcome, generated request ID and duration, not context,
+emit at WARNING under normal server logging and contain only fixed event/outcome,
+generated request ID and duration, not context,
 tokens, URLs or exception contents; they are not durable audit events
 ([ADR 0003](docs/adr/0003-pei-013-authorization-diagnostics.md)).
 

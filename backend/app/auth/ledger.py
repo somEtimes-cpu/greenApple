@@ -2,7 +2,7 @@ from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import select
+from sqlalchemy import Connection, select
 from sqlalchemy.exc import DBAPIError, TimeoutError
 from sqlalchemy.orm import Session
 
@@ -57,6 +57,9 @@ def require_ledger_access(
     _validate_minimum_role(minimum_role)
     if session.in_transaction() or session.new or session.dirty or session.deleted:
         raise ValueError("Authorization requires an inactive, clean session")
+    bind = session.get_bind()
+    if isinstance(bind, Connection) and bind.in_transaction():
+        raise ValueError("Authorization requires an inactive bound connection")
     try:
         with session.begin():
             try:

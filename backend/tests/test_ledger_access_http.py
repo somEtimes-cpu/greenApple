@@ -2,6 +2,8 @@ import asyncio
 import base64
 import json
 import logging
+import subprocess
+import sys
 from collections.abc import Callable, Iterator
 from itertools import product
 from typing import Annotated, Any, cast
@@ -569,9 +571,47 @@ def test_logging_failure_never_grants_and_allows_emit_nothing(
     def broken_log(*args: Any, **kwargs: Any) -> None:
         raise RuntimeError("log-sentinel")
 
-    monkeypatch.setattr(ledger_http.logger, "info", broken_log)
+    monkeypatch.setattr(ledger_http.logger, "warning", broken_log)
     response = client.get(f"/_test/ledgers/{uuid4()}/viewer", headers=headers)
     assert response.status_code == 404 and response.json() == NOT_FOUND
+
+
+def test_denial_diagnostics_emit_under_default_server_logging() -> None:
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            """
+import time
+from uvicorn import Config
+from app.auth.ledger import (
+    LedgerNotFound, InsufficientLedgerRole, LedgerAuthorizationUnavailable,
+)
+from app.auth.ledger_http import _error
+Config('app.main:app')
+for error in (LedgerNotFound(), InsufficientLedgerRole(),
+              LedgerAuthorizationUnavailable(), RuntimeError('private-sentinel')):
+    _error(error, time.monotonic())
+""",
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=10,
+    )
+    events = [json.loads(line) for line in result.stderr.splitlines()]
+    assert [event["outcome"] for event in events] == [
+        "not_found",
+        "insufficient_role",
+        "unavailable",
+        "internal_error",
+    ]
+    for diagnostic in events:
+        assert set(diagnostic) == {"event", "outcome", "request_id", "duration_ms"}
+        assert diagnostic["event"] == "ledger_authorization"
+        UUID(diagnostic["request_id"])
+        assert diagnostic["duration_ms"] >= 0
+    assert result.stdout == "" and "private-sentinel" not in result.stderr
 
 
 def test_cancellation_is_not_internal_error(
