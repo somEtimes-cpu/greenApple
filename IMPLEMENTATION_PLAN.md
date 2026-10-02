@@ -136,10 +136,28 @@ Implementation and required validation are complete. Measured acceptance is in
 
 ## PEI-014 Cross-tenant security test harness
 
-Create fixtures for User A/Ledger A and User B/Ledger B.
+Create reusable, scenario-owned User A/Ledger A and User B/Ledger B fixtures,
+optional shared-ledger roles, real-JWT HTTP helpers and exact response/ID checks.
+Direct committed setup is the default; real `/me` setup is explicitly opt-in.
+This ticket changes tests and documentation only.
 
 Acceptance:
-- reusable helper exists for later endpoint tests.
+- exact creation-key cleanup preserves borrowed/unrelated data and fails closed
+  on unexpected unowned references;
+- real verification/membership tests cover private A/B denials, literal roles,
+  same-token committed freshness and test-local SQL-scoping sensitivity;
+- UUID-like whole JSON scalars are normalized without arbitrary substring scans;
+- generic success assertions are cache-neutral; probe/error policies remain explicit;
+- every later resource supplies the applicable [design §10 isolation proofs](docs/superpowers/specs/2026-10-01-pei-014-cross-tenant-authorization-test-harness-design.md#10-required-pattern-for-every-future-resource-ticket),
+  including foreign child IDs under an authorized ledger and denied side effects;
+- authoritative PostgreSQL acceptance has zero required skips, with lint/type checks.
+
+Implemented and validated on 2026-10-01 against accepted PEI-013. Artifacts:
+[design](docs/superpowers/specs/2026-10-01-pei-014-cross-tenant-authorization-test-harness-design.md),
+[completed plan](docs/superpowers/plans/2026-10-01-pei-014-cross-tenant-authorization-test-harness.md),
+[author guide](docs/testing/tenant-isolation.md), and
+[validation](docs/validation/pei-014.md). This is not isolation proof for future
+product APIs. No production, schema, configuration or PEI-015+ work is included.
 
 ## PEI-015 Frontend login/session
 

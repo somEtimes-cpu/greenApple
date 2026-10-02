@@ -102,3 +102,7 @@ Build the financial/evidence model and authorization boundaries first. The first
 12. optional external reconciliation
 
 See `IMPLEMENTATION_PLAN.md` for concrete tickets.
+
+For every new tenant-owned resource, use the [tenant isolation author guide](docs/testing/tenant-isolation.md)
+and supply that resource's own authorization, SQL-scoping and side-effect proofs.
+The PEI-014 harness does not count as coverage for future APIs.

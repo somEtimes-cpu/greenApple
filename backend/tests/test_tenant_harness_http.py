@@ -1,18 +1,23 @@
 import json
 import logging
+import sys
 from collections.abc import Callable
-from contextlib import AbstractContextManager
-from typing import Any, cast
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import AbstractContextManager, ExitStack
+from threading import Event
+from typing import Annotated, Any, cast
 from uuid import uuid4
 
 import pytest
 from conftest import SigningKey
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI, Response
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, delete, event, insert, select
+from sqlalchemy import Engine, create_engine, delete, event, insert, select, update
+from sqlalchemy.orm import Session
 from tenant_support import (
     TenantScenario,
     assert_api_error,
+    assert_exact_ids,
     assert_insufficient_role,
     assert_no_foreign_ids,
     assert_no_private_values,
@@ -28,7 +33,8 @@ from test_tenant_harness_postgres import pair_rows
 
 from app.auth import ledger_http
 from app.auth.identity import AuthenticationError
-from app.auth.ledger import Role
+from app.auth.ledger import LedgerAccess, Role, require_minimum_role
+from app.auth.ledger_http import require_ledger_role
 from app.categories import DEFAULT_CATEGORIES
 from app.main import create_app
 from app.models import Category, Ledger, LedgerMembership, User
@@ -37,6 +43,30 @@ from app.provisioning.service import MeResponse
 ScenarioFactory = Callable[[], AbstractContextManager[TenantScenario]]
 ClientFactory = Callable[..., AbstractContextManager[TestClient]]
 TokenFactory = Callable[..., str]
+
+
+def _witness_rows(*, engine: Engine, access: LedgerAccess) -> list[dict[str, str]]:
+    require_minimum_role(access=access, minimum_role="viewer")
+    with Session(engine) as session:
+        return [
+            {"id": str(row.id), "ledger_id": str(row.ledger_id)}
+            for row in session.execute(
+                select(Category.id, Category.ledger_id).where(
+                    Category.ledger_id == access.ledger_id
+                )
+            )
+        ]
+
+
+def _add_witness_probe(app: FastAPI) -> None:
+    @app.get("/_test/ledgers/{ledger_id}/witness")
+    def witness(
+        response: Response,
+        access: Annotated[LedgerAccess, Depends(require_ledger_role("viewer"))],
+    ) -> list[dict[str, str]]:
+        rows = _witness_rows(engine=app.state.provisioning_engine, access=access)
+        response.headers["Cache-Control"] = "no-store"
+        return rows
 
 
 def test_signed_ab_matrix_and_colliding_metadata(
@@ -725,3 +755,231 @@ def test_me_setup_rejects_wrong_database_and_reserved_subject_collision(
             with pytest.raises(ValueError, match="already exists"):
                 scenario.commit_personal_via_me(client, token_for=token_for)
         assert pair_rows(scenario.engine, pair) == before
+
+
+def test_revocation_and_role_changes_use_same_token(
+    tenant_scenario: ScenarioFactory,
+    tenant_client: ClientFactory,
+    token_for: TokenFactory,
+) -> None:
+    with tenant_scenario() as independent, tenant_scenario() as scenario:
+        unrelated = independent.commit_pair(shared_roles=("viewer", "editor"))
+        before = pair_rows(independent.engine, unrelated)
+        pair = scenario.commit_pair(shared_roles=("owner", "editor"))
+        assert pair.shared_ledger_id is not None
+        headers = auth_headers(token_for(subject=pair.a.subject))
+        with tenant_client(attach_routes=add_ledger_probes) as client:
+            personal = ledger_path(pair.a.ledger_id, "viewer", prefix="/_test/ledgers")
+            assert_valid_access(
+                client.get(personal, headers=headers), expected_status=200
+            )
+            scenario.commit_membership_removal(
+                user_id=pair.a.user_id, ledger_id=pair.a.ledger_id
+            )
+            assert_private_not_found(client.get(personal, headers=headers))
+            for role, elevated_status in (
+                ("owner", 200),
+                ("viewer", 403),
+                ("editor", 200),
+                ("owner", 200),
+            ):
+                scenario.commit_role_change(
+                    user_id=pair.a.user_id,
+                    ledger_id=pair.shared_ledger_id,
+                    role=cast(Role, role),
+                )
+                read = client.get(
+                    ledger_path(
+                        pair.shared_ledger_id, "viewer", prefix="/_test/ledgers"
+                    ),
+                    headers=headers,
+                )
+                assert_valid_access(read, expected_status=200)
+                assert read.json()["role"] == role
+                elevated = client.get(
+                    ledger_path(
+                        pair.shared_ledger_id, "editor", prefix="/_test/ledgers"
+                    ),
+                    headers=headers,
+                )
+                if elevated_status == 403:
+                    assert_insufficient_role(elevated)
+                else:
+                    assert_valid_access(elevated, expected_status=200)
+                for ledger_id, minimum, expected_role in (
+                    (pair.b.ledger_id, "owner", "owner"),
+                    (pair.shared_ledger_id, "editor", "editor"),
+                ):
+                    other = client.get(
+                        ledger_path(ledger_id, minimum, prefix="/_test/ledgers"),
+                        headers=auth_headers(token_for(subject=pair.b.subject)),
+                    )
+                    assert_valid_access(other, expected_status=200)
+                    assert other.json()["role"] == expected_role
+        assert pair_rows(independent.engine, unrelated) == before
+
+
+def test_two_client_instances_have_independent_state(
+    tenant_scenario: ScenarioFactory,
+    tenant_client: ClientFactory,
+    token_for: TokenFactory,
+) -> None:
+    with tenant_scenario() as scenario, ExitStack() as stack:
+        pair = scenario.commit_pair()
+        clients = [
+            stack.enter_context(tenant_client(attach_routes=add_ledger_probes))
+            for _ in range(2)
+        ]
+        apps = [cast(FastAPI, client.app) for client in clients]
+        assert (
+            apps[0].state.provisioning_engine is not apps[1].state.provisioning_engine
+        )
+        assert apps[0].state.identity_verifier is not apps[1].state.identity_verifier
+        headers = auth_headers(token_for(subject=pair.a.subject))
+        path = ledger_path(pair.a.ledger_id, "editor", prefix="/_test/ledgers")
+        for client in clients:
+            assert_valid_access(client.get(path, headers=headers), expected_status=200)
+        scenario.commit_role_change(
+            user_id=pair.a.user_id, ledger_id=pair.a.ledger_id, role="viewer"
+        )
+        for client in clients:
+            assert_insufficient_role(client.get(path, headers=headers))
+            assert_valid_access(
+                client.get(
+                    ledger_path(pair.a.ledger_id, "viewer", prefix="/_test/ledgers"),
+                    headers=headers,
+                ),
+                expected_status=200,
+            )
+
+
+def test_uncommitted_change_is_not_committed_visibility(
+    tenant_scenario: ScenarioFactory,
+    tenant_client: ClientFactory,
+    token_for: TokenFactory,
+) -> None:
+    with (
+        tenant_scenario() as scenario,
+        tenant_client(attach_routes=add_ledger_probes) as client,
+    ):
+        pair = scenario.commit_pair()
+        headers = auth_headers(token_for(subject=pair.a.subject))
+        path = ledger_path(pair.a.ledger_id, "editor", prefix="/_test/ledgers")
+        staged, release = Event(), Event()
+
+        def change_role() -> None:
+            with scenario.engine.begin() as connection:
+                changed = connection.execute(
+                    update(LedgerMembership)
+                    .where(
+                        LedgerMembership.user_id == pair.a.user_id,
+                        LedgerMembership.ledger_id == pair.a.ledger_id,
+                    )
+                    .values(role="viewer")
+                )
+                assert changed.rowcount == 1
+                staged.set()
+                assert release.wait(15), "Worker release gate timed out"
+
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            future = pool.submit(change_role)
+            try:
+                assert staged.wait(15), "Worker staging gate timed out"
+                with scenario.engine.connect() as observer:
+                    assert (
+                        observer.scalar(
+                            select(LedgerMembership.role).where(
+                                LedgerMembership.user_id == pair.a.user_id,
+                                LedgerMembership.ledger_id == pair.a.ledger_id,
+                            )
+                        )
+                        == "owner"
+                    )
+                assert_valid_access(
+                    client.get(path, headers=headers), expected_status=200
+                )
+                release.set()
+                future.result(timeout=15)
+                assert_insufficient_role(client.get(path, headers=headers))
+                with scenario.engine.connect() as observer:
+                    assert (
+                        observer.scalar(
+                            select(LedgerMembership.role).where(
+                                LedgerMembership.user_id == pair.a.user_id,
+                                LedgerMembership.ledger_id == pair.a.ledger_id,
+                            )
+                        )
+                        == "viewer"
+                    )
+            finally:
+                release.set()
+                future.result(timeout=15)
+
+
+def test_scope_assertions_detect_missing_ledger_predicate(
+    tenant_scenario: ScenarioFactory,
+    tenant_client: ClientFactory,
+    token_for: TokenFactory,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    with tenant_scenario() as scenario:
+        pair = scenario.commit_pair()
+        with scenario.engine.begin() as connection:
+            a_id = scenario.insert_category(
+                connection,
+                ledger_id=pair.a.ledger_id,
+                name="Same witness",
+                direction_scope="both",
+            )
+            b_id = scenario.insert_category(
+                connection,
+                ledger_id=pair.b.ledger_id,
+                name="Same witness",
+                direction_scope="both",
+            )
+        with tenant_client(attach_routes=_add_witness_probe) as client:
+            for actor, own_id, foreign in ((pair.a, a_id, b_id), (pair.b, b_id, a_id)):
+                response = client.get(
+                    ledger_path(actor.ledger_id, "witness", prefix="/_test/ledgers"),
+                    headers=auth_headers(token_for(subject=actor.subject)),
+                )
+                assert_valid_access(response, expected_status=200)
+                assert response.headers["cache-control"] == "no-store"
+                assert_exact_ids(
+                    [row["id"] for row in response.json()], expected=[own_id]
+                )
+                assert_no_foreign_ids(response.json(), forbidden=[foreign])
+
+            def unscoped(
+                *, engine: Engine, access: LedgerAccess
+            ) -> list[dict[str, str]]:
+                require_minimum_role(access=access, minimum_role="viewer")
+                with Session(engine) as session:
+                    return [
+                        {"id": str(row.id), "ledger_id": str(row.ledger_id)}
+                        for row in session.execute(
+                            select(Category.id, Category.ledger_id)
+                        )
+                    ]
+
+            path = ledger_path(pair.a.ledger_id, "witness", prefix="/_test/ledgers")
+            headers = auth_headers(token_for(subject=pair.a.subject))
+            with monkeypatch.context() as patch:
+                patch.setattr(sys.modules[__name__], "_witness_rows", unscoped)
+                leaked = client.get(path, headers=headers)
+                assert_valid_access(leaked, expected_status=200)
+                assert str(b_id) in [row["id"] for row in leaked.json()]
+                with pytest.raises(
+                    AssertionError, match="ID set or cardinality mismatch"
+                ):
+                    assert_exact_ids(
+                        [row["id"] for row in leaked.json()], expected=[a_id]
+                    )
+                with pytest.raises(AssertionError, match="Forbidden scalar ID"):
+                    assert_no_foreign_ids(
+                        leaked.json(), forbidden=[b_id, pair.b.ledger_id]
+                    )
+            restored = client.get(path, headers=headers)
+            assert_valid_access(restored, expected_status=200)
+            assert_exact_ids([row["id"] for row in restored.json()], expected=[a_id])
+            assert_no_foreign_ids(restored.json(), forbidden=[b_id, pair.b.ledger_id])
