@@ -1,6 +1,7 @@
 import json
 import logging
 import sys
+import traceback
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import AbstractContextManager, ExitStack
@@ -8,6 +9,7 @@ from threading import Event
 from typing import Annotated, Any, cast
 from uuid import uuid4
 
+import httpx
 import pytest
 from conftest import SigningKey
 from fastapi import Depends, FastAPI, Response
@@ -15,6 +17,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import Engine, create_engine, delete, event, insert, select, update
 from sqlalchemy.orm import Session
 from tenant_support import (
+    Tenant,
     TenantScenario,
     assert_api_error,
     assert_exact_ids,
@@ -620,6 +623,89 @@ def test_me_setup_captures_rows_after_response_loss(
                         select(Ledger.id).where(Ledger.id == graph.ledgers[0].id)
                     )
                     == graph.ledgers[0].id
+                )
+        with independent.engine.connect() as observer:
+            assert (
+                observer.scalar(select(User.id).where(User.id == graph.user.id)) is None
+            )
+            assert (
+                observer.scalar(
+                    select(Ledger.id).where(Ledger.id == graph.ledgers[0].id)
+                )
+                is None
+            )
+            assert (
+                observer.scalars(
+                    select(Category.id).where(Category.ledger_id == graph.ledgers[0].id)
+                ).all()
+                == []
+            )
+        assert pair_rows(independent.engine, pair) == before
+
+
+@pytest.mark.parametrize("malformation", ["uuid", "json", "extra-field"])
+@pytest.mark.parametrize("observation_failed", [False, True])
+def test_me_validation_failure_is_sanitized_and_owned_rows_are_cleaned(
+    tenant_scenario: ScenarioFactory,
+    tenant_client: ClientFactory,
+    token_for: TokenFactory,
+    monkeypatch: pytest.MonkeyPatch,
+    malformation: str,
+    observation_failed: bool,
+) -> None:
+    with tenant_scenario() as independent:
+        pair = independent.commit_pair()
+        before = pair_rows(independent.engine, pair)
+        graphs: list[MeResponse] = []
+        with tenant_scenario() as scenario, tenant_client() as client:
+            original_get = client.get
+            original_capture = scenario._capture_reserved
+
+            def malformed_response(*args: Any, **kwargs: Any) -> httpx.Response:
+                response = original_get(*args, **kwargs)
+                assert_valid_access(response, expected_status=200)
+                assert response.headers["cache-control"] == "no-store"
+                graph = MeResponse.model_validate_json(response.content)
+                graphs.append(graph)
+                body = response.json()
+                if malformation == "uuid":
+                    body["user"]["id"] = str(graph.user.id) + "!"
+                elif malformation == "extra-field":
+                    body["private"] = str(graph.user.id)
+                else:
+                    return httpx.Response(
+                        200,
+                        content=(
+                            '{"private":"' + str(graph.user.id) + '",invalid'
+                        ).encode(),
+                        headers={"Cache-Control": "no-store"},
+                    )
+                return httpx.Response(
+                    200, json=body, headers={"Cache-Control": "no-store"}
+                )
+
+            def fail_after_capture(subject: str) -> Tenant | None:
+                original_capture(subject)
+                raise RuntimeError("private-reconciliation-sentinel")
+
+            with monkeypatch.context() as patch:
+                patch.setattr(client, "get", malformed_response)
+                if observation_failed:
+                    patch.setattr(scenario, "_capture_reserved", fail_after_capture)
+                with pytest.raises(Exception) as failure:
+                    scenario.commit_personal_via_me(client, token_for=token_for)
+            assert len(graphs) == 1
+            graph = graphs[0]
+            rendered = "".join(traceback.format_exception(failure.value))
+            assert str(graph.user.id) not in rendered
+            assert "private-reconciliation-sentinel" not in rendered
+            assert isinstance(failure.value, AssertionError)
+            assert failure.value.__cause__ is None
+            assert failure.value.__context__ is None
+            with independent.engine.connect() as observer:
+                assert (
+                    observer.scalar(select(User.id).where(User.id == graph.user.id))
+                    == graph.user.id
                 )
         with independent.engine.connect() as observer:
             assert (

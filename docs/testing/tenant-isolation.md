@@ -70,6 +70,8 @@ Direct committed setup is the default. Only provisioning-dependent tests call
 reserves a fresh subject, checks client/scenario database agreement, executes
 real `/me`, then observes and records only that new private graph's exact keys.
 Request failure remains failure, even if reconciliation finds committed rows.
+Malformed `/me` responses produce a fixed sanitized failure after reconciliation,
+without retaining payload-bearing exception causes or contexts in that failure.
 Do not share that reserved subject or mutate its graph until capture completes.
 Ambiguous ownership or unavailable observation fails closed, without guessing.
 The response-loss regression is cleanup sensitivity, not a replacement for

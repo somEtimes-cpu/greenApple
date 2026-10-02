@@ -8,6 +8,7 @@ from uuid import UUID, uuid4
 import httpx
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from pydantic import ValidationError
 from sqlalchemy import Connection, Engine, delete, event, insert, select, tuple_, update
 from sqlalchemy.engine import ExceptionContext, ExecutionContext, RootTransaction
 from sqlalchemy.sql.elements import (
@@ -313,6 +314,7 @@ class TenantScenario:
                 raise ValueError("Reserved subject already exists")
         self._reserved_subjects.add(subject)
         try:
+            result: MeResponse | None = None
             try:
                 response = client.get(
                     "/api/v1/me", headers=auth_headers(token_for(subject=subject))
@@ -320,13 +322,23 @@ class TenantScenario:
                 assert_valid_access(response, expected_status=200)
                 assert response.headers.get("cache-control") == "no-store"
                 result = MeResponse.model_validate_json(response.content)
+            except ValidationError:
+                # Reconcile first; report outside the payload-bearing exception.
+                pass
             except BaseException as request_error:
                 try:
                     self._capture_reserved(subject)
                 except Exception as observation_error:
                     raise request_error from observation_error
                 raise
-            actor = self._capture_reserved(subject)
+            actor = None
+            try:
+                actor = self._capture_reserved(subject)
+            except Exception:
+                if result is not None:
+                    raise
+            if result is None:
+                raise AssertionError("Invalid provisioning response") from None
             if (
                 actor is None
                 or result.user.id != actor.user_id

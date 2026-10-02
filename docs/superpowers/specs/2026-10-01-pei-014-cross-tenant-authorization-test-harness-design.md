@@ -207,7 +207,10 @@ its token through the normal signing helper, and calls the real `/me` route.
 No ordinary request helper calls `/me` on its caller's behalf.
 It accepts a harness client connected to the same guarded database and requires
 the accepted 200 response contract. A failed request remains a test failure even
-if subsequent ownership reconciliation finds committed rows.
+if subsequent ownership reconciliation finds committed rows. Malformed response
+validation becomes a fixed sanitized failure after reconciliation; do not expose
+Pydantic inputs or payload-bearing exception causes/contexts, including when
+reconciliation itself fails.
 
 Because `/me` generates IDs server-side, this helper has one bounded ownership
 discovery phase. Before permitting any sharing or other mutations, an independent

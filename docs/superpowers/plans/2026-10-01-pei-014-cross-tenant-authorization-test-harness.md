@@ -375,6 +375,8 @@ actor-bound client, token cache, resource protocol, or expected-policy function.
   entry point so UUID strings remain compatible with strict response models.
   Always reconcile afterward using a new observer connection, including when
   the request or response validation raises. Do not rerun `/me` as recovery.
+  Response validation failures must become a fixed sanitized failure without
+  payload-bearing exception chaining, including if reconciliation also fails.
 
   On no user row, capture nothing. Otherwise require one initial owner membership
   and one private ledger, no other member of that ledger, and its exact category
