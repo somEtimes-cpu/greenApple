@@ -1,3 +1,4 @@
+import copy
 import json
 import os
 from collections.abc import Callable, Iterator
@@ -8,10 +9,13 @@ from pathlib import Path
 from typing import Self
 from uuid import UUID, uuid4
 
+import httpx
 import jwt
 import pytest
 from alembic.config import Config
 from cryptography.hazmat.primitives.asymmetric import ec, rsa
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 from pydantic import SecretStr
 from sqlalchemy import Connection, Engine, create_engine, delete, select, text
 from sqlalchemy.engine import make_url
@@ -19,6 +23,7 @@ from tenant_support import TenantScenario
 
 from alembic import command
 from app.auth.settings import AuthSettings
+from app.main import create_app
 from app.models import Category, Ledger, LedgerMembership, User
 from app.provisioning.settings import ProvisioningSettings, make_engine
 
@@ -221,3 +226,49 @@ def tenant_scenario(
             owned.cleanup()
 
     return scenario
+
+
+@pytest.fixture
+def token_for(
+    claims: dict[str, object],
+    signing_keys: list[SigningKey],
+) -> Callable[..., str]:
+    def token(
+        *, subject: str, email: str | None = None, display_name: str | None = None
+    ) -> str:
+        payload = copy.deepcopy(claims)
+        payload["sub"] = subject
+        payload.pop("email", None)
+        payload.pop("user_metadata", None)
+        if email is not None:
+            payload["email"] = email
+        if display_name is not None:
+            payload["user_metadata"] = {"full_name": display_name}
+        return signing_keys[0].token(payload)
+
+    return token
+
+
+@pytest.fixture
+def tenant_client(
+    auth_settings: AuthSettings,
+    provisioning_settings: ProvisioningSettings,
+    signing_keys: list[SigningKey],
+) -> Callable[..., AbstractContextManager[TestClient]]:
+    @contextmanager
+    def client(
+        *, attach_routes: Callable[[FastAPI], None] | None = None
+    ) -> Iterator[TestClient]:
+        app = create_app(
+            auth_settings=auth_settings,
+            provisioning_settings=provisioning_settings,
+            auth_transport=httpx.MockTransport(
+                lambda _: httpx.Response(200, json={"keys": [signing_keys[0].jwk()]})
+            ),
+        )
+        if attach_routes is not None:
+            attach_routes(app)
+        with TestClient(app) as running:
+            yield running
+
+    return client

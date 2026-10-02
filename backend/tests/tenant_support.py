@@ -1,9 +1,15 @@
+from collections.abc import Collection, Iterable, Iterator
 from dataclasses import dataclass
-from typing import Literal
+from typing import Literal, cast
+from urllib.parse import quote
 from uuid import UUID, uuid4
 
+import httpx
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 from sqlalchemy import Connection, Engine, delete, insert, tuple_, update
 
+from app.auth.identity import ExternalIdentity, IdentityVerifier
 from app.auth.ledger import Role
 from app.models import Category, Ledger, LedgerMembership, User
 
@@ -205,3 +211,136 @@ class TenantScenario:
         self._memberships.clear()
         self._ledgers.clear()
         self._users.clear()
+
+
+def auth_headers(token: str) -> dict[str, str]:
+    return {"Authorization": "Bearer " + token}
+
+
+def ledger_path(
+    ledger_id: UUID | str, suffix: str, *, prefix: str = "/api/v1/ledgers"
+) -> str:
+    return f"{prefix}/{quote(str(ledger_id), safe='')}/{suffix}"
+
+
+def verify_token(client: TestClient, *, token: str) -> ExternalIdentity:
+    if client.portal is None:
+        raise ValueError("Client lifespan is not running")
+    verifier = cast(IdentityVerifier, cast(FastAPI, client.app).state.identity_verifier)
+    return client.portal.call(verifier.verify, token)
+
+
+def assert_valid_access(response: httpx.Response, *, expected_status: int) -> None:
+    if (
+        not 200 <= expected_status < 300
+        or response.status_code != expected_status
+        or "www-authenticate" in response.headers
+    ):
+        raise AssertionError("Success response contract mismatch")
+
+
+def assert_api_error(
+    response: httpx.Response,
+    *,
+    status: int,
+    code: str,
+    message: str,
+    challenge: str | None = None,
+    retry_after: str | None = None,
+) -> None:
+    try:
+        body = response.json()
+    except ValueError:
+        raise AssertionError("Error response JSON mismatch") from None
+    if (
+        response.status_code != status
+        or body != {"error": {"code": code, "message": message, "details": {}}}
+        or response.headers.get("content-type", "").split(";")[0].strip().lower()
+        != "application/json"
+        or response.headers.get("cache-control") != "no-store"
+        or response.headers.get("www-authenticate") != challenge
+        or response.headers.get("retry-after") != retry_after
+    ):
+        raise AssertionError("Error response contract mismatch")
+
+
+def assert_private_not_found(response: httpx.Response) -> None:
+    assert_api_error(response, status=404, code="not_found", message="Not found.")
+
+
+def assert_insufficient_role(response: httpx.Response) -> None:
+    assert_api_error(
+        response,
+        status=403,
+        code="insufficient_ledger_role",
+        message="Insufficient ledger permission.",
+    )
+
+
+def assert_same_private_not_found(
+    foreign: httpx.Response, missing: httpx.Response
+) -> None:
+    assert_private_not_found(foreign)
+    assert_private_not_found(missing)
+    headers = ("content-type", "cache-control", "www-authenticate", "retry-after")
+    if foreign.json() != missing.json() or any(
+        foreign.headers.get(name) != missing.headers.get(name) for name in headers
+    ):
+        raise AssertionError("Private not-found equivalence mismatch")
+
+
+def _uuid(value: UUID | str) -> UUID:
+    return value if isinstance(value, UUID) else UUID(value.strip().lower())
+
+
+def assert_exact_ids(
+    actual: Iterable[UUID | str], *, expected: Collection[UUID | str]
+) -> None:
+    try:
+        found = [_uuid(value) for value in actual]
+        wanted = [_uuid(value) for value in expected]
+    except ValueError:
+        raise AssertionError("ID format mismatch") from None
+    if (
+        len(found) != len(wanted)
+        or len(set(found)) != len(found)
+        or set(found) != set(wanted)
+    ):
+        raise AssertionError("ID set or cardinality mismatch")
+
+
+def _scalars(payload: object) -> Iterator[object]:
+    if isinstance(payload, dict):
+        for key, value in payload.items():
+            yield from _scalars(key)
+            yield from _scalars(value)
+    elif isinstance(payload, list):
+        for value in payload:
+            yield from _scalars(value)
+    else:
+        yield payload
+
+
+def assert_no_foreign_ids(payload: object, *, forbidden: Collection[UUID]) -> None:
+    for value in _scalars(payload):
+        if isinstance(value, (str, UUID)):
+            try:
+                key = _uuid(value)
+            except ValueError:
+                continue
+            if key in forbidden:
+                raise AssertionError("Forbidden scalar ID in response")
+
+
+def assert_no_private_values(
+    response: httpx.Response, *, forbidden: Collection[str]
+) -> None:
+    try:
+        body = response.json()
+    except ValueError:
+        raise AssertionError("Privacy response JSON mismatch") from None
+    values = [str(value) for value in _scalars(body)]
+    values.extend(response.headers.keys())
+    values.extend(response.headers.values())
+    if any(secret and secret in value for secret in forbidden for value in values):
+        raise AssertionError("Forbidden private value in response")
