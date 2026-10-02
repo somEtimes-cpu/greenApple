@@ -5,6 +5,7 @@ Date: 2026-10-01.
 Approved: 2026-10-01.
 Baseline: accepted PEI-013 at `503661a8cc5e05c7013a0628d27130fb57260d96`.
 Deliverable: approved design; implementation authorized and completed on 2026-10-01.
+Implementation review corrections are validated; renewed acceptance is pending.
 
 ## 1. Objective and authority
 

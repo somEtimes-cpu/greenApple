@@ -51,10 +51,11 @@ they never commit for you. Finish that transaction before issuing HTTP requests.
 Use a new observer connection when proving committed state or denied writes.
 `commit_role_change` and `commit_membership_removal` affect only an exact owned
 pair and return after commit; removal then relinquishes ownership of that key.
-Start the scenario before SQLAlchemy setup transactions/savepoints. Registrations remain
-provisional until the caller ends setup: rollback discards that scope's keys;
+Start the scenario before SQLAlchemy setup transactions/savepoints. Registrations
+remain provisional until the caller ends setup: rollback discards that scope's keys;
 savepoint release merges them into its parent, not into independent ownership.
 Active or uncertain transaction outcomes block cleanup and membership changes.
+An uncertain outcome does not block another scenario's setup or cleanup.
 
 ## Real identity and setup
 

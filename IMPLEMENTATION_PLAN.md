@@ -152,7 +152,8 @@ Acceptance:
   including foreign child IDs under an authorized ledger and denied side effects;
 - authoritative PostgreSQL acceptance has zero required skips, with lint/type checks.
 
-Implemented and validated on 2026-10-01 against accepted PEI-013. Artifacts:
+Implemented and validated on 2026-10-01 against accepted PEI-013. Review corrections
+are validated and awaiting renewed acceptance. Artifacts:
 [design](docs/superpowers/specs/2026-10-01-pei-014-cross-tenant-authorization-test-harness-design.md),
 [completed plan](docs/superpowers/plans/2026-10-01-pei-014-cross-tenant-authorization-test-harness.md),
 [author guide](docs/testing/tenant-isolation.md), and

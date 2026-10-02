@@ -12,7 +12,7 @@
 
 **Baseline:** Accepted PEI-013 at `503661a8cc5e05c7013a0628d27130fb57260d96`.
 
-**Status:** Approved and implemented on 2026-10-01. Tasks 1–4 executed sequentially; PostgreSQL acceptance, Ruff and strict mypy passed. No design decisions remain open. See [validation](../../validation/pei-014.md).
+**Status:** Approved and implemented on 2026-10-01. Tasks 1–4 executed sequentially; PostgreSQL verification, Ruff and strict mypy passed. Review corrections are validated and awaiting renewed acceptance. No design decisions remain open. See [validation](../../validation/pei-014.md).
 
 **Implementation clarification:** `assert_no_foreign_ids` normalizes UUID-like whole JSON scalars before comparison. It does not scan arbitrary string substrings; resource-specific URLs and embedded identifiers remain the resource ticket's responsibility. The user selected a dedicated branch in the current workspace.
 
