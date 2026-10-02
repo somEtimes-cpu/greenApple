@@ -379,6 +379,66 @@ def test_rolled_back_membership_does_not_adopt_another_scenarios_row(
                 )
 
 
+@pytest.mark.parametrize("insertion_scope", ["root", "savepoint"])
+def test_membership_removal_relinquishes_creation_ownership(
+    tenant_scenario: ScenarioFactory, provisioning_engine: Engine, insertion_scope: str
+) -> None:
+    # Both insertion paths must relinquish ownership after a confirmed removal.
+    with tenant_scenario() as a, tenant_scenario() as b:
+        pair_a, pair_b = a.commit_pair(), b.commit_pair()
+        with provisioning_engine.begin() as connection:
+            if insertion_scope == "savepoint":
+                with connection.begin_nested():
+                    a.insert_membership(
+                        connection,
+                        user_id=pair_a.a.user_id,
+                        ledger_id=pair_b.a.ledger_id,
+                        role="viewer",
+                    )
+            else:
+                a.insert_membership(
+                    connection,
+                    user_id=pair_a.a.user_id,
+                    ledger_id=pair_b.a.ledger_id,
+                    role="viewer",
+                )
+        a.commit_membership_removal(
+            user_id=pair_a.a.user_id, ledger_id=pair_b.a.ledger_id
+        )
+        with provisioning_engine.begin() as connection:
+            b.insert_membership(
+                connection,
+                user_id=pair_a.a.user_id,
+                ledger_id=pair_b.a.ledger_id,
+                role="editor",
+            )
+        try:
+            with pytest.raises(IntegrityError):
+                a.cleanup()
+            with provisioning_engine.connect() as observer:
+                assert (
+                    observer.scalar(
+                        select(LedgerMembership.role).where(
+                            LedgerMembership.user_id == pair_a.a.user_id,
+                            LedgerMembership.ledger_id == pair_b.a.ledger_id,
+                        )
+                    )
+                    == "editor"
+                )
+            with pytest.raises(ValueError, match="not scenario-owned"):
+                a.commit_role_change(
+                    user_id=pair_a.a.user_id, ledger_id=pair_b.a.ledger_id, role="owner"
+                )
+        finally:
+            with provisioning_engine.begin() as connection:
+                connection.execute(
+                    delete(LedgerMembership).where(
+                        LedgerMembership.user_id == pair_a.a.user_id,
+                        LedgerMembership.ledger_id == pair_b.a.ledger_id,
+                    )
+                )
+
+
 @pytest.mark.parametrize("rollback_scope", ["root", "outer-savepoint"])
 def test_rollback_discards_all_factory_keys_without_forgetting_committed_rows(
     tenant_scenario: ScenarioFactory,

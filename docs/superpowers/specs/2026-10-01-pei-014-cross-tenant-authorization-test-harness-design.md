@@ -279,7 +279,8 @@ transaction, delete only registered keys, in FK-safe order:
 4. Scenario-owned ledgers by ledger primary key.
 5. Scenario-owned users by user primary key.
 
-Missing owned rows, including revoked memberships, are harmless. Unexpected
+Confirmed membership removal relinquishes ownership of that pair: another
+scenario may create it later. Missing owned rows are harmless. Unexpected
 unowned child rows must cause cleanup failure and rollback, not an expanded
 delete. Do not cascade, inspect arbitrary tables for deletion, delete all rows
 with a matching name/subject prefix, or truncate tables. A test that deliberately

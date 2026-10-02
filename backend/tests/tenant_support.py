@@ -414,6 +414,7 @@ class TenantScenario:
             )
             if result.rowcount != 1:
                 raise ValueError("Expected one owned membership")
+        self._memberships.discard((ledger_id, user_id))
 
     def cleanup(self) -> None:
         self._require_setup_finished()

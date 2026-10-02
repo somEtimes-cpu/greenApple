@@ -166,6 +166,7 @@ production `Role` as a type, not as a source of expected permission outcomes.
   must not collide. Both shared-role entries are explicit. A category requires
   an owned ledger; a membership requires at least one owned endpoint. Mutation
   helpers require a registered pair, match both keys, and require rowcount one.
+  Confirmed membership removal then relinquishes ownership of that exact key.
 
   Cleanup uses categories by ID, memberships by exact tuple keys (never the
   Cartesian product of two `IN` lists), ledgers by ID, then users by ID. Empty
