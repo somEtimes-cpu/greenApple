@@ -154,7 +154,12 @@ production `Role` as a type, not as a source of expected permission outcomes.
   `engine.begin()` contexts. `insert_*` requires an active caller transaction on
   the scenario engine and never commits. Register keys after a successful insert
   but before commit; a failed duplicate insert cannot claim an existing key.
-  Rolled-back keys can remain in the registry and are harmless at cleanup.
+  Track provisional registrations by transaction/savepoint and discard them
+  after confirmed rollback. Savepoint release merges registrations into its
+  enclosing scope; later enclosing rollback still discards them. Rolled-back
+  keys are not harmless because another scenario can reuse them. Active or
+  uncertain setup outcomes must block cleanup/membership changes. Detach the
+  scenario's test-only event listeners even if final cleanup fails.
 
   Each `commit_pair` call generates new subjects such as a synthetic namespace
   plus a fresh pair identifier and A/B labels; repeated calls within one scenario

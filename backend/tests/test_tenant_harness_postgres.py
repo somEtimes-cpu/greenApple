@@ -5,8 +5,8 @@ from typing import Any, cast
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import Engine, delete, insert, select
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy import Engine, delete, insert, select, text
+from sqlalchemy.exc import DBAPIError, IntegrityError
 from tenant_support import TenantPair, TenantScenario
 
 from app.auth.ledger import Role
@@ -303,6 +303,260 @@ def test_failed_insert_does_not_adopt_existing_membership(
             b.commit_membership_removal(
                 user_id=pair_b.a.user_id, ledger_id=pair_a.a.ledger_id
             )
+
+
+@pytest.mark.parametrize("rollback_scope", ["root", "savepoint", "released-savepoint"])
+def test_rolled_back_membership_does_not_adopt_another_scenarios_row(
+    tenant_scenario: ScenarioFactory,
+    provisioning_engine: Engine,
+    rollback_scope: str,
+) -> None:
+    with tenant_scenario() as a, tenant_scenario() as b:
+        pair_a, pair_b = a.commit_pair(), b.commit_pair()
+        with provisioning_engine.connect() as connection:
+            root = connection.begin()
+            if rollback_scope == "root":
+                a.insert_membership(
+                    connection,
+                    user_id=pair_a.a.user_id,
+                    ledger_id=pair_b.a.ledger_id,
+                    role="viewer",
+                )
+                root.rollback()
+            else:
+                nested = connection.begin_nested()
+                a.insert_membership(
+                    connection,
+                    user_id=pair_a.a.user_id,
+                    ledger_id=pair_b.a.ledger_id,
+                    role="viewer",
+                )
+                if rollback_scope == "savepoint":
+                    nested.rollback()
+                    root.commit()
+                else:
+                    nested.commit()
+                    root.rollback()
+        with provisioning_engine.begin() as connection:
+            b.insert_membership(
+                connection,
+                user_id=pair_a.a.user_id,
+                ledger_id=pair_b.a.ledger_id,
+                role="editor",
+            )
+        try:
+            # The unowned bridge must prevent A's root deletion and roll back
+            # cleanup, not be mistaken for A's former rolled-back insert.
+            before_a, before_b = (
+                pair_rows(provisioning_engine, pair_a),
+                pair_rows(provisioning_engine, pair_b),
+            )
+            with pytest.raises(IntegrityError):
+                a.cleanup()
+            with provisioning_engine.connect() as observer:
+                assert (
+                    observer.scalar(
+                        select(LedgerMembership.role).where(
+                            LedgerMembership.user_id == pair_a.a.user_id,
+                            LedgerMembership.ledger_id == pair_b.a.ledger_id,
+                        )
+                    )
+                    == "editor"
+                )
+            assert pair_rows(provisioning_engine, pair_a) == before_a
+            assert pair_rows(provisioning_engine, pair_b) == before_b
+            with pytest.raises(ValueError, match="not scenario-owned"):
+                a.commit_role_change(
+                    user_id=pair_a.a.user_id, ledger_id=pair_b.a.ledger_id, role="owner"
+                )
+        finally:
+            with provisioning_engine.begin() as connection:
+                connection.execute(
+                    delete(LedgerMembership).where(
+                        LedgerMembership.user_id == pair_a.a.user_id,
+                        LedgerMembership.ledger_id == pair_b.a.ledger_id,
+                    )
+                )
+
+
+@pytest.mark.parametrize("rollback_scope", ["root", "outer-savepoint"])
+def test_rollback_discards_all_factory_keys_without_forgetting_committed_rows(
+    tenant_scenario: ScenarioFactory,
+    provisioning_engine: Engine,
+    rollback_scope: str,
+) -> None:
+    with tenant_scenario() as a, tenant_scenario() as b:
+        committed = a.commit_pair()
+        other = b.commit_pair()
+        before_b = pair_rows(provisioning_engine, other)
+        with provisioning_engine.connect() as connection:
+            root = connection.begin()
+            outer = (
+                connection.begin_nested()
+                if rollback_scope == "outer-savepoint"
+                else None
+            )
+            user = a.insert_user(connection, subject="rolled-back-" + str(uuid4()))
+            ledger = a.insert_ledger(connection)
+            a.insert_membership(
+                connection, user_id=user, ledger_id=ledger, role="owner"
+            )
+            with connection.begin_nested():
+                category = a.insert_category(
+                    connection,
+                    ledger_id=ledger,
+                    name="Rolled back",
+                    direction_scope="both",
+                )
+            if outer is None:
+                root.rollback()
+            else:
+                outer.rollback()
+                root.commit()
+        # Exact UUIDs can also be reused after rollback; ownership is not
+        # established merely because the factory generated an ID earlier.
+        with provisioning_engine.begin() as connection:
+            connection.execute(
+                insert(User).values(id=user, auth_subject="replacement-" + str(uuid4()))
+            )
+            connection.execute(
+                insert(Ledger).values(id=ledger, name="Replacement", timezone="UTC")
+            )
+            connection.execute(
+                insert(LedgerMembership).values(
+                    user_id=user, ledger_id=ledger, role="owner"
+                )
+            )
+            connection.execute(
+                insert(Category).values(
+                    id=category,
+                    ledger_id=ledger,
+                    name="Replacement",
+                    direction_scope="both",
+                )
+            )
+        try:
+            a.cleanup()
+            assert pair_rows(provisioning_engine, committed) == [[], [], [], []]
+            with provisioning_engine.connect() as observer:
+                for column, key in (
+                    (User.id, user),
+                    (Ledger.id, ledger),
+                    (Category.id, category),
+                ):
+                    assert observer.scalar(select(column).where(column == key)) == key
+                assert (
+                    observer.scalar(
+                        select(LedgerMembership.role).where(
+                            LedgerMembership.user_id == user,
+                            LedgerMembership.ledger_id == ledger,
+                        )
+                    )
+                    == "owner"
+                )
+            assert pair_rows(provisioning_engine, other) == before_b
+        finally:
+            with provisioning_engine.begin() as connection:
+                connection.execute(delete(Category).where(Category.id == category))
+                connection.execute(
+                    delete(LedgerMembership).where(
+                        LedgerMembership.user_id == user,
+                        LedgerMembership.ledger_id == ledger,
+                    )
+                )
+                connection.execute(delete(Ledger).where(Ledger.id == ledger))
+                connection.execute(delete(User).where(User.id == user))
+
+
+def test_released_savepoint_membership_remains_owned_after_root_commit(
+    tenant_scenario: ScenarioFactory,
+    provisioning_engine: Engine,
+) -> None:
+    with tenant_scenario() as b:
+        pair_b = b.commit_pair()
+        before = pair_rows(provisioning_engine, pair_b)
+        with tenant_scenario() as a:
+            pair_a = a.commit_pair()
+            with provisioning_engine.begin() as connection:
+                with connection.begin_nested():
+                    with connection.begin_nested():
+                        a.insert_membership(
+                            connection,
+                            user_id=pair_a.a.user_id,
+                            ledger_id=pair_b.a.ledger_id,
+                            role="viewer",
+                        )
+            a.cleanup()
+            assert pair_rows(provisioning_engine, pair_a) == [[], [], [], []]
+            assert pair_rows(provisioning_engine, pair_b) == before
+
+
+@pytest.mark.parametrize("end_operation", ["commit", "rollback"])
+def test_another_scenarios_active_savepoint_does_not_block_owned_cleanup(
+    tenant_scenario: ScenarioFactory,
+    provisioning_engine: Engine,
+    end_operation: str,
+) -> None:
+    with tenant_scenario() as b, tenant_scenario() as a:
+        pair_a, pair_b = a.commit_pair(), b.commit_pair()
+        before_b = pair_rows(provisioning_engine, pair_b)
+        with provisioning_engine.begin() as connection:
+            nested = connection.begin_nested()
+            category = b.insert_category(
+                connection,
+                ledger_id=pair_b.a.ledger_id,
+                name="Pending B",
+                direction_scope="both",
+            )
+            a.commit_role_change(
+                user_id=pair_a.a.user_id, ledger_id=pair_a.a.ledger_id, role="viewer"
+            )
+            a.cleanup()
+            assert pair_rows(provisioning_engine, pair_a) == [[], [], [], []]
+            assert pair_rows(provisioning_engine, pair_b) == before_b
+            if end_operation == "commit":
+                nested.commit()
+            else:
+                nested.rollback()
+        with provisioning_engine.connect() as observer:
+            assert (
+                observer.scalar(select(Category.id).where(Category.id == category))
+                is not None
+            ) == (end_operation == "commit")
+
+
+@pytest.mark.parametrize("end_operation", ["commit", "rollback"])
+def test_failed_transaction_end_does_not_authorize_cleanup(
+    provisioning_engine: Engine, end_operation: str
+) -> None:
+    scenario = TenantScenario(provisioning_engine)
+    try:
+        with provisioning_engine.connect() as connection:
+            transaction = connection.begin()
+            user_id = scenario.insert_user(
+                connection, subject="terminated-" + str(uuid4())
+            )
+            backend_pid = connection.scalar(text("SELECT pg_backend_pid()"))
+            # Terminate only this test's own connection to cause a real
+            # PostgreSQL/driver failure, not a mocked end-operation error.
+            with provisioning_engine.begin() as observer:
+                assert (
+                    observer.scalar(
+                        text("SELECT pg_terminate_backend(:pid)"), {"pid": backend_pid}
+                    )
+                    is True
+                )
+            with pytest.raises(DBAPIError):
+                if end_operation == "commit":
+                    transaction.commit()
+                else:
+                    transaction.rollback()
+            with pytest.raises(ValueError, match="outcome unavailable"):
+                scenario.cleanup()
+        with provisioning_engine.connect() as observer:
+            assert observer.scalar(select(User.id).where(User.id == user_id)) is None
+    finally:
+        scenario._close()
 
 
 def test_cleanup_rolls_back_on_unowned_child(

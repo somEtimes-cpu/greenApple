@@ -1,13 +1,20 @@
 from collections.abc import Callable, Collection, Iterable, Iterator
-from dataclasses import dataclass
-from typing import Literal, cast
+from dataclasses import dataclass, field
+from functools import partial
+from typing import Literal, TypeVar, cast
 from urllib.parse import quote
 from uuid import UUID, uuid4
 
 import httpx
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import Connection, Engine, delete, insert, select, tuple_, update
+from sqlalchemy import Connection, Engine, delete, event, insert, select, tuple_, update
+from sqlalchemy.engine import ExceptionContext, ExecutionContext, RootTransaction
+from sqlalchemy.sql.elements import (
+    ReleaseSavepointClause,
+    RollbackToSavepointClause,
+    SavepointClause,
+)
 
 from app.auth.identity import ExternalIdentity, IdentityVerifier
 from app.auth.ledger import Role
@@ -29,6 +36,24 @@ class TenantPair:
     shared_ledger_id: UUID | None
 
 
+_Key = TypeVar("_Key", UUID, tuple[UUID, UUID])
+
+
+@dataclass(repr=False)
+class _SetupFrame:
+    name: str | None
+    undo: list[Callable[[], None]] = field(default_factory=list)
+    failed: bool = False
+
+
+@dataclass(repr=False)
+class _SetupTransaction:
+    transaction: RootTransaction
+    frames: list[_SetupFrame] = field(default_factory=lambda: [_SetupFrame(None)])
+    outcome: Literal["commit", "rollback"] | None = None
+    end_failed: bool = False
+
+
 class TenantScenario:
     def __init__(self, engine: Engine) -> None:
         self.engine = engine
@@ -38,6 +63,116 @@ class TenantScenario:
         self._categories: set[UUID] = set()
         self._memberships: set[tuple[UUID, UUID]] = set()
         self._reserved_subjects: set[str] = set()
+        self._transactions: dict[Connection, _SetupTransaction] = {}
+        self._listeners: list[tuple[str, Callable[..., None]]] = [
+            ("commit", self._commit_setup),
+            ("rollback", self._rollback_setup),
+            ("after_cursor_execute", self._savepoint_finished),
+            ("handle_error", self._setup_error),
+        ]
+        for name, callback in self._listeners:
+            event.listen(engine, name, callback)
+
+    def _close(self) -> None:
+        for name, callback in self._listeners:
+            event.remove(self.engine, name, callback)
+        self._listeners.clear()
+
+    def _settle_setup(self) -> None:
+        for connection, setup in list(self._transactions.items()):
+            if setup.transaction.is_active:
+                continue
+            if not any(frame.undo for frame in setup.frames):
+                del self._transactions[connection]
+                continue
+            # Core commit/rollback events announce an attempt, not completion.
+            # Never authorize cleanup from an active or failed end operation.
+            if (
+                setup.outcome is None
+                or setup.end_failed
+                or connection.get_transaction() is setup.transaction
+            ):
+                raise ValueError("Setup transaction outcome unavailable")
+            if setup.outcome == "rollback":
+                for frame in reversed(setup.frames):
+                    for undo in reversed(frame.undo):
+                        undo()
+            del self._transactions[connection]
+
+    def _require_setup_finished(self) -> None:
+        self._settle_setup()
+        if any(
+            frame.undo
+            for setup in self._transactions.values()
+            for frame in setup.frames
+        ):
+            raise ValueError("Setup transactions must finish before ownership use")
+
+    def _setup_for(self, connection: Connection) -> _SetupTransaction:
+        self._settle_setup()
+        transaction = connection.get_transaction()
+        if transaction is None:
+            raise ValueError("Setup requires an active transaction")
+        if connection not in self._transactions:
+            self._transactions[connection] = _SetupTransaction(transaction)
+        return self._transactions[connection]
+
+    def _commit_setup(self, connection: Connection) -> None:
+        if setup := self._transactions.get(connection):
+            setup.outcome = "commit"
+            setup.end_failed = connection.invalidated or any(
+                frame.failed for frame in setup.frames
+            )
+
+    def _rollback_setup(self, connection: Connection) -> None:
+        if setup := self._transactions.get(connection):
+            setup.outcome = "rollback"
+            setup.end_failed = connection.invalidated
+
+    def _setup_error(self, context: ExceptionContext) -> None:
+        if context.connection is not None:
+            if setup := self._transactions.get(context.connection):
+                setup.frames[-1].failed = True
+                if setup.outcome is not None:
+                    setup.end_failed = True
+
+    def _savepoint_finished(
+        self,
+        connection: Connection,
+        cursor: object,
+        statement: str,
+        parameters: object,
+        context: ExecutionContext,
+        executemany: bool,
+    ) -> None:
+        clause = context.compiled.statement if context.compiled is not None else None
+        if not isinstance(
+            clause, (SavepointClause, ReleaseSavepointClause, RollbackToSavepointClause)
+        ):
+            return
+        setup = self._setup_for(connection)
+        if isinstance(clause, SavepointClause):
+            setup.frames.append(_SetupFrame(clause.ident))
+            return
+        index = next(
+            i for i, frame in enumerate(setup.frames) if frame.name == clause.ident
+        )
+        frames = setup.frames[index:]
+        if isinstance(clause, RollbackToSavepointClause):
+            for frame in reversed(frames):
+                for undo in reversed(frame.undo):
+                    undo()
+        else:
+            for frame in frames:
+                setup.frames[index - 1].undo.extend(frame.undo)
+                setup.frames[index - 1].failed |= frame.failed
+        del setup.frames[index:]
+
+    def _register(self, connection: Connection, registry: set[_Key], key: _Key) -> None:
+        setup = self._setup_for(connection)
+        if key not in registry:
+            registry.add(key)
+            setup.frames[-1].undo.append(partial(registry.discard, key))
 
     def _new_subject(self, label: str) -> str:
         return f"synthetic-{self._namespace}-{uuid4()}-{label}"
@@ -47,6 +182,9 @@ class TenantScenario:
             raise ValueError(
                 "Setup requires an active transaction on the scenario engine"
             )
+        setup = self._setup_for(connection)
+        if connection.get_nested_transaction() is not None and len(setup.frames) == 1:
+            raise ValueError("Setup savepoint was not tracked")
 
     def insert_user(
         self,
@@ -63,7 +201,7 @@ class TenantScenario:
                 id=key, auth_subject=subject, email=email, display_name=display_name
             )
         )
-        self._users.add(key)
+        self._register(connection, self._users, key)
         return key
 
     def insert_ledger(
@@ -81,7 +219,7 @@ class TenantScenario:
                 id=key, name=name, timezone=timezone, base_currency=base_currency
             )
         )
-        self._ledgers.add(key)
+        self._register(connection, self._ledgers, key)
         return key
 
     def insert_membership(
@@ -100,7 +238,7 @@ class TenantScenario:
                 user_id=user_id, ledger_id=ledger_id, role=role
             )
         )
-        self._memberships.add((ledger_id, user_id))
+        self._register(connection, self._memberships, (ledger_id, user_id))
 
     def insert_category(
         self,
@@ -128,7 +266,7 @@ class TenantScenario:
                 sort_order=sort_order,
             )
         )
-        self._categories.add(key)
+        self._register(connection, self._categories, key)
         return key
 
     def commit_pair(
@@ -235,6 +373,7 @@ class TenantScenario:
         return Tenant(subject, user_id, ledger_id)
 
     def _require_owned_pair(self, user_id: UUID, ledger_id: UUID) -> None:
+        self._require_setup_finished()
         if (ledger_id, user_id) not in self._memberships:
             raise ValueError("Membership is not scenario-owned")
 
@@ -265,6 +404,7 @@ class TenantScenario:
                 raise ValueError("Expected one owned membership")
 
     def cleanup(self) -> None:
+        self._require_setup_finished()
         with self.engine.begin() as connection:
             if self._categories:
                 connection.execute(

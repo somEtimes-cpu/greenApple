@@ -223,7 +223,10 @@ def tenant_scenario(
         try:
             yield owned
         finally:
-            owned.cleanup()
+            try:
+                owned.cleanup()
+            finally:
+                owned._close()
 
     return scenario
 

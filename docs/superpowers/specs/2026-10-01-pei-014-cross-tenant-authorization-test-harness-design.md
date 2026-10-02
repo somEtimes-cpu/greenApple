@@ -251,8 +251,13 @@ accepted fixture and its current tests unchanged.
 Instead, each scenario records **creation ownership**, using four small key sets:
 user IDs, ledger IDs, category IDs, and exact `(ledger_id, user_id)` pairs. Record
 each successful insert immediately before the caller can commit. A failed insert
-must not register an existing row as owned. A later rollback leaves harmless
-registered keys with no rows. `/me` uses the narrowly reserved-subject capture
+must not register an existing row as owned. Registrations are provisional and
+tracked by their caller transaction/savepoint. Confirmed rollback discards only
+that scope's registrations (including released descendants); savepoint release
+merges them into the enclosing scope. Rolled-back keys are not harmless: another
+scenario can subsequently create the same composite key or UUID. Cleanup and
+membership changes require completed, known setup outcomes and never use
+stale/uncertain registrations. `/me` uses the narrowly reserved-subject capture
 described in §5. Each row has one lifecycle owner.
 
 A membership may deliberately connect an owned user to a borrowed ledger in

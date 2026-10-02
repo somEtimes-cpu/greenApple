@@ -51,6 +51,10 @@ they never commit for you. Finish that transaction before issuing HTTP requests.
 Use a new observer connection when proving committed state or denied writes.
 `commit_role_change` and `commit_membership_removal` affect only an exact owned
 pair and return after commit; they never silently regrant membership.
+Start the scenario before setup transactions/savepoints. Registrations remain
+provisional until the caller ends setup: rollback discards that scope's keys;
+savepoint release merges them into its parent, not into independent ownership.
+Active or uncertain transaction outcomes block cleanup and membership changes.
 
 ## Real identity and setup
 
@@ -77,6 +81,8 @@ Each scenario tracks successful creation keys, not everything reachable from a
 user. Category cleanup uses exact IDs; membership cleanup uses exact composite
 pairs, then ledger and user IDs. Borrowing a ledger never adopts its owner or
 other memberships. A failed duplicate insert does not acquire ownership.
+Rolled-back registrations are discarded: another scenario may reuse exactly
+the same membership pair or UUID, and must not lose that row during cleanup.
 Unexpected unowned FK references roll back the whole cleanup; fix your own
 reference explicitly before retrying. Never truncate or clean the whole DB.
 
