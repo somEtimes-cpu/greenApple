@@ -1,6 +1,7 @@
 import json
 import os
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass
 from datetime import datetime, tzinfo
 from pathlib import Path
@@ -14,6 +15,7 @@ from cryptography.hazmat.primitives.asymmetric import ec, rsa
 from pydantic import SecretStr
 from sqlalchemy import Connection, Engine, create_engine, delete, select, text
 from sqlalchemy.engine import make_url
+from tenant_support import TenantScenario
 
 from alembic import command
 from app.auth.settings import AuthSettings
@@ -204,3 +206,18 @@ def claims(wall_clock: list[float], auth_settings: AuthSettings) -> dict[str, ob
         "role": "authenticated",
         "is_anonymous": False,
     }
+
+
+@pytest.fixture
+def tenant_scenario(
+    provisioning_engine: Engine,
+) -> Callable[[], AbstractContextManager[TenantScenario]]:
+    @contextmanager
+    def scenario() -> Iterator[TenantScenario]:
+        owned = TenantScenario(provisioning_engine)
+        try:
+            yield owned
+        finally:
+            owned.cleanup()
+
+    return scenario
