@@ -121,22 +121,24 @@ def test_insert_helpers_do_not_commit(
                 and connection.scalar(select(User.id).where(User.id == user)) == user
             )
             with provisioning_engine.connect() as observer:
-                for model, key in [
-                    (User, user),
-                    (Ledger, ledger),
-                    (Category, category),
+                for column, key in [
+                    (User.id, user),
+                    (Ledger.id, ledger),
+                    (Category.id, category),
                 ]:
-                    assert (
-                        observer.scalar(select(model.id).where(model.id == key)) is None
-                    )
+                    assert observer.scalar(select(column).where(column == key)) is None
             if commit:
                 transaction.commit()
             else:
                 transaction.rollback()
         with provisioning_engine.connect() as observer:
-            for model, key in [(User, user), (Ledger, ledger), (Category, category)]:
+            for column, key in [
+                (User.id, user),
+                (Ledger.id, ledger),
+                (Category.id, category),
+            ]:
                 assert (
-                    observer.scalar(select(model.id).where(model.id == key)) is not None
+                    observer.scalar(select(column).where(column == key)) is not None
                 ) == commit
 
 
