@@ -9,7 +9,7 @@ import pytest
 from conftest import SigningKey
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import event, select
+from sqlalchemy import create_engine, delete, event, insert, select
 from tenant_support import (
     TenantScenario,
     assert_api_error,
@@ -29,8 +29,10 @@ from test_tenant_harness_postgres import pair_rows
 from app.auth import ledger_http
 from app.auth.identity import AuthenticationError
 from app.auth.ledger import Role
+from app.categories import DEFAULT_CATEGORIES
 from app.main import create_app
-from app.models import User
+from app.models import Category, Ledger, LedgerMembership, User
+from app.provisioning.service import MeResponse
 
 ScenarioFactory = Callable[[], AbstractContextManager[TenantScenario]]
 ClientFactory = Callable[..., AbstractContextManager[TestClient]]
@@ -463,3 +465,263 @@ def test_verify_token_returns_real_identity_without_db_write(
                 connection.scalar(select(User.id).where(User.auth_subject == subject))
                 is None
             )
+
+
+def test_me_setup_uses_real_provisioning_and_exact_cleanup(
+    tenant_scenario: ScenarioFactory,
+    tenant_client: ClientFactory,
+    token_for: TokenFactory,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    with tenant_scenario() as independent:
+        pair = independent.commit_pair()
+        before = pair_rows(independent.engine, pair)
+        with tenant_scenario() as scenario, tenant_client() as client:
+            responses: list[MeResponse] = []
+            original = client.get
+
+            def observed(*args: Any, **kwargs: Any) -> Any:
+                response = original(*args, **kwargs)
+                assert_valid_access(response, expected_status=200)
+                assert response.headers["cache-control"] == "no-store"
+                responses.append(MeResponse.model_validate_json(response.content))
+                return response
+
+            with monkeypatch.context() as patch:
+                patch.setattr(client, "get", observed)
+                actor = scenario.commit_personal_via_me(client, token_for=token_for)
+            assert len(responses) == 1
+            assert responses[0].user.id == actor.user_id
+            assert len(responses[0].ledgers) == 1
+            assert responses[0].ledgers[0].id == actor.ledger_id
+            with independent.engine.connect() as observer:
+                assert observer.scalars(
+                    select(User.id).where(User.auth_subject == actor.subject)
+                ).all() == [actor.user_id]
+                assert observer.execute(
+                    select(Ledger.name, Ledger.timezone, Ledger.base_currency).where(
+                        Ledger.id == actor.ledger_id
+                    )
+                ).one() == ("Personal", "America/Chicago", "USD")
+                assert [
+                    tuple(row)
+                    for row in observer.execute(
+                        select(LedgerMembership.ledger_id, LedgerMembership.role).where(
+                            LedgerMembership.user_id == actor.user_id
+                        )
+                    )
+                ] == [(actor.ledger_id, "owner")]
+                categories = observer.execute(
+                    select(
+                        Category.id,
+                        Category.name,
+                        Category.direction_scope,
+                        Category.is_system,
+                        Category.sort_order,
+                        Category.is_active,
+                        Category.created_at,
+                    ).where(Category.ledger_id == actor.ledger_id)
+                ).all()
+                category_ids = [row.id for row in categories]
+                assert len(categories) == 21
+                assert {tuple(row[1:5]) for row in categories} == set(
+                    DEFAULT_CATEGORIES
+                )
+                assert all(
+                    row.is_active and row.created_at.tzinfo for row in categories
+                )
+        with independent.engine.connect() as observer:
+            assert (
+                observer.scalar(select(User.id).where(User.id == actor.user_id)) is None
+            )
+            assert (
+                observer.scalar(select(Ledger.id).where(Ledger.id == actor.ledger_id))
+                is None
+            )
+            assert (
+                observer.scalars(
+                    select(Category.id).where(Category.id.in_(category_ids))
+                ).all()
+                == []
+            )
+            assert (
+                observer.scalars(
+                    select(LedgerMembership.user_id).where(
+                        LedgerMembership.user_id == actor.user_id
+                    )
+                ).all()
+                == []
+            )
+        assert pair_rows(independent.engine, pair) == before
+
+
+def test_me_setup_captures_rows_after_response_loss(
+    tenant_scenario: ScenarioFactory,
+    tenant_client: ClientFactory,
+    token_for: TokenFactory,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    with tenant_scenario() as independent:
+        pair = independent.commit_pair()
+        before = pair_rows(independent.engine, pair)
+        responses: list[MeResponse] = []
+        with tenant_scenario() as scenario, tenant_client() as client:
+            original = client.get
+
+            def lose_response(*args: Any, **kwargs: Any) -> Any:
+                response = original(*args, **kwargs)
+                assert_valid_access(response, expected_status=200)
+                responses.append(MeResponse.model_validate_json(response.content))
+                raise RuntimeError("Synthetic response loss")
+
+            with monkeypatch.context() as patch:
+                patch.setattr(client, "get", lose_response)
+                with pytest.raises(RuntimeError, match="Synthetic response loss"):
+                    scenario.commit_personal_via_me(client, token_for=token_for)
+            assert len(responses) == 1
+            graph = responses[0]
+            with independent.engine.connect() as observer:
+                assert (
+                    observer.scalar(select(User.id).where(User.id == graph.user.id))
+                    == graph.user.id
+                )
+                assert (
+                    observer.scalar(
+                        select(Ledger.id).where(Ledger.id == graph.ledgers[0].id)
+                    )
+                    == graph.ledgers[0].id
+                )
+        with independent.engine.connect() as observer:
+            assert (
+                observer.scalar(select(User.id).where(User.id == graph.user.id)) is None
+            )
+            assert (
+                observer.scalar(
+                    select(Ledger.id).where(Ledger.id == graph.ledgers[0].id)
+                )
+                is None
+            )
+            assert (
+                observer.scalars(
+                    select(Category.id).where(Category.ledger_id == graph.ledgers[0].id)
+                ).all()
+                == []
+            )
+        assert pair_rows(independent.engine, pair) == before
+
+
+def test_me_setup_does_not_guess_on_ambiguous_state(
+    tenant_scenario: ScenarioFactory,
+    tenant_client: ClientFactory,
+    token_for: TokenFactory,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    with tenant_scenario() as independent:
+        pair = independent.commit_pair()
+        before = pair_rows(independent.engine, pair)
+        responses: list[MeResponse] = []
+        category_ids: list[Any] = []
+        with tenant_scenario() as scenario, tenant_client() as client:
+            original = client.get
+
+            def make_ambiguous(*args: Any, **kwargs: Any) -> Any:
+                response = original(*args, **kwargs)
+                assert_valid_access(response, expected_status=200)
+                graph = MeResponse.model_validate_json(response.content)
+                responses.append(graph)
+                with independent.engine.begin() as connection:
+                    category_ids.extend(
+                        connection.scalars(
+                            select(Category.id).where(
+                                Category.ledger_id == graph.ledgers[0].id
+                            )
+                        ).all()
+                    )
+                    connection.execute(
+                        insert(LedgerMembership).values(
+                            user_id=graph.user.id,
+                            ledger_id=pair.a.ledger_id,
+                            role="viewer",
+                        )
+                    )
+                return response
+
+            try:
+                with monkeypatch.context() as patch:
+                    patch.setattr(client, "get", make_ambiguous)
+                    with pytest.raises(ValueError, match="Ambiguous"):
+                        scenario.commit_personal_via_me(client, token_for=token_for)
+                assert len(responses) == 1
+                graph = responses[0]
+                scenario.cleanup()
+                with independent.engine.connect() as observer:
+                    assert (
+                        observer.scalar(select(User.id).where(User.id == graph.user.id))
+                        == graph.user.id
+                    )
+                    assert (
+                        observer.scalar(
+                            select(Ledger.id).where(Ledger.id == graph.ledgers[0].id)
+                        )
+                        == graph.ledgers[0].id
+                    )
+                    assert (
+                        observer.scalar(
+                            select(Ledger.id).where(Ledger.id == pair.a.ledger_id)
+                        )
+                        == pair.a.ledger_id
+                    )
+            finally:
+                if responses:
+                    graph = responses[0]
+                    with independent.engine.begin() as connection:
+                        connection.execute(
+                            delete(LedgerMembership).where(
+                                LedgerMembership.user_id == graph.user.id,
+                                LedgerMembership.ledger_id == pair.a.ledger_id,
+                            )
+                        )
+                        connection.execute(
+                            delete(Category).where(Category.id.in_(category_ids))
+                        )
+                        connection.execute(
+                            delete(LedgerMembership).where(
+                                LedgerMembership.user_id == graph.user.id,
+                                LedgerMembership.ledger_id == graph.ledgers[0].id,
+                            )
+                        )
+                        connection.execute(
+                            delete(Ledger).where(Ledger.id == graph.ledgers[0].id)
+                        )
+                        connection.execute(delete(User).where(User.id == graph.user.id))
+        assert pair_rows(independent.engine, pair) == before
+
+
+def test_me_setup_rejects_wrong_database_and_reserved_subject_collision(
+    tenant_scenario: ScenarioFactory,
+    tenant_client: ClientFactory,
+    token_for: TokenFactory,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    with tenant_scenario() as scenario, tenant_client() as client:
+        pair = scenario.commit_pair()
+        before = pair_rows(scenario.engine, pair)
+
+        def forbidden_request(*args: Any, **kwargs: Any) -> Any:
+            pytest.fail("Precondition failure must not send HTTP")
+
+        with monkeypatch.context() as patch:
+            patch.setattr(client, "get", forbidden_request)
+            foreign_engine = create_engine(
+                scenario.engine.url.set(database="pei_other_test")
+            )
+            try:
+                foreign = TenantScenario(foreign_engine)
+                with pytest.raises(ValueError, match="same database"):
+                    foreign.commit_personal_via_me(client, token_for=token_for)
+            finally:
+                foreign_engine.dispose()
+            patch.setattr(scenario, "_new_subject", lambda label: pair.a.subject)
+            with pytest.raises(ValueError, match="already exists"):
+                scenario.commit_personal_via_me(client, token_for=token_for)
+        assert pair_rows(scenario.engine, pair) == before

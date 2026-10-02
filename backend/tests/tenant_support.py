@@ -1,4 +1,4 @@
-from collections.abc import Collection, Iterable, Iterator
+from collections.abc import Callable, Collection, Iterable, Iterator
 from dataclasses import dataclass
 from typing import Literal, cast
 from urllib.parse import quote
@@ -7,11 +7,12 @@ from uuid import UUID, uuid4
 import httpx
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import Connection, Engine, delete, insert, tuple_, update
+from sqlalchemy import Connection, Engine, delete, insert, select, tuple_, update
 
 from app.auth.identity import ExternalIdentity, IdentityVerifier
 from app.auth.ledger import Role
 from app.models import Category, Ledger, LedgerMembership, User
+from app.provisioning.service import MeResponse
 
 
 @dataclass(frozen=True, repr=False)
@@ -36,6 +37,7 @@ class TenantScenario:
         self._ledgers: set[UUID] = set()
         self._categories: set[UUID] = set()
         self._memberships: set[tuple[UUID, UUID]] = set()
+        self._reserved_subjects: set[str] = set()
 
     def _new_subject(self, label: str) -> str:
         return f"synthetic-{self._namespace}-{uuid4()}-{label}"
@@ -158,6 +160,79 @@ class TenantScenario:
                     )
             pair = TenantPair(actors[0], actors[1], shared)
         return pair
+
+    def commit_personal_via_me(
+        self, client: TestClient, *, token_for: Callable[..., str]
+    ) -> Tenant:
+        client_engine = cast(
+            Engine, cast(FastAPI, client.app).state.provisioning_engine
+        )
+        if client_engine.url != self.engine.url:
+            raise ValueError("Client and scenario must use the same database")
+        subject = self._new_subject("me")
+        with self.engine.connect() as observer:
+            if observer.scalar(select(User.id).where(User.auth_subject == subject)):
+                raise ValueError("Reserved subject already exists")
+        self._reserved_subjects.add(subject)
+        try:
+            try:
+                response = client.get(
+                    "/api/v1/me", headers=auth_headers(token_for(subject=subject))
+                )
+                assert_valid_access(response, expected_status=200)
+                assert response.headers.get("cache-control") == "no-store"
+                result = MeResponse.model_validate_json(response.content)
+            except BaseException as request_error:
+                try:
+                    self._capture_reserved(subject)
+                except Exception as observation_error:
+                    raise request_error from observation_error
+                raise
+            actor = self._capture_reserved(subject)
+            if (
+                actor is None
+                or result.user.id != actor.user_id
+                or len(result.ledgers) != 1
+                or result.ledgers[0].id != actor.ledger_id
+            ):
+                raise ValueError("Response does not match observed provisioning")
+            return actor
+        finally:
+            self._reserved_subjects.discard(subject)
+
+    def _capture_reserved(self, subject: str) -> Tenant | None:
+        if subject not in self._reserved_subjects:
+            raise ValueError("Subject is not reserved")
+        with self.engine.connect() as observer:
+            user_id = observer.scalar(
+                select(User.id).where(User.auth_subject == subject)
+            )
+            if user_id is None:
+                return None
+            memberships = observer.execute(
+                select(LedgerMembership.ledger_id, LedgerMembership.role).where(
+                    LedgerMembership.user_id == user_id
+                )
+            ).all()
+            if len(memberships) != 1 or memberships[0].role != "owner":
+                raise ValueError("Ambiguous provisioning ownership")
+            ledger_id = memberships[0].ledger_id
+            if observer.scalar(
+                select(Ledger.id).where(Ledger.id == ledger_id)
+            ) is None or observer.scalars(
+                select(LedgerMembership.user_id).where(
+                    LedgerMembership.ledger_id == ledger_id
+                )
+            ).all() != [user_id]:
+                raise ValueError("Ambiguous provisioning ownership")
+            category_ids = observer.scalars(
+                select(Category.id).where(Category.ledger_id == ledger_id)
+            ).all()
+        self._users.add(user_id)
+        self._ledgers.add(ledger_id)
+        self._memberships.add((ledger_id, user_id))
+        self._categories.update(category_ids)
+        return Tenant(subject, user_id, ledger_id)
 
     def _require_owned_pair(self, user_id: UUID, ledger_id: UUID) -> None:
         if (ledger_id, user_id) not in self._memberships:
