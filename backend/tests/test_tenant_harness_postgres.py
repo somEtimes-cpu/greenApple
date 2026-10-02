@@ -587,7 +587,7 @@ def test_another_scenarios_active_savepoint_does_not_block_owned_cleanup(
 
 @pytest.mark.parametrize("end_operation", ["commit", "rollback"])
 def test_failed_transaction_end_does_not_authorize_cleanup(
-    provisioning_engine: Engine, end_operation: str
+    tenant_scenario: ScenarioFactory, provisioning_engine: Engine, end_operation: str
 ) -> None:
     scenario = TenantScenario(provisioning_engine)
     try:
@@ -611,6 +611,25 @@ def test_failed_transaction_end_does_not_authorize_cleanup(
                     transaction.commit()
                 else:
                     transaction.rollback()
+            with pytest.raises(ValueError, match="outcome unavailable"):
+                scenario.cleanup()
+            # An uncertain outcome must fail closed only for its owner, not
+            # turn that scenario's engine listeners into another's failure.
+            with tenant_scenario() as independent:
+                with provisioning_engine.begin() as other_connection:
+                    with other_connection.begin_nested():
+                        other_id = independent.insert_user(
+                            other_connection, subject="independent-" + str(uuid4())
+                        )
+                with provisioning_engine.connect() as observer:
+                    assert (
+                        observer.scalar(select(User.id).where(User.id == other_id))
+                        == other_id
+                    )
+            with provisioning_engine.connect() as observer:
+                assert (
+                    observer.scalar(select(User.id).where(User.id == other_id)) is None
+                )
             with pytest.raises(ValueError, match="outcome unavailable"):
                 scenario.cleanup()
         with provisioning_engine.connect() as observer:

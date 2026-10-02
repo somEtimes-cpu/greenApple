@@ -151,7 +151,12 @@ class TenantScenario:
             clause, (SavepointClause, ReleaseSavepointClause, RollbackToSavepointClause)
         ):
             return
-        setup = self._setup_for(connection)
+        try:
+            setup = self._setup_for(connection)
+        except ValueError:
+            # Fail closed at this scenario's ownership operations, not inside
+            # another scenario's successful SQL on their shared test engine.
+            return
         if isinstance(clause, SavepointClause):
             setup.frames.append(_SetupFrame(clause.ident))
             return
