@@ -12,7 +12,7 @@
 
 **Baseline:** Accepted PEI-014 `6ad6c979442adffb0b48c50a05775b5e56abcfab`; design initially committed at `25b0593`. Existing frontend uses Next.js 16.3.6.
 
-**Status:** Tasks 1–5 implemented and locally validated sequentially on 2026-10-03, awaiting user acceptance and final independent review. The required clarification was recorded before execution. No design decisions remain open. PEI-016+ remains excluded. See [actual validation](../../validation/pei-015.md), including the pytest command correction and outstanding live-provider check.
+**Status:** Tasks 1–5 implemented and locally validated sequentially on 2026-10-03. Independent review and its regression-tested corrections are complete; user acceptance remains pending. The required clarification was recorded before execution. No design decisions remain open. PEI-016+ remains excluded. See [actual validation](../../validation/pei-015.md), including the pytest command correction and outstanding live-provider check.
 
 **Required implementation clarification:** A failed proactive refresh preserves session generation, the established MeResponse and the authenticated shell only while the currently held access credential remains usable. If refresh/session acquisition cannot establish a currently usable credential, show `temporarily_unavailable` without the previous private shell; preserve the provider session unless definitively invalidated. Definitive provider session loss becomes `unauthenticated`. Temporary refresh outage does not unconditionally preserve MeResponse. Create synthetic-token fixture files in test-owned temporary storage with restrictive owner-only permissions where supported, and delete them in `finally`.
 

@@ -132,6 +132,30 @@ test("persisted SDK session reload requires a fresh me before shell", async ({ p
   } finally { restored.open(); }
 });
 
+for (const cleanup of ["success", "failure"]) test(`login outage after logout preserves denial and actionable feedback (${cleanup})`, async ({ page, context }) => {
+  const auth = await provider(context); const backend = await mockMe(context, auth);
+  const errors = observeErrors(page, () => [...auth.issuedTokens]);
+  await page.goto("/login"); await login(page); await expect(page.getByRole("list", { name: "Ledgers" })).toBeVisible();
+  auth.logoutStatus = cleanup === "failure" ? 503 : 204;
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeEnabled();
+  const barrier = await page.evaluate(() => localStorage.getItem("pei:logout:https://synthetic.supabase.co"));
+  auth.loginStatus = 503;
+  await login(page);
+  await expect(page.getByRole("main").getByRole("alert")).toHaveText("Sign-in is temporarily unavailable. Please retry.");
+  expect(await page.getByRole("list", { name: "Ledgers" }).count()).toBe(0);
+  expect(await page.getByLabel("Password").count()).toBe(0);
+  expect(await page.evaluate(() => localStorage.getItem("pei:logout:https://synthetic.supabase.co")) === barrier).toBe(true);
+  expect(backend.calls).toBe(1);
+  await assertPrivateValuesAbsent(page, [PASSWORD, auth.token, actor.displayName, actor.ledgerName, "provider-private-error-sentinel"]);
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeEnabled();
+  auth.loginStatus = 200;
+  await login(page); await expect(page.getByRole("list", { name: "Ledgers" })).toBeVisible();
+  expect(backend.calls).toBe(2);
+  expect(errors.page + errors.csp).toBe(0); expect(errors.sensitive).toBe(false);
+});
+
 test("invalid credentials are fixed text and clear the password", async ({ page, context }) => {
   const errors = observeErrors(page); const auth = await provider(context); const backend = await mockMe(context, auth);
   auth.loginStatus = 400; await page.goto("/login"); await login(page);

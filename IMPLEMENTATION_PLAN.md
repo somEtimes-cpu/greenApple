@@ -169,7 +169,8 @@ Acceptance:
 - logged-in user sees personal ledger.
 
 Implemented and locally validated on 2026-10-03 against accepted PEI-014;
-awaiting acceptance and the final independent review record. Artifacts:
+independent review and its regression-tested corrections are complete, awaiting
+user acceptance. Artifacts:
 [design](docs/superpowers/specs/2026-10-02-pei-015-frontend-login-session-design.md),
 [implementation plan](docs/superpowers/plans/2026-10-02-pei-015-frontend-login-session.md),
 [session author guide](docs/testing/frontend-auth.md),

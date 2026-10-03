@@ -135,7 +135,14 @@ component role-tampering probe. It has no identity dependency overrides. It fail
 when PostgreSQL, frontend tools or browsers are absent, never substitutes a skip.
 Its token fixture stays in test-owned temporary storage, is owner-only on POSIX,
 and is deleted in `finally`; committed graphs use exact scenario cleanup. The
-test rebuilds Next for its temporary upstream, so rebuild with ordinary settings
+POSIX runner tags each command with a unique, test-only inherited ownership marker;
+it cleans ordinary and detached descendants before fixture/graph cleanup on
+success, failure, timeout or interruption. Native process-table inspection is
+captured privately, never logged. Shutdown is graceful first, then bounded force;
+only matching owners are signaled. Interruption propagates, and timeout/launch
+failures have fixed payload-free errors without exception chaining. Tests cover
+uncooperative descendants and preserve an unrelated process.
+The test rebuilds Next for its temporary upstream, so rebuild with ordinary settings
 before subsequently running the ordinary browser suite or starting the frontend.
 
 See [sanitized PEI-015 evidence](../validation/pei-015.md).

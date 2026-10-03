@@ -167,6 +167,24 @@ test("logout_denies_before_sdk_completion, rejection, reload and old sign-in", a
   expect(JSON.parse(localStorage.getItem(barrierKey)!).blocked).toBe(true);
 });
 
+test.each(["success", "failure"])("provider outage after logout keeps denial and safe feedback (%s)", async (cleanup) => {
+  const value = coordinator(); await authenticated(value);
+  if (cleanup === "failure") provider.signOut.mockRejectedValueOnce(new ProviderFailure("unavailable"));
+  await value.signOut();
+  const barrier = localStorage.getItem(barrierKey);
+  provider.signIn.mockRejectedValueOnce(new ProviderFailure("unavailable"));
+  await value.signIn("synthetic@example.invalid", "password-private-sentinel");
+  expect(value.getSnapshot()).toMatchObject({ tag: "temporarily_unavailable", reason: "provider", pending: false });
+  expect("me" in value.getSnapshot()).toBe(false);
+  expect(localStorage.getItem(barrierKey)).toBe(barrier);
+  expect(fetch).toHaveBeenCalledTimes(1);
+  observe("SIGNED_IN");
+  expect(value.getSnapshot().tag).not.toBe("authenticated");
+  await value.signIn("synthetic@example.invalid", "password-private-sentinel");
+  await authenticated(value);
+  expect(JSON.parse(localStorage.getItem(barrierKey)!).blocked).toBe(false);
+});
+
 test("bootstrap_recovery_is_bounded", async () => {
   vi.mocked(fetch).mockImplementation(async () => Response.json({ error: { code: "invalid_token", message: "safe", details: {} } }, { status: 401 }));
   const value = coordinator(); await vi.waitFor(() => expect(value.getSnapshot()).toMatchObject({ tag: "auth_error", reason: "invalid_token" }));

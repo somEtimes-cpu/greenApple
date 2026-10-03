@@ -4,7 +4,6 @@ import json
 import os
 import socket
 import stat
-import subprocess
 import threading
 from collections.abc import Callable
 from contextlib import AbstractContextManager, ExitStack
@@ -13,6 +12,7 @@ from typing import Any
 
 import httpx
 import uvicorn
+from acceptance_process import run_acceptance_command
 from conftest import SigningKey
 from fastapi import FastAPI
 from sqlalchemy import Engine, func, select
@@ -176,14 +176,10 @@ def test_browser_backend_session_flow(
                 ],
             ]
             for command in commands:
-                result = subprocess.run(
+                result = run_acceptance_command(
                     command,
                     cwd=root,
                     env=environment,
-                    capture_output=True,
-                    text=True,
-                    timeout=180,
-                    check=False,
                 )
                 output = result.stdout + result.stderr
                 assert all(value not in output for value in private_values), (

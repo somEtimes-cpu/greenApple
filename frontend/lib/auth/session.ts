@@ -359,13 +359,16 @@ export function createSessionCoordinator() {
           reconcile(credential);
           set({ tag: "bootstrapping" });
         } catch (error) {
-          if (!accepting || !same(captured)) return;
+          if (!accepting || !same(captured) || storageBroken || readBarrier().revision !== barrier.revision) return;
           if (error instanceof ProviderFailure && error.kind === "invalid_credentials") set({ tag: "unauthenticated", reason: "invalid_credentials" });
-          else providerProblem(error, captured);
+          else if (error instanceof ProviderFailure && error.kind === "session_lost") lost();
+          // A prior logout still denies session restoration, not safe feedback
+          // for this current explicit login. Only success can unblock it.
+          else temporary("provider");
         } finally { clearTimeout(timer); }
       });
       trackMutation(work);
-      void work.then(() => { if (same(captured) && open() && state.tag === "bootstrapping") queueReconcile(); });
+      void work.then(() => { if (same(captured) && state.tag === "bootstrapping" && open()) queueReconcile(); });
       await Promise.race([work, new Promise<void>((resolve) => { timer = setTimeout(() => {
         accepting = false;
         if (same(captured)) temporary("provider");
