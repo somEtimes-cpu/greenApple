@@ -25,7 +25,9 @@ uv sync --frozen --all-packages --group dev
 
 Commit both `pnpm-lock.yaml` and `uv.lock` when intentionally updating dependencies.
 The root Python project is a uv workspace; the installable API package lives in
-`backend/`. Installation and the frontend need no auth configuration. Backend
+`backend/`. Installation needs no auth configuration. Frontend development,
+type generation and builds require the three settings in the
+[frontend session guide](docs/testing/frontend-auth.md). Backend
 startup requires the four public auth settings below, but does not fetch keys
 until an authenticated request needs them.
 
@@ -47,6 +49,8 @@ make dev-backend
 ```
 
 ```sh
+# Put the project's browser-safe URL/publishable key and fixed backend origin in
+# frontend/.env.local (see the frontend session guide), then:
 make dev-frontend
 ```
 
@@ -67,6 +71,12 @@ To test the frontend production build locally:
 make build
 pnpm --filter frontend start
 ```
+
+PEI-015 adds existing-account sign-in at `/login` and an account/ledger-summary
+shell at `/`. Browser API requests use same-origin `/api/v1` forwarding and
+explicit Bearer, never cookie authority. See the [frontend session
+guide](docs/testing/frontend-auth.md) for configuration, storage/logout limits,
+nonce CSP, safe browser testing and current-session API usage.
 
 ## Validation
 

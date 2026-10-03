@@ -1,15 +1,18 @@
 import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import Home from "../../app/page";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn() }) }));
 
 afterEach(cleanup);
 
-test("renders the foundation shell with an accessible heading and honest status", () => {
+test("renders only the neutral account bootstrap before client session restoration", () => {
   render(<Home />);
   expect(screen.getByRole("main")).toBeDefined();
   expect(screen.getByRole("heading", {
     level: 1,
     name: "Personal Expense Intelligence",
   })).toBeDefined();
-  expect(screen.getByText("The application is under development.")).toBeDefined();
+  expect(screen.getByRole("status").textContent).toBe("Connecting securely…");
+  expect(screen.queryByRole("list", { name: "Ledgers" })).toBeNull();
 });

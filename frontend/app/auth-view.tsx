@@ -1,0 +1,90 @@
+"use client";
+
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
+import { useForm } from "react-hook-form";
+import { useAuth } from "./auth-provider";
+
+const control = "min-h-11 rounded-md border border-gray-400 px-4 py-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 disabled:opacity-50";
+
+function LoginForm() {
+  const { state, signIn } = useAuth();
+  const submitting = useRef(false);
+  const { register, handleSubmit, resetField, formState: { isSubmitting } } = useForm<{ email: string; password: string }>({ shouldUnregister: true });
+  const pending = state.pending || isSubmitting;
+  const storageFailed = state.tag === "unauthenticated" && state.reason === "storage_cleanup_failed";
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    if (submitting.current || pending || storageFailed) { event.preventDefault(); return; }
+    submitting.current = true;
+    try { await handleSubmit(async ({ email, password }) => { await signIn(email, password); })(event); }
+    finally { resetField("password", { defaultValue: "" }); submitting.current = false; }
+  };
+  return <form aria-label="Sign in" aria-busy={pending} onSubmit={submit} className="max-w-sm space-y-4">
+    {state.tag === "unauthenticated" && state.reason === "invalid_credentials" && <p role="alert">Unable to sign in. Check your details.</p>}
+    {state.tag === "unauthenticated" && state.reason === "cleanup_failed" && <><p role="alert">You are signed out here. Provider cleanup could not be confirmed. Close other tabs and retry sign-out or sign in explicitly.</p><SignOut /></>}
+    {storageFailed && <p role="alert">You are signed out here, but persistent cleanup could not be recorded. Close other tabs and reload after browser storage is available.</p>}
+    <label className="block space-y-1"><span>Email</span><input {...register("email", { required: true })} required maxLength={320} type="email" autoComplete="email" disabled={pending || storageFailed} className={`${control} block w-full`} /></label>
+    <label className="block space-y-1"><span>Password</span><input {...register("password", { required: true })} required type="password" autoComplete="current-password" disabled={pending || storageFailed} className={`${control} block w-full`} /></label>
+    <button type="submit" disabled={pending || storageFailed} className={control}>{pending ? "Signing in…" : "Sign in"}</button>
+  </form>;
+}
+
+function RetryButton({ retryAt = 0 }: { retryAt?: number }) {
+  const { state, retry } = useAuth();
+  const [clock, setClock] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setTimeout(() => setClock(Date.now()), Math.max(0, retryAt - Date.now()));
+    return () => clearTimeout(timer);
+  }, [retryAt]);
+  return <button className={control} disabled={state.pending || clock < retryAt} onClick={retry}>Retry</button>;
+}
+
+function SignOut() {
+  const { state, signOut } = useAuth();
+  return <button type="button" className={control} disabled={state.pending} onClick={() => void signOut()}>Sign out</button>;
+}
+
+export function AuthView({ route }: { route: "login" | "app" }) {
+  const { state, getSnapshot } = useAuth();
+  const router = useRouter();
+  const replaced = useRef<string | null>(null);
+  const status = useRef<HTMLDivElement>(null);
+  const destination = route === "app" && state.tag === "unauthenticated" ? "/login" : route === "login" && state.tag === "authenticated" ? "/" : null;
+  useEffect(() => {
+    if (!destination) { replaced.current = null; return; }
+    if (getSnapshot() === state && replaced.current !== destination) {
+      replaced.current = destination;
+      router.replace(destination);
+    }
+  }, [destination, getSnapshot, router, state]);
+  useEffect(() => { status.current?.focus(); }, [state.tag]);
+
+  let content;
+  if (route === "login" && (state.tag === "unauthenticated" || state.tag === "authenticating")) content = <LoginForm />;
+  else if (route === "app" && state.tag === "authenticated") content = <>
+    <p>{state.me.user.display_name ?? state.me.user.email ?? "Your account"}</p>
+    <ul aria-label="Ledgers" className="space-y-3">
+      {state.me.ledgers.map((ledger) => <li key={ledger.id} className="rounded-md border border-gray-300 p-4">
+        <h2 className="font-semibold">{ledger.name}</h2><p>{ledger.role} · {ledger.base_currency} · {ledger.timezone}</p>
+      </li>)}
+    </ul><SignOut />
+  </>;
+  else if (state.tag === "temporarily_unavailable") content = <>
+    <p role="alert">{state.reason === "verification" ? "Sign-in verification is temporarily unavailable." : state.reason === "provisioning" ? "Account setup is temporarily unavailable." : "Sign-in is temporarily unavailable. Please retry."}</p>
+    <div className="flex flex-wrap gap-3"><RetryButton retryAt={state.retryAt} /><SignOut /></div>
+  </>;
+  else if (state.tag === "provisioning_conflict") content = <>
+    <p role="alert">Your account setup needs attention.</p><div className="flex gap-3"><RetryButton /><SignOut /></div>
+  </>;
+  else if (state.tag === "auth_error") {
+    const terminal = state.reason === "configuration" || state.reason === "storage";
+    content = <>
+      <p role="alert">{state.reason === "configuration" ? "Sign-in is not configured correctly." : state.reason === "storage" ? "Sign-in requires available browser storage and synchronization." : state.reason === "invalid_token" || state.reason === "authentication_required" ? "Your session could not be verified. Sign in again." : "Something went wrong loading your account."}</p>
+      {terminal ? <button className={control} onClick={() => window.location.reload()}>Reload</button> : <div className="flex gap-3"><RetryButton /><SignOut /></div>}
+    </>;
+  } else content = <p role="status">Connecting securely…</p>;
+  return <main className="mx-auto max-w-3xl space-y-4 px-6 py-12 font-sans sm:py-20">
+    <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Personal Expense Intelligence</h1>
+    <div ref={status} tabIndex={-1} className="space-y-4 outline-none">{content}</div>
+  </main>;
+}
