@@ -59,7 +59,19 @@ jobs:
 
   frontend:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17.6-bookworm@sha256:f3bd19c606e442c3d7bdfa8002e03fe260a1023351e0ea4598032022b68dd6e3
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     env:
       NEXT_PUBLIC_SUPABASE_URL: https://synthetic.supabase.co
       NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_synthetic_test_only
@@ -72,8 +84,24 @@ jobs:
         with:
           node-version-file: .node-version
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
+        with:
+          version: '0.12.19'
+          enable-cache: false
+      - run: uv sync --frozen --all-packages --group dev
       - run: pnpm install --frozen-lockfile
       - run: make check-frontend
       - run: pnpm --filter frontend exec playwright install --with-deps chromium
       - name: Boot production frontend and smoke test desktop and mobile
         run: pnpm --filter frontend test:e2e
+      - name: Create an empty, dedicated PostgreSQL acceptance database
+        run: |
+          uv run --frozen --package personal-expense-intelligence-backend python -c 'import psycopg; c = psycopg.connect("postgresql://postgres@127.0.0.1:5432/postgres", autocommit=True); c.execute("CREATE DATABASE pei_015_regression_ci_test"); c.execute("CREATE DATABASE pei_015_browser_ci_test"); c.close()'
+      - name: Authoritative PostgreSQL regression (including SQLite smoke)
+        env:
+          PEI_TEST_DATABASE_URL: postgresql+psycopg://postgres@127.0.0.1:5432/pei_015_regression_ci_test
+        run: uv run --frozen --package personal-expense-intelligence-backend pytest backend/tests -q
+      - name: Real browser backend acceptance (separate fresh database)
+        env:
+          PEI_TEST_DATABASE_URL: postgresql+psycopg://postgres@127.0.0.1:5432/pei_015_browser_ci_test
+        run: uv run --frozen --package personal-expense-intelligence-backend pytest backend/tests/frontend_session_e2e.py -q

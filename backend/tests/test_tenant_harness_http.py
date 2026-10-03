@@ -7,7 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import AbstractContextManager, ExitStack
 from threading import Event
 from typing import Annotated, Any, cast
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import httpx
 import pytest
@@ -498,6 +498,138 @@ def test_verify_token_returns_real_identity_without_db_write(
                 connection.scalar(select(User.id).where(User.auth_subject == subject))
                 is None
             )
+
+
+def test_reservation_without_request_keeps_database_and_other_scenario_unchanged(
+    tenant_scenario: ScenarioFactory,
+) -> None:
+    with tenant_scenario() as independent:
+        pair = independent.commit_pair()
+        before = pair_rows(independent.engine, pair)
+        with tenant_scenario() as scenario:
+            with scenario.reserve_personal_provisioning() as subject:
+                with scenario.engine.connect() as observer:
+                    assert (
+                        observer.scalar(
+                            select(User.id).where(User.auth_subject == subject)
+                        )
+                        is None
+                    )
+            scenario.cleanup()
+        assert pair_rows(independent.engine, pair) == before
+
+
+@pytest.mark.parametrize("request_failed", [False, True])
+def test_reservation_captures_real_me_even_when_browser_request_fails(
+    tenant_scenario: ScenarioFactory,
+    tenant_client: ClientFactory,
+    token_for: TokenFactory,
+    request_failed: bool,
+) -> None:
+    with tenant_scenario() as independent:
+        pair = independent.commit_pair()
+        before = pair_rows(independent.engine, pair)
+        graph: MeResponse | None = None
+        with tenant_scenario() as scenario, tenant_client() as client:
+
+            def browser() -> None:
+                nonlocal graph
+                with scenario.reserve_personal_provisioning() as subject:
+                    response = client.get(
+                        "/api/v1/me", headers=auth_headers(token_for(subject=subject))
+                    )
+                    assert_valid_access(response, expected_status=200)
+                    graph = MeResponse.model_validate_json(response.content)
+                    if request_failed:
+                        raise RuntimeError("Synthetic browser failure")
+
+            if request_failed:
+                with pytest.raises(RuntimeError, match="Synthetic browser failure"):
+                    browser()
+            else:
+                browser()
+            assert graph is not None
+            scenario.commit_role_change(
+                user_id=graph.user.id, ledger_id=graph.ledgers[0].id, role="owner"
+            )
+        with independent.engine.connect() as observer:
+            assert (
+                observer.scalar(select(User.id).where(User.id == graph.user.id)) is None
+            )
+            assert (
+                observer.scalars(
+                    select(Category.id).where(Category.ledger_id == graph.ledgers[0].id)
+                ).all()
+                == []
+            )
+        assert pair_rows(independent.engine, pair) == before
+
+
+def test_reservation_rejects_ambiguous_graph_without_adopting_it(
+    tenant_scenario: ScenarioFactory,
+    tenant_client: ClientFactory,
+    token_for: TokenFactory,
+) -> None:
+    with tenant_scenario() as independent:
+        pair = independent.commit_pair()
+        before = pair_rows(independent.engine, pair)
+        graph: MeResponse | None = None
+        category_ids: list[UUID] = []
+        with tenant_scenario() as scenario, tenant_client() as client:
+            try:
+                with pytest.raises(ValueError, match="Ambiguous"):
+                    with scenario.reserve_personal_provisioning() as subject:
+                        response = client.get(
+                            "/api/v1/me",
+                            headers=auth_headers(token_for(subject=subject)),
+                        )
+                        graph = MeResponse.model_validate_json(response.content)
+                        with independent.engine.begin() as connection:
+                            category_ids.extend(
+                                connection.scalars(
+                                    select(Category.id).where(
+                                        Category.ledger_id == graph.ledgers[0].id
+                                    )
+                                )
+                            )
+                            connection.execute(
+                                insert(LedgerMembership).values(
+                                    user_id=graph.user.id,
+                                    ledger_id=pair.a.ledger_id,
+                                    role="viewer",
+                                )
+                            )
+                assert graph is not None
+                scenario.cleanup()
+                with independent.engine.connect() as observer:
+                    assert (
+                        observer.scalar(select(User.id).where(User.id == graph.user.id))
+                        == graph.user.id
+                    )
+                assert pair_rows(independent.engine, pair) == before
+            finally:
+                if graph is not None:
+                    with independent.engine.begin() as connection:
+                        connection.execute(
+                            delete(LedgerMembership).where(
+                                LedgerMembership.user_id == graph.user.id,
+                                LedgerMembership.ledger_id == pair.a.ledger_id,
+                            )
+                        )
+                        connection.execute(
+                            delete(Category).where(Category.id.in_(category_ids))
+                        )
+                        connection.execute(
+                            delete(LedgerMembership).where(
+                                LedgerMembership.user_id == graph.user.id,
+                                LedgerMembership.ledger_id == graph.ledgers[0].id,
+                            )
+                        )
+                        connection.execute(
+                            delete(Ledger).where(Ledger.id == graph.ledgers[0].id)
+                        )
+                        connection.execute(delete(User).where(User.id == graph.user.id))
+        assert pair_rows(independent.engine, pair) == before
 
 
 def test_me_setup_uses_real_provisioning_and_exact_cleanup(

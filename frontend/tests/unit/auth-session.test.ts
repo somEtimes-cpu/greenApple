@@ -113,8 +113,12 @@ test.each(["logout", "replacement"])("logout_and_account_replacement_reject_late
   const value = coordinator(); await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
   const publications: VoidFunction[] = [];
   const queue = vi.spyOn(globalThis, "queueMicrotask").mockImplementation((callback) => { publications.push(callback); });
-  old.resolve(Response.json(me("2")));
+  // A plain fetch response avoids intercepting WHATWG stream microtasks from
+  // Response.json itself. Hold the coordinator's actual publication callback,
+  // after response parsing and the final credential read have completed.
+  old.resolve({ ok: true, status: 200, redirected: false, json: async () => me("2") } as Response);
   await vi.waitFor(() => expect(publications).toHaveLength(1));
+  expect(provider.readCredential).toHaveBeenCalledTimes(3);
   queue.mockRestore();
   if (intent === "logout") await value.signOut();
   else { observe("SIGNED_IN", "B"); await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2)); }

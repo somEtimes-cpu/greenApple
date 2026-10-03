@@ -168,6 +168,16 @@ Acceptance:
 - logged-out user cannot access application pages;
 - logged-in user sees personal ledger.
 
+Implemented and locally validated on 2026-10-03 against accepted PEI-014;
+awaiting acceptance and the final independent review record. Artifacts:
+[design](docs/superpowers/specs/2026-10-02-pei-015-frontend-login-session-design.md),
+[implementation plan](docs/superpowers/plans/2026-10-02-pei-015-frontend-login-session.md),
+[session author guide](docs/testing/frontend-auth.md),
+[storage ADR](docs/adr/0004-pei-015-browser-session-storage.md), and
+[sanitized validation](docs/validation/pei-015.md). PostgreSQL/browser acceptance
+is mandatory; hosted-provider validation remains explicitly outstanding. No
+backend production changes, financial APIs/UI or PEI-016+ work are included.
+
 ---
 
 # Milestone 2 — Manual Financial Journal

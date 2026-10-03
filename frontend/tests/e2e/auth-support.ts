@@ -3,11 +3,22 @@ import { test as base, expect, type BrowserContext, type Page, type Route } from
 export const test = base;
 // Public TestInfo API; preserve the number of failures and failed status while
 // removing payload-bearing messages/stacks before Playwright context teardown.
-test.afterEach(({ context }, info) => {
-  void context; // Playwright requires destructured fixture arguments.
+test.afterEach(async ({ page }, info) => {
+  let presentation = -1;
+  if (info.errors.length && !page.isClosed()) {
+    try {
+      presentation = await page.evaluate(() => {
+        const text = document.body.textContent ?? "";
+        return ["Unable to sign in. Check your details.", "Sign-in verification is temporarily unavailable.", "Your account setup needs attention.", "Provider cleanup could not be confirmed.", "Sign-in is temporarily unavailable. Please retry.", "Something went wrong loading your account.", "Sign-in is not configured correctly.", "Sign-in requires available browser storage", "Your session could not be verified.", "Connecting securely…", "Sign in", "Sign out"].findIndex((label) => text.includes(label));
+      });
+    } catch { presentation = -2; }
+  }
   info.errors.splice(0, info.errors.length, ...info.errors.map((error) => {
     const location = error.stack?.match(/\/tests\/(?:e2e|backend)\/([a-z-]+\.spec\.ts):(\d+):\d+/);
-    return { value: `browser_acceptance_failed${location ? ` at ${location[1]}:${location[2]}` : ""}` };
+    const message = (error.message ?? "").replace(/\u001b\[[0-9;]*m/g, "");
+    const scalars = message.match(/Expected:\s*(true|false|[0-9]+)\s+Received:\s*(true|false|[0-9]+)/);
+    const assertion = message.includes("strict mode violation") ? "ambiguous_locator" : scalars ? `scalar_${scalars[1]}_${scalars[2]}` : "failed";
+    return { value: `browser_acceptance_failed${location ? ` at ${location[1]}:${location[2]}` : ""} presentation=${presentation} assertion=${assertion}` };
   }));
 });
 export { expect };
@@ -19,7 +30,7 @@ export const actor = {
   email: "synthetic@example.invalid", displayName: "Synthetic profile",
   ledgerId: "00000000-0000-4000-8000-000000000002", ledgerName: "Synthetic ledger",
 };
-export type Actor = typeof actor & { accessToken?: string; expiresAt?: number };
+export type Actor = typeof actor & { accessToken?: string; expiresAt?: number; loginEmail?: string };
 
 export function session(who: Actor = actor, revision = 1) {
   const expiresAt = who.expiresAt ?? Math.floor(Date.now() / 1000) + 3600;
@@ -43,18 +54,49 @@ export function gate() {
   return { waiting, open: release };
 }
 
-export async function provider(context: BrowserContext, who: Actor = actor) {
+export async function persistedCredential(page: Page, expected: string[]): Promise<boolean> {
+  // Observe a native storage notification, never read SDK keys or inject a
+  // session. Only a boolean leaves the browser; no storage snapshot is retained.
+  const observer = await page.evaluateHandle((credentials) => {
+    let complete!: (saved: boolean) => void;
+    const result = new Promise<boolean>((resolve) => { complete = resolve; });
+    function saved(event: StorageEvent) {
+      if (credentials.some((credential) => event.newValue?.includes(credential))) {
+        window.removeEventListener("storage", saved); complete(true);
+      }
+    }
+    window.addEventListener("storage", saved);
+    return { result, dispose() { window.removeEventListener("storage", saved); complete(false); } };
+  }, expected);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    // Bound observation with the runner's real clock: advancing the SDK's
+    // context-wide fake clock must not time out a still-gated storage event.
+    return await Promise.race([
+      observer.evaluate((observation) => observation.result),
+      new Promise<boolean>((resolve) => { timer = setTimeout(() => resolve(false), 5000); }),
+    ]);
+  } catch { return false; }
+  finally {
+    clearTimeout(timer);
+    await observer.evaluate((observation) => observation.dispose()).catch(() => undefined);
+    await observer.dispose();
+  }
+}
+
+export async function provider(context: BrowserContext, who: Actor = actor, origin = PROVIDER) {
   const calls = { login: 0, refresh: 0, logout: 0, unexpected: 0, cookies: 0, passwordCorrect: true };
   let current = session(who);
+  const issuedTokens = new Set([current.access_token]);
   const controls = {
-    calls, get token() { return current.access_token; },
+    calls, issuedTokens, get token() { return current.access_token; },
     loginStatus: 200, refreshStatus: 200, logoutStatus: 204,
     loginGate: undefined as ReturnType<typeof gate> | undefined,
     refreshGate: undefined as ReturnType<typeof gate> | undefined,
     logoutGate: undefined as ReturnType<typeof gate> | undefined,
     who,
   };
-  await context.route(`${PROVIDER}/**`, async (route) => {
+  await context.route(`${origin}/**`, async (route) => {
     const request = route.request();
     const url = new URL(request.url());
     const headers = { "access-control-allow-origin": "http://127.0.0.1:3103", "access-control-allow-headers": "authorization,apikey,content-type,x-client-info,x-supabase-api-version", "access-control-allow-methods": "POST,GET,OPTIONS" };
@@ -62,18 +104,21 @@ export async function provider(context: BrowserContext, who: Actor = actor) {
     if (request.headers().cookie) calls.cookies += 1;
     if (url.pathname === "/auth/v1/token") {
       const refresh = url.searchParams.get("grant_type") === "refresh_token";
-      if (refresh) { calls.refresh += 1; await controls.refreshGate?.waiting; }
+      if (refresh) calls.refresh += 1; else calls.login += 1;
+      const revision = calls.refresh + calls.login;
+      const currentWho = controls.who;
+      if (refresh) await controls.refreshGate?.waiting;
       else {
-        calls.login += 1;
         const body = request.postDataJSON() as Record<string, unknown>;
-        calls.passwordCorrect &&= body.email === controls.who.email && body.password === PASSWORD;
+        calls.passwordCorrect &&= body.email === (currentWho.loginEmail ?? currentWho.email) && body.password === PASSWORD;
         await controls.loginGate?.waiting;
       }
       const status = refresh ? controls.refreshStatus : controls.loginStatus;
       if (status !== 200) {
         await route.fulfill({ status, headers, json: { code: status === 400 ? (refresh ? "refresh_token_not_found" : "invalid_credentials") : "provider_outage", message: "provider-private-error-sentinel" } });
       } else {
-        current = session(controls.who, calls.refresh + calls.login);
+        current = session(currentWho, revision);
+        issuedTokens.add(current.access_token);
         await route.fulfill({ status: 200, headers, json: current });
       }
     } else if (url.pathname === "/auth/v1/logout") {
@@ -86,14 +131,15 @@ export async function provider(context: BrowserContext, who: Actor = actor) {
 }
 
 export async function mockMe(context: BrowserContext, auth: Awaited<ReturnType<typeof provider>>, who: Actor = actor) {
-  const controls = { calls: 0, bearerCorrect: true, cookies: 0, status: 200, code: "identity_provider_unavailable", gate: undefined as ReturnType<typeof gate> | undefined, who };
+  const controls = { calls: 0, bearerCorrect: true, forbiddenTokens: new Set<string>(), cookies: 0, status: 200, code: "identity_provider_unavailable", gate: undefined as ReturnType<typeof gate> | undefined, gatedCalls: undefined as Set<number> | undefined, who };
   await context.route("**/api/v1/me", async (route: Route) => {
     controls.calls += 1;
-    controls.bearerCorrect &&= route.request().headers().authorization === `Bearer ${auth.token}`;
+    const bearer = route.request().headers().authorization ?? "";
+    controls.bearerCorrect &&= bearer.startsWith("Bearer ") && auth.issuedTokens.has(bearer.slice(7)) && !controls.forbiddenTokens.has(bearer.slice(7));
     if (route.request().headers().cookie) controls.cookies += 1;
     const currentWho = controls.who;
     const status = controls.status;
-    await controls.gate?.waiting;
+    if (!controls.gatedCalls || controls.gatedCalls.has(controls.calls)) await controls.gate?.waiting;
     await route.fulfill({ status, headers: { "cache-control": "no-store", "retry-after": "1" }, json: status === 200 ? me(currentWho) : { error: { code: controls.code, message: "backend-private-error-sentinel", details: {} } } });
   });
   return controls;
@@ -101,18 +147,19 @@ export async function mockMe(context: BrowserContext, auth: Awaited<ReturnType<t
 
 export async function login(page: Page, who: Actor = actor) {
   await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeEnabled();
-  await page.getByLabel("Email").fill(who.email);
+  await page.getByLabel("Email").fill(who.loginEmail ?? who.email);
   await page.getByLabel("Password").fill(PASSWORD);
   await page.getByLabel("Password").press("Enter");
 }
 
-export function observeErrors(page: Page) {
+export function observeErrors(page: Page, privateValues: () => string[] = () => []) {
   const errors = { page: 0, csp: 0, sensitive: false };
-  page.on("pageerror", () => { errors.page += 1; });
+  const sensitive = (text: string) => [PASSWORD, "private-error-sentinel", "synthetic-refresh-", ...privateValues()].some((value) => text.includes(value));
+  page.on("pageerror", (error) => { errors.page += 1; errors.sensitive ||= sensitive(error.message); });
   page.on("console", (message) => {
     const text = message.text();
     if (/Content Security Policy|Hydration failed|hydration mismatch/i.test(text)) errors.csp += 1;
-    if (text.includes(PASSWORD) || text.includes("private-error-sentinel")) errors.sensitive = true;
+    errors.sensitive ||= sensitive(text);
   });
   return errors;
 }

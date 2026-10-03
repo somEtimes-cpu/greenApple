@@ -110,3 +110,6 @@ The PEI-014 harness does not count as coverage for future APIs.
 For browser session/configuration work, read the [frontend session guide](docs/testing/frontend-auth.md)
 and approved PEI-015 design/plan. Do not bypass the root coordinator or treat
 displayed `/me` memberships as authorization.
+Use the guide's separate PostgreSQL regression and explicit browser integration
+commands; see [PEI-015 validation](docs/validation/pei-015.md) for the evidence and
+outstanding live-provider validation. Do not begin PEI-016+ without authorization.

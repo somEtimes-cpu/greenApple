@@ -1,4 +1,5 @@
 from collections.abc import Callable, Collection, Iterable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from functools import partial
 from typing import Literal, TypeVar, cast
@@ -305,6 +306,29 @@ class TenantScenario:
             pair = TenantPair(actors[0], actors[1], shared)
         return pair
 
+    @contextmanager
+    def reserve_personal_provisioning(self) -> Iterator[str]:
+        subject = self._new_subject("me")
+        with self.engine.connect() as observer:
+            if observer.scalar(select(User.id).where(User.auth_subject == subject)):
+                raise ValueError("Reserved subject already exists")
+        self._reserved_subjects.add(subject)
+        try:
+            try:
+                yield subject
+            except BaseException:
+                try:
+                    self._capture_reserved(subject)
+                except Exception:
+                    # Keep the primary failure, without a payload-bearing
+                    # secondary cause. Ambiguous graphs are never adopted.
+                    pass
+                raise
+            else:
+                self._capture_reserved(subject)
+        finally:
+            self._reserved_subjects.discard(subject)
+
     def commit_personal_via_me(
         self, client: TestClient, *, token_for: Callable[..., str]
     ) -> Tenant:
@@ -313,12 +337,7 @@ class TenantScenario:
         )
         if client_engine.url != self.engine.url:
             raise ValueError("Client and scenario must use the same database")
-        subject = self._new_subject("me")
-        with self.engine.connect() as observer:
-            if observer.scalar(select(User.id).where(User.auth_subject == subject)):
-                raise ValueError("Reserved subject already exists")
-        self._reserved_subjects.add(subject)
-        try:
+        with self.reserve_personal_provisioning() as subject:
             result: MeResponse | None = None
             try:
                 response = client.get(
@@ -330,30 +349,19 @@ class TenantScenario:
             except ValidationError:
                 # Reconcile first; report outside the payload-bearing exception.
                 pass
-            except BaseException as request_error:
-                try:
-                    self._capture_reserved(subject)
-                except Exception as observation_error:
-                    raise request_error from observation_error
-                raise
-            actor = None
-            try:
-                actor = self._capture_reserved(subject)
-            except Exception:
-                if result is not None:
-                    raise
             if result is None:
                 raise AssertionError("Invalid provisioning response") from None
-            if (
-                actor is None
-                or result.user.id != actor.user_id
-                or len(result.ledgers) != 1
-                or result.ledgers[0].id != actor.ledger_id
-            ):
-                raise ValueError("Response does not match observed provisioning")
-            return actor
-        finally:
-            self._reserved_subjects.discard(subject)
+        with self.engine.connect() as observer:
+            user_id = observer.scalar(
+                select(User.id).where(User.auth_subject == subject)
+            )
+        if (
+            user_id != result.user.id
+            or len(result.ledgers) != 1
+            or (result.ledgers[0].id, result.user.id) not in self._memberships
+        ):
+            raise ValueError("Response does not match observed provisioning")
+        return Tenant(subject, result.user.id, result.ledgers[0].id)
 
     def _capture_reserved(self, subject: str) -> Tenant | None:
         if subject not in self._reserved_subjects:

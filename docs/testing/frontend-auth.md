@@ -114,8 +114,30 @@ compare sensitive values as booleans, never print them as expected/actual values
 Retain only sanitized counts and source locations. Never use real accounts or
 receipts in normal CI fixtures.
 
-Production browser smoke covers desktop/mobile, accessible controls, neutral
-server rendering, nonce execution and the actual forwarding boundary. Task 5
-adds the mandatory guarded-PostgreSQL/browser integration and race evidence.
+Production browser tests cover desktop/mobile, accessible controls, neutral
+server rendering, nonce execution, the actual forwarding boundary and SDK races.
+Authoritative acceptance also requires these separate invocations, each with
+`PEI_TEST_DATABASE_URL` pointing to a different fresh, guarded local `pei_*_test`
+database:
+
+```sh
+uv run --frozen --package personal-expense-intelligence-backend pytest backend/tests -q
+# Set PEI_TEST_DATABASE_URL to the second fresh database before this command.
+uv run --frozen --package personal-expense-intelligence-backend pytest backend/tests/frontend_session_e2e.py -q
+```
+
+Do not combine the directory and explicit file arguments: pinned pytest selects
+only the explicit file in that combination. The directory run is the complete
+backend regression, including SQLite smoke and PostgreSQL constraints/timeouts.
+The explicit entry point owns a loopback FastAPI server, locally signed synthetic
+JWTs, mocked JWKS transport, production Next build, desktop/mobile browsers and a
+component role-tampering probe. It has no identity dependency overrides. It fails
+when PostgreSQL, frontend tools or browsers are absent, never substitutes a skip.
+Its token fixture stays in test-owned temporary storage, is owner-only on POSIX,
+and is deleted in `finally`; committed graphs use exact scenario cleanup. The
+test rebuilds Next for its temporary upstream, so rebuild with ordinary settings
+before subsequently running the ordinary browser suite or starting the frontend.
+
+See [sanitized PEI-015 evidence](../validation/pei-015.md).
 Live-provider validation requires a separately supplied non-production account;
 synthetic acceptance must not be described as a live Supabase test.
