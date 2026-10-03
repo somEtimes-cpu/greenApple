@@ -237,6 +237,13 @@ Do not invent custom long-lived bearer tokens.
 
 Do not store long-lived secrets in `localStorage`.
 
+PEI-015 has one explicitly approved exception: Supabase JS alone may persist its
+provider session credentials. Application code must not copy them or persist
+MeResponse. The project-scoped, non-secret logout barrier can only deny session
+restoration. Nonce CSP, escaped rendering and credential-free logs/errors remain
+mandatory. See [ADR-0004](docs/adr/0004-pei-015-browser-session-storage.md) for the
+boundary, storage-failure limitations and conditional refresh-outage behavior.
+
 Follow identity provider guidance for Next.js/server rendering.
 
 Backend must still independently verify API identity.

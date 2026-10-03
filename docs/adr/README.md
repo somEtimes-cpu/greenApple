@@ -2,6 +2,10 @@
 
 Use ADRs for decisions that materially change the product or engineering contract.
 
+## Accepted records
+
+- [0004 — PEI-015 browser session storage](0004-pei-015-browser-session-storage.md)
+
 Suggested initial records:
 
 - ADR-001 Evidence is independent from transactions
