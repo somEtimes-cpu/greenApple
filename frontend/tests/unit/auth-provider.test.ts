@@ -114,11 +114,21 @@ test("provider HTTP errors are scrubbed before the SDK can log them", async () =
   expect(response.status).toBe(400);
   const body = await response.json();
   expect(body.code).toBe("invalid_credentials");
+  // Pinned SDK reads legacy error_code when no version header is present.
+  expect(body.error_code).toBe("invalid_credentials");
   expect(JSON.stringify(body).includes("private-sentinel")).toBe(false);
   vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("refresh-private-sentinel")));
   const error = await sdkFetch("https://synthetic.supabase.co/auth/v1/token").catch((value: unknown) => value);
   expect(String(error)).toBe("Error: provider_transport_unavailable");
   expect(Object.hasOwn(error as object, "cause")).toBe(false);
+});
+
+test("malformed successful provider JSON cannot reach SDK error logging", async () => {
+  adapter(); const sdkFetch: typeof fetch = sdk.create.mock.calls[0][2].global.fetch;
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("password-private-sentinel", { status: 200 })));
+  const response = await sdkFetch("https://synthetic.supabase.co/auth/v1/token");
+  expect(response.status).toBe(502);
+  expect((await response.text()).includes("private-sentinel")).toBe(false);
 });
 
 test("invalid credentials and definite missing sessions are distinct from provider outage", async () => {

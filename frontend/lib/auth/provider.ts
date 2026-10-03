@@ -29,15 +29,16 @@ async function providerFetch(input: RequestInfo | URL, init?: RequestInit): Prom
   } catch {
     throw new Error("provider_transport_unavailable");
   }
-  if (response.ok) return response;
+  if (response.status === 204 || response.status === 205) return response;
+  let body: unknown;
+  try { body = await response.json(); }
+  catch {
+    return Response.json({ message: "provider_response_invalid" }, { status: 502 });
+  }
+  if (response.ok) return Response.json(body, { status: response.status });
   let code: string | undefined;
-  try {
-    const body: unknown = await response.json();
-    if (body && typeof body === "object" && "code" in body && typeof body.code === "string" && safeCodes.has(body.code)) {
-      code = body.code;
-    }
-  } catch { /* No response values or parsing errors escape. */ }
-  return new Response(JSON.stringify({ message: "provider_request_failed", code }), {
+  if (body && typeof body === "object" && "code" in body && typeof body.code === "string" && safeCodes.has(body.code)) code = body.code;
+  return new Response(JSON.stringify({ message: "provider_request_failed", code, error_code: code }), {
     status: response.status, headers: { "Content-Type": "application/json" },
   });
 }
