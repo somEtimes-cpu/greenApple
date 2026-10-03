@@ -1,9 +1,9 @@
 # PEI-015 — Frontend Login and Session Integration
 
-Status: Proposed. Decisions requiring approval are in §19.
+Status: Approved with the session-generation/credential-revision amendment in §6 and refresh-failure clarification in §9.
 Date: 2026-10-02.
 Baseline: accepted PEI-014 at `6ad6c979442adffb0b48c50a05775b5e56abcfab`.
-Deliverable: design only; no implementation plan or implementation is authorized.
+Deliverable: approved design and implementation plan. Implementation of Tasks 1–5 is authorized after recording the required clarification, now recorded in §9.
 
 ## 1. Goal, scope, and authority
 
@@ -15,8 +15,10 @@ browser sign-in → provider-managed session → current bearer token
     → local user and memberships → authenticated placeholder shell
 ```
 
-The central invariant is: **only work owned by the current session generation and
-current bootstrap attempt may install authenticated application data.** Logout,
+The central invariant is: **only work owned by the current session generation,
+credential revision, and bootstrap attempt may install authenticated application
+data. Established MeResponse belongs to the session generation; ordinary token
+refresh preserves it and the authenticated shell.** Logout,
 account replacement, and disposal invalidate old work before awaiting anything.
 Cancellation helps release resources; ownership checks establish correctness.
 
@@ -58,7 +60,7 @@ tests, and history supply the available evidence. The PEI-014 record still says
 renewed acceptance was pending when written; the user's present acceptance of
 `6ad6c97` supersedes that historical status. This design does not claim new test
 runs. Local `main` was fast-forwarded to that exact accepted commit for this task;
-the proposed design is separate on `pei-015-frontend-session-design`.
+the design is separate on `pei-015-frontend-session-design`.
 
 ## 2. Existing frontend baseline
 
@@ -78,6 +80,13 @@ the proposed design is separate on `pei-015-frontend-session-design`.
 Do not claim an existing authenticated shell, OAuth callback, cookie session,
 provider account, backend CORS policy, or reverse proxy is ready to use.
 
+The approved implementation plan must upgrade Next.js from 16.3.6 to the current
+patched 16.3.x security release, 16.3.8 as verified on 2026-10-02. Include the
+matching Next ESLint configuration and necessary Next transitive changes only;
+do not bundle unrelated dependency upgrades. Verify the existing frontend before
+adding auth and the completed flow afterward. See the
+[16.3.8 security release](https://github.com/vercel/next.js/releases/tag/v16.3.8).
+
 ## 3. Identity and sign-in method
 
 Supabase Auth is the specified V1 provider. `SECURITY.md` §2 permits Google OAuth
@@ -85,8 +94,8 @@ and email/password or passwordless email if configured. It does **not** select
 one required initial method or require all of them. No configured live provider
 project or enabled method was established by reading this repository.
 
-**Recommend email/password sign-in for existing provider accounts only**, subject
-to approval. It exercises the complete session boundary without a redirect flow.
+**Approved: email/password sign-in for existing provider accounts only.**
+It exercises the complete session boundary without a redirect flow.
 Supabase receives credentials through its supported sign-in API; FastAPI never
 receives passwords. Existing-account setup remains provider administration, not
 an application signup/invitation API. No signup, password reset, anonymous/phone
@@ -125,13 +134,13 @@ is safe from same-origin XSS. See
 [client initialization](https://supabase.com/docs/reference/javascript/initializing)
 and the [SSR guidance](https://supabase.com/docs/guides/auth/server-side/advanced-guide).
 
-**Existing conflict:** `SECURITY.md` §12 says, “Do not store long-lived secrets in
+**Approved narrow exception:** `SECURITY.md` §12 says, “Do not store long-lived secrets in
 `localStorage`.” A persistent provider refresh token is a long-lived credential;
 the separate instruction to prefer provider machinery does not override that
-prohibition. Default SDK persistence cannot be implemented under the current rule
-without approval.
+prohibition. The user explicitly approved the following exception; record it in
+an ADR and link the clarification from SECURITY.md during implementation.
 
-**Recommend a narrow ADR exception**, if the user accepts the XSS tradeoff:
+**Approved ADR scope**, accepting the documented XSS tradeoff:
 
 > Permit only the selected provider SDK's own browser session persistence,
 > including its access/refresh credentials, in its project-scoped localStorage
@@ -140,13 +149,11 @@ without approval.
 > application permissions. The exception requires the session-race, privacy,
 > logout, and browser-security controls in this design.
 
-This is a **proposal**, not an amendment made by this document. Until approved,
-the existing prohibition controls. If the exception is declined, choose and
-redesign around the provider-cookie alternative, or explicitly relax persistence
-requirements; do not quietly substitute storage or claim HttpOnly cookies while
-the browser reads their tokens.
+Approval covers only this SDK-owned persistence. All other long-lived-secret
+storage remains prohibited. Do not claim HttpOnly protection for tokens the
+browser reads.
 
-Under the recommended option, one browser Supabase client uses supported
+Under the approved option, one browser Supabase client uses supported
 persistence and auto-refresh, with URL session detection disabled for password
 login. Tokens live in SDK storage/memory and transiently in the adapter/API fetch
 closure. They never enter React context, reducer payloads, component props,
@@ -191,7 +198,8 @@ Typical transitions:
 initializing → unauthenticated | bootstrapping | temporarily_unavailable | auth_error
 unauthenticated → authenticating → bootstrapping | unauthenticated | temporarily_unavailable
 bootstrapping → authenticated | temporarily_unavailable | provisioning_conflict | auth_error
-authenticated → bootstrapping on changed credential/revalidation
+authenticated → authenticated on ordinary same-session token refresh (retain MeResponse)
+bootstrapping → bootstrapping on credential revision (supersede the old attempt)
 retryable state → bootstrapping only through its current owned retry
 any state → unauthenticated on sign-out/terminal session loss
 any live session → new generation + bootstrapping on session replacement
@@ -212,34 +220,50 @@ unauthenticated state. An outage alone must not destroy a valid provider session
 Separate ownership explicitly:
 
 - Provider SDK: credential/session persistence and refresh.
-- Coordinator: session generation, pending operations, validated current `/me`.
+- Coordinator: session generation, credential revision, pending operations,
+  validated current `/me`.
 - Active ledger: separate future UI selection, not an authorization capability.
 - Resource cache: absent in PEI-015; future caches must be partitioned and cleared
   on session changes and must apply the same response-ownership rule.
 
 ## 6. Session generations and stale async work
 
-Maintain an internal coordinator lifetime identity, a monotonically advancing
-session generation, and a monotonically advancing bootstrap attempt ID. These
-are ephemeral operation ownership, not credentials or backend permission state.
+Maintain a coordinator lifetime identity, monotonically advancing session
+generation, credential revision, and bootstrap attempt ID. These are ephemeral
+operation ownership, not credentials or backend permission state.
 
-Advance generation synchronously on logout intent, observed sign-out/session
-loss, account replacement, or changed opaque access-token credential. Treat a
-same-user new token conservatively as new work ownership, including refresh.
-Compare credentials only inside the adapter; do not serialize, log, hash into
-cache keys, or expose the comparison value. Repeated confirmation of the exact
-same current session must not start another bootstrap.
+Advance session generation for explicit sign-in/session restoration ownership,
+logout intent, observed sign-out/session loss, account replacement/provider-
+principal change, or coordinator lifetime replacement. A same-principal explicit
+new sign-in still establishes new ownership. Repeated SDK SIGNED_IN confirmations
+are not new explicit sign-in intents. No JWT parsing is used to classify events.
 
-On advancement: clear MeResponse and any future active selection/resource cache,
+Advance credential revision when the opaque access token changes within that
+session, including ordinary TOKEN_REFRESHED events. Successful same-session refresh never advances
+session generation, clears an established MeResponse, blanks the shell, or
+triggers an unnecessary `/me`. Duplicate observations of the same credential do
+not advance revision. Compare credentials only inside the adapter; never log,
+serialize, hash into cache keys, or expose the comparison value.
+
+On session-generation advancement: clear MeResponse and any future active selection/resource cache,
 invalidate retry callbacks, abort old fetches, and publish a neutral state before
 awaiting provider/network work. A disposed lifetime cannot later become current,
 even if a React Strict Mode remount starts its counters at the same number.
 
-Each bootstrap captures `(lifetime, generation, attemptId)`. Success, error,
+On credential-revision advancement: invalidate/abort affected in-flight work.
+If initial bootstrap is pending, start one replacement attempt under the current
+revision, retaining its logical recovery budget. If already authenticated, keep
+MeResponse owned by `(lifetime, generation)` and render it continuously; only
+pending credential-bound work becomes stale. Generic API work is not replayed
+automatically. Stable conflict/error/outage screens still require explicit retry.
+
+Each bootstrap captures `(lifetime, generation, credentialRevision, attemptId)`.
+Success, error,
 refresh completion, retry timer, and redirect callbacks all check that ownership
 and the sign-out barrier **before changing state**. The reducer/update boundary
 checks again; an already-queued stale state update cannot repopulate cleared data.
-Views render private data only when its owner is still current. Children never
+Views render established private data only when its lifetime/session generation
+is current; they must not compare its old credential revision. Children never
 copy `/me` into independently retained local state.
 
 Auth event handling is synchronous and short: record observation/invalidation,
@@ -266,7 +290,9 @@ Before accepting a response, reconcile that its captured credential is still the
 SDK's current credential outside the auth callback, then perform the synchronous
 owner/barrier check. This catches cross-tab storage changes whose notifications
 have not yet been processed. A refreshed/replaced credential discards the old
-response and schedules current work. It does not authorize from provider metadata.
+response. Schedule a replacement only for an eligible pending bootstrap; do not
+clear or refetch an already authenticated shell just because a token refreshed.
+It does not authorize from provider metadata.
 
 Required race outcomes:
 
@@ -277,6 +303,9 @@ Required race outcomes:
 | A session replaced by another A session → old result | Drop old generation even though account IDs happen to match. |
 | Attempt 1 → explicit attempt 2 → result 1 arrives last | Only attempt 2 can commit. |
 | Credential refresh → old-token 401 arrives | Old error cannot clear the new session or trigger its own retry/sign-out. |
+| Initial bootstrap at revision 1 → refresh to revision 2 → old success | Drop revision 1; only the replacement attempt can establish authenticated state. |
+| Authenticated shell → same-session refresh | Keep the same MeResponse and rendered shell; revision advances, generation does not, no extra `/me`. |
+| Authenticated shell with pending API work → refresh | Keep the shell, discard stale API results, dispatch subsequent work with the new token. |
 | Root disposed/remounted → old callback completes | Old lifetime is inert. |
 | Sign-out barrier changes while response parsing waits | Discard after parsing; no authenticated transition. |
 
@@ -375,9 +404,10 @@ For each call:
    through the adapter. No session means no backend request. `getSession` can
    refresh when needed; it is credential retrieval, not backend identity proof.
    [SDK getSession](https://supabase.com/docs/reference/javascript/auth-getsession)
-2. If retrieval caused a session change, reconcile ownership rather than sending
-   an old request under another account's new token. The caller must restart
-   current-session work explicitly through the coordinator.
+2. Reconcile ownership after credential retrieval. Never send old-generation work
+   under a new account. Bind the request's credential revision before dispatch;
+   once bound, revision changes invalidate it. Restart an affected pending
+   bootstrap through the coordinator; generic calls return stale cancellation.
 3. Send exactly one `Authorization: Bearer <current access token>` header, JSON
    Accept, and JSON Content-Type only when a body exists. Use `credentials: "omit"`,
    `redirect: "error"`, and `referrerPolicy: "no-referrer"`. No provider apikey,
@@ -409,6 +439,20 @@ idempotent `/me` again after a timeout; never infer a second local user/ledger.
 
 ## 9. Refresh and retry policy
 
+Required implementation clarification, approved on 2026-10-02:
+
+- A failed proactive refresh while the held access credential remains usable
+  does not advance session generation, clear MeResponse or blank the shell.
+- If refresh/session acquisition cannot establish a currently usable credential,
+  transition to `temporarily_unavailable` and do not render the previous private
+  shell. Preserve the provider session if not definitively invalidated.
+- Definitive provider session loss transitions to `unauthenticated`.
+
+Thus temporary refresh-outage preservation of MeResponse is conditional on a
+currently usable credential, not a blanket rule. Credential usability uses the
+SDK's supported current-session/expiry observations, never application JWT parsing
+or browser claims as backend authorization.
+
 Let the SDK proactively refresh and synchronize credentials. `getSession` is
 used at dispatch, never a token cached when a component mounted. Generic API
 requests never refresh-and-replay themselves. Future mutations return a typed
@@ -426,14 +470,17 @@ after a current-owner 401 `invalid_token`:
   owned attempt; the stale request itself is never revived.
 - The refresh event and refresh promise completion are two notifications of the
   same recovery. Coalesce them into one attempt, carrying the consumed budget
-  across the resulting generation change. Do not reset the budget on every
+  across the resulting credential-revision change within the same generation.
+  Do not reset the budget on every
   TOKEN_REFRESHED/SIGNED_IN event.
 - A second 401, no fresh credential, or definitive invalid refresh session ends
   recovery. Show authentication-required/error state and require explicit action.
   Repeated confirmations of that session cannot automatically restart the loop.
 - A temporary provider/network refresh failure becomes temporarily unavailable,
   without deliberately erasing a still-valid persisted session. If the SDK
-  definitively reports no usable session, clear state and require sign-in.
+  definitively invalidates the provider session, clear state and require sign-in.
+  Unavailability without a usable current credential instead uses the temporary
+  presentation above, without restoring private data or deleting a valid session.
 
 The SDK owns concurrent refresh coordination; the coordinator merely owns the
 single bootstrap and its retry budget. Requests from an old owner never adopt
@@ -585,7 +632,7 @@ that is an explicit scope decision: exact allowed frontend origins, required
 methods/Authorization headers, no wildcard credentials, and preflight tests.
 Do not silently enable `*` to make development work.
 
-The proposed SDK localStorage exception increases the consequence of same-origin
+The approved SDK localStorage exception increases the consequence of same-origin
 XSS. Require escaped JSX text, no `dangerouslySetInnerHTML`, no third-party
 analytics/session replay, dependency pinning, HTTPS outside loopback, and disabled
 SDK auth debug logging. Password form inputs remain credentials sent only to the
@@ -645,6 +692,10 @@ Required cases:
 - Every race in §6, including ignored AbortSignal, delayed JSON parsing, stale
   failure/redirect callbacks, same-user session replacement, and Strict Mode
   unmount/remount. Aborting fetch alone must not make these tests pass.
+- Same-session refresh after authentication preserves the exact MeResponse and
+  uninterrupted shell, advances only credential revision, and makes no extra
+  `/me` call. Pending initial bootstrap rejects the old revision and restarts
+  once; later API calls use the new credential, while old errors are inert.
 - One controlled invalid-token recovery, already-refreshed session, duplicate
   refresh notifications, second 401 termination, definitive refresh loss, and
   temporary refresh outage. Assert exact backend request/refresh counts.
@@ -730,14 +781,17 @@ disable raw trace/HAR/video/request dumps or use an explicitly scrubbed collecti
 mechanism; screenshots must not expose credentials. Do not commit browser storage
 state files. Use ephemeral synthetic secrets, collect boolean/count observations,
 and scan sanitized error/log/DOM captures for sentinels without echoing them in
-assertion failures. No live credentials or generated tokens in validation records.
+assertion failures. Synthetic-token fixture files use test-owned temporary
+storage, restrictive owner-only permissions where supported, and deletion in
+`finally`. No live credentials or generated tokens in validation records.
 
 ## 17. Documentation and acceptance boundary
 
 Add a short frontend auth guide during implementation, linked from README/start
 instructions. Cover public/private config, rebuild requirements, local `/api`
 forwarding, selected sign-in method, SDK ownership, `/me` state machine,
-generation guards, logout/barrier behavior, approved storage ADR, and the rule
+session-generation versus credential-revision guards, logout/barrier behavior,
+approved storage ADR, and the rule
 that frontend roles are display/navigation only. Future API authors need one
 example of current-session requests and stale-result handling, not a second
 copy of the security spec.
@@ -770,35 +824,41 @@ backend data or promise immediate JWT revocation.
 
 No SSR-authenticated content, cookie-authorized FastAPI, financial query cache,
 active-ledger selector, OAuth callback, account signup/reset, or offline/PWA
-credential mode is proposed. These need concrete later requirements. The storage
-exception is the principal unresolved security choice; implementation must not
-begin by treating it as already approved.
+credential mode is proposed. These need concrete later requirements. The narrow
+storage exception and implementation plan are approved; implementation is now
+authorized within the plan's boundaries.
 
-## 19. Decisions requiring approval before implementation
+## 19. Approval record and implementation boundary
 
-1. **Sign-in method:** select email/password for existing Supabase accounts only,
+All seven decisions below were approved by the user on 2026-10-02. The required
+amendment separates session generation from credential revision as specified in
+§6; ordinary refresh preserves established authenticated data. The Next.js
+security patch requirement is recorded in §2. No design decisions remain open.
+The user authorized Tasks 1–5 after recording §9's required refresh-failure and
+§16's fixture-file clarification. Do not begin PEI-016+.
+
+1. **Sign-in method:** approved email/password for existing Supabase accounts only,
    as recommended, from the methods allowed by SECURITY.md. No signup/reset or
    redirect authentication is included. Selecting Google/passwordless instead
    requires the matching callback/flow design before implementation.
-2. **Session architecture and storage:** approve client-managed SDK sessions and
-   the explicit, narrow proposed ADR exception to SECURITY.md §12 for SDK-owned
-   localStorage credentials, with the documented XSS/CSP tradeoff. Otherwise
-   select the cookie architecture or relax persistence and revise this design.
-   Approve the nonce-CSP-only Next proxy/dynamic-rendering scope; no SSR auth.
-3. **State and logout ownership:** approve the single coordinator/context union,
-   generation/lifetime/attempt checks, SDK-based tab synchronization, local-first
+2. **Session architecture and storage:** approved client-managed SDK sessions and
+   the explicit, narrow ADR exception to SECURITY.md §12 for SDK-owned
+   localStorage credentials, with the documented XSS/CSP tradeoff, and the
+   nonce-CSP-only Next proxy/dynamic-rendering scope; no SSR auth.
+3. **State and logout ownership:** approved the single coordinator/context union,
+   separate generation/revision/lifetime/attempt checks, SDK-based tab synchronization, local-first
    session-scoped logout, and the non-secret persistent deny-only sign-out
    barrier for incomplete cleanup. It never supplies authorization.
-4. **API recovery:** approve current-session Bearer attachment, the 20-second UI
+4. **API recovery:** approved current-session Bearer attachment, the 20-second UI
    deadline, at most one coordinated bootstrap recovery after invalid-token 401,
    no generic replay/mutation retry, and explicit bounded Retry-After recovery
    for outages. Raw SDK/backend errors never become user messages.
-5. **Ledger awareness:** approve a read-only list of `/me` memberships with no
+5. **Ledger awareness:** approved a read-only list of `/me` memberships with no
    active-ledger selection in PEI-015. Neither first position nor Personal name
    establishes permanent ledger identity.
-6. **Transport/config scope:** approve fixed same-origin `/api/v1` forwarding and
-   the three proposed settings, with no FastAPI CORS change. Direct cross-origin
+6. **Transport/config scope:** approved fixed same-origin `/api/v1` forwarding and
+   the three specified settings, with no FastAPI CORS change. Direct cross-origin
    API access would require separate explicit-origin CORS approval/tests.
-7. **UI boundary:** approve only `/login`, neutral loading/recovery states, and
+7. **UI boundary:** approved only `/login`, neutral loading/recovery states, and
    `/` as the authenticated placeholder with display metadata, ledger awareness,
    and logout. No financial navigation, unused callback, or product features.
