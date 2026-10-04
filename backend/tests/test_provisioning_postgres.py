@@ -51,6 +51,137 @@ def counts(engine: Engine) -> tuple[int, ...]:
         )
 
 
+def graph_snapshot(engine: Engine) -> list[list[Any]]:
+    with engine.connect() as connection:
+        return [
+            list(connection.execute(select(model).order_by(*keys)).all())
+            for model, keys in (
+                (User, (User.id,)),
+                (Ledger, (Ledger.id,)),
+                (
+                    LedgerMembership,
+                    (LedgerMembership.ledger_id, LedgerMembership.user_id),
+                ),
+                (Category, (Category.id,)),
+            )
+        ]
+
+
+@pytest.mark.parametrize(
+    "topology", ["private", "shared", "multiple", "editor", "viewer", "invalid"]
+)
+@pytest.mark.parametrize(
+    "fallback", ["valid", "missing", "inactive", "ordinary", "wrong_scope"]
+)
+def test_established_graph_and_fallback_are_independent(
+    provisioning_engine: Engine,
+    provisioning_settings: ProvisioningSettings,
+    owned_rows: tuple[list[str], list[UUID]],
+    monkeypatch: pytest.MonkeyPatch,
+    topology: str,
+    fallback: str,
+) -> None:
+    subject = owned_rows[0][0]
+    body, _ = run(provisioning_engine, provisioning_settings, subject)
+    payload = json.loads(body)
+    user_id, ledger_id = UUID(payload["user"]["id"]), UUID(payload["ledgers"][0]["id"])
+    with Session(provisioning_engine) as session, session.begin():
+        if topology == "shared":
+            other = str(uuid4())
+            owned_rows[0].append(other)
+            user = User(id=uuid4(), auth_subject=other)
+            session.add(user)
+            session.flush()
+            session.add(
+                LedgerMembership(user_id=user.id, ledger_id=ledger_id, role="viewer")
+            )
+        elif topology == "multiple":
+            ledger = Ledger(id=uuid4(), name="Other", timezone="UTC")
+            session.add(ledger)
+            session.flush()
+            session.add(
+                LedgerMembership(user_id=user_id, ledger_id=ledger.id, role="owner")
+            )
+            session.flush()
+            seed_default_categories(
+                session=session, user_id=user_id, ledger_id=ledger.id
+            )
+        elif topology in {"editor", "viewer"}:
+            session.execute(
+                update(LedgerMembership)
+                .where(
+                    LedgerMembership.ledger_id == ledger_id,
+                    LedgerMembership.user_id == user_id,
+                )
+                .values(role=topology)
+            )
+        elif topology == "invalid":
+            session.execute(
+                update(Ledger)
+                .where(Ledger.id == ledger_id)
+                .values(timezone="Invalid/Zone")
+            )
+        session.execute(
+            delete(Category).where(
+                Category.ledger_id == ledger_id, Category.name != "Unclassified"
+            )
+        )
+        if fallback == "missing":
+            session.execute(delete(Category).where(Category.ledger_id == ledger_id))
+        elif fallback != "valid":
+            variants: dict[str, dict[str, object]] = {
+                "inactive": {"is_active": False},
+                "ordinary": {"is_system": False},
+                "wrong_scope": {"direction_scope": "inflow"},
+            }
+            changes = variants[fallback]
+            session.execute(
+                update(Category)
+                .where(Category.ledger_id == ledger_id)
+                .values(**changes)
+            )
+    before = graph_snapshot(provisioning_engine)
+    calls: list[UUID] = []
+    real_checker = getattr(service, "check_system_fallback_category", None)
+
+    def forbidden_seed(**kwargs: Any) -> int:
+        pytest.fail("Established graphs must never seed ordinary defaults")
+
+    def checker(**kwargs: Any) -> None:
+        calls.append(kwargs["ledger_id"])
+        assert callable(real_checker), (
+            "System checker must be used for accepted owner graphs"
+        )
+        real_checker(**kwargs)
+
+    monkeypatch.setattr(service, "seed_default_categories", forbidden_seed)
+    monkeypatch.setattr(
+        service, "check_system_fallback_category", checker, raising=False
+    )
+    if topology == "invalid" or (
+        topology in {"private", "shared", "multiple"} and fallback != "valid"
+    ):
+        with pytest.raises(ProvisioningStateConflict):
+            run(
+                provisioning_engine,
+                provisioning_settings,
+                subject,
+                email="changed@example.invalid",
+            )
+    else:
+        _, outcome = run(provisioning_engine, provisioning_settings, subject)
+        assert outcome == "existing"
+    assert graph_snapshot(provisioning_engine) == before, (
+        "Provisioning must preserve customized or conflicting graphs"
+    )
+    if topology in {"invalid", "editor", "viewer"}:
+        assert not calls, (
+            "Graph rejection/non-owner classification must precede category work"
+        )
+    else:
+        assert ledger_id in calls
+
+
 def test_first_and_repeat_provisioning(
     provisioning_engine: Engine,
     provisioning_settings: ProvisioningSettings,
@@ -123,10 +254,10 @@ def test_private_owner_ledger_seed_recovery(
                 Category.ledger_id == ledger_id, Category.name != "Food"
             )
         )
-    body, outcome = run(provisioning_engine, provisioning_settings, subject)
-    assert outcome == "completed"
-    assert json.loads(body)["ledgers"][0]["name"] == "Renamed"
-    assert json.loads(body)["ledgers"][0]["base_currency"] == "EUR"
+    before = graph_snapshot(provisioning_engine)
+    with pytest.raises(ProvisioningStateConflict):
+        run(provisioning_engine, provisioning_settings, subject, display_name="Changed")
+    assert graph_snapshot(provisioning_engine) == before
     with provisioning_engine.connect() as connection:
         assert (
             connection.execute(
@@ -134,7 +265,7 @@ def test_private_owner_ledger_seed_recovery(
             ).one()
             == preserved
         )
-    assert counts(provisioning_engine) == (1, 1, 1, 21)
+    assert counts(provisioning_engine) == (1, 1, 1, 1)
 
 
 @pytest.mark.parametrize("shared", [False, True])
@@ -177,7 +308,7 @@ def test_shared_or_ambiguous_owned_seed_recovery_is_refused(
     with provisioning_engine.begin() as connection:
         connection.execute(
             delete(Category).where(
-                Category.ledger_id == ledger_id, Category.name == "Food"
+                Category.ledger_id == ledger_id, Category.name == "Unclassified"
             )
         )
     before = counts(provisioning_engine)

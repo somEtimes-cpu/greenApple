@@ -4,6 +4,7 @@ Use ADRs for decisions that materially change the product or engineering contrac
 
 ## Accepted records
 
+- [0005 — PEI-020 customizable category defaults](0005-pei-020-customizable-defaults.md)
 - [0004 — PEI-015 browser session storage](0004-pei-015-browser-session-storage.md)
 
 Suggested initial records:

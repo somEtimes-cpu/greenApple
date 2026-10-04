@@ -30,6 +30,7 @@ DEFAULT_CATEGORIES: tuple[tuple[str, str, bool, int], ...] = (
     ("Refund", "inflow", False, 190),
     ("Other Income", "inflow", False, 200),
 )
+SYSTEM_FALLBACK = next(row for row in DEFAULT_CATEGORIES if row[2])
 
 
 def _owner_ledger(
@@ -78,6 +79,21 @@ def check_default_categories(
 ) -> None:
     _owner_ledger(session=session, user_id=user_id, ledger_id=ledger_id, lock=False)
     _check(session=session, ledger_id=ledger_id)
+
+
+def check_system_fallback_category(
+    *, session: Session, user_id: UUID, ledger_id: UUID
+) -> None:
+    """Check the fallback in an established owner graph, without repairing it."""
+    _owner_ledger(session=session, user_id=user_id, ledger_id=ledger_id, lock=False)
+    name, scope, system, _ = SYSTEM_FALLBACK
+    row = session.execute(
+        select(Category.direction_scope, Category.is_system, Category.is_active).where(
+            Category.ledger_id == ledger_id, func.lower(Category.name) == name.lower()
+        )
+    ).one_or_none()
+    if row is None or tuple(row) != (scope, system, True):
+        raise ProvisioningStateConflict
 
 
 def seed_default_categories(*, session: Session, user_id: UUID, ledger_id: UUID) -> int:

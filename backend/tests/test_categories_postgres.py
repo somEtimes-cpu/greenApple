@@ -5,6 +5,7 @@ from sqlalchemy import Engine, delete, func, insert, select, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
+from app import categories
 from app.categories import check_default_categories, seed_default_categories
 from app.models import Category, Ledger, LedgerMembership, User
 from app.provisioning import ProvisioningStateConflict
@@ -164,6 +165,43 @@ def test_seed_requires_resolved_owner(postgres_engine: Engine) -> None:
                 session=session, user_id=user_id, ledger_id=ledger_id
             )
         assert session.scalar(select(func.count()).select_from(Category)) == 0
+        session.rollback()
+
+
+def test_full_checker_still_requires_full_manifest(postgres_engine: Engine) -> None:
+    with Session(postgres_engine) as session, session.begin():
+        user_id, ledger_id = owner(session)
+        seed_default_categories(session=session, user_id=user_id, ledger_id=ledger_id)
+        session.execute(
+            delete(Category).where(
+                Category.ledger_id == ledger_id, Category.name == "Food"
+            )
+        )
+        with pytest.raises(ProvisioningStateConflict):
+            check_default_categories(
+                session=session, user_id=user_id, ledger_id=ledger_id
+            )
+        session.rollback()
+
+
+def test_system_checker_does_not_repair_or_require_food(
+    postgres_engine: Engine,
+) -> None:
+    with Session(postgres_engine) as session, session.begin():
+        user_id, ledger_id = owner(session)
+        seed_default_categories(session=session, user_id=user_id, ledger_id=ledger_id)
+        session.execute(
+            delete(Category).where(
+                Category.ledger_id == ledger_id, Category.name != "Unclassified"
+            )
+        )
+        checker = getattr(categories, "check_system_fallback_category", None)
+        assert callable(checker), "A read-only system fallback checker is required"
+        before = session.execute(select(Category)).all()
+        checker(session=session, user_id=user_id, ledger_id=ledger_id)
+        assert session.execute(select(Category)).all() == before
+        with pytest.raises(ProvisioningStateConflict):
+            checker(session=session, user_id=uuid4(), ledger_id=ledger_id)
         session.rollback()
 
 

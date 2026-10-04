@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.auth.identity import ExternalIdentity
 from app.auth.ledger import Role
-from app.categories import check_default_categories, seed_default_categories
+from app.categories import check_system_fallback_category, seed_default_categories
 from app.db.errors import database_unavailable
 from app.models import Ledger, LedgerMembership, User
 from app.provisioning import ProvisioningStateConflict, ProvisioningUnavailable
@@ -146,12 +146,11 @@ def provision_me(
                         .where(LedgerMembership.ledger_id == ledger.id)
                     )
                     if len(memberships) == 1 and member_count == 1:
-                        if seed_default_categories(
+                        check_system_fallback_category(
                             session=session, user_id=user.id, ledger_id=ledger.id
-                        ):
-                            outcome = "completed"
+                        )
                     else:
-                        check_default_categories(
+                        check_system_fallback_category(
                             session=session, user_id=user.id, ledger_id=ledger.id
                         )
             metadata = {
