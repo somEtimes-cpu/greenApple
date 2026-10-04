@@ -143,20 +143,23 @@ def test_availability_classification_is_narrow(
     def fail(*args: Any, **kwargs: Any) -> Any:
         raise error
 
-    monkeypatch.setattr(
-        Session if phase in {"pool", "acquisition"} else Connection,
-        "connection" if phase in {"pool", "acquisition"} else "execute",
-        fail,
-    )
-    with (
-        Session(scenario.engine) as session,
-        pytest.raises(
-            category_service.CategoryUnavailable
-            if phase in {"pool", "acquisition"}
-            else type(error)
-        ),
-    ):
-        category_service.list_categories(access=access, session=session, status="all")
+    with monkeypatch.context() as patch:
+        patch.setattr(
+            Session if phase in {"pool", "acquisition"} else Connection,
+            "connection" if phase in {"pool", "acquisition"} else "execute",
+            fail,
+        )
+        with (
+            Session(scenario.engine) as session,
+            pytest.raises(
+                category_service.CategoryUnavailable
+                if phase in {"pool", "acquisition"}
+                else type(error)
+            ),
+        ):
+            category_service.list_categories(
+                access=access, session=session, status="all"
+            )
 
 
 def test_service_lifecycle_scope_system_and_noops(
