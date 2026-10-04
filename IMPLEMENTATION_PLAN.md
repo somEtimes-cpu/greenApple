@@ -193,6 +193,19 @@ Acceptance:
 - seeded categories visible;
 - historical referenced category cannot be destructively removed.
 
+PEI-020 Tasks 1–4 implemented and locally validated on 2026-10-04 against the
+user-confirmed accepted PEI-015 commit `8342518fe1ec5e937335a19ebd7da8f99fcc98a3`;
+user acceptance is not asserted. Four backend routes provide list/create/patch/
+deactivation only, with real JWT/current membership, scoped PostgreSQL operations,
+bounded authorized parsing and confirmed-commit success. Existing models,
+migration head, dependencies, frontend and auth policies are unchanged.
+Artifacts: [approved design](docs/superpowers/specs/2026-10-04-pei-020-category-schema-api-design.md),
+[implementation plan](docs/superpowers/plans/2026-10-04-pei-020-category-schema-api.md),
+[category boundary guide](docs/testing/categories.md),
+[customization ADR](docs/adr/0005-pei-020-customizable-defaults.md), and
+[sanitized validation](docs/validation/pei-020.md).
+No later ticket or category frontend is included.
+
 ## PEI-021 Payment method schema/API
 
 Implement Cash + cards metadata.

@@ -107,6 +107,12 @@ For every new tenant-owned resource, use the [tenant isolation author guide](doc
 and supply that resource's own authorization, SQL-scoping and side-effect proofs.
 The PEI-014 harness does not count as coverage for future APIs.
 
+For category API changes, read the [PEI-020 category boundary guide](docs/testing/categories.md),
+[customizable-defaults ADR](docs/adr/0005-pei-020-customizable-defaults.md), and
+[validation evidence](docs/validation/pei-020.md). Category SQL/HTTP isolation,
+bounded authorized input and post-commit success are resource-specific proofs.
+PEI-020 adds no category frontend or later-ticket work.
+
 For browser session/configuration work, read the [frontend session guide](docs/testing/frontend-auth.md)
 and approved PEI-015 design/plan. Do not bypass the root coordinator or treat
 displayed `/me` memberships as authorization.

@@ -10,7 +10,7 @@ import httpx
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import Connection, delete, event, select
+from sqlalchemy import Connection, delete, event, func, select
 from starlette.types import Message
 from tenant_support import TenantPair, TenantScenario
 
@@ -55,11 +55,14 @@ def reserved_post(
     **fields: object,
 ) -> Iterator[httpx.Response]:
     """One absent operation key in an owned ledger; no foreign/conflict adoption."""
+    if ledger not in scenario._ledgers:
+        raise ValueError("Operation requires this scenario's owned ledger")
     operation_name = name or str(uuid4())
     with scenario.engine.connect() as observer:
         occupied = observer.scalar(
             select(Category.id).where(
-                Category.ledger_id == ledger, Category.name == operation_name
+                Category.ledger_id == ledger,
+                func.lower(Category.name) == func.lower(operation_name),
             )
         )
     if occupied is not None:

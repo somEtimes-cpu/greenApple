@@ -1,0 +1,405 @@
+from collections.abc import Callable
+from contextlib import AbstractContextManager
+from typing import Any
+from uuid import UUID, uuid4
+
+import pytest
+from sqlalchemy import select
+from tenant_support import (
+    TenantScenario,
+    assert_exact_ids,
+    assert_insufficient_role,
+    assert_no_foreign_ids,
+    assert_private_not_found,
+    assert_same_private_not_found,
+    assert_valid_access,
+)
+from test_category_http import HTTPSetup, headers, path, reserved_post
+from test_category_http import category_http_setup as _setup
+
+from app.models import Category, Ledger, LedgerMembership, User
+
+category_http_setup = _setup
+
+
+def snapshot(scenario: TenantScenario) -> list[Any]:
+    with scenario.engine.connect() as observer:
+        return [
+            list(observer.execute(select(model)).all())
+            for model in (User, Ledger, LedgerMembership, Category)
+        ]
+
+
+def unchanged(scenario: TenantScenario, before: list[Any]) -> None:
+    if snapshot(scenario) != before:
+        raise AssertionError(
+            "Denied request changed independently observed private state"
+        )
+
+
+def test_exact_private_lists_and_wrong_ledger_matrix(
+    category_http_setup: HTTPSetup,
+) -> None:
+    scenario, pair, client, token = category_http_setup
+    keys: dict[UUID, list[UUID]] = {}
+    with scenario.engine.begin() as connection:
+        for actor in (pair.a, pair.b):
+            keys[actor.ledger_id] = [
+                scenario.insert_category(
+                    connection,
+                    ledger_id=actor.ledger_id,
+                    name=name,
+                    direction_scope="both",
+                    is_active=active,
+                    is_system=system,
+                    sort_order=order,
+                )
+                for name, active, system, order in [
+                    ("Unclassified", True, True, 0),
+                    ("Matching ordinary", True, False, -1),
+                    ("Matching inactive", False, False, -2),
+                ]
+            ]
+    for actor, other in ((pair.a, pair.b), (pair.b, pair.a)):
+        auth = headers(token, actor.subject)
+        for status, indexes in (
+            ("active", (1, 0)),
+            ("inactive", (2,)),
+            ("all", (1, 0, 2)),
+        ):
+            response = client.get(
+                path(actor.ledger_id) + "?status=" + status, headers=auth
+            )
+            assert_valid_access(response, expected_status=200)
+            assert response.headers["cache-control"] == "no-store"
+            rows = response.json()["categories"]
+            expected = [keys[actor.ledger_id][i] for i in indexes]
+            assert_exact_ids((row["id"] for row in rows), expected=expected)
+            if [UUID(row["id"]) for row in rows] != expected:
+                raise AssertionError("Authorized category SQL order mismatch")
+            assert_no_foreign_ids(
+                response.json(),
+                forbidden=[*keys[other.ledger_id], other.user_id, other.ledger_id],
+            )
+        for method in ("GET", "POST", "PATCH", "DELETE"):
+            before = snapshot(scenario)
+            target = (
+                path(other.ledger_id, keys[other.ledger_id][1])
+                if method in {"PATCH", "DELETE"}
+                else path(other.ledger_id)
+            )
+            response = client.request(
+                method,
+                target,
+                headers=auth,
+                json={"name": "Denied", "direction_scope": "both"}
+                if method == "POST"
+                else {"name": "Denied"}
+                if method == "PATCH"
+                else None,
+            )
+            assert_private_not_found(response)
+            unchanged(scenario, before)
+
+
+@pytest.mark.parametrize("method", ["PATCH", "DELETE"])
+@pytest.mark.parametrize("kind", ["ordinary", "inactive", "system"])
+def test_foreign_child_equals_missing_and_preserves_state(
+    category_http_setup: HTTPSetup, method: str, kind: str
+) -> None:
+    scenario, pair, client, token = category_http_setup
+    with scenario.engine.begin() as connection:
+        keys = {
+            actor.ledger_id: scenario.insert_category(
+                connection,
+                ledger_id=actor.ledger_id,
+                name="Unclassified" if kind == "system" else "Private ordinary",
+                direction_scope="both",
+                is_active=kind != "inactive",
+                is_system=kind == "system",
+            )
+            for actor in (pair.a, pair.b)
+        }
+    for actor, other in ((pair.a, pair.b), (pair.b, pair.a)):
+        auth = headers(token, actor.subject)
+        before = snapshot(scenario)
+        kwargs: dict[str, Any] = (
+            {"json": {"name": "Changed", "is_active": False}}
+            if method == "PATCH"
+            else {}
+        )
+        foreign = client.request(
+            method, path(actor.ledger_id, keys[other.ledger_id]), headers=auth, **kwargs
+        )
+        missing = client.request(
+            method, path(actor.ledger_id, uuid4()), headers=auth, **kwargs
+        )
+        assert_same_private_not_found(foreign, missing)
+        unchanged(scenario, before)
+
+
+def test_shared_roles_are_literal_and_fresh(category_http_setup: HTTPSetup) -> None:
+    scenario, pair, client, token = category_http_setup
+    shared = pair.shared_ledger_id
+    assert shared is not None
+    with scenario.engine.begin() as connection:
+        ordinary = scenario.insert_category(
+            connection, ledger_id=shared, name="Editable", direction_scope="both"
+        )
+        system = scenario.insert_category(
+            connection,
+            ledger_id=shared,
+            name="Unclassified",
+            direction_scope="both",
+            is_system=True,
+        )
+    editor, viewer = headers(token, pair.a.subject), headers(token, pair.b.subject)
+    assert_valid_access(client.get(path(shared), headers=viewer), expected_status=200)
+    before = snapshot(scenario)
+    for method in ("POST", "PATCH", "DELETE"):
+        target = path(shared) if method == "POST" else path(shared, ordinary)
+        assert_insufficient_role(
+            client.request(
+                method,
+                target,
+                headers=viewer,
+                json={"name": "Denied", "direction_scope": "both"}
+                if method == "POST"
+                else {"is_active": False}
+                if method == "PATCH"
+                else None,
+            )
+        )
+        unchanged(scenario, before)
+    with reserved_post(scenario, client, shared, editor) as response:
+        assert_valid_access(response, expected_status=201)
+    for role in ("owner", "editor"):
+        scenario.commit_role_change(user_id=pair.a.user_id, ledger_id=shared, role=role)
+        for method in ("PATCH", "DELETE"):
+            before = snapshot(scenario)
+            response = client.request(
+                method,
+                path(shared, system),
+                headers=editor,
+                json={"sort_order": 0} if method == "PATCH" else None,
+            )
+            assert (
+                response.status_code == 409
+                and response.json()["error"]["code"] == "category_system_immutable"
+            ), "System category guard must reject even valid no-op mutations"
+            unchanged(scenario, before)
+    scenario.commit_role_change(user_id=pair.a.user_id, ledger_id=shared, role="viewer")
+    assert_insufficient_role(
+        client.patch(path(shared, ordinary), headers=editor, json={"is_active": False})
+    )
+    scenario.commit_role_change(user_id=pair.a.user_id, ledger_id=shared, role="editor")
+    assert_valid_access(
+        client.delete(path(shared, ordinary), headers=editor), expected_status=204
+    )
+    assert_valid_access(
+        client.patch(path(shared, ordinary), headers=editor, json={"is_active": True}),
+        expected_status=200,
+    )
+    scenario.commit_membership_removal(user_id=pair.a.user_id, ledger_id=shared)
+    assert_private_not_found(client.get(path(shared), headers=editor))
+    assert_private_not_found(
+        client.patch(path(shared, ordinary), headers=editor, json={"name": "Changed"})
+    )
+    # Ownership in A still grants no permission on B or on revoked S.
+    assert_private_not_found(client.get(path(pair.b.ledger_id), headers=editor))
+
+
+def test_unknown_subject_does_not_provision(category_http_setup: HTTPSetup) -> None:
+    scenario, pair, client, token = category_http_setup
+    before = snapshot(scenario)
+    response = client.get(
+        path(pair.a.ledger_id) + "?status=invalid", headers=headers(token, str(uuid4()))
+    )
+    assert_private_not_found(response)
+    unchanged(scenario, before)
+
+
+@pytest.mark.parametrize("topology", ["private", "shared", "multiple"])
+def test_real_customization_survives_me(
+    category_http_setup: HTTPSetup, topology: str
+) -> None:
+    scenario, pair, client, token = category_http_setup
+    actor = scenario.commit_personal_via_me(client, token_for=token)
+    with scenario.engine.begin() as connection:
+        if topology == "shared":
+            scenario.insert_membership(
+                connection,
+                user_id=pair.b.user_id,
+                ledger_id=actor.ledger_id,
+                role="viewer",
+            )
+    if topology == "multiple":
+        other = scenario.commit_personal_via_me(client, token_for=token)
+        with scenario.engine.begin() as connection:
+            scenario.insert_membership(
+                connection,
+                user_id=actor.user_id,
+                ledger_id=other.ledger_id,
+                role="owner",
+            )
+    auth = headers(token, actor.subject)
+    listing = client.get(path(actor.ledger_id), headers=auth).json()["categories"]
+    food = UUID(next(row["id"] for row in listing if row["name"] == "Food"))
+    assert_valid_access(
+        client.patch(
+            path(actor.ledger_id, food),
+            headers=auth,
+            json={"name": "Customized", "sort_order": -5, "is_active": False},
+        ),
+        expected_status=200,
+    )
+    with reserved_post(
+        scenario, client, actor.ledger_id, auth, name="Food", direction_scope="inflow"
+    ) as created:
+        assert_valid_access(created, expected_status=201)
+        before = snapshot(scenario)
+        assert_valid_access(client.get("/api/v1/me", headers=auth), expected_status=200)
+        unchanged(scenario, before)
+
+
+@pytest.mark.parametrize("failure", [False, True])
+def test_post_cleanup_preserves_other_scenario(
+    category_http_setup: HTTPSetup,
+    tenant_scenario: Callable[[], AbstractContextManager[TenantScenario]],
+    failure: bool,
+) -> None:
+    scenario, pair, client, token = category_http_setup
+    with tenant_scenario() as other:
+        pair_b = other.commit_pair()
+        with other.engine.begin() as connection:
+            survivor = other.insert_category(
+                connection,
+                ledger_id=pair_b.a.ledger_id,
+                name="Other scenario",
+                direction_scope="both",
+            )
+        try:
+            with reserved_post(
+                scenario, client, pair.a.ledger_id, headers(token, pair.a.subject)
+            ) as created:
+                assert_valid_access(created, expected_status=201)
+                key = UUID(created.json()["id"])
+                if failure:
+                    raise RuntimeError("Synthetic test failure")
+        except RuntimeError:
+            assert failure
+        with scenario.engine.connect() as observer:
+            assert (
+                observer.scalar(select(Category.id).where(Category.id == key)) is None
+            )
+            assert (
+                observer.scalar(select(Category.id).where(Category.id == survivor))
+                == survivor
+            )
+
+
+def test_lost_response_cleanup_only_reserved_creation(
+    category_http_setup: HTTPSetup, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    scenario, pair, client, token = category_http_setup
+    real_post = client.post
+    name = str(uuid4())
+
+    def lost(*args: Any, **kwargs: Any) -> Any:
+        result = real_post(*args, **kwargs)
+        assert result.status_code == 201
+        raise RuntimeError("Synthetic response lost after completed request")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(client, "post", lost)
+        with (
+            pytest.raises(RuntimeError),
+            reserved_post(
+                scenario,
+                client,
+                pair.a.ledger_id,
+                headers(token, pair.a.subject),
+                name=name,
+            ),
+        ):
+            pytest.fail("Lost response cannot reach the caller")
+    with scenario.engine.connect() as observer:
+        assert (
+            observer.scalar(
+                select(Category.id).where(
+                    Category.ledger_id == pair.a.ledger_id, Category.name == name
+                )
+            )
+            is None
+        )
+
+
+def test_creation_cleanup_refuses_existing_or_unowned_keys(
+    category_http_setup: HTTPSetup,
+) -> None:
+    scenario, pair, client, token = category_http_setup
+    name = str(uuid4())
+    with scenario.engine.begin() as connection:
+        key = scenario.insert_category(
+            connection, ledger_id=pair.a.ledger_id, name=name, direction_scope="both"
+        )
+    before = snapshot(scenario)
+    with (
+        pytest.raises(ValueError),
+        reserved_post(
+            scenario,
+            client,
+            pair.a.ledger_id,
+            headers(token, pair.a.subject),
+            name=name.upper(),
+        ),
+    ):
+        pytest.fail("Existing index namespace cannot be adopted")
+    with (
+        pytest.raises(ValueError),
+        reserved_post(scenario, client, uuid4(), headers(token, pair.a.subject)),
+    ):
+        pytest.fail("Unowned ledger cannot grant cleanup ownership")
+    unchanged(scenario, before)
+    with scenario.engine.connect() as observer:
+        assert observer.scalar(select(Category.id).where(Category.id == key)) == key
+
+
+def test_real_resource_pool_timeout_is_unavailable(
+    category_http_setup: HTTPSetup, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fastapi import FastAPI
+    from sqlalchemy import create_engine
+
+    import app.category_http as boundary
+
+    scenario, pair, client, token = category_http_setup
+    assert isinstance(client.app, FastAPI)
+    original_engine = client.app.state.provisioning_engine
+    engine = create_engine(
+        original_engine.url, pool_size=1, max_overflow=0, pool_timeout=0.1
+    )
+    holders: list[Any] = []
+    query = boundary._query_status
+
+    def hold(*args: Any, **kwargs: Any) -> Any:
+        result = query(*args, **kwargs)
+        holders.append(engine.connect())
+        return result
+
+    before = snapshot(scenario)
+    try:
+        client.app.state.provisioning_engine = engine
+        with monkeypatch.context() as patch:
+            patch.setattr(boundary, "_query_status", hold)
+            response = client.get(
+                path(pair.a.ledger_id), headers=headers(token, pair.a.subject)
+            )
+        assert response.status_code == 503 and response.headers["retry-after"] == "1"
+        assert response.json()["error"]["code"] == "category_unavailable"
+        unchanged(scenario, before)
+    finally:
+        for connection in holders:
+            connection.close()
+        client.app.state.provisioning_engine = original_engine
+        engine.dispose()

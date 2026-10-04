@@ -1,0 +1,104 @@
+# Category API boundary (PEI-020)
+
+These four production operations are backend-only. There is no category UI,
+detail route, hard delete, bulk operation, version/ETag, direction filter or
+automatic mutation retry.
+
+| Route | Minimum role | Result |
+|---|---|---|
+| GET `/api/v1/ledgers/{ledger_id}/categories` | viewer | 200, `{categories: [...]}` |
+| POST collection | editor | 201, created category |
+| PATCH collection `/{category_id}` | editor | 200, updated category |
+| DELETE collection `/{category_id}` | editor | 204, deactivation only |
+
+Owners include editor permissions. Every request verifies the real external JWT
+and resolves current stored membership using `require_ledger_role(...)`. A role
+or ownership in another ledger grants no access. `/me` is not an authorization
+cache. Service entries repeat their minimum-role check.
+
+POST requires a name and `direction_scope` (`outflow`, `inflow`, `both`); optional
+strict int32 `sort_order` defaults to zero. Creation is active and non-system.
+PATCH permits only non-null name, strict int32 sort_order and strict boolean
+is_active; at least one field is required. Omitted fields are unchanged; direction
+is creation-only. Unknown/identity/system/timestamp fields are forbidden.
+Names are trimmed, then limited to 1–100 Unicode code points, with remaining
+controls/NUL/surrogates rejected. Case, accents and internal whitespace survive;
+there is no Unicode normalization or Python casefold namespace.
+
+GET accepts only one optional `status=active|inactive|all`, default active.
+Order is PostgreSQL `is_active DESC, sort_order ASC, lower(name) ASC, id ASC`.
+The ledger/lower-name unique index covers inactive rows and all directions.
+Only the exact index's SQLSTATE 23505 maps to name conflict. The manifest-derived
+fallback name is reserved even if its row is missing. Every system-row mutation,
+including no-op ordering changes and repeated deactivation, conflicts.
+
+POST/PATCH use JSON with an optional charset and no unsupported content encoding.
+After authorization, `Request.stream()` checks actual bytes before each append:
+4,096 bytes are permitted; 4,097 yields fixed 413 without consuming the remaining
+stream or opening a resource Session. Content-Length is only an early hint.
+Transport allocation of an oversized chunk is outside the application buffer
+guarantee. DELETE stops at the first nonempty chunk and yields fixed 422.
+Raw category IDs and duplicate-preserving query entries are validated only after
+authorization. UUIDs require the 36-character hyphenated hexadecimal form.
+
+Public categories contain only id/name/direction_scope/is_active/is_system/
+sort_order/created_at/updated_at; timestamps are aware UTC. Responses are
+no-store. Errors use fixed messages and empty details, never input, SQL or driver
+exceptions. Missing/foreign child IDs have identical private 404s. Availability
+errors use Retry-After 1; existing auth challenges are preserved. Cancellation
+and disconnect propagate rather than becoming category 500s.
+
+Services require an inactive, clean Session (and inactive bound Connection),
+own one READ COMMITTED transaction, and establish read-only/read-write, UTC,
+5-second lock and 10-second statement settings through the driver before queries.
+No caller work is autoflushed, committed or rolled back. All SQL is ledger-scoped;
+target reads lock only that row and updates include both category and ledger IDs.
+Only supplied changed fields advance updated_at using statement_timestamp();
+no-op PATCH/repeated DELETE preserve timestamps. Detached DTO bytes are prepared
+inside the transaction but returned only after confirmed commit. HTTP response
+construction and emission both follow worker completion. Uncertain commit returns
+failure without replay or compensating deletion; observers may find the entire
+mutation committed.
+
+Repeat `/me` preserves ordinary customization in accepted existing owner graphs,
+checks only a usable system fallback, and never repairs an established fallback.
+New Personal/owner creation still seeds exactly 21. Structural checks, topology
+branches, ownership and non-owner skipping remain unchanged. See
+[ADR 0005](../adr/0005-pei-020-customizable-defaults.md).
+
+## Acceptance tests and ownership
+
+Use the existing [tenant isolation harness](tenant-isolation.md), locally signed
+JWTs and mocked JWKS, with no dependency overrides or injected access contexts.
+The category matrix separately proves wrong-ledger paths and foreign child IDs
+inside an authorized path, exact active/inactive/all IDs/order, roles and next-
+request membership changes. Independent connections observe denied mutations.
+Real `/me` is explicitly invoked only in compatibility tests.
+
+Creation tracking stays local to these tests. Reserve an absent operation key in
+this scenario's owned ledger before POST, track created IDs, and clean those IDs
+before base scenario teardown. After a lost completed response, reconcile only
+that reserved key; never adopt existing conflicts or foreign ledgers. Release
+gates, join workers and remove listeners before reconciling. No asynchronous
+in-flight work may be treated as completed ownership evidence.
+
+Concurrency tests gate actual INSERT/UPDATE execution and observe
+pg_blocking_pids, not elapsed sleeps. They cover unique arbitration, leader
+rollback, independent ledgers, same/disjoint fields, rename collisions and
+deactivation/reactivation. Timeout tests use shorter transaction-local values,
+real SQLSTATEs and observer rollback checks, separately from production setting
+assertions. Source negative controls cover actual list/target SQL, system guard
+and streaming count; restore exact production source and rerun green.
+
+Set `PEI_TEST_DATABASE_URL` to a different fresh, guarded local `pei_*_test`
+database for each invocation; never target the demo or a populated database.
+
+```sh
+uv run --frozen --package personal-expense-intelligence-backend pytest backend/tests -q
+# Change to another fresh database before explicit browser acceptance.
+uv run --frozen --package personal-expense-intelligence-backend pytest backend/tests/frontend_session_e2e.py -q
+```
+
+The existing migration smoke and model parity tests remain authoritative for
+the unchanged schema head `20260930_0002`. These tests prove this category API,
+not isolation for future resource tickets. See [sanitized evidence](../validation/pei-020.md).
