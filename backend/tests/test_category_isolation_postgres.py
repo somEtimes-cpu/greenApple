@@ -335,6 +335,177 @@ def test_lost_response_cleanup_only_reserved_creation(
         )
 
 
+@pytest.mark.parametrize("lost_rejection", [False, True])
+def test_post_rejection_preserves_intervening_creation(
+    category_http_setup: HTTPSetup,
+    monkeypatch: pytest.MonkeyPatch,
+    lost_rejection: bool,
+) -> None:
+    scenario, pair, client, token = category_http_setup
+    auth, name = headers(token, pair.a.subject), str(uuid4())
+    real_post, winners = client.post, []
+
+    def race(*args: Any, **kwargs: Any) -> httpx.Response:
+        winner = real_post(
+            path(pair.a.ledger_id),
+            headers=auth,
+            json={"name": name, "direction_scope": "both"},
+        )
+        assert_valid_access(winner, expected_status=201)
+        winners.append(UUID(winner.json()["id"]))
+        rejected: httpx.Response = real_post(*args, **kwargs)
+        assert rejected.status_code == 409
+        if lost_rejection:
+            raise RuntimeError("Synthetic rejected response lost")
+        return rejected
+
+    try:
+        with monkeypatch.context() as patch:
+            patch.setattr(client, "post", race)
+            try:
+                with reserved_post(
+                    scenario, client, pair.a.ledger_id, auth, name=name
+                ) as rejected:
+                    assert not lost_rejection and rejected.status_code == 409
+            except RuntimeError:
+                assert lost_rejection
+        with scenario.engine.connect() as observer:
+            intact = (
+                observer.scalar(select(Category.id).where(Category.id == winners[0]))
+                == winners[0]
+            )
+        assert intact, "Rejected POST cleanup deleted another operation's row"
+    finally:
+        with scenario.engine.begin() as observer:
+            observer.execute(delete(Category).where(Category.id.in_(winners)))
+
+
+@pytest.mark.parametrize("outcome", ["transport", "500", "503", "invalid_success"])
+def test_uncertain_post_without_receipt_refuses_name_adoption(
+    category_http_setup: HTTPSetup,
+    monkeypatch: pytest.MonkeyPatch,
+    outcome: str,
+) -> None:
+    scenario, pair, client, token = category_http_setup
+    auth, name = headers(token, pair.a.subject), str(uuid4())
+    real_post, winners = client.post, []
+
+    def unknown(*args: Any, **kwargs: Any) -> httpx.Response:
+        winner = real_post(
+            path(pair.a.ledger_id),
+            headers=auth,
+            json={"name": name, "direction_scope": "both"},
+        )
+        assert_valid_access(winner, expected_status=201)
+        winners.append(UUID(winner.json()["id"]))
+        if outcome == "transport":
+            raise RuntimeError("Synthetic request outcome unknown")
+        return httpx.Response(
+            201 if outcome == "invalid_success" else int(outcome), json={}
+        )
+
+    failure: Exception | None = None
+    try:
+        with monkeypatch.context() as patch:
+            patch.setattr(client, "post", unknown)
+            try:
+                with reserved_post(scenario, client, pair.a.ledger_id, auth, name=name):
+                    pass
+            except Exception as caught:
+                failure = caught
+        with scenario.engine.connect() as observer:
+            intact = (
+                observer.scalar(select(Category.id).where(Category.id == winners[0]))
+                == winners[0]
+            )
+        assert intact, "Uncertain POST cleanup adopted an unrelated creation"
+        assert isinstance(failure, AssertionError)
+        assert str(failure) == "Creation ownership is ambiguous"
+    finally:
+        with scenario.engine.begin() as observer:
+            observer.execute(delete(Category).where(Category.id.in_(winners)))
+
+
+@pytest.mark.parametrize("submitted", ["  Food  ", "\tFood\n"])
+@pytest.mark.parametrize("lost", [False, True])
+def test_post_cleanup_uses_normalized_name_without_changing_request(
+    category_http_setup: HTTPSetup,
+    monkeypatch: pytest.MonkeyPatch,
+    submitted: str,
+    lost: bool,
+) -> None:
+    scenario, pair, client, token = category_http_setup
+    real_post, created = client.post, []
+    supplied: list[str] = []
+
+    def observe_request(*args: Any, **kwargs: Any) -> httpx.Response:
+        supplied.append(kwargs["json"]["name"])
+        response: httpx.Response = real_post(*args, **kwargs)
+        assert_valid_access(response, expected_status=201)
+        created.append(UUID(response.json()["id"]))
+        assert response.json()["name"] == "Food"
+        if lost:
+            raise RuntimeError("Synthetic successful response lost")
+        return response
+
+    failure: Exception | None = None
+    try:
+        with monkeypatch.context() as patch:
+            patch.setattr(client, "post", observe_request)
+            try:
+                with reserved_post(
+                    scenario,
+                    client,
+                    pair.a.ledger_id,
+                    headers(token, pair.a.subject),
+                    name=submitted,
+                ) as response:
+                    assert not lost and response.status_code == 201
+            except Exception as caught:
+                failure = caught
+        with scenario.engine.connect() as observer:
+            remaining = observer.scalar(
+                select(Category.id).where(Category.id == created[0])
+            )
+        cleaned = remaining is None
+        assert cleaned, "Normalized creation was not cleaned by exact ID"
+        preserved_input = supplied == [submitted]
+        assert preserved_input, "Cleanup helper changed the submitted request name"
+        if lost:
+            assert isinstance(failure, RuntimeError)
+        else:
+            assert failure is None, "Valid normalized success was rejected"
+    finally:
+        with scenario.engine.begin() as observer:
+            observer.execute(delete(Category).where(Category.id.in_(created)))
+
+
+def test_normalized_reservation_refuses_preexisting_name(
+    category_http_setup: HTTPSetup,
+) -> None:
+    scenario, pair, client, token = category_http_setup
+    with scenario.engine.begin() as connection:
+        scenario.insert_category(
+            connection,
+            ledger_id=pair.a.ledger_id,
+            name="Food",
+            direction_scope="both",
+        )
+    before = snapshot(scenario)
+    with (
+        pytest.raises(ValueError, match="Operation name must be absent"),
+        reserved_post(
+            scenario,
+            client,
+            pair.a.ledger_id,
+            headers(token, pair.a.subject),
+            name="  Food  ",
+        ),
+    ):
+        pytest.fail("Normalized existing operation cannot be reserved")
+    unchanged(scenario, before)
+
+
 def test_creation_cleanup_refuses_existing_or_unowned_keys(
     category_http_setup: HTTPSetup,
 ) -> None:

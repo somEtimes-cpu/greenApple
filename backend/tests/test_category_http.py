@@ -70,10 +70,11 @@ def reserved_post(
     name: str | None = None,
     **fields: object,
 ) -> Iterator[httpx.Response]:
-    """One absent operation key in an owned ledger; no foreign/conflict adoption."""
+    """Capture an operation-specific receipt; an absent name is not ownership."""
     if ledger not in scenario._ledgers:
         raise ValueError("Operation requires this scenario's owned ledger")
-    operation_name = name or str(uuid4())
+    submitted_name = name if name is not None else str(uuid4())
+    operation_name = submitted_name.strip()
     with scenario.engine.connect() as observer:
         occupied = observer.scalar(
             select(Category.id).where(
@@ -84,17 +85,39 @@ def reserved_post(
     if occupied is not None:
         raise ValueError("Operation name must be absent before creation")
     key: UUID | None = None
+    marker = object()
+    receipts: list[tuple[int, UUID | None]] = []
+
+    def completed(response: httpx.Response) -> None:
+        if response.request.extensions.get("pei_category_creation") is not marker:
+            return
+        created: UUID | None = None
+        if response.status_code == 201:
+            response.read()
+            try:
+                created = UUID(response.json()["id"])
+            except (ValueError, KeyError, TypeError, AttributeError):
+                pass
+        receipts.append((response.status_code, created))
+
+    hooks = client.event_hooks["response"]
+    hooks.append(completed)
     try:
         response = client.post(
             path(ledger),
             headers=auth,
-            json={"name": operation_name, "direction_scope": "both", **fields},
+            json={"name": submitted_name, "direction_scope": "both", **fields},
+            extensions={"pei_category_creation": marker},
         )
         if response.status_code == 201:
+            if len(receipts) != 1 or receipts[0][0] != 201 or receipts[0][1] is None:
+                raise AssertionError("Creation ownership is ambiguous") from None
             with scenario.engine.connect() as observer:
                 key = observer.scalar(
                     select(Category.id).where(
-                        Category.ledger_id == ledger, Category.name == operation_name
+                        Category.id == receipts[0][1],
+                        Category.ledger_id == ledger,
+                        Category.name == operation_name,
                     )
                 )
             try:
@@ -109,20 +132,46 @@ def reserved_post(
                 ) from None
         yield response
     finally:
-        # The synchronous request has finished: reconcile only this reserved key.
+        hooks.remove(completed)
+        # The request is finished. Only its captured 201 UUID can authorize a
+        # deletion, including when an outer wrapper lost/corrupted the response.
         with scenario.engine.begin() as observer:
-            if key is None:
-                key = observer.scalar(
-                    select(Category.id).where(
-                        Category.ledger_id == ledger, Category.name == operation_name
+            if len(receipts) == 1 and receipts[0][0] == 201 and receipts[0][1]:
+                if key is None:
+                    key = observer.scalar(
+                        select(Category.id).where(
+                            Category.id == receipts[0][1],
+                            Category.ledger_id == ledger,
+                            Category.name == operation_name,
+                        )
                     )
-                )
-            if key is not None:
+                if key is None:
+                    raise AssertionError("Creation ownership is ambiguous") from None
                 observer.execute(
                     delete(Category).where(
                         Category.id == key, Category.ledger_id == ledger
                     )
                 )
+            elif len(receipts) == 1 and receipts[0][0] in {
+                400,
+                401,
+                403,
+                404,
+                409,
+                413,
+                415,
+                422,
+            }:
+                pass  # Definitive rejection never grants ownership of a winner.
+            elif (
+                observer.scalar(
+                    select(Category.id).where(
+                        Category.ledger_id == ledger, Category.name == operation_name
+                    )
+                )
+                is not None
+            ):
+                raise AssertionError("Creation ownership is ambiguous") from None
 
 
 def test_real_http_lifecycle(category_http_setup: HTTPSetup) -> None:

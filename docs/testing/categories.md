@@ -77,16 +77,24 @@ inside an authorized path, exact active/inactive/all IDs/order, roles and next-
 request membership changes. Independent connections observe denied mutations.
 Real `/me` is explicitly invoked only in compatibility tests.
 
-Creation tracking stays local to these tests. Reserve an absent operation key in
-this scenario's owned ledger before POST, independently resolve that creation,
-and require a successful response's ID to match it before yielding. Track only
-verified created IDs and clean them before base scenario teardown. A malformed
-or mismatched response fails with a fixed message and suppressed exception chain,
-while reconciliation still cleans only the reserved creation. After a lost
-completed response, reconcile only that reserved key; never adopt existing
-conflicts or foreign ledgers. Release
-gates, join workers and remove listeners before reconciling. No asynchronous
-in-flight work may be treated as completed ownership evidence.
+Creation tracking stays local to these tests. Preserve the submitted name in the
+request, but reserve/check its API-normalized `str.strip()` value in this
+scenario's owned ledger. Absence is only a namespace check, not ownership.
+A temporary HTTPX response hook captures the completed request's status and 201
+UUID, correlated by an opaque client-local request extension that is never sent
+as an HTTP header or consumed by production. Verify that exact UUID against the
+owned ledger and normalized name before yielding; the returned response must
+match it. Remove the hook in finally. Normal use is one synchronous operation per
+client; no asynchronous in-flight work is treated as completion evidence.
+
+Definitive creation rejection grants no cleanup authority, even if another
+operation wins the name after reservation. A lost/corrupted outer response may
+be reconciled only with its already captured 201 receipt and exact ID. A missing,
+invalid or ambiguous receipt cannot authorize name-based deletion; if a candidate
+row exists, fail cleanup with a fixed message and leave it intact. No conflict or
+foreign row is adopted. Malformed response failures suppress payload-bearing
+exception chaining, while known owned creations still receive exact-ID cleanup.
+Release gates, join workers and remove listeners before reconciling.
 
 Privacy assertions fail with fixed messages rather than pytest-rewritten payload
 comparisons. On a detected log disclosure, the test-only helper clears both
