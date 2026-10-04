@@ -1,14 +1,22 @@
 # PEI-020 — Category Schema and API
 
-Status: Proposed; approval decisions are in §18.
+Status: Approved with required planning clarifications and conditional-plan corrections; see §18. Tasks 1–4 implementation authorized by the user on 2026-10-04 after baseline confirmation.
 Date: 2026-10-04.
-Deliverable: design only. No implementation plan or implementation is authorized.
+Execution record: the user-named accepted PEI-015 predecessor is
+`8342518fe1ec5e937335a19ebd7da8f99fcc98a3`, confirmed against the PEI-015 branch
+and unchanged runtime source. Documentation-only descendants are preserved.
+The unresolved-acceptance statements below describe the earlier planning record,
+not an additional product decision or a change to approved requirements.
 
 Baseline: the **final accepted PEI-015 commit after correction re-review**. That
 acceptance has not been established in this session. The inspected working
 snapshot is `8342518fe1ec5e937335a19ebd7da8f99fcc98a3`, an immediate-predecessor
-candidate, not an asserted accepted baseline. Reconcile this design with the
-final accepted commit before planning implementation. Do not modify PEI-015 or
+candidate, not an asserted accepted baseline. Reconcile this design and the
+branch with the final accepted commit before execution.
+Following the user's instruction to continue, a provisional plan may document
+this exact verified source baseline without asserting missing acceptance. The
+only subsequent committed changes are documentation (this design and the local
+demo guide); backend/frontend source is unchanged. Do not modify PEI-015 or
 perform its re-review as part of this ticket.
 
 ## 1. Objective, authority and scope
@@ -176,7 +184,7 @@ a user category as the fallback. Existing provisioned system IDs are retained.
 No operation may toggle system ownership. The other 20 defaults are ordinary
 editable categories, not a protected built-in taxonomy.
 
-## 4. Default editing versus /me recovery: approval-required amendment
+## 4. Default editing versus /me recovery: approved amendment and clarification
 
 The current [provisioning service](../../../backend/app/provisioning/service.py)
 calls the full seeder on every `/me` for a sole-owner private ledger. For other
@@ -198,7 +206,21 @@ Three alternatives were considered:
 | Add a durable initial-seeding marker/seed-identity mapping | Can distinguish customization from incomplete recovery, but needs schema/migration/backfill decisions and additional state. Unnecessary for an atomic first-provisioning path. |
 | Keep full seeding for a newly created ledger; stop reconstructing user-editable defaults in established ledgers | **Recommended**, with an explicit narrow ADR amendment to PEI-012 recovery. No schema change. |
 
-The proposed amendment is precise:
+Required approval clarification: this amendment changes ordinary-default
+manifest recovery/validation only within ledger states already eligible under
+PEI-012. Preserve its user/membership/ledger graph classification, ambiguity,
+shared/non-owner handling, no-additional-ledger decisions, and refusal to infer
+or repair ownership. Do not broaden accepted graph topologies. Add a narrowly
+named `check_system_fallback_category` for the reduced check; keep
+`check_default_categories` a full-manifest checker with unchanged semantics.
+Mechanically, run the existing graph classification unchanged first: retain
+structural validation, membership counts, branch predicates and conflict guards
+before category-manifest work. A rejected graph must fail before the new checker
+runs, regardless of whether its categories are valid. Only substitute category
+validation inside an already accepted branch; category validity cannot promote
+a shared/ambiguous/non-owner graph or authorize an additional ledger.
+
+The approved amendment, with the later clarification applied, is precise:
 
 1. New local user, or existing user with zero memberships: preserve PEI-012's
    user serialization, atomic ledger/owner creation and full 21-row seed. The
@@ -209,27 +231,36 @@ The proposed amendment is precise:
    timezone/currency checks and the no-additional-ledger rule.
 3. Where `/me` already validates an **owned** ledger, check only that its single
    case-insensitive Unclassified row exists, is system-owned, active, and `both`.
-   Missing/incompatible fallback remains `409 provisioning_state_conflict` with
-   no repair or partial writes. Do not validate ordinary names against the
-   manifest. Non-owner memberships remain outside provisioning repair/check
-   ownership, as in PEI-012.
+   Every established accepted owner-ledger branch is check-only, including the
+   sole-owner private case: missing or incompatible fallback is
+   `409 provisioning_state_conflict`, with no automatic repair or partial writes.
+   Do not validate ordinary names against the manifest.
+   Non-owner memberships remain outside provisioning repair/check ownership.
 4. Existing empty/partially populated owner ledgers therefore no longer receive
    automatic ordinary-default recovery. A ledger with valid Unclassified and
-   no ordinary defaults is valid customized state. A missing system fallback
-   needs explicit operator repair outside this API. Do not infer customization
-   from the ledger name, row count, timestamps or first membership.
+   no ordinary defaults is valid customized state within an already accepted
+   graph. Missing fallback needs an explicit repair decision outside this API;
+   automatic reconstruction would require a separately approved design amendment.
+   Do not infer eligibility from display names, category counts,
+   timestamps or first membership.
 
 This revises the specific accepted recovery expectations, not JWT identity,
 membership authorization, frontend session behavior or atomic initial seeding.
-Record it in a new ADR only after approval; retain historical PEI-012 evidence
-and explicitly identify superseded recovery tests. It is not authorized by this
-design draft. If declined, the API's default-rename policy must be redesigned;
-do not ship rename and leave the next login broken.
+Record the approved policy in a new ADR during authorized implementation; retain
+historical PEI-012 evidence and explicitly identify superseded recovery tests.
+Do not ship rename while leaving the next login broken.
+
+The conditional-plan correction removes the unapproved interpretation allowing
+private-ledger fallback repair. No system-fallback insertion helper is authorized.
+The new checker is read-only, and the existing full-manifest checker/seeder retain
+their meanings. Within `/me`, full seeding occurs only for a newly created ledger.
+No additional graph topology becomes accepted or repairable.
 
 Category GET/POST/PATCH/DELETE never invoke any seeder or provision an unknown
 subject. API calls do not continuously verify/repair the entire ledger taxonomy.
 In normal provisioned state, first provisioning plus protected mutation rules
-preserve the fallback. External database corruption is not silently repaired.
+preserve the fallback. Neither `/me` nor category endpoints repair a missing or
+incompatible fallback in an established ledger.
 
 ## 5. Authorization and role policy
 
@@ -326,6 +357,26 @@ Validation rules:
   422. DELETE rejects a nonempty body with 422. Unknown/duplicate query keys or
   values outside the list status enum yield 422 after authorization.
 
+POST/PATCH have a fixed **4,096-byte request-body limit**, measured as received
+bytes before UTF-8 decoding or JSON parsing. This comfortably holds the allowed
+fields, including a 100-character name represented with JSON Unicode escapes.
+It is an application boundary, not an environment option or presumed proxy limit.
+After authentication/authorization and target parsing, consume `Request.stream()`
+incrementally. Check accumulated size plus the next chunk before appending; stop
+immediately when the limit would be exceeded. Retain at most 4,096 body bytes;
+do not concatenate an oversized chunk or first call `body()`/`json()`. An ASGI
+server may itself deliver a larger single chunk; do not retain or copy it into
+an application buffer, and do not claim to control transport-layer allocation.
+
+A valid Content-Length above the limit can reject early, but an absent, chunked
+or understated length cannot bypass counting the actual stream. Do not drain
+the remaining request body into memory after rejection. Reject unsupported
+Content-Encoding with 415; do not add request decompression. DELETE's bodyless
+check likewise stops on the first nonempty chunk instead of buffering its body.
+Oversize is 413 `request_body_too_large`, fixed message `Category request too
+large.`, empty details, no-store, no Bearer challenge, and no category Session or
+write. Authentication/ledger/role errors retain their earlier precedence.
+
 For list, the exact SQL order is:
 
 ```text
@@ -368,6 +419,8 @@ to inaccessible-ledger denial. No category-specific not-found wording is needed.
 | Valid authorized operation, category absent/foreign/malformed UUID | 404 `not_found` / `Not found.` |
 | Invalid JSON, schema, filter or disallowed fields | 422 `validation_error` / `Invalid category request.` |
 | Unsupported POST/PATCH content type | 415 `unsupported_media_type` / `JSON content required.` |
+| Unsupported request content encoding | 415 `unsupported_media_type` / `JSON content required.` |
+| POST/PATCH body exceeds 4,096 received bytes | 413 `request_body_too_large` / `Category request too large.` |
 | Duplicate or system-reserved name in this ledger | 409 `category_name_conflict` / `Category name is unavailable.` |
 | Valid mutation targeting a system row in this ledger | 409 `category_system_immutable` / `System category cannot be changed.` |
 | Recognized resource database availability failure | 503 `category_unavailable` / `Category operation unavailable.` |
@@ -380,6 +433,14 @@ No raw validation input, field values, exception messages or SQL diagnostics.
 
 Required processing order:
 
+Category routes capture `category_id` and all category query parameters as raw
+Request input, not FastAPI UUID/constrained Path/Literal/Enum/typed Query
+parameters. Read `request.path_params["category_id"]` and
+`request.query_params.multi_items()` in the authorized handler; preserve repeated
+keys for manual rejection. No category validation dependency may execute before
+PEI-011/013. OpenAPI descriptions document the contract without enabling early
+framework validation; internal parsed service types remain permitted.
+
 1. PEI-011 verifies authentication. PEI-013 parses ledger UUID and establishes
    membership/minimum role. Ledger UUID policy remains its exact 36-character
    hyphenated hexadecimal policy; malformed targets do not acquire a DB connection.
@@ -390,7 +451,7 @@ Required processing order:
 3. Parse/validate the operation's query/body after the access dependency succeeds.
    For POST/PATCH, avoid framework body parsing that could return raw validation
    output before authentication: use the Request in the authorized handler and
-   the strict DTO boundary there. Keep blocking SQLAlchemy work off the async
+   the bounded stream reader and strict DTO boundary there. Keep blocking SQLAlchemy work off the async
    event loop: after authorized async body reading, dispatch the synchronous
    resource operation to a worker that owns its Session. Document DTO request bodies/errors in OpenAPI
    explicitly. Do not replace global FastAPI validation for unrelated routes.
@@ -487,11 +548,16 @@ On real change set updated_at with PostgreSQL `statement_timestamp()` at the
 UPDATE; preserve created_at. No-op PATCH/repeated DELETE preserves both. List
 never changes timestamps. No other category is renumbered or updated.
 
-Build strict public DTOs and serialize the response while the transaction is
-open, then commit and return the prepared JSON bytes (or empty 204). This follows
-the accepted provisioning pattern and avoids post-commit lazy loads/validation
-failures. No ORM model/Session escapes. Route response models still document the
-public DTOs in OpenAPI; no generic prepared-response framework is necessary.
+Materialize and validate detached public DTOs while the transaction is open.
+Serialization to private bytes may also happen before commit to expose encoding
+failures inside the transaction, but these bytes are not an HTTP success response.
+Only after commit returns successfully may the service return its result and the
+HTTP layer construct/emit Response or JSONResponse with 200/201/204. No success
+object, headers, ASGI response-start, streaming yield or background task may
+escape before commit confirmation. A failed or uncertain commit discards any
+prepared DTO/bytes and follows the safe error path. No ORM model/Session escapes.
+Route response models still document the public DTOs in OpenAPI; no generic
+prepared-response framework is necessary.
 
 ## 11. Update concurrency, rollback and availability
 
@@ -613,9 +679,18 @@ internal seeder's concurrency/constraint tests:
   old names may be reused after rename, and multi/shared owner ledgers do not
   produce false manifest conflicts. Reusing a deactivated retained name is 409.
 - Missing ordinary defaults on an established owner ledger are not restored;
-  missing/inactive/non-system/wrong-scope Unclassified still yields the approved
-  provisioning conflict without partial metadata writes. Initial creation and
+  missing or inactive/non-system/wrong-scope Unclassified in any checked
+  established owner state, including a sole-owner private ledger, yields
+  provisioning conflict without repair or partial metadata writes. Initial creation and
   zero-membership atomic provisioning retain PEI-012's 20-request guarantee.
+- Existing graph classification runs before category checks. Vary fallback
+  validity independently across graph fixtures; structural/topology conflicts
+  must persist without invoking the checker, and accepted non-owner branches
+  retain their existing skip/no-additional-ledger behavior.
+- Invalid category IDs and invalid/unknown/duplicate query parameters cannot
+  produce early 422 responses for unauthenticated, inaccessible or insufficient-
+  role requests. Assert auth outcomes and zero category-parser/resource work;
+  authorized malformed category IDs yield 404, invalid queries 422.
 - Editor and owner cannot rename, change active state or reorder a system row,
   even with no-op values; DELETE cannot deactivate it. Immutable/extra/null
   fields are rejected. Full row and timestamps remain unchanged after denial.
@@ -652,6 +727,19 @@ preconditions, transaction modes, no-op timestamps, uniqueness classification,
 serialization and rollback. HTTP tests cover actual schemas/OpenAPI, request
 ordering, status codes/envelopes/headers, malformed ledger/category UUIDs and
 private sentinel absence. No newly global exception handler changes `/me` or auth.
+
+Bounded-body tests must exercise exact 4,096-byte and 4,097-byte bodies, one
+oversized chunk, many small chunks, absent/understated Content-Length, early
+declared oversize, multibyte byte-counting and unsupported compression. Use
+controlled ASGI receive events to prove reading stops at the first excess and
+does not consume a later sentinel chunk. Prove no category checkout/write for
+413 and that unauthorized requests do not consume/parse the body. Do not rely
+only on a client that buffers its complete request before the test starts.
+
+Commit-gate tests must show that a detached DTO can exist while no HTTP success
+Response has been constructed or response-start emitted. Release to confirmed
+commit and require success; inject failed/uncertain commit and require only the
+safe error with no exposed DTO/category body. Include the empty DELETE success.
 
 Log fixed operation class (`list`, `create`, `update`, `deactivate`), outcome,
 server-generated correlation ID and duration if diagnostics are useful. Do not
@@ -708,12 +796,23 @@ Unclassified protected + ordinary defaults editable → later /me stays compatib
 ```
 
 No schema change is recommended: the existing columns/index/FK are sufficient.
-Schema parity/migration smoke remains green. The explicit recovery-policy change
-requires approval and focused regression, even though it requires no migration.
+Schema parity/migration smoke must remain green. The approved recovery-policy
+change requires focused regression, even though it requires no migration.
 Financial references, frontend category management and future resources are not
 claimed implemented or proven by this ticket.
 
-## 18. Decisions requiring approval before implementation
+## 18. Approval record and required planning clarifications
+
+All seven decisions below are approved with the required clarifications: preserve
+PEI-012 graph eligibility and existing full-checker meaning (§4); bound manually
+parsed streamed request bodies (§7–8); and construct/emit HTTP success only after
+confirmed commit (§10–11). The conditional-plan corrections additionally require
+no established-ledger fallback repair, unchanged graph classification before
+category checks, and raw category ID/query capture with validation only after
+authentication and ledger/minimum-role authorization. Before execution, reconcile
+the branch against the final accepted PEI-015 SHA. The plan records verified
+source and unresolved acceptance separately. Implementation is not authorized
+by design or conditional planning approval.
 
 1. **API and role policy:** retain the spec's GET/POST/PATCH/DELETE surface, no
    detail/bulk endpoints; viewer reads, editor and owner perform ordinary writes.
@@ -733,8 +832,11 @@ claimed implemented or proven by this ticket.
    all-row case-insensitive ledger uniqueness authoritative. Accept signed
    32-bit sort values and stable ties; no automatic renumbering or legacy rewrite.
 6. **Necessary PEI-012 recovery amendment:** approve §4's new-ledger-only full
-   seeding and system-only checks for existing owned ledgers, with no automatic
-   ordinary-default restoration. Missing/broken Unclassified still conflicts.
+   seeding and system-only checks for established accepted owned ledgers, with
+   no automatic ordinary-default restoration or missing-system reconstruction.
+   Missing or incompatible fallback in every checked established owner state
+   returns provisioning conflict without repair. Run the existing graph
+   classification unchanged first; category validity never overrides it.
    Record this explicit change in an ADR; do not silently preserve reseeding or
    add a provisioning marker. This is the material predecessor behavior change.
 7. **Scope/schema:** keep PEI-020 backend-only and reuse the existing schema
@@ -742,5 +844,5 @@ claimed implemented or proven by this ticket.
    durable audit/outbox or unrelated PEI-015 corrections.
 
 The final accepted PEI-015 commit is a sequencing prerequisite, not a new product
-decision. Design approval would permit the subsequent implementation-plan stage;
-it would not itself authorize implementation.
+decision. The plan must distinguish a verified source baseline from an accepted
+one while the acceptance record is unresolved. No implementation is authorized.
