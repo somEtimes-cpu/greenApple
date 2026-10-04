@@ -40,6 +40,8 @@ Transport allocation of an oversized chunk is outside the application buffer
 guarantee. DELETE stops at the first nonempty chunk and yields fixed 422.
 Raw category IDs and duplicate-preserving query entries are validated only after
 authorization. UUIDs require the 36-character hyphenated hexadecimal form.
+Item OpenAPI operations declare both required path parameters explicitly;
+documentation metadata does not enable pre-authorization category parsing.
 
 Public categories contain only id/name/direction_scope/is_active/is_system/
 sort_order/created_at/updated_at; timestamps are aware UTC. Responses are
@@ -76,11 +78,23 @@ request membership changes. Independent connections observe denied mutations.
 Real `/me` is explicitly invoked only in compatibility tests.
 
 Creation tracking stays local to these tests. Reserve an absent operation key in
-this scenario's owned ledger before POST, track created IDs, and clean those IDs
-before base scenario teardown. After a lost completed response, reconcile only
-that reserved key; never adopt existing conflicts or foreign ledgers. Release
+this scenario's owned ledger before POST, independently resolve that creation,
+and require a successful response's ID to match it before yielding. Track only
+verified created IDs and clean them before base scenario teardown. A malformed
+or mismatched response fails with a fixed message and suppressed exception chain,
+while reconciliation still cleans only the reserved creation. After a lost
+completed response, reconcile only that reserved key; never adopt existing
+conflicts or foreign ledgers. Release
 gates, join workers and remove listeners before reconciling. No asynchronous
 in-flight work may be treated as completed ownership evidence.
+
+Privacy assertions fail with fixed messages rather than pytest-rewritten payload
+comparisons. On a detected log disclosure, the test-only helper clears both
+pytest fixture and failure-report log buffers before raising. Disposable controls
+exercise response, actual captured-log and commit-error output, inspect stdout,
+stderr and JUnit reports, and delete their report in finally. This protects the
+normal configured pytest reporting path; it does not claim to sanitize arbitrary
+external log sinks or opt-in local-variable dumps.
 
 Concurrency tests gate actual INSERT/UPDATE execution and observe
 pg_blocking_pids, not elapsed sleeps. They cover unique arbitration, leader

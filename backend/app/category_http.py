@@ -165,6 +165,20 @@ def _request_schema(
     }
 
 
+_ITEM_PARAMETERS = [
+    {
+        "name": "category_id",
+        "in": "path",
+        "required": True,
+        "schema": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^" + _UUID.pattern + "$",
+        },
+    }
+]
+
+
 @router.get(
     "",
     response_model=CategoryListResponse,
@@ -231,7 +245,10 @@ async def post_category(
     "/{category_id}",
     response_model=CategoryResponse,
     responses=_RESPONSES,
-    openapi_extra=_request_schema(CategoryPatch),
+    openapi_extra={
+        **_request_schema(CategoryPatch),
+        "parameters": _ITEM_PARAMETERS,
+    },
 )
 async def patch_category(
     request: Request,
@@ -256,7 +273,11 @@ async def patch_category(
 
 
 @router.delete(
-    "/{category_id}", status_code=204, response_class=Response, responses=_RESPONSES
+    "/{category_id}",
+    status_code=204,
+    response_class=Response,
+    responses=_RESPONSES,
+    openapi_extra={"parameters": _ITEM_PARAMETERS},
 )
 async def delete_category(
     request: Request,

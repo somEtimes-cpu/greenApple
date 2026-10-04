@@ -3,8 +3,9 @@ from contextlib import AbstractContextManager
 from typing import Any
 from uuid import UUID, uuid4
 
+import httpx
 import pytest
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from tenant_support import (
     TenantScenario,
     assert_exact_ids,
@@ -363,6 +364,100 @@ def test_creation_cleanup_refuses_existing_or_unowned_keys(
     unchanged(scenario, before)
     with scenario.engine.connect() as observer:
         assert observer.scalar(select(Category.id).where(Category.id == key)) == key
+
+
+@pytest.mark.parametrize(
+    "defect",
+    [
+        "same_ledger",
+        "foreign_ledger",
+        "nonexistent",
+        "invalid_id",
+        "missing_id",
+        "json",
+    ],
+)
+def test_post_cleanup_verifies_response_against_reserved_creation(
+    category_http_setup: HTTPSetup,
+    monkeypatch: pytest.MonkeyPatch,
+    defect: str,
+) -> None:
+    scenario, pair, client, token = category_http_setup
+    with scenario.engine.begin() as connection:
+        survivors = [
+            scenario.insert_category(
+                connection,
+                ledger_id=actor.ledger_id,
+                name="Unrelated " + str(uuid4()),
+                direction_scope="both",
+            )
+            for actor in (pair.a, pair.b)
+        ]
+    real_post, name = client.post, str(uuid4())
+    sentinel = "private-response-sentinel-" + str(uuid4())
+
+    def wrong_response(*args: Any, **kwargs: Any) -> httpx.Response:
+        response = real_post(*args, **kwargs)
+        assert_valid_access(response, expected_status=201)
+        if defect == "json":
+            return httpx.Response(201, content=sentinel)
+        payload = (
+            {}
+            if defect == "missing_id"
+            else {
+                "id": str(survivors[0])
+                if defect == "same_ledger"
+                else str(survivors[1])
+                if defect == "foreign_ledger"
+                else str(uuid4())
+                if defect == "nonexistent"
+                else sentinel
+            }
+        )
+        return httpx.Response(201, json=payload)
+
+    failure: Exception | None = None
+    try:
+        with monkeypatch.context() as patch:
+            patch.setattr(client, "post", wrong_response)
+            try:
+                with reserved_post(
+                    scenario,
+                    client,
+                    pair.a.ledger_id,
+                    headers(token, pair.a.subject),
+                    name=name,
+                ):
+                    pass
+            except Exception as caught:
+                failure = caught
+        with scenario.engine.connect() as observer:
+            retained = set(
+                observer.scalars(select(Category.id).where(Category.id.in_(survivors)))
+            )
+            leftover = observer.scalar(
+                select(Category.id).where(
+                    Category.ledger_id == pair.a.ledger_id, Category.name == name
+                )
+            )
+        intact = retained == set(survivors)
+        assert intact, "Cleanup deleted an unrelated category"
+        assert leftover is None, "Cleanup left its reserved creation behind"
+        assert isinstance(failure, AssertionError), (
+            "Defective creation must fail safely"
+        )
+        assert str(failure) == "Creation response does not match reserved operation"
+        assert failure.__cause__ is None and failure.__suppress_context__
+        private_present = sentinel in str(failure)
+        assert not private_present, "Creation failure exposed private response input"
+    finally:
+        # The red control may leave its actual creation behind; never broaden cleanup.
+        with scenario.engine.begin() as observer:
+            observer.execute(
+                delete(Category).where(
+                    Category.ledger_id == pair.a.ledger_id, Category.name == name
+                )
+            )
 
 
 def test_real_resource_pool_timeout_is_unavailable(

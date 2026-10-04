@@ -1,13 +1,19 @@
 import json
+import logging
+import os
+import subprocess
+import sys
 import threading
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import AbstractContextManager, contextmanager
+from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
 
 import httpx
 import pytest
+from _pytest.logging import LogCaptureHandler
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import Connection, delete, event, func, select
@@ -17,6 +23,16 @@ from tenant_support import TenantPair, TenantScenario
 from app.models import Category
 
 HTTPSetup = tuple[TenantScenario, TenantPair, TestClient, Callable[..., str]]
+
+
+def assert_private_absent(*, values: list[str], forbidden: list[str]) -> None:
+    if any(secret in value for value in values for secret in forbidden):
+        # Pytest has separate fixture and failure-report log buffers. Scrub both
+        # before failing; clearing caplog alone does not clear the report buffer.
+        for handler in logging.getLogger().handlers:
+            if isinstance(handler, LogCaptureHandler):
+                handler.clear()
+        raise AssertionError("Private input must not escape") from None
 
 
 @pytest.fixture
@@ -75,7 +91,22 @@ def reserved_post(
             json={"name": operation_name, "direction_scope": "both", **fields},
         )
         if response.status_code == 201:
-            key = UUID(response.json()["id"])
+            with scenario.engine.connect() as observer:
+                key = observer.scalar(
+                    select(Category.id).where(
+                        Category.ledger_id == ledger, Category.name == operation_name
+                    )
+                )
+            try:
+                returned = UUID(response.json()["id"])
+            except (ValueError, KeyError, TypeError, AttributeError):
+                raise AssertionError(
+                    "Creation response does not match reserved operation"
+                ) from None
+            if key is None or returned != key:
+                raise AssertionError(
+                    "Creation response does not match reserved operation"
+                ) from None
         yield response
     finally:
         # The synchronous request has finished: reconcile only this reserved key.
@@ -229,9 +260,7 @@ def test_safe_validation(
         response.json()["error"]["details"] == {}
         and response.headers["cache-control"] == "no-store"
     )
-    assert "sentinel" not in response.text and "sentinel" not in caplog.text, (
-        "Private input must not escape"
-    )
+    assert_private_absent(values=[response.text, caplog.text], forbidden=["sentinel"])
 
 
 def direct_request(
@@ -417,6 +446,87 @@ def test_openapi_has_explicit_nonnull_contracts(category_http_setup: HTTPSetup) 
     assert "content" not in item["delete"]["responses"]["204"]
     schema = item["patch"]["requestBody"]["content"]["application/json"]["schema"]
     assert all("anyOf" not in value for value in schema["properties"].values())
+    for route, operations in (
+        (collection, ("get", "post")),
+        (item, ("patch", "delete")),
+    ):
+        for method in operations:
+            parameters = {
+                value["name"]: value
+                for value in route[method]["parameters"]
+                if value["in"] == "path"
+            }
+            expected = {"ledger_id", "category_id"} if route is item else {"ledger_id"}
+            assert set(parameters) == expected
+            assert all(value["required"] for value in parameters.values())
+            if route is item:
+                target = parameters["category_id"]["schema"]
+                assert target["type"] == "string" and target["format"] == "uuid"
+
+
+@pytest.mark.parametrize("channel", ["response", "log", "commit"])
+def test_privacy_assertion_failure_output_is_sanitized(
+    tmp_path: Path, channel: str
+) -> None:
+    """Exercise pytest rewriting/reporting, not merely str(AssertionError)."""
+    sentinel = "private-sentinel-" + str(uuid4())
+    source = tmp_path / "test_disclosure_control.py"
+    source.write_text(
+        "import os\n"
+        "import logging\n"
+        "from types import SimpleNamespace\n"
+        "from uuid import uuid4\n"
+        "import httpx\n"
+        "from test_category_http import test_safe_validation as check\n"
+        "def test_disclosure(caplog):\n"
+        "    secret = os.environ['PEI_ASSERTION_SENTINEL']\n"
+        "    channel = os.environ['PEI_ASSERTION_CHANNEL']\n"
+        "    if channel == 'commit':\n"
+        "        from test_category_http import assert_private_absent\n"
+        "        assert_private_absent(values=[secret], forbidden=['sentinel'])\n"
+        "        return\n"
+        "    response = httpx.Response(422, json={'error': {'details': {}},\n"
+        "        'private': secret if channel == 'response' else 'safe'},\n"
+        "        headers={'Cache-Control': 'no-store'})\n"
+        "    client = SimpleNamespace(request=lambda *a, **kw: response)\n"
+        "    pair = SimpleNamespace(a=SimpleNamespace(subject='synthetic',\n"
+        "        ledger_id=uuid4()))\n"
+        "    if channel == 'log':\n"
+        "        logging.getLogger('privacy.control').warning('%s', secret)\n"
+        "    check((None, pair, client, lambda **kw: 'synthetic'),\n"
+        "        'POST', '', b'{}', 'application/json', 422, caplog)\n"
+    )
+    environment = {
+        **os.environ,
+        "PYTHONPATH": str(Path(__file__).parent.resolve()),
+        "PEI_ASSERTION_SENTINEL": sentinel,
+        "PEI_ASSERTION_CHANNEL": channel,
+    }
+    artifact = tmp_path / "failure.xml"
+    try:
+        result = subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "pytest",
+                str(source),
+                "-q",
+                "--tb=short",
+                "--junitxml=" + str(artifact),
+            ],
+            cwd=tmp_path,
+            env=environment,
+            capture_output=True,
+            text=True,
+            timeout=20,
+        )
+        output = result.stdout + result.stderr + artifact.read_text()
+    finally:
+        # Even a deliberately failing privacy control must retain no raw report.
+        artifact.unlink(missing_ok=True)
+    private_present = sentinel in output
+    assert not private_present, "Privacy control retained private failure output"
+    assert result.returncode == 1 and "Private input must not escape" in output
 
 
 @pytest.mark.parametrize(
@@ -659,7 +769,10 @@ def test_http_success_construction_and_emission_follow_commit(
                 "Failed or uncertain commit must not construct a success Response"
             )
             output = b"".join(m.get("body", b"") for m in sent)
-            assert b"sentinel" not in output and b"Gated existing" not in output
+            assert_private_absent(
+                values=[output.decode(errors="replace")],
+                forbidden=["sentinel", "Gated existing"],
+            )
         with scenario.engine.connect() as observer:
             row = observer.execute(
                 select(Category.name, Category.is_active).where(Category.id == key)
