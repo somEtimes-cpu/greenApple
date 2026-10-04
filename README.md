@@ -33,6 +33,12 @@ until an authenticated request needs them.
 
 ## Start locally
 
+For a step-by-step login-to-ledger demo, follow the
+[local demo guide](docs/deployment/local-demo.md). It includes a dedicated
+loopback-only PostgreSQL container, private configuration, migrations, startup,
+restart/shutdown and troubleshooting. No application-container or XPS deployment
+is implied.
+
 In separate terminals, from the repository root:
 
 ```sh
