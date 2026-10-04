@@ -18,6 +18,13 @@ from app.auth.ledger_http import (
 )
 from app.auth.settings import AuthSettings
 from app.auth.supabase import SupabaseIdentityVerifier
+from app.category_http import (
+    CategoryHTTPError,
+    category_error_response,
+)
+from app.category_http import (
+    router as category_router,
+)
 from app.provisioning.http import (
     ProvisioningHTTPError,
     me_auth_error_response,
@@ -89,6 +96,8 @@ def create_app(
         ProvisioningHTTPError, provisioning_error_response
     )
     application.include_router(router)
+    application.add_exception_handler(CategoryHTTPError, category_error_response)
+    application.include_router(category_router)
     application.add_api_route("/health/live", live, response_model=LivenessResponse)
     return application
 

@@ -375,7 +375,18 @@ def test_probe_routes_are_instance_local(tenant_client: ClientFactory) -> None:
         assert "/_test/ledgers/{ledger_id}/owner" in probe.openapi()["paths"]
         assert probe.dependency_overrides == {}
     for app in (before, create_app()):
-        assert set(app.openapi()["paths"]) == {"/api/v1/me", "/health/live"}
+        paths = app.openapi()["paths"]
+        assert set(paths) == {
+            "/api/v1/me",
+            "/health/live",
+            "/api/v1/ledgers/{ledger_id}/categories",
+            "/api/v1/ledgers/{ledger_id}/categories/{category_id}",
+        }
+        assert set(paths["/api/v1/ledgers/{ledger_id}/categories"]) == {"get", "post"}
+        assert set(paths["/api/v1/ledgers/{ledger_id}/categories/{category_id}"]) == {
+            "patch",
+            "delete",
+        }
         assert not any("/_test/" in getattr(route, "path", "") for route in app.routes)
         assert app.dependency_overrides == {}
     assert ledger_http._get_ledger_access is original
@@ -383,6 +394,8 @@ def test_probe_routes_are_instance_local(tenant_client: ClientFactory) -> None:
         assert set(cast(FastAPI, client.app).openapi()["paths"]) == {
             "/api/v1/me",
             "/health/live",
+            "/api/v1/ledgers/{ledger_id}/categories",
+            "/api/v1/ledgers/{ledger_id}/categories/{category_id}",
         }
 
 

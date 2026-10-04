@@ -1,0 +1,689 @@
+import json
+import threading
+from collections.abc import Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import AbstractContextManager, contextmanager
+from typing import Any
+from uuid import UUID, uuid4
+
+import httpx
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from sqlalchemy import Connection, delete, event, select
+from starlette.types import Message
+from tenant_support import TenantPair, TenantScenario
+
+from app.models import Category
+
+HTTPSetup = tuple[TenantScenario, TenantPair, TestClient, Callable[..., str]]
+
+
+@pytest.fixture
+def category_http_setup(
+    tenant_scenario: Callable[[], AbstractContextManager[TenantScenario]],
+    tenant_client: Callable[..., AbstractContextManager[TestClient]],
+    token_for: Callable[..., str],
+) -> Iterator[HTTPSetup]:
+    with tenant_scenario() as scenario, tenant_client() as client:
+        yield (
+            scenario,
+            scenario.commit_pair(shared_roles=("editor", "viewer")),
+            client,
+            token_for,
+        )
+
+
+def path(ledger: UUID, category: UUID | str | None = None) -> str:
+    return f"/api/v1/ledgers/{ledger}/categories" + (
+        f"/{category}" if category is not None else ""
+    )
+
+
+def headers(token_for: Callable[..., str], subject: str) -> dict[str, str]:
+    return {"Authorization": "Bearer " + token_for(subject=subject)}
+
+
+@contextmanager
+def reserved_post(
+    scenario: TenantScenario,
+    client: TestClient,
+    ledger: UUID,
+    auth: dict[str, str],
+    *,
+    name: str | None = None,
+    **fields: object,
+) -> Iterator[httpx.Response]:
+    """One absent operation key in an owned ledger; no foreign/conflict adoption."""
+    operation_name = name or str(uuid4())
+    with scenario.engine.connect() as observer:
+        occupied = observer.scalar(
+            select(Category.id).where(
+                Category.ledger_id == ledger, Category.name == operation_name
+            )
+        )
+    if occupied is not None:
+        raise ValueError("Operation name must be absent before creation")
+    key: UUID | None = None
+    try:
+        response = client.post(
+            path(ledger),
+            headers=auth,
+            json={"name": operation_name, "direction_scope": "both", **fields},
+        )
+        if response.status_code == 201:
+            key = UUID(response.json()["id"])
+        yield response
+    finally:
+        # The synchronous request has finished: reconcile only this reserved key.
+        with scenario.engine.begin() as observer:
+            if key is None:
+                key = observer.scalar(
+                    select(Category.id).where(
+                        Category.ledger_id == ledger, Category.name == operation_name
+                    )
+                )
+            if key is not None:
+                observer.execute(
+                    delete(Category).where(
+                        Category.id == key, Category.ledger_id == ledger
+                    )
+                )
+
+
+def test_real_http_lifecycle(category_http_setup: HTTPSetup) -> None:
+    scenario, pair, client, token = category_http_setup
+    auth = headers(token, pair.a.subject)
+    with reserved_post(
+        scenario, client, pair.a.ledger_id, auth, sort_order=-10
+    ) as created:
+        assert created.status_code == 201
+        body = created.json()
+        assert "ledger_id" not in body and body["is_active"] and not body["is_system"]
+        key = UUID(body["id"])
+        listing = client.get(path(pair.a.ledger_id), headers=auth)
+        assert listing.status_code == 200 and listing.json() == {"categories": [body]}
+        patched = client.patch(
+            path(pair.a.ledger_id, key),
+            headers=auth,
+            json={"name": "Renamed", "sort_order": 0},
+        )
+        assert patched.status_code == 200 and patched.json()["name"] == "Renamed"
+        deleted = client.delete(path(pair.a.ledger_id, key), headers=auth)
+        assert deleted.status_code == 204 and deleted.content == b""
+        assert client.get(path(pair.a.ledger_id), headers=auth).json() == {
+            "categories": []
+        }
+        assert (
+            len(
+                client.get(
+                    path(pair.a.ledger_id) + "?status=inactive", headers=auth
+                ).json()["categories"]
+            )
+            == 1
+        )
+        for response in (created, listing, patched, deleted):
+            assert response.headers["cache-control"] == "no-store"
+
+
+@pytest.mark.parametrize("method", ["GET", "POST", "PATCH", "DELETE"])
+@pytest.mark.parametrize(
+    "actor,expected",
+    [
+        ("missing", 401),
+        ("invalid", 401),
+        ("malformed", 400),
+        ("foreign", 404),
+        ("viewer", 403),
+    ],
+)
+def test_authorization_precedes_category_validation(
+    category_http_setup: HTTPSetup,
+    method: str,
+    actor: str,
+    expected: int,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import app.category_http as boundary
+
+    scenario, pair, client, token = category_http_setup
+    if actor == "viewer" and method == "GET":
+        return  # viewer list validation is tested independently below
+    ledger = pair.shared_ledger_id if actor == "viewer" else pair.a.ledger_id
+    assert ledger is not None
+    auth = (
+        {}
+        if actor == "missing"
+        else {"Authorization": "Bearer invalid"}
+        if actor == "invalid"
+        else {"Authorization": "Bearer"}
+        if actor == "malformed"
+        else headers(token, pair.b.subject)
+    )
+
+    def forbidden(*args: Any, **kwargs: Any) -> Any:
+        pytest.fail("Authorization must precede category parsing and resource SQL")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(boundary, "_read_category_body", forbidden)
+        patch.setattr(boundary, "_query_status", forbidden)
+        patch.setattr(boundary, "_category_id", forbidden)
+        response = client.request(
+            method,
+            path(ledger, "not-a-uuid")
+            if method in {"PATCH", "DELETE"}
+            else path(ledger),
+            params=[("status", "invalid"), ("status", "all"), ("user_id", "secret")],
+            headers={**auth, "Content-Type": "application/json"},
+            content=b"x" * 5000,
+        )
+    assert response.status_code == expected
+    assert response.json()["error"]["details"] == {}
+
+
+@pytest.mark.parametrize(
+    "method,query,body,media,expected",
+    [
+        ("GET", "?status=bad", b"", None, 422),
+        ("GET", "?status=all&status=active", b"", None, 422),
+        ("GET", "?user_id=x", b"", None, 422),
+        ("POST", "?status=all", b"{}", "application/json", 422),
+        ("POST", "", b"{}", "text/plain", 415),
+        ("POST", "", b"{private-sentinel", "application/json", 422),
+        (
+            "POST",
+            "",
+            b'{"name":"Private sentinel","direction_scope":"both",'
+            b'"ledger_id":"secret"}',
+            "application/json",
+            422,
+        ),
+        ("PATCH", "", b'{"is_active":null}', "application/json", 422),
+        ("DELETE", "", b"private-sentinel", None, 422),
+    ],
+)
+def test_safe_validation(
+    category_http_setup: HTTPSetup,
+    method: str,
+    query: str,
+    body: bytes,
+    media: str | None,
+    expected: int,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    _, pair, client, token = category_http_setup
+    auth = headers(token, pair.a.subject)
+    if media:
+        auth["Content-Type"] = media
+    target = (
+        path(pair.a.ledger_id, uuid4())
+        if method in {"PATCH", "DELETE"}
+        else path(pair.a.ledger_id)
+    )
+    response = client.request(method, target + query, headers=auth, content=body)
+    assert response.status_code == expected
+    assert (
+        response.json()["error"]["details"] == {}
+        and response.headers["cache-control"] == "no-store"
+    )
+    assert "sentinel" not in response.text and "sentinel" not in caplog.text, (
+        "Private input must not escape"
+    )
+
+
+def direct_request(
+    client: TestClient,
+    *,
+    target: str,
+    auth: dict[str, str],
+    chunks: list[bytes],
+    method: str = "POST",
+    extra_headers: dict[str, str] | None = None,
+    forbidden_after: int | None = None,
+) -> tuple[int, bytes, int]:
+    assert client.portal is not None
+
+    async def call() -> tuple[int, bytes, int]:
+        index, sent = 0, []
+
+        async def receive() -> dict[str, Any]:
+            nonlocal index
+            if forbidden_after is not None and index >= forbidden_after:
+                pytest.fail("Oversize/unauthorized request consumed a sentinel chunk")
+            chunk = chunks[index] if index < len(chunks) else b""
+            index += 1
+            return {
+                "type": "http.request",
+                "body": chunk,
+                "more_body": index < len(chunks),
+            }
+
+        async def send(message: Message) -> None:
+            sent.append(message)
+
+        scope = {
+            "type": "http",
+            "asgi": {"version": "3.0"},
+            "http_version": "1.1",
+            "method": method,
+            "scheme": "http",
+            "path": target,
+            "raw_path": target.encode(),
+            "query_string": b"",
+            "root_path": "",
+            "headers": [
+                (k.lower().encode(), v.encode())
+                for k, v in {
+                    "Content-Type": "application/json",
+                    **auth,
+                    **(extra_headers or {}),
+                }.items()
+            ],
+            "server": ("testserver", 80),
+            "client": ("127.0.0.1", 1),
+        }
+        await client.app(scope, receive, send)
+        return (
+            next(m["status"] for m in sent if m["type"] == "http.response.start"),
+            b"".join(
+                m.get("body", b"") for m in sent if m["type"] == "http.response.body"
+            ),
+            index,
+        )
+
+    return client.portal.call(call)
+
+
+@pytest.mark.parametrize(
+    "size,chunks,declared,expected",
+    [
+        (4096, "one", None, 201),
+        (4097, "one", None, 413),
+        (4097, "small", None, 413),
+        (4097, "one", "1", 413),
+        (4096, "one", "9000", 413),
+        (10000, "one", None, 413),
+    ],
+)
+def test_stream_byte_limit_real_auth(
+    category_http_setup: HTTPSetup,
+    size: int,
+    chunks: str,
+    declared: str | None,
+    expected: int,
+) -> None:
+    scenario, pair, client, token = category_http_setup
+    name = str(uuid4()) + "é"
+    data = json.dumps(
+        {"name": name, "direction_scope": "both"}, ensure_ascii=False
+    ).encode()
+    payload = data + b" " * (size - len(data))
+    parts = (
+        [payload]
+        if chunks == "one"
+        else [payload[i : i + 64] for i in range(0, len(payload), 64)]
+    )
+    if expected == 413:
+        parts.append(b"sentinel")
+    extra = {"Content-Length": declared} if declared else {}
+    try:
+        status, body, consumed = direct_request(
+            client,
+            target=path(pair.a.ledger_id),
+            auth=headers(token, pair.a.subject),
+            chunks=parts,
+            extra_headers=extra,
+            forbidden_after=len(parts) - 1 if expected == 413 else None,
+        )
+        assert status == expected, (
+            "Actual received byte count must enforce the category body limit"
+        )
+        if declared == "9000":
+            assert consumed == 0
+        elif expected == 413:
+            assert consumed <= len(parts) - 1
+        with scenario.engine.connect() as observer:
+            exists = observer.scalar(
+                select(Category.id).where(
+                    Category.ledger_id == pair.a.ledger_id, Category.name == name
+                )
+            )
+        assert (exists is not None) == (expected == 201)
+    finally:
+        with scenario.engine.begin() as observer:
+            key = observer.scalar(
+                select(Category.id).where(
+                    Category.ledger_id == pair.a.ledger_id, Category.name == name
+                )
+            )
+            if key is not None:
+                observer.execute(
+                    delete(Category).where(
+                        Category.id == key, Category.ledger_id == pair.a.ledger_id
+                    )
+                )
+
+
+def test_unauthorized_stream_and_delete_stop_early(
+    category_http_setup: HTTPSetup,
+) -> None:
+    _, pair, client, token = category_http_setup
+    status, _, consumed = direct_request(
+        client,
+        target=path(pair.a.ledger_id),
+        auth={},
+        chunks=[b"x" * 5000],
+        forbidden_after=0,
+    )
+    assert status == 401 and consumed == 0
+    status, _, consumed = direct_request(
+        client,
+        target=path(pair.a.ledger_id, uuid4()),
+        auth=headers(token, pair.a.subject),
+        method="DELETE",
+        chunks=[b"", b"private", b"sentinel"],
+        forbidden_after=2,
+    )
+    assert status == 422 and consumed == 2
+
+
+def test_large_decimal_content_length_remains_bounded(
+    category_http_setup: HTTPSetup,
+) -> None:
+    _, pair, client, token = category_http_setup
+    status, _, consumed = direct_request(
+        client,
+        target=path(pair.a.ledger_id),
+        auth=headers(token, pair.a.subject),
+        chunks=[b"{}"],
+        extra_headers={"Content-Length": "9" * 5000},
+        forbidden_after=0,
+    )
+    assert status == 413 and consumed == 0
+
+
+def test_openapi_has_explicit_nonnull_contracts(category_http_setup: HTTPSetup) -> None:
+    _, _, client, _ = category_http_setup
+    document = client.get("/openapi.json").json()
+    collection = document["paths"]["/api/v1/ledgers/{ledger_id}/categories"]
+    item = document["paths"]["/api/v1/ledgers/{ledger_id}/categories/{category_id}"]
+    assert collection["post"]["requestBody"]["required"]
+    assert (
+        "413" in collection["post"]["responses"] and "415" in item["patch"]["responses"]
+    )
+    assert "content" not in item["delete"]["responses"]["204"]
+    schema = item["patch"]["requestBody"]["content"]["application/json"]["schema"]
+    assert all("anyOf" not in value for value in schema["properties"].values())
+
+
+@pytest.mark.parametrize(
+    "target_kind", ["ledger", "category", "query", "oversize", "compression"]
+)
+def test_invalid_requests_never_open_category_transaction(
+    category_http_setup: HTTPSetup, target_kind: str
+) -> None:
+    _, pair, client, token = category_http_setup
+    assert isinstance(client.app, FastAPI)
+    checkouts: list[bool] = []
+    engine = client.app.state.provisioning_engine
+
+    def checkout(*args: Any) -> None:
+        checkouts.append(True)
+
+    event.listen(engine, "checkout", checkout)
+    try:
+        auth = {**headers(token, pair.a.subject), "Content-Type": "application/json"}
+        target = (
+            path(pair.a.ledger_id, "{" + str(uuid4()) + "}")
+            if target_kind == "category"
+            else path(pair.a.ledger_id)
+        )
+        if target_kind == "ledger":
+            target = "/api/v1/ledgers/not-a-uuid/categories"
+        if target_kind == "query":
+            target += "?status=all&status=all"
+        if target_kind == "compression":
+            auth["Content-Encoding"] = "gzip"
+        response = client.request(
+            "PATCH"
+            if target_kind == "category"
+            else "GET"
+            if target_kind in {"ledger", "query"}
+            else "POST",
+            target,
+            headers=auth,
+            content=b"x" * 4097 if target_kind == "oversize" else b"{}",
+        )
+        expected = {
+            "ledger": 404,
+            "category": 404,
+            "query": 422,
+            "oversize": 413,
+            "compression": 415,
+        }[target_kind]
+        assert response.status_code == expected
+        assert len(checkouts) == (0 if target_kind == "ledger" else 1), (
+            "Invalid category input permits only the preceding membership transaction"
+        )
+    finally:
+        event.remove(engine, "checkout", checkout)
+
+
+def test_cancellation_is_not_converted_to_500(
+    category_http_setup: HTTPSetup, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import asyncio
+
+    from starlette.requests import Request
+
+    import app.category_http as boundary
+
+    _, _, client, _ = category_http_setup
+
+    async def cancelled(*args: Any, **kwargs: Any) -> Any:
+        raise asyncio.CancelledError
+
+    async def check() -> None:
+        with pytest.raises(asyncio.CancelledError):
+            await boundary._run(
+                Request({"type": "http", "app": client.app}), lambda session: b"unused"
+            )
+
+    with monkeypatch.context() as patch:
+        patch.setattr(boundary, "run_in_threadpool", cancelled)
+        assert client.portal is not None
+        client.portal.call(check)
+
+
+@pytest.mark.parametrize("method", ["GET", "POST", "PATCH", "DELETE"])
+@pytest.mark.parametrize("failure", ["none", "before", "after"])
+def test_http_success_construction_and_emission_follow_commit(
+    category_http_setup: HTTPSetup,
+    method: str,
+    failure: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import psycopg
+    from sqlalchemy.exc import DBAPIError
+
+    import app.category_http as boundary
+    from app.category_contracts import CategoryListResponse, CategoryResponse
+
+    scenario, pair, client, token = category_http_setup
+    assert isinstance(client.app, FastAPI)
+    engine = client.app.state.provisioning_engine
+    with scenario.engine.begin() as connection:
+        key = scenario.insert_category(
+            connection,
+            ledger_id=pair.a.ledger_id,
+            name="Gated existing",
+            direction_scope="both",
+        )
+    name = str(uuid4())
+    payload = (
+        json.dumps(
+            {"name": name, "direction_scope": "both"}
+            if method == "POST"
+            else {"name": "Changed"}
+        ).encode()
+        if method in {"POST", "PATCH"}
+        else b""
+    )
+    prepared, entered, release = threading.Event(), threading.Event(), threading.Event()
+    local = threading.local()
+    real_commit, response = engine.dialect.do_commit, getattr(boundary, "Response")
+    successes: list[int] = []
+    sent: list[dict[str, Any]] = []
+
+    def mark(
+        connection: Connection,
+        cursor: object,
+        statement: str,
+        parameters: object,
+        context: Any,
+        executemany: bool,
+    ) -> None:
+        if statement.startswith(
+            ("SELECT categories", "INSERT INTO categories", "UPDATE categories")
+        ):
+            local.category = True
+            if method == "DELETE":
+                prepared.set()
+
+    def commit(connection: Any) -> None:
+        if getattr(local, "category", False):
+            local.category = False
+            assert prepared.is_set(), (
+                "Commit gate must follow DTO preparation or completed DELETE SQL"
+            )
+            entered.set()
+            assert release.wait(5)
+            if failure == "before":
+                raise RuntimeError("private-commit-sentinel")
+            real_commit(connection)
+            if failure == "after":
+                raise DBAPIError(
+                    None,
+                    None,
+                    psycopg.OperationalError("private-commit-sentinel"),
+                    connection_invalidated=True,
+                )
+        else:
+            real_commit(connection)
+
+    def constructor(*args: Any, **kwargs: Any) -> Any:
+        successes.append(kwargs.get("status_code", 200))
+        assert release.is_set(), (
+            "Success Response construction must follow commit completion"
+        )
+        return response(*args, **kwargs)
+
+    async def request() -> None:
+        async def receive() -> dict[str, Any]:
+            return {"type": "http.request", "body": payload, "more_body": False}
+
+        async def send(message: Message) -> None:
+            sent.append(dict(message))
+
+        target = (
+            path(pair.a.ledger_id, key)
+            if method in {"PATCH", "DELETE"}
+            else path(pair.a.ledger_id)
+        )
+        await client.app(
+            {
+                "type": "http",
+                "asgi": {"version": "3.0"},
+                "http_version": "1.1",
+                "method": method,
+                "scheme": "http",
+                "path": target,
+                "raw_path": target.encode(),
+                "root_path": "",
+                "query_string": b"",
+                "headers": [
+                    (k.lower().encode(), v.encode())
+                    for k, v in {
+                        **headers(token, pair.a.subject),
+                        "Content-Type": "application/json",
+                    }.items()
+                ],
+                "server": ("testserver", 80),
+                "client": ("127.0.0.1", 1),
+            },
+            receive,
+            send,
+        )
+
+    event.listen(engine, "after_cursor_execute", mark)
+    try:
+        with (
+            monkeypatch.context() as patch,
+            ThreadPoolExecutor(max_workers=1) as workers,
+        ):
+            for model in (CategoryResponse, CategoryListResponse):
+                real = model.model_dump_json
+
+                def serialize(*args: Any, _real: Any = real, **kwargs: Any) -> str:
+                    result: str = _real(*args, **kwargs)
+                    prepared.set()
+                    return result
+
+                patch.setattr(model, "model_dump_json", serialize)
+            patch.setattr(engine.dialect, "do_commit", commit)
+            patch.setattr(boundary, "Response", constructor)
+            assert client.portal is not None
+            future = workers.submit(client.portal.call, request)
+            try:
+                assert entered.wait(5)
+                assert not successes and not sent and not future.done(), (
+                    "Prepared private data cannot become HTTP success before commit"
+                )
+            finally:
+                release.set()
+            future.result(timeout=5)
+        starts = [m["status"] for m in sent if m["type"] == "http.response.start"]
+        expected = (
+            (201 if method == "POST" else 204 if method == "DELETE" else 200)
+            if failure == "none"
+            else 500
+            if failure == "before"
+            else 503
+        )
+        assert starts == [expected]
+        if failure != "none":
+            assert not successes, (
+                "Failed or uncertain commit must not construct a success Response"
+            )
+            output = b"".join(m.get("body", b"") for m in sent)
+            assert b"sentinel" not in output and b"Gated existing" not in output
+        with scenario.engine.connect() as observer:
+            row = observer.execute(
+                select(Category.name, Category.is_active).where(Category.id == key)
+            ).one()
+            exists = observer.scalar(
+                select(Category.id).where(
+                    Category.ledger_id == pair.a.ledger_id, Category.name == name
+                )
+            )
+        committed = failure != "before"
+        if method == "POST":
+            assert (exists is not None) == committed
+        elif method == "PATCH":
+            assert (row.name == "Changed") == committed
+        elif method == "DELETE":
+            assert row.is_active is not committed
+    finally:
+        event.remove(engine, "after_cursor_execute", mark)
+        with scenario.engine.begin() as observer:
+            created = observer.scalar(
+                select(Category.id).where(
+                    Category.ledger_id == pair.a.ledger_id, Category.name == name
+                )
+            )
+            if created:
+                observer.execute(
+                    delete(Category).where(
+                        Category.id == created, Category.ledger_id == pair.a.ledger_id
+                    )
+                )

@@ -665,7 +665,18 @@ def test_probes_are_absent_from_production_routes_and_openapi(
     auth_settings: AuthSettings, signing_keys: list[SigningKey]
 ) -> None:
     app = create_app()
-    assert set(app.openapi()["paths"]) == {"/api/v1/me", "/health/live"}
+    paths = app.openapi()["paths"]
+    assert set(paths) == {
+        "/api/v1/me",
+        "/health/live",
+        "/api/v1/ledgers/{ledger_id}/categories",
+        "/api/v1/ledgers/{ledger_id}/categories/{category_id}",
+    }
+    assert set(paths["/api/v1/ledgers/{ledger_id}/categories"]) == {"get", "post"}
+    assert set(paths["/api/v1/ledgers/{ledger_id}/categories/{category_id}"]) == {
+        "patch",
+        "delete",
+    }
     assert not any("_test" in getattr(route, "path", "") for route in app.routes)
     probe = probe_app(auth_settings, signing_keys)
     assert probe.openapi()["paths"]["/_test/ledgers/{ledger_id}/owner"]["get"][
