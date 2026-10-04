@@ -279,8 +279,13 @@ defer SDK reads/network work outside the callback to avoid SDK lock reentrancy.
   Consume the one bootstrap recovery budget before awaiting refresh, carry it
   across credential revisions and coalesce refresh event/promise notifications.
   Session replacement cannot inherit old work or its pending redirects.
-  Persist only the non-secret `{revision, blocked}` logout barrier, scoped to the
-  configured project. Listen/read it for denial; keep credential synchronization
+  Persist only the non-secret logout barrier metadata, scoped to the configured
+  project. The acceptance-review correction in
+  [ADR-0004](../../adr/0004-pei-015-browser-session-storage.md) separates the
+  `{revision, blocked}` denial from a captured-revision acknowledgement; login
+  never rewrites denial and restoration probes a disposable key. This is a
+  physical representation refinement, not new credential persistence.
+  Listen/read it for denial; keep credential synchronization
   with the SDK. Serialize per-tab explicit sign-in/sign-out intents, not SDK
   refresh. Timed-out indeterminate auth mutations stay recovery-gated until they
   settle or a document reload establishes a new lifetime. A storage failure

@@ -1,7 +1,8 @@
 import { defineConfig, devices } from "@playwright/test";
 
-// Pinned Playwright 1.63: disable page snapshots; the shared test hook sanitizes
-// public TestInfo errors before context teardown can write error-context.md.
+// This flag disables page snapshots, not error-context creation. The public
+// preserveOutput policy removes all per-test artifacts after worker teardown,
+// including asynchronous failures that arrive after the shared diagnostic hook.
 process.env.PLAYWRIGHT_NO_COPY_PROMPT = "1";
 
 export default defineConfig({
@@ -9,6 +10,7 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: 0,
   workers: 1,
+  preserveOutput: "never",
   reporter: [["./tests/safe-reporter.ts"]],
   use: {
     baseURL: "http://127.0.0.1:3103",

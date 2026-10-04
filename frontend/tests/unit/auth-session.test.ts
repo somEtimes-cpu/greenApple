@@ -136,6 +136,55 @@ test("initial_read_cannot_reverse_signout", async () => {
   expect(fetch).not.toHaveBeenCalled();
 });
 
+test("startup storage probing cannot overwrite a concurrent logout", async () => {
+  const denial = JSON.stringify({ revision: "newer-denial", blocked: true });
+  localStorage.setItem(barrierKey, JSON.stringify({ revision: "older", blocked: false }));
+  const native = Storage.prototype.setItem;
+  let competing = false;
+  vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key, value) {
+    if (!competing) { competing = true; native.call(localStorage, barrierKey, denial); }
+    native.call(this, key, value);
+  });
+  const value = coordinator();
+  expect(localStorage.getItem(barrierKey) === denial).toBe(true);
+  expect(value.getSnapshot().tag).toBe("unauthenticated");
+  expect("me" in value.getSnapshot()).toBe(false);
+  expect(fetch).not.toHaveBeenCalled();
+  value.dispose();
+  expect(coordinator().getSnapshot().tag).toBe("unauthenticated");
+});
+
+test("login reopening cannot overwrite a logout between its check and write", async () => {
+  const denial = JSON.stringify({ revision: "newer-denial", blocked: true });
+  localStorage.setItem(barrierKey, JSON.stringify({ revision: "older", blocked: true }));
+  const value = coordinator();
+  const native = Storage.prototype.setItem;
+  let competing = false;
+  vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key, data) {
+    if (!competing && (key === barrierKey || key === `${barrierKey}:reopen`)) {
+      competing = true; native.call(localStorage, barrierKey, denial);
+    }
+    native.call(this, key, data);
+  });
+  await value.signIn("synthetic@example.invalid", "password-private-sentinel");
+  expect(competing).toBe(true);
+  expect(localStorage.getItem(barrierKey) === denial).toBe(true);
+  expect(value.getSnapshot().tag).toBe("unauthenticated");
+  expect("me" in value.getSnapshot()).toBe(false);
+  expect(fetch).not.toHaveBeenCalled();
+  value.dispose();
+  expect(coordinator().getSnapshot().tag).toBe("unauthenticated");
+});
+
+test.each(["obsolete", "malformed", "extra-field"])("reopening metadata cannot bypass denial (%s)", (kind) => {
+  localStorage.setItem(barrierKey, JSON.stringify({ revision: "newer-denial", blocked: true }));
+  localStorage.setItem(`${barrierKey}:reopen`, kind === "malformed" ? "invalid" : JSON.stringify(kind === "obsolete" ? { revision: "older" } : { revision: "newer-denial", extra: true }));
+  const value = coordinator();
+  expect(value.getSnapshot().tag).toBe(kind === "obsolete" ? "unauthenticated" : "auth_error");
+  expect("me" in value.getSnapshot()).toBe(false);
+  expect(fetch).not.toHaveBeenCalled();
+});
+
 test("disposed_lifetime_cannot_publish", async () => {
   const old = gate<Response>(); vi.mocked(fetch).mockReturnValueOnce(old.promise);
   const first = coordinator(); await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(1)); first.dispose();
@@ -182,7 +231,9 @@ test.each(["success", "failure"])("provider outage after logout keeps denial and
   expect(value.getSnapshot().tag).not.toBe("authenticated");
   await value.signIn("synthetic@example.invalid", "password-private-sentinel");
   await authenticated(value);
-  expect(JSON.parse(localStorage.getItem(barrierKey)!).blocked).toBe(false);
+  // Reopening is effective only for this denial revision; restoration must
+  // still obtain a fresh verified /me, not rely on a persisted false flag.
+  await authenticated(coordinator());
 });
 
 test("bootstrap_recovery_is_bounded", async () => {

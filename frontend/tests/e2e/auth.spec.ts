@@ -88,6 +88,71 @@ test("native barrier write failure hides the shell and cannot restore it", async
   expect(errors.sensitive).toBe(false);
 });
 
+test("startup probe cannot erase a concurrent logout with persisted SDK credentials", async ({ page, context }) => {
+  const auth = await provider(context); const backend = await mockMe(context, auth);
+  await page.goto("/login"); await login(page); await expect(page.getByRole("list", { name: "Ledgers" })).toBeVisible();
+  const restored = await context.newPage();
+  const errors = observeErrors(restored, () => [...auth.issuedTokens]);
+  await restored.addInitScript(() => {
+    const native = Storage.prototype.setItem;
+    let competing = false;
+    Storage.prototype.setItem = function(key, data) {
+      // Simulate the competing native storage write at the vulnerable boundary,
+      // not an SDK/session injection or an application-state override.
+      if (!competing && key.startsWith("pei:logout:")) {
+        competing = true;
+        native.call(this, "pei:logout:https://synthetic.supabase.co", JSON.stringify({ revision: "newer-startup-denial", blocked: true }));
+      }
+      return native.call(this, key, data);
+    };
+  });
+  await restored.goto("/");
+  await expect(restored.getByRole("button", { name: "Sign in", exact: true })).toBeEnabled();
+  expect(await restored.evaluate(() => {
+    const value = JSON.parse(localStorage.getItem("pei:logout:https://synthetic.supabase.co")!);
+    return value.revision === "newer-startup-denial" && value.blocked === true;
+  })).toBe(true);
+  expect(backend.calls).toBe(1);
+  await restored.reload();
+  await expect(restored.getByRole("button", { name: "Sign in", exact: true })).toBeEnabled();
+  expect(backend.calls).toBe(1);
+  await assertPrivateValuesAbsent(restored, [auth.token, PASSWORD, actor.displayName, actor.ledgerName]);
+  expect(errors.page + errors.csp).toBe(0); expect(errors.sensitive).toBe(false);
+});
+
+test("login acknowledgement cannot erase a concurrent logout after failed cleanup", async ({ page, context }) => {
+  const auth = await provider(context); const backend = await mockMe(context, auth);
+  const errors = observeErrors(page, () => [...auth.issuedTokens]);
+  await page.goto("/login"); await login(page); await expect(page.getByRole("list", { name: "Ledgers" })).toBeVisible();
+  auth.logoutStatus = 503;
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeEnabled();
+  await page.evaluate(() => {
+    const key = "pei:logout:https://synthetic.supabase.co";
+    const native = Storage.prototype.setItem;
+    let competing = false;
+    Storage.prototype.setItem = function(name, data) {
+      if (!competing && (name === key || name === `${key}:reopen`)) {
+        competing = true;
+        native.call(this, key, JSON.stringify({ revision: "newer-login-denial", blocked: true }));
+      }
+      return native.call(this, name, data);
+    };
+  });
+  await login(page);
+  await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeEnabled();
+  expect(await page.evaluate(() => {
+    const value = JSON.parse(localStorage.getItem("pei:logout:https://synthetic.supabase.co")!);
+    return value.revision === "newer-login-denial" && value.blocked === true;
+  })).toBe(true);
+  expect(backend.calls).toBe(1);
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeEnabled();
+  expect(backend.calls).toBe(1);
+  await assertPrivateValuesAbsent(page, [auth.token, PASSWORD, actor.displayName, actor.ledgerName]);
+  expect(errors.page + errors.csp).toBe(0); expect(errors.sensitive).toBe(false);
+});
+
 test("foreground lifecycle requires a fresh owned me before exposing the shell", async ({ page, context }) => {
   const auth = await provider(context); const backend = await mockMe(context, auth);
   await page.goto("/login"); await login(page); await expect(page.getByRole("list", { name: "Ledgers" })).toBeVisible();

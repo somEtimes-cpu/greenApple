@@ -8,11 +8,12 @@ import threading
 from collections.abc import Callable
 from contextlib import AbstractContextManager, ExitStack
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Any
 
 import httpx
 import uvicorn
-from acceptance_process import run_acceptance_command
+from acceptance_process import assert_browser_artifacts_private, run_acceptance_command
 from conftest import SigningKey
 from fastapi import FastAPI
 from sqlalchemy import Engine, func, select
@@ -26,6 +27,36 @@ from app.provisioning.settings import ProvisioningSettings
 
 if not os.environ.get("PEI_TEST_DATABASE_URL"):
     raise RuntimeError("Browser backend acceptance requires a guarded test database")
+
+PRIVATE_PASSWORD = "synthetic-password-private-sentinel"
+
+
+def test_browser_failure_output_and_artifacts_are_private(tmp_path: Path) -> None:
+    root = Path(__file__).resolve().parents[2]
+    private = PRIVATE_PASSWORD
+    with TemporaryDirectory(prefix="browser-privacy-", dir=tmp_path) as storage:
+        result = run_acceptance_command(
+            [
+                "pnpm",
+                "--filter",
+                "frontend",
+                "exec",
+                "playwright",
+                "test",
+                "--config",
+                "playwright.privacy.config.ts",
+                "--output",
+                storage,
+            ],
+            cwd=root,
+            env=dict(os.environ),
+        )
+        output = result.stdout + result.stderr
+        if private in output:
+            raise AssertionError("Browser failure output must remain private")
+        if result.returncode == 0 or '"failed":6' not in output:
+            raise AssertionError("All privacy controls must fail in both viewports")
+        assert_browser_artifacts_private(Path(storage), [private])
 
 
 def test_browser_backend_session_flow(
@@ -69,8 +100,9 @@ def test_browser_backend_session_flow(
         target=server.run, kwargs={"sockets": [listener]}, daemon=True
     )
     private_file = tmp_path / "signed-synthetic-actors.json"
+    output_storage = TemporaryDirectory(prefix="browser-output-", dir=tmp_path)
     subjects: list[str] = []
-    private_values: list[str] = ["synthetic-password-private-sentinel"]
+    private_values: list[str] = [PRIVATE_PASSWORD]
     thread.start()
     try:
         assert ready.wait(10), "Test API readiness failed"
@@ -164,6 +196,8 @@ def test_browser_backend_session_flow(
                     "test",
                     "--config",
                     "playwright.backend.config.ts",
+                    "--output",
+                    output_storage.name,
                 ],
                 [
                     "pnpm",
@@ -182,6 +216,10 @@ def test_browser_backend_session_flow(
                     env=environment,
                 )
                 output = result.stdout + result.stderr
+                if "playwright" in command:
+                    assert_browser_artifacts_private(
+                        Path(output_storage.name), private_values
+                    )
                 assert all(value not in output for value in private_values), (
                     "Acceptance output must be credential-free"
                 )
@@ -223,12 +261,16 @@ def test_browser_backend_session_flow(
                         == 21
                     )
     finally:
-        private_file.unlink(missing_ok=True)
-        server.should_exit = True
-        thread.join(5)
-        if thread.is_alive():
-            server.force_exit = True
+        try:
+            private_file.unlink(missing_ok=True)
+            server.should_exit = True
             thread.join(5)
-        listener.close()
-        assert not private_file.exists(), "Private fixture deletion failed"
-        assert not thread.is_alive(), "Test API shutdown failed"
+            if thread.is_alive():
+                server.force_exit = True
+                thread.join(5)
+            listener.close()
+            assert not private_file.exists(), "Private fixture deletion failed"
+            assert not thread.is_alive(), "Test API shutdown failed"
+        finally:
+            # Remove even crash/timeout leftovers independently of API teardown.
+            output_storage.cleanup()

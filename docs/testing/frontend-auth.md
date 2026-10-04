@@ -63,9 +63,13 @@ a new lifetime.
 
 Logout synchronously hides private state and writes the non-secret, project-bound
 `{revision, blocked}` barrier before calling SDK local sign-out. Tabs read/listen
-to that denial barrier; only a newer, explicit successful sign-in with unchanged
-captured barrier revision may clear it. Failed provider cleanup cannot silently
-restore the old session on reload. Failed storage writes fail closed locally and
+to that denial barrier. Startup probes storage using a separate disposable key;
+restoration never rewrites the denial. Only a newer, explicit successful sign-in
+may acknowledge its unchanged captured revision in a separate non-secret
+`:reopen` record. Login never overwrites the denial, so an acknowledgement of an
+older revision cannot erase or reopen a concurrent newer logout. Readers reject
+inconsistent observations and login rechecks before bootstrap. Failed provider
+cleanup cannot silently restore the old session on reload. Failed storage writes fail closed locally and
 show a cleanup limitation; durable cross-tab/restart denial cannot be claimed
 when browser storage is unavailable. This is local application logout, not
 provider-wide revocation or a guarantee against already authorized server work.
@@ -108,8 +112,15 @@ Browser tests use the installed SDK and intercept provider HTTP, not application
 state or authentication dependencies. Normal tests/CI never contact Supabase.
 Trace, video, screenshots, HAR, storage-state files, HTML reports, raw console/
 request dumps and payload-bearing failure output are disabled. The pinned runner
-also suppresses page snapshots and sanitizes public test errors before teardown;
-changing Playwright requires rechecking failure-artifact behavior. Assertions
+also suppresses page snapshots and uses public `preserveOutput: "never"` to remove
+per-test artifacts after worker teardown, including asynchronous callback and
+teardown failures. The shared error sanitizer is best-effort diagnostics, not the
+artifact boundary. Explicit acceptance inspects generated files, permits only
+strict payload-free native `.last-run.json` metadata, and deletes its owner-only
+temporary output directory in `finally`, even on child or API teardown failure.
+Deliberately failing synchronous/callback/teardown controls verify both console
+and files without converting failures to passes. Changing Playwright requires
+rechecking failure-artifact behavior. Assertions
 compare sensitive values as booleans, never print them as expected/actual values.
 Retain only sanitized counts and source locations. Never use real accounts or
 receipts in normal CI fixtures.
@@ -129,7 +140,10 @@ uv run --frozen --package personal-expense-intelligence-backend pytest backend/t
 Do not combine the directory and explicit file arguments: pinned pytest selects
 only the explicit file in that combination. The directory run is the complete
 backend regression, including SQLite smoke and PostgreSQL constraints/timeouts.
-The explicit entry point owns a loopback FastAPI server, locally signed synthetic
+The explicit entry point also runs the six deliberately failing privacy controls
+(three failure paths in both viewports); their parent assertion passes only when
+the child fails as intended without retaining private output/artifacts. Its real
+backend flow owns a loopback FastAPI server, locally signed synthetic
 JWTs, mocked JWKS transport, production Next build, desktop/mobile browsers and a
 component role-tampering probe. It has no identity dependency overrides. It fails
 when PostgreSQL, frontend tools or browsers are absent, never substitutes a skip.

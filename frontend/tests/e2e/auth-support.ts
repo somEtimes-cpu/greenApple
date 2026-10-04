@@ -1,8 +1,9 @@
 import { test as base, expect, type BrowserContext, type Page, type Route } from "@playwright/test";
 
 export const test = base;
-// Public TestInfo API; preserve the number of failures and failed status while
-// removing payload-bearing messages/stacks before Playwright context teardown.
+// Best-effort safe diagnostics, not the artifact boundary: later callbacks and
+// teardown can append errors. preserveOutput: never and file-level acceptance
+// checks protect retention independently without suppressing failed status.
 test.afterEach(async ({ page }, info) => {
   let presentation = -1;
   if (info.errors.length && !page.isClosed()) {

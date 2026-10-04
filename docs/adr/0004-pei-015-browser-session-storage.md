@@ -18,12 +18,29 @@ URL-session detection. Use local-scope SDK logout. Application code never copies
 credentials into React state/props, domain storage, URLs, errors, logs, analytics,
 server rendering or persisted MeResponse. No SSR auth or cookie-based backend auth.
 
-Store only a project-scoped, non-secret `{revision, blocked}` logout barrier in
-application storage. It denies restoration; it cannot establish identity. Write
+Store only project-scoped, non-secret logout metadata (the denial record and
+revision acknowledgement described below) in application storage. It denies
+restoration; it cannot establish identity. Write
 it before logout, retain it after failed/hanging cleanup, and reopen only after a
 new explicit sign-in succeeds under the same barrier revision. Storage failure
 fails closed locally and reports the persistence/other-tab cleanup limitation.
 Use SDK public cleanup APIs, never guessed SDK keys or broad storage clearing.
+
+### Concurrent logout correction
+
+The PEI-015 review identified that separate localStorage reads/writes cannot
+conditionally replace a value atomically across tabs. Startup must probe a
+separate, disposable key, never rewrite a captured barrier. Only logout writes
+the denial key. A successful explicit login acknowledges its captured revision
+in a separate non-secret `:reopen` key, never overwriting the denial. Acknowledgement
+of an older revision cannot reopen a newer denial. Readers check both records
+and reject an inconsistent observation; login rechecks after acknowledgement.
+Native storage events for either record trigger reconciliation/denial.
+This refines the physical representation of the approved deny-only barrier;
+it adds no credentials, provider synchronization, refresh mutex or authorization
+source. It remains fail-closed on malformed/unavailable storage. The
+[HTML storage contract](https://html.spec.whatwg.org/multipage/webstorage.html#introduction)
+does not provide a cross-tab compare-and-swap operation.
 
 Session generation owns established `/me`; credential revision additionally owns
 pending requests. Failed proactive refresh preserves `/me` only while a held

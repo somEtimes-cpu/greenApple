@@ -170,7 +170,9 @@ Acceptance:
 
 Implemented and locally validated on 2026-10-03 against accepted PEI-014;
 independent review and its regression-tested corrections are complete, awaiting
-user acceptance. Artifacts:
+user acceptance. Subsequent acceptance-review corrections cover competing
+cross-tab logout writes and asynchronous browser-artifact privacy, with renewed
+PostgreSQL/browser acceptance recorded below. Artifacts:
 [design](docs/superpowers/specs/2026-10-02-pei-015-frontend-login-session-design.md),
 [implementation plan](docs/superpowers/plans/2026-10-02-pei-015-frontend-login-session.md),
 [session author guide](docs/testing/frontend-auth.md),

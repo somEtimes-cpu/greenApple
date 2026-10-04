@@ -374,6 +374,14 @@ the barrier. SDK refresh/restore events and old sign-in completions never clear
 it. Clearing the barrier is not permission to show data: a current provider
 session and verified `/me` are still required in every tab.
 
+Acceptance-review implementation refinement: localStorage has no cross-tab
+compare-and-swap. [ADR-0004](../../adr/0004-pei-015-browser-session-storage.md)
+records separate non-secret denial and captured-revision acknowledgement keys.
+Only logout writes denial; startup/restoration never rewrites it. Reopening means
+acknowledging that unchanged revision, not clearing/overwriting the denial.
+An old acknowledgement cannot reopen a newer logout. This preserves the approved
+logical barrier, SDK-owned credentials and deny-only boundary.
+
 Serialize explicit login/logout actions in a tab and disable new submissions
 until pending SDK operations settle. Do not implement a refresh mutex. A timed-out
 sign-in operation remains fenced from UI/bootstrap; a late completion cannot

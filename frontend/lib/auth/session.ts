@@ -86,16 +86,37 @@ export function createSessionCoordinator() {
   function readBarrier(): Barrier {
     try {
       const raw = window.localStorage.getItem(barrierKey);
-      if (raw === null) return { revision: "initial", blocked: false };
-      const value: unknown = JSON.parse(raw);
+      const value: unknown = raw === null ? { revision: "initial", blocked: false } : JSON.parse(raw);
       if (value && typeof value === "object" && Object.keys(value).length === 2 && "revision" in value && typeof value.revision === "string" && value.revision &&
-        "blocked" in value && typeof value.blocked === "boolean") return value as Barrier;
+        "blocked" in value && typeof value.blocked === "boolean") {
+        const reopened = window.localStorage.getItem(`${barrierKey}:reopen`);
+        // An acknowledgement cannot apply to a denial that changed during
+        // this observation. Separate reads are not a cross-tab transaction.
+        if (window.localStorage.getItem(barrierKey) !== raw) return { revision: "changed", blocked: true };
+        if (reopened === null) return value as Barrier;
+        const acknowledgement: unknown = JSON.parse(reopened);
+        if (acknowledgement && typeof acknowledgement === "object" && Object.keys(acknowledgement).length === 1 && "revision" in acknowledgement &&
+          typeof acknowledgement.revision === "string" && acknowledgement.revision) {
+          return { revision: value.revision, blocked: value.blocked && acknowledgement.revision !== value.revision };
+        }
+      }
     } catch { /* Malformed/unavailable storage never grants access. */ }
     storageBroken = true;
     return { revision: "unavailable", blocked: true };
   }
   function writeBarrier(value: Barrier) {
     try { window.localStorage.setItem(barrierKey, JSON.stringify(value)); return true; }
+    catch { storageBroken = true; return false; }
+  }
+  function probeStorage() {
+    const key = `${barrierKey}:probe:${crypto.randomUUID()}`;
+    try { window.localStorage.setItem(key, "1"); window.localStorage.removeItem(key); return true; }
+    catch { storageBroken = true; return false; }
+  }
+  function acknowledge(revision: string) {
+    // Login never writes the denial key. A competing logout's fresh revision
+    // survives even if it happens between our precheck and this write.
+    try { window.localStorage.setItem(`${barrierKey}:reopen`, JSON.stringify({ revision })); return true; }
     catch { storageBroken = true; return false; }
   }
   function deny(reason?: "storage_cleanup_failed") {
@@ -311,7 +332,7 @@ export function createSessionCoordinator() {
     else if (hidden) { hidden = false; restore(); }
   };
   const storage = (event: StorageEvent) => {
-    if (event.key === barrierKey || event.key === null) {
+    if (event.key === barrierKey || event.key === `${barrierKey}:reopen` || event.key === null) {
       if (storageBroken || readBarrier().blocked) deny(storageBroken ? "storage_cleanup_failed" : undefined);
       else queueReconcile();
     }
@@ -324,7 +345,9 @@ export function createSessionCoordinator() {
       started = true;
       try { barrierKey = `pei:logout:${readPublicAuthConfig().url}`; }
       catch { set({ tag: "auth_error", reason: "configuration" }); return; }
-      if (typeof window === "undefined" || typeof BroadcastChannel === "undefined" || !writeBarrier(readBarrier()) || storageBroken) {
+      const storageReady = typeof window !== "undefined" && typeof BroadcastChannel !== "undefined" && probeStorage();
+      if (storageReady) readBarrier();
+      if (!storageReady || storageBroken) {
         set({ tag: "auth_error", reason: "storage" }); return;
       }
       try { provider = createProviderSession(); }
@@ -353,9 +376,13 @@ export function createSessionCoordinator() {
       const work = Promise.resolve().then(async () => {
         try {
           const credential = await provider!.signIn(email, password);
-          if (!accepting || !same(captured) || storageBroken || readBarrier().revision !== barrier.revision) return;
+          if (!accepting || !same(captured) || storageBroken) return;
+          if (readBarrier().revision !== barrier.revision) { deny(); return; }
           if (!credential) { lost(); return; }
-          if (!writeBarrier({ ...barrier, blocked: false })) { deny("storage_cleanup_failed"); return; }
+          if (!acknowledge(barrier.revision)) { deny("storage_cleanup_failed"); return; }
+          const reopened = readBarrier();
+          if (storageBroken) { deny("storage_cleanup_failed"); return; }
+          if (reopened.blocked || reopened.revision !== barrier.revision) { deny(); return; }
           reconcile(credential);
           set({ tag: "bootstrapping" });
         } catch (error) {

@@ -1,12 +1,52 @@
 """Test-owned frontend subprocess execution (not application code)."""
 
+import json
 import os
 import re
 import signal
 import subprocess
 import time
 import uuid
+from collections.abc import Iterable
 from pathlib import Path
+
+
+def assert_browser_artifacts_private(
+    output_dir: Path, private_values: Iterable[str]
+) -> None:
+    safe = False
+    try:
+        files = [
+            item
+            for item in output_dir.rglob("*")
+            if item.is_symlink() or not item.is_dir()
+        ]
+        metadata_file = output_dir / ".last-run.json"
+        if (
+            not output_dir.is_symlink()
+            and files == [metadata_file]
+            and not metadata_file.is_symlink()
+        ):
+            contents = metadata_file.read_text()
+            metadata = json.loads(contents)
+            safe = (
+                not any(value in contents for value in private_values)
+                and isinstance(metadata, dict)
+                and set(metadata) == {"status", "failedTests"}
+                and metadata["status"]
+                in ("passed", "failed", "timedout", "interrupted")
+                and isinstance(metadata["failedTests"], list)
+                and all(
+                    isinstance(value, str)
+                    and re.fullmatch(r"[0-9a-f]{20}-[0-9a-f]{20}", value)
+                    for value in metadata["failedTests"]
+                )
+            )
+    except (OSError, ValueError, UnicodeError):
+        pass
+    if not safe:
+        # Outside exception handlers: never attach raw file/JSON contents.
+        raise AssertionError("Browser artifacts violated the privacy policy")
 
 
 def _owned_pids(marker: str) -> list[int]:
