@@ -422,7 +422,17 @@ def test_concurrent_metadata_follows_user_lock_order(
 ) -> None:
     clients, headers = two_apps
     original_body = clients[0].get("/api/v1/me", headers=headers).json()
-    entered, release = hold_first_seed(monkeypatch)
+    entered, release = threading.Event(), threading.Event()
+    real_check = categories.check_system_fallback_category
+
+    def check(**kwargs: Any) -> None:
+        if not entered.is_set():
+            entered.set()
+            if not release.wait(10):
+                raise RuntimeError("System check gate was not released")
+        real_check(**kwargs)
+
+    monkeypatch.setattr(service, "check_system_fallback_category", check)
     first_headers = {
         "Authorization": "Bearer "
         + signing_keys[0].token(
