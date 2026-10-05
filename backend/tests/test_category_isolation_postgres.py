@@ -6,6 +6,7 @@ import sys
 from collections.abc import Callable
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
+from functools import wraps
 from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
@@ -37,6 +38,28 @@ from app.models import Category, Ledger, LedgerMembership, User
 
 category_http_setup = _setup
 
+_STATE_FAILURE = "Denied request changed independently observed private state"
+
+
+class _StateChanged(AssertionError):
+    pass
+
+
+def private_state_failures[**P](test: Callable[P, None]) -> Callable[P, None]:
+    @wraps(test)
+    def checked(*args: P.args, **kwargs: P.kwargs) -> None:
+        changed = False
+        try:
+            test(*args, **kwargs)
+        except _StateChanged:
+            changed = True
+        # Raise after the work and exception-handler frames have finished, so
+        # neither raw caller locals nor the original traceback reach pytest.
+        if changed:
+            raise AssertionError(_STATE_FAILURE) from None
+
+    return checked
+
 
 @dataclass(frozen=True, slots=True, repr=False)
 class PrivateSnapshot:
@@ -61,13 +84,14 @@ def snapshot(scenario: TenantScenario) -> PrivateSnapshot:
 def unchanged(scenario: TenantScenario, before: PrivateSnapshot) -> None:
     __tracebackhide__ = True
     if snapshot(scenario) != before:
-        raise AssertionError(
-            "Denied request changed independently observed private state"
-        ) from None
+        raise _StateChanged(_STATE_FAILURE) from None
 
 
 def state_report_failure(
-    postgres_engine: Engine, tmp_path: Path, full_trace: bool
+    postgres_engine: Engine,
+    tmp_path: Path,
+    full_trace: bool,
+    http_case: tuple[str, str] | None = None,
 ) -> str | None:
     # Return only fixed diagnostics. The payload-bearing capture/scan frame
     # must finish before the parent asserts, even if --full-trace ignores hiding.
@@ -101,6 +125,39 @@ def state_report_failure(
         "    print('SNAPSHOT_REPR', repr(before))\n"
         "    unchanged(scenario, before)\n"
     )
+    if http_case is not None:
+        method, kind = http_case
+        source.write_text(
+            "import json\n"
+            "import os\n"
+            "from pathlib import Path\n"
+            "from sqlalchemy import select, update\n"
+            "from app.models import Category\n"
+            "import test_category_isolation_postgres as isolation\n"
+            "category_http_setup = isolation.category_http_setup\n"
+            "def install_mismatch(setup, monkeypatch):\n"
+            "    scenario, pair, _, _ = setup\n"
+            "    original = isolation.unchanged\n"
+            "    def mutate():\n"
+            "        with scenario.engine.begin() as connection:\n"
+            "            key = connection.scalar(select(Category.id).where(\n"
+            "                Category.ledger_id == pair.b.ledger_id))\n"
+            "            if key is None:\n"
+            "                raise AssertionError('Control category missing')\n"
+            "            Path(os.environ['PEI_STATE_IDS']).write_text(json.dumps([\n"
+            "                str(pair.b.user_id), str(pair.b.ledger_id), str(key)]))\n"
+            "            connection.execute(update(Category)\n"
+            "                .where(Category.id == key)\n"
+            "                .values(sort_order=Category.sort_order + 1))\n"
+            "    def changed_then_check(scenario, before):\n"
+            "        mutate()\n"
+            "        original(scenario, before)\n"
+            "    monkeypatch.setattr(isolation, 'unchanged', changed_then_check)\n"
+            "def test_actual_state_preservation(category_http_setup, monkeypatch):\n"
+            "    install_mismatch(category_http_setup, monkeypatch)\n"
+            "    isolation.test_foreign_child_equals_missing_and_preserves_state(\n"
+            f"        category_http_setup, method={method!r}, kind={kind!r})\n"
+        )
     source.chmod(0o600)
     plugin = tmp_path / "state_report_plugin.py"
     plugin.write_text(
@@ -185,6 +242,11 @@ def state_report_failure(
                     and "Denied request changed independently observed private state"
                     in traceback_text
                     and "test_actual_state_preservation" in traceback_text
+                    and (
+                        http_case is None
+                        or "test_foreign_child_equals_missing_and_preserves_state"
+                        in traceback_text
+                    )
                 )
                 if not intended:
                     return "State control failed unexpectedly"
@@ -210,7 +272,7 @@ def state_report_failure(
                         "State-preservation diagnostics retained a private ID: "
                         + ", ".join(leaking_channels)
                     )
-                if (
+                if http_case is None and (
                     re.search(
                         r"(?m)^\s*before\s+= <private database snapshot>\s*$",
                         traceback_text,
@@ -218,6 +280,10 @@ def state_report_failure(
                     is None
                 ):
                     return "Visible caller snapshot was not redacted"
+                if http_case is not None and (
+                    "assert_same_private_not_found(foreign, missing)" in traceback_text
+                ):
+                    return "HTTP state work frame remained in the report"
                 if not full_trace:
                     if "if snapshot(scenario) != before:" in traceback_text:
                         return "State assertion frame was not hidden"
@@ -241,6 +307,24 @@ def test_state_preservation_failure_reports_are_private(
         raise AssertionError(failure) from None
 
 
+@pytest.mark.parametrize("full_trace", [False, True])
+@pytest.mark.parametrize("method", ["PATCH", "DELETE"])
+@pytest.mark.parametrize("kind", ["ordinary", "inactive", "system"])
+def test_http_state_preservation_failure_reports_are_private(
+    postgres_engine: Engine,
+    tmp_path: Path,
+    full_trace: bool,
+    method: str,
+    kind: str,
+) -> None:
+    failure = state_report_failure(
+        postgres_engine, tmp_path, full_trace, (method, kind)
+    )
+    if failure is not None:
+        raise AssertionError(failure) from None
+
+
+@private_state_failures
 def test_exact_private_lists_and_wrong_ledger_matrix(
     category_http_setup: HTTPSetup,
 ) -> None:
@@ -306,6 +390,7 @@ def test_exact_private_lists_and_wrong_ledger_matrix(
 
 @pytest.mark.parametrize("method", ["PATCH", "DELETE"])
 @pytest.mark.parametrize("kind", ["ordinary", "inactive", "system"])
+@private_state_failures
 def test_foreign_child_equals_missing_and_preserves_state(
     category_http_setup: HTTPSetup, method: str, kind: str
 ) -> None:
@@ -340,6 +425,7 @@ def test_foreign_child_equals_missing_and_preserves_state(
         unchanged(scenario, before)
 
 
+@private_state_failures
 def test_shared_roles_are_literal_and_fresh(category_http_setup: HTTPSetup) -> None:
     scenario, pair, client, token = category_http_setup
     shared = pair.shared_ledger_id
@@ -411,6 +497,7 @@ def test_shared_roles_are_literal_and_fresh(category_http_setup: HTTPSetup) -> N
     assert_private_not_found(client.get(path(pair.b.ledger_id), headers=editor))
 
 
+@private_state_failures
 def test_unknown_subject_does_not_provision(category_http_setup: HTTPSetup) -> None:
     scenario, pair, client, token = category_http_setup
     before = snapshot(scenario)
@@ -422,6 +509,7 @@ def test_unknown_subject_does_not_provision(category_http_setup: HTTPSetup) -> N
 
 
 @pytest.mark.parametrize("topology", ["private", "shared", "multiple"])
+@private_state_failures
 def test_real_customization_survives_me(
     category_http_setup: HTTPSetup, topology: str
 ) -> None:
@@ -681,6 +769,7 @@ def test_post_cleanup_uses_normalized_name_without_changing_request(
             observer.execute(delete(Category).where(Category.id.in_(created)))
 
 
+@private_state_failures
 def test_normalized_reservation_refuses_preexisting_name(
     category_http_setup: HTTPSetup,
 ) -> None:
@@ -707,6 +796,7 @@ def test_normalized_reservation_refuses_preexisting_name(
     unchanged(scenario, before)
 
 
+@private_state_failures
 def test_creation_cleanup_refuses_existing_or_unowned_keys(
     category_http_setup: HTTPSetup,
 ) -> None:
@@ -832,6 +922,7 @@ def test_post_cleanup_verifies_response_against_reserved_creation(
             )
 
 
+@private_state_failures
 def test_real_resource_pool_timeout_is_unavailable(
     category_http_setup: HTTPSetup, monkeypatch: pytest.MonkeyPatch
 ) -> None:

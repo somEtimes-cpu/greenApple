@@ -110,12 +110,24 @@ pytest's full traceback; fixed exception text alone is insufficient. Related
 state/content comparisons likewise fail without rendering private rows.
 Isolation snapshots keep the complete original rows in a redacted wrapper with
 exact list equality. The `unchanged()` frame is hidden, and visible callers hold
-only the wrapper, never an unwrapped snapshot. Its state-failure control mutates
+only the wrapper, never an unwrapped snapshot. Other caller locals can still
+contain private IDs or credentials. Every isolation test calling `unchanged()`
+therefore uses `@private_state_failures`: the dedicated state-mismatch signal
+unwinds the work frame and its cleanup before a fresh fixed assertion is raised
+outside the exception handler. Unrelated assertion failures propagate normally.
+This boundary does not rely on traceback hiding.
+
+The direct-helper state-failure control mutates
 real PostgreSQL category state and scans stdout/stderr, the complete rendered
 traceback and JUnit for foreign user/ledger/category IDs, with untruncated
 arguments/locals in both long and `--full-trace` modes. The latter ignores frame
 hiding, so redacted representations remain necessary. The parent privacy check
 raises only after payload-bearing capture/scan frames have returned.
+The HTTP caller control additionally invokes the existing foreign-child isolation
+test for PATCH/DELETE and ordinary/inactive/system categories. It commits a
+mismatch immediately before that test's real state check, then verifies that the
+ID-bearing work frame is absent from the rendered report and all foreign
+sentinels are absent from output and JUnit in both traceback modes.
 An automated isolation diagnostic control removes the actual production list
 predicate only in a disposable child process, runs the real service/JWT/membership
 test, and independently scans stdout, stderr and JUnit output for the foreign
