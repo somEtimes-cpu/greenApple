@@ -108,6 +108,14 @@ Category list assertions use a payload-free exact-ID/order helper. It suppresses
 delegated assertion chaining and hides payload-bearing helper arguments from
 pytest's full traceback; fixed exception text alone is insufficient. Related
 state/content comparisons likewise fail without rendering private rows.
+Isolation snapshots keep the complete original rows in a redacted wrapper with
+exact list equality. The `unchanged()` frame is hidden, and visible callers hold
+only the wrapper, never an unwrapped snapshot. Its state-failure control mutates
+real PostgreSQL category state and scans stdout/stderr, the complete rendered
+traceback and JUnit for foreign user/ledger/category IDs, with untruncated
+arguments/locals in both long and `--full-trace` modes. The latter ignores frame
+hiding, so redacted representations remain necessary. The parent privacy check
+raises only after payload-bearing capture/scan frames have returned.
 An automated isolation diagnostic control removes the actual production list
 predicate only in a disposable child process, runs the real service/JWT/membership
 test, and independently scans stdout, stderr and JUnit output for the foreign

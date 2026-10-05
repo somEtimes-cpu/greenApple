@@ -1,11 +1,21 @@
+import json
+import os
+import re
+import subprocess
+import sys
 from collections.abc import Callable
 from contextlib import AbstractContextManager
+from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
+from xml.etree import ElementTree
 
 import httpx
+import psycopg
 import pytest
-from sqlalchemy import delete, select
+from psycopg import sql
+from sqlalchemy import Engine, delete, select
 from tenant_support import (
     TenantScenario,
     assert_insufficient_role,
@@ -28,19 +38,207 @@ from app.models import Category, Ledger, LedgerMembership, User
 category_http_setup = _setup
 
 
-def snapshot(scenario: TenantScenario) -> list[Any]:
+@dataclass(frozen=True, slots=True, repr=False)
+class PrivateSnapshot:
+    # Keep every original row/column and dataclass's exact list equality, but
+    # never let pytest/repr render the rows held by a caller's snapshot local.
+    _rows: list[Any]
+
+    def __repr__(self) -> str:
+        return "<private database snapshot>"
+
+
+def snapshot(scenario: TenantScenario) -> PrivateSnapshot:
     with scenario.engine.connect() as observer:
-        return [
-            list(observer.execute(select(model)).all())
-            for model in (User, Ledger, LedgerMembership, Category)
-        ]
+        return PrivateSnapshot(
+            [
+                list(observer.execute(select(model)).all())
+                for model in (User, Ledger, LedgerMembership, Category)
+            ]
+        )
 
 
-def unchanged(scenario: TenantScenario, before: list[Any]) -> None:
+def unchanged(scenario: TenantScenario, before: PrivateSnapshot) -> None:
+    __tracebackhide__ = True
     if snapshot(scenario) != before:
         raise AssertionError(
             "Denied request changed independently observed private state"
-        )
+        ) from None
+
+
+def state_report_failure(
+    postgres_engine: Engine, tmp_path: Path, full_trace: bool
+) -> str | None:
+    # Return only fixed diagnostics. The payload-bearing capture/scan frame
+    # must finish before the parent asserts, even if --full-trace ignores hiding.
+    __tracebackhide__ = True
+    source = tmp_path / "test_state_control.py"
+    source.write_text(
+        "import json\n"
+        "import os\n"
+        "from pathlib import Path\n"
+        "from sqlalchemy import update\n"
+        "from app.models import Category\n"
+        "from test_category_isolation_postgres import "
+        "category_http_setup, snapshot, unchanged\n"
+        "def prepare(setup):\n"
+        "    scenario, pair, _, _ = setup\n"
+        "    with scenario.engine.begin() as connection:\n"
+        "        for actor in (pair.a, pair.b):\n"
+        "            key = scenario.insert_category(connection,\n"
+        "                ledger_id=actor.ledger_id, name='Private category',\n"
+        "                direction_scope='both')\n"
+        "        foreign = key\n"
+        "    before = snapshot(scenario)\n"
+        "    Path(os.environ['PEI_STATE_IDS']).write_text(json.dumps([\n"
+        "        str(pair.b.user_id), str(pair.b.ledger_id), str(foreign)]))\n"
+        "    with scenario.engine.begin() as connection:\n"
+        "        connection.execute(update(Category).where(Category.id == foreign)\n"
+        "            .values(sort_order=7))\n"
+        "    return scenario, before\n"
+        "def test_actual_state_preservation(category_http_setup):\n"
+        "    scenario, before = prepare(category_http_setup)\n"
+        "    print('SNAPSHOT_REPR', repr(before))\n"
+        "    unchanged(scenario, before)\n"
+    )
+    source.chmod(0o600)
+    plugin = tmp_path / "state_report_plugin.py"
+    plugin.write_text(
+        "import os\n"
+        "from pathlib import Path\n"
+        "import pytest\n"
+        "@pytest.hookimpl(hookwrapper=True)\n"
+        "def pytest_runtest_makereport(item, call):\n"
+        "    outcome = yield\n"
+        "    report = outcome.get_result()\n"
+        "    if report.when == 'call':\n"
+        "        Path(os.environ['PEI_STATE_TRACE']).write_text(str(report.longrepr))\n"
+    )
+    plugin.chmod(0o600)
+    receipt, trace, report = (
+        tmp_path / "private-ids",
+        tmp_path / "traceback.txt",
+        tmp_path / "failure.xml",
+    )
+    artifacts = (receipt, trace, report)
+    for artifact in artifacts:
+        descriptor = os.open(artifact, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        os.close(descriptor)
+    database = "pei_020_state_control_" + uuid4().hex + "_test"
+    environment = {
+        **os.environ,
+        "PYTHONPATH": os.pathsep.join(
+            (str(tmp_path), str(Path(__file__).parent.resolve()))
+        ),
+        "PEI_TEST_DATABASE_URL": postgres_engine.url.set(
+            database=database
+        ).render_as_string(hide_password=False),
+        "PEI_STATE_IDS": str(receipt),
+        "PEI_STATE_TRACE": str(trace),
+    }
+    created = False
+    try:
+        # The parent and child use the unchanged local-target/empty-schema guard.
+        # Never drop an existing target or clean a schema to enable the control.
+        with psycopg.connect(
+            postgres_engine.url.set(drivername="postgresql").render_as_string(
+                hide_password=False
+            ),
+            autocommit=True,
+        ) as admin:
+            try:
+                admin.execute("SET statement_timeout = '5s'")
+                admin.execute(
+                    sql.SQL("CREATE DATABASE {}").format(sql.Identifier(database))
+                )
+                created = True
+                result = subprocess.run(
+                    [
+                        sys.executable,
+                        "-m",
+                        "pytest",
+                        "-p",
+                        "conftest",
+                        "-p",
+                        "state_report_plugin",
+                        str(source),
+                        "-q",
+                        "--verbosity=3",
+                        "--tb=long",
+                        "--showlocals",
+                        *(["--full-trace"] if full_trace else []),
+                        "--junitxml=" + str(report),
+                    ],
+                    cwd=tmp_path,
+                    env=environment,
+                    capture_output=True,
+                    text=True,
+                    timeout=30,
+                )
+                traceback_text, report_text = trace.read_text(), report.read_text()
+                xml = ElementTree.fromstring(report_text)
+                failures = xml.findall(".//testcase/failure")
+                intended = (
+                    result.returncode == 1
+                    and len(failures) == 1
+                    and not xml.findall(".//testcase/error")
+                    and "Denied request changed independently observed private state"
+                    in traceback_text
+                    and "test_actual_state_preservation" in traceback_text
+                )
+                if not intended:
+                    return "State control failed unexpectedly"
+                forbidden = [UUID(key) for key in json.loads(receipt.read_text())]
+                if len(set(forbidden)) != 3:
+                    return "State control sentinel setup failed"
+                leaking_channels = []
+                for text, channel in (
+                    (traceback_text, "traceback"),
+                    (report_text, "JUnit"),
+                    (result.stdout, "stdout"),
+                    (result.stderr, "stderr"),
+                ):
+                    leaked = any(
+                        value in text.lower()
+                        for key in forbidden
+                        for value in (str(key), key.hex)
+                    )
+                    if leaked:
+                        leaking_channels.append(channel)
+                if leaking_channels:
+                    return (
+                        "State-preservation diagnostics retained a private ID: "
+                        + ", ".join(leaking_channels)
+                    )
+                if (
+                    re.search(
+                        r"(?m)^\s*before\s+= <private database snapshot>\s*$",
+                        traceback_text,
+                    )
+                    is None
+                ):
+                    return "Visible caller snapshot was not redacted"
+                if not full_trace:
+                    if "if snapshot(scenario) != before:" in traceback_text:
+                        return "State assertion frame was not hidden"
+            finally:
+                if created:
+                    admin.execute(
+                        sql.SQL("DROP DATABASE {}").format(sql.Identifier(database))
+                    )
+    finally:
+        for artifact in artifacts:
+            artifact.unlink(missing_ok=True)
+    return None
+
+
+@pytest.mark.parametrize("full_trace", [False, True])
+def test_state_preservation_failure_reports_are_private(
+    postgres_engine: Engine, tmp_path: Path, full_trace: bool
+) -> None:
+    failure = state_report_failure(postgres_engine, tmp_path, full_trace)
+    if failure is not None:
+        raise AssertionError(failure) from None
 
 
 def test_exact_private_lists_and_wrong_ledger_matrix(
