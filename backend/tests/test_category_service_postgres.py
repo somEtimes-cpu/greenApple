@@ -1,9 +1,13 @@
 import json
+import os
+import subprocess
+import sys
 import threading
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import AbstractContextManager
 from importlib import import_module
+from pathlib import Path
 from types import ModuleType
 from typing import Any
 from uuid import UUID, uuid4
@@ -12,10 +16,12 @@ import psycopg
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from psycopg import sql
 from sqlalchemy import Connection, Engine, delete, event, select
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.orm import Session
 from tenant_support import TenantPair, TenantScenario
+from test_category_http import assert_ordered_category_ids
 
 from app.auth.ledger import InsufficientLedgerRole, LedgerAccess, require_ledger_access
 from app.models import Category, User
@@ -57,6 +63,12 @@ def observe(engine: Engine) -> list[Any]:
         return list(connection.execute(select(Category).order_by(Category.id)).all())
 
 
+def assert_category_state_unchanged(engine: Engine, before: list[Any]) -> None:
+    __tracebackhide__ = True
+    if observe(engine) != before:
+        raise AssertionError("Independently observed category state changed") from None
+
+
 def test_sql_order_and_mixed_unique_patch_rollback(
     category_service: ModuleType,
     service_setup: tuple[TenantScenario, TenantPair, Callable[..., LedgerAccess]],
@@ -94,9 +106,10 @@ def test_sql_order_and_mixed_unique_patch_rollback(
                 access=access, session=session, status="all"
             )
         )
-        assert [row["id"] for row in result["categories"]] == [
-            str(rows[i]) for i in (2, 1, 0, 3)
-        ], "Lists must contain exactly the authorized rows in SQL order"
+        assert_ordered_category_ids(
+            (row["id"] for row in result["categories"]),
+            expected=[rows[i] for i in (2, 1, 0, 3)],
+        )
         before = observe(scenario.engine)
         with pytest.raises(category_service.CategoryNameConflict):
             category_service.update_category(
@@ -107,7 +120,109 @@ def test_sql_order_and_mixed_unique_patch_rollback(
                     name="ALPHA", sort_order=900, is_active=False
                 ),
             )
-        assert observe(scenario.engine) == before
+        assert_category_state_unchanged(scenario.engine, before)
+
+
+def test_isolation_failure_diagnostics_do_not_retain_foreign_ids(
+    postgres_engine: Engine, tmp_path: Path
+) -> None:
+    """Run the real service test with its actual production SQL guard removed."""
+    source = tmp_path / "test_isolation_control.py"
+    source.write_text(
+        "import inspect\n"
+        "import os\n"
+        "from pathlib import Path\n"
+        "from test_category_service_postgres import category_service, service_setup\n"
+        "from test_category_service_postgres import "
+        "test_sql_order_and_mixed_unique_patch_rollback as exercise\n"
+        "def test_sql_isolation_control(\n"
+        "    category_service, service_setup, monkeypatch\n"
+        "):\n"
+        "    scenario, pair, _ = service_setup\n"
+        "    insert = scenario.insert_category\n"
+        "    def record_foreign(*args, **kwargs):\n"
+        "        key = insert(*args, **kwargs)\n"
+        "        if kwargs['ledger_id'] == pair.b.ledger_id:\n"
+        "            Path(os.environ['PEI_CONTROL_ID_FILE']).write_text(str(key))\n"
+        "        return key\n"
+        "    monkeypatch.setattr(scenario, 'insert_category', record_foreign)\n"
+        "    original = inspect.getsource(category_service.list_categories)\n"
+        "    needle = 'select(*_PUBLIC_COLUMNS).where(\\n' "
+        "+ '            Category.ledger_id == access.ledger_id\\n        )'\n"
+        "    if original.count(needle) != 1:\n"
+        "        raise AssertionError('Isolation control SQL target mismatch')\n"
+        "    namespace = vars(category_service).copy()\n"
+        "    exec(compile(original.replace(needle, 'select(*_PUBLIC_COLUMNS)'),\n"
+        "        category_service.__file__, 'exec'), namespace)\n"
+        "    monkeypatch.setattr(category_service, 'list_categories',\n"
+        "        namespace['list_categories'])\n"
+        "    exercise(category_service, service_setup)\n"
+    )
+    source.chmod(0o600)
+    receipt, report = tmp_path / "foreign-id", tmp_path / "failure.xml"
+    for artifact in (receipt, report):
+        descriptor = os.open(artifact, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        os.close(descriptor)
+    database = "pei_020_isolation_control_" + uuid4().hex + "_test"
+    control_url = postgres_engine.url.set(database=database)
+    environment = {
+        **os.environ,
+        "PYTHONPATH": str(Path(__file__).parent.resolve()),
+        "PEI_TEST_DATABASE_URL": control_url.render_as_string(hide_password=False),
+        "PEI_CONTROL_ID_FILE": str(receipt),
+    }
+    # The parent fixture already verified the local destructive-test target.
+    # The child runs the unchanged empty-schema/migration guard on a newly created
+    # random pei_*_test database; only this exact, successfully created DB is dropped.
+    with psycopg.connect(
+        postgres_engine.url.set(drivername="postgresql").render_as_string(
+            hide_password=False
+        ),
+        autocommit=True,
+    ) as admin:
+        created = False
+        try:
+            admin.execute("SET statement_timeout = '5s'")
+            admin.execute(
+                sql.SQL("CREATE DATABASE {}").format(sql.Identifier(database))
+            )
+            created = True
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    "-m",
+                    "pytest",
+                    "-p",
+                    "conftest",
+                    str(source),
+                    "-q",
+                    "--tb=long",
+                    "--junitxml=" + str(report),
+                ],
+                cwd=tmp_path,
+                env=environment,
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+            output = result.stdout + result.stderr + report.read_text()
+            forbidden = UUID(receipt.read_text())
+            intended_failure = result.returncode == 1 and (
+                "Lists must contain exactly the authorized rows in SQL order" in output
+                or "ID set or cardinality mismatch" in output
+            )
+            assert intended_failure, "Isolation control failed for an unintended reason"
+            private_present = any(
+                value in output.lower() for value in (str(forbidden), forbidden.hex)
+            )
+            assert not private_present, "Isolation diagnostics retained a foreign ID"
+        finally:
+            receipt.unlink(missing_ok=True)
+            report.unlink(missing_ok=True)
+            if created:
+                admin.execute(
+                    sql.SQL("DROP DATABASE {}").format(sql.Identifier(database))
+                )
 
 
 @pytest.mark.parametrize(
@@ -232,7 +347,7 @@ def test_service_lifecycle_scope_system_and_noops(
             category_service.deactivate_category(
                 access=access, session=session, category_id=key
             )
-            assert observe(scenario.engine) == before
+            assert_category_state_unchanged(scenario.engine, before)
             for target in (foreign, uuid4()):
                 for operation in ("update_category", "deactivate_category"):
                     kwargs = (
@@ -263,23 +378,16 @@ def test_service_lifecycle_scope_system_and_noops(
                             name=name, direction_scope="inflow"
                         ),
                     )
-            assert observe(scenario.engine) == before
-            assert [
-                row["id"]
-                for row in json.loads(
+            assert_category_state_unchanged(scenario.engine, before)
+            for status, expected_id in (("active", system), ("inactive", key)):
+                listed = json.loads(
                     category_service.list_categories(
-                        access=access, session=session, status="active"
+                        access=access, session=session, status=status
                     )
                 )["categories"]
-            ] == [str(system)]
-            assert [
-                row["id"]
-                for row in json.loads(
-                    category_service.list_categories(
-                        access=access, session=session, status="inactive"
-                    )
-                )["categories"]
-            ] == [str(key)]
+                assert_ordered_category_ids(
+                    (row["id"] for row in listed), expected=[expected_id]
+                )
             assert (
                 len(
                     json.loads(
@@ -513,7 +621,8 @@ def test_mutation_failures_do_not_escape(
                 )
             )
     else:
-        assert after == before
+        if after != before:
+            raise AssertionError("Failed operation changed category state") from None
 
 
 def test_prepared_result_waits_for_actual_commit(

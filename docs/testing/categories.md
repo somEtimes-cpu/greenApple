@@ -104,6 +104,19 @@ stderr and JUnit reports, and delete their report in finally. This protects the
 normal configured pytest reporting path; it does not claim to sanitize arbitrary
 external log sinks or opt-in local-variable dumps.
 
+Category list assertions use a payload-free exact-ID/order helper. It suppresses
+delegated assertion chaining and hides payload-bearing helper arguments from
+pytest's full traceback; fixed exception text alone is insufficient. Related
+state/content comparisons likewise fail without rendering private rows.
+An automated isolation diagnostic control removes the actual production list
+predicate only in a disposable child process, runs the real service/JWT/membership
+test, and independently scans stdout, stderr and JUnit output for the foreign
+fixture UUID. The child uses the unchanged database guards and migrations on a
+fresh random local `pei_*_test` database; the accepted disposable/CI test role
+needs `CREATEDB`. Only its successfully created exact database is dropped, never
+an existing target and never with FORCE. Receipt/report files are owner-only and
+deleted in finally. Production files, guards and authorization are not changed.
+
 Concurrency tests gate actual INSERT/UPDATE execution and observe
 pg_blocking_pids, not elapsed sleeps. They cover unique arbitration, leader
 rollback, independent ledgers, same/disjoint fields, rename collisions and

@@ -4,7 +4,7 @@ import os
 import subprocess
 import sys
 import threading
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import AbstractContextManager, contextmanager
 from pathlib import Path
@@ -18,11 +18,28 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import Connection, delete, event, func, select
 from starlette.types import Message
-from tenant_support import TenantPair, TenantScenario
+from tenant_support import TenantPair, TenantScenario, assert_exact_ids
 
 from app.models import Category
 
 HTTPSetup = tuple[TenantScenario, TenantPair, TestClient, Callable[..., str]]
+
+
+def assert_ordered_category_ids(
+    actual: Iterable[UUID | str], *, expected: Sequence[UUID | str]
+) -> None:
+    __tracebackhide__ = True
+    found = list(actual)
+    try:
+        assert_exact_ids(found, expected=expected)
+    except AssertionError:
+        # Do not retain the delegated helper's payload-bearing positional args
+        # in pytest's full traceback, even though its exception text is fixed.
+        raise AssertionError("ID set or cardinality mismatch") from None
+    if [UUID(str(key).strip().lower()) for key in found] != [
+        UUID(str(key).strip().lower()) for key in expected
+    ]:
+        raise AssertionError("Category ID order mismatch") from None
 
 
 def assert_private_absent(*, values: list[str], forbidden: list[str]) -> None:
@@ -185,7 +202,11 @@ def test_real_http_lifecycle(category_http_setup: HTTPSetup) -> None:
         assert "ledger_id" not in body and body["is_active"] and not body["is_system"]
         key = UUID(body["id"])
         listing = client.get(path(pair.a.ledger_id), headers=auth)
-        assert listing.status_code == 200 and listing.json() == {"categories": [body]}
+        assert listing.status_code == 200
+        listed = listing.json()["categories"]
+        assert_ordered_category_ids((row["id"] for row in listed), expected=[key])
+        same_contents = listed == [body]
+        assert same_contents, "Category response contents mismatch"
         patched = client.patch(
             path(pair.a.ledger_id, key),
             headers=auth,
@@ -194,9 +215,12 @@ def test_real_http_lifecycle(category_http_setup: HTTPSetup) -> None:
         assert patched.status_code == 200 and patched.json()["name"] == "Renamed"
         deleted = client.delete(path(pair.a.ledger_id, key), headers=auth)
         assert deleted.status_code == 204 and deleted.content == b""
-        assert client.get(path(pair.a.ledger_id), headers=auth).json() == {
-            "categories": []
-        }
+        empty = client.get(path(pair.a.ledger_id), headers=auth).json()
+        assert_ordered_category_ids(
+            (row["id"] for row in empty["categories"]), expected=[]
+        )
+        empty_contract = empty == {"categories": []}
+        assert empty_contract, "Deactivated category must not appear in active list"
         assert (
             len(
                 client.get(
@@ -560,7 +584,7 @@ def test_privacy_assertion_failure_output_is_sanitized(
                 "pytest",
                 str(source),
                 "-q",
-                "--tb=short",
+                "--tb=long",
                 "--junitxml=" + str(artifact),
             ],
             cwd=tmp_path,

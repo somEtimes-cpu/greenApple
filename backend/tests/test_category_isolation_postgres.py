@@ -8,14 +8,19 @@ import pytest
 from sqlalchemy import delete, select
 from tenant_support import (
     TenantScenario,
-    assert_exact_ids,
     assert_insufficient_role,
     assert_no_foreign_ids,
     assert_private_not_found,
     assert_same_private_not_found,
     assert_valid_access,
 )
-from test_category_http import HTTPSetup, headers, path, reserved_post
+from test_category_http import (
+    HTTPSetup,
+    assert_ordered_category_ids,
+    headers,
+    path,
+    reserved_post,
+)
 from test_category_http import category_http_setup as _setup
 
 from app.models import Category, Ledger, LedgerMembership, User
@@ -75,9 +80,7 @@ def test_exact_private_lists_and_wrong_ledger_matrix(
             assert response.headers["cache-control"] == "no-store"
             rows = response.json()["categories"]
             expected = [keys[actor.ledger_id][i] for i in indexes]
-            assert_exact_ids((row["id"] for row in rows), expected=expected)
-            if [UUID(row["id"]) for row in rows] != expected:
-                raise AssertionError("Authorized category SQL order mismatch")
+            assert_ordered_category_ids((row["id"] for row in rows), expected=expected)
             assert_no_foreign_ids(
                 response.json(),
                 forbidden=[*keys[other.ledger_id], other.user_id, other.ledger_id],
