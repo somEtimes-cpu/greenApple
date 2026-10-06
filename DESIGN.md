@@ -1199,7 +1199,7 @@ They are useful for:
 ```text
 PaymentMethod
 - id
-- user_id
+- ledger_id
 - type
 - network
 - nickname
@@ -1220,6 +1220,10 @@ Other
 ```
 
 Never store full card numbers.
+
+V1 uses ledger membership ownership, not direct user ownership. See
+[ADR-0006](docs/adr/0006-pei-021-ledger-payment-methods.md) for the approved
+Cash/card boundary and optional singleton Cash policy.
 
 ---
 

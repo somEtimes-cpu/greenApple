@@ -4,6 +4,8 @@ Use ADRs for decisions that materially change the product or engineering contrac
 
 ## Accepted records
 
+- [0006 — PEI-021 ledger payment metadata](0006-pei-021-ledger-payment-methods.md)
+
 - [0005 — PEI-020 customizable category defaults](0005-pei-020-customizable-defaults.md)
 - [0004 — PEI-015 browser session storage](0004-pei-015-browser-session-storage.md)
 

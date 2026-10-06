@@ -60,6 +60,7 @@ def test_postgres_fixture_refuses_pgdata_and_preserves_data(
                 "ledgers",
                 "ledger_memberships",
                 "categories",
+                "payment_methods",
                 "alembic_version",
             )
             for table in tables:
@@ -98,7 +99,7 @@ def test_postgres_fixture_refuses_pgdata_and_preserves_data(
                 connection.execute(
                     text("SELECT version_num FROM alembic_version")
                 ).scalar_one()
-                == "20260930_0002"
+                == "20261005_0003"
             )
         finally:
             transaction.rollback()

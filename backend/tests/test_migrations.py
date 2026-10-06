@@ -14,9 +14,13 @@ def test_initial_migration_upgrades_and_downgrades_sqlite(tmp_path: Path) -> Non
     command.upgrade(config, "head")
     engine = create_engine(database_url)
     try:
-        assert {"users", "ledgers", "ledger_memberships", "categories"}.issubset(
-            inspect(engine).get_table_names()
-        )
+        assert {
+            "users",
+            "ledgers",
+            "ledger_memberships",
+            "categories",
+            "payment_methods",
+        }.issubset(inspect(engine).get_table_names())
         assert any(
             index["column_names"] == ["user_id"]
             for index in inspect(engine).get_indexes("ledger_memberships")
@@ -27,6 +31,7 @@ def test_initial_migration_upgrades_and_downgrades_sqlite(tmp_path: Path) -> Non
             "ledgers",
             "ledger_memberships",
             "categories",
+            "payment_methods",
         }.intersection(inspect(engine).get_table_names())
     finally:
         engine.dispose()
