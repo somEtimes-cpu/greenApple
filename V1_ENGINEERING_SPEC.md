@@ -515,6 +515,14 @@ voided
 
 Do not add canonical category directly to this table.
 
+PEI-022 implements the sixteen currently supported columns. The eventual
+merchant_id and created_from_proposal_id nullable FKs above are staged until their
+target tables are implemented; their future requirements remain. Payment references
+use an immediate same-ledger composite FK, not global payment UUID alone. See
+[ADR-0007](docs/adr/0007-pei-022-transaction-schema.md) for non-negative Decimal,
+stored NUMERIC/CHAR boundaries and business-date/history constraints. No service,
+posting or CRUD authorization is established by this schema ticket.
+
 ## 6.14 transaction_evidence
 
 ```text

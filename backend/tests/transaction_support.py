@@ -1,5 +1,9 @@
-"""Transaction-local private assertions; no product/runtime responsibilities."""
+"""Transaction-local private assertions; no product/runtime responsibilities.
 
+PYTEST_DONT_REWRITE: payload-free boolean assertions intentionally avoid introspection.
+"""
+
+import logging
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -9,6 +13,9 @@ from functools import wraps
 from typing import Any
 from uuid import UUID, uuid4
 
+import pytest
+from _pytest.logging import LogCaptureHandler
+from _pytest.outcomes import Failed
 from sqlalchemy import Engine, delete, insert, select
 from tenant_support import TenantScenario
 
@@ -40,14 +47,34 @@ def private_transaction_failures[**P](test: Callable[P, None]) -> Callable[P, No
         failed = False
         try:
             test(*args, **kwargs)
-        except Exception:
+        except (Exception, Failed):
             failed = True
         # Work/cleanup frames and their exception have unwound. Inputs at this
         # boundary must themselves be safe case labels or redacted fixtures.
         if failed:
+            # Pytest keeps separate fixture and failure-report capture buffers.
+            for handler in logging.getLogger().handlers:
+                if isinstance(handler, LogCaptureHandler):
+                    handler.clear()
             raise AssertionError("Private transaction assertion failed") from None
 
+    setattr(checked, "_private_transaction_test", True)
     return checked
+
+
+class PrivateFixtureArguments(dict[str, Any]):
+    def __repr__(self) -> str:
+        return "<private transaction fixture arguments>"
+
+
+@pytest.hookimpl(hookwrapper=True, tryfirst=True)
+def pytest_pyfunc_call(pyfuncitem: pytest.Function) -> Iterator[None]:
+    # Full tracebacks include pytest's transitive fixture dictionary, not just
+    # the function's explicit arguments. Keep its exact contents/lookup behavior
+    # but never render private Engine URLs or other predecessor fixture values.
+    if getattr(pyfuncitem.obj, "_private_transaction_test", False):
+        pyfuncitem.funcargs = PrivateFixtureArguments(pyfuncitem.funcargs)
+    yield
 
 
 @dataclass(frozen=True, repr=False)

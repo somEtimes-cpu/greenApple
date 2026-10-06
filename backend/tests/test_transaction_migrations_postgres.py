@@ -19,6 +19,7 @@ from alembic import command
 from app.models import TransactionDirection, TransactionKind
 
 transaction_setup = _transaction_setup
+pytest_plugins = ["transaction_support"]
 
 
 @private_transaction_failures

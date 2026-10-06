@@ -14,6 +14,7 @@ from transaction_support import ensure, private_transaction_failures, transactio
 from app.models import PaymentMethod, Transaction
 
 transaction_setup = _transaction_setup
+pytest_plugins = ["transaction_support"]
 
 
 @pytest.mark.parametrize("operation", ["delete", "rekey"])

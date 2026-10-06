@@ -17,6 +17,8 @@ from transaction_support import ensure, private_transaction_failures
 
 from app.db.base import Base
 
+pytest_plugins = ["transaction_support"]
+
 
 @dataclass(repr=False)
 class SchemaSetup:
@@ -133,6 +135,17 @@ def test_direction_kind_status_matrix(
         if allowed:
             row = action()
             ensure(row["direction"] == direction and row["status"] == status)
+            ensure(
+                raw_insert(
+                    connection,
+                    transaction_setup,
+                    direction=direction,
+                    transaction_kind=kind,
+                    status=status,
+                    amount=Decimal("0"),
+                )["amount"]
+                == Decimal("0.0000")
+            )
         else:
             rejected(
                 connection,

@@ -27,15 +27,21 @@ from app.models import (
 )
 
 transaction_setup = _transaction_setup
+pytest_plugins = ["transaction_support"]
 category_http_setup = _category_http_setup
 
 
 @pytest.mark.parametrize("method_kind", ["active_card", "inactive_card", "cash"])
 @pytest.mark.parametrize("status", ["confirmed", "voided"])
 @pytest.mark.parametrize("actor", ["a", "b"])
+@pytest.mark.parametrize("write", ["insert", "payment_update", "ledger_update"])
 @private_transaction_failures
 def test_same_ledger_method_references(
-    transaction_setup: SchemaSetup, method_kind: str, status: str, actor: str
+    transaction_setup: SchemaSetup,
+    method_kind: str,
+    status: str,
+    actor: str,
+    write: str,
 ) -> None:
     setup = transaction_setup
     owner = setup.pair.a if actor == "a" else setup.pair.b
@@ -63,26 +69,32 @@ def test_same_ledger_method_references(
                 payment_method_id=own,
                 status=status,
             )
-            for operation in (
-                lambda: raw_insert(
-                    connection,
-                    setup,
-                    ledger_id=owner.ledger_id,
-                    created_by_user_id=owner.user_id,
-                    payment_method_id=foreign,
-                    status=status,
+            for name, operation in zip(
+                ("insert", "payment_update", "ledger_update"),
+                (
+                    lambda: raw_insert(
+                        connection,
+                        setup,
+                        ledger_id=owner.ledger_id,
+                        created_by_user_id=owner.user_id,
+                        payment_method_id=foreign,
+                        status=status,
+                    ),
+                    lambda: connection.execute(
+                        update(Transaction)
+                        .where(Transaction.id == row["id"])
+                        .values(payment_method_id=foreign)
+                    ),
+                    lambda: connection.execute(
+                        update(Transaction)
+                        .where(Transaction.id == row["id"])
+                        .values(ledger_id=other.ledger_id)
+                    ),
                 ),
-                lambda: connection.execute(
-                    update(Transaction)
-                    .where(Transaction.id == row["id"])
-                    .values(payment_method_id=foreign)
-                ),
-                lambda: connection.execute(
-                    update(Transaction)
-                    .where(Transaction.id == row["id"])
-                    .values(ledger_id=other.ledger_id)
-                ),
+                strict=True,
             ):
+                if name != write:
+                    continue
                 local_before = list(
                     connection.execute(select(Transaction).order_by(Transaction.id))
                 )

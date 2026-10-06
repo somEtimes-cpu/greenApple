@@ -124,3 +124,8 @@ displayed `/me` memberships as authorization.
 Use the guide's separate PostgreSQL regression and explicit browser integration
 commands; see [PEI-015 validation](docs/validation/pei-015.md) for the evidence and
 outstanding live-provider validation. Do not begin PEI-016+ without authorization.
+
+For transaction persistence, read the [PEI-022 schema guide](docs/testing/transactions.md)
+and [ADR-0007](docs/adr/0007-pei-022-transaction-schema.md). Exact typed Decimal writes
+and stored NUMERIC/CHAR behavior are distinct boundaries. Same-ledger FK integrity
+does not prove membership authorization for future APIs. PEI-023+ remains deferred.

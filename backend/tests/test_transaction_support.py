@@ -14,6 +14,7 @@ from test_transaction_schema_postgres import transaction_setup as _transaction_s
 from app.models import Transaction, TransactionDirection, TransactionKind
 
 transaction_setup = _transaction_setup
+pytest_plugins = ["transaction_support"]
 
 
 def test_private_failure_unwinds_work_frame() -> None:
@@ -37,7 +38,9 @@ def test_private_failure_unwinds_work_frame() -> None:
     assert caught.value.__context__ is None
 
 
-@pytest.mark.parametrize("case", ["unexpected", "success", "cancellation"])
+@pytest.mark.parametrize(
+    "case", ["unexpected", "pytest_failure", "success", "cancellation"]
+)
 def test_boundary_preserves_failure_and_cancellation(case: str) -> None:
     assert importlib.util.find_spec("transaction_support") is not None
 
@@ -45,10 +48,12 @@ def test_boundary_preserves_failure_and_cancellation(case: str) -> None:
     def work() -> None:
         if case == "unexpected":
             raise ValueError("Synthetic private diagnostic")
+        if case == "pytest_failure":
+            pytest.fail("Synthetic private diagnostic")
         if case == "cancellation":
             raise KeyboardInterrupt
 
-    if case == "unexpected":
+    if case in {"unexpected", "pytest_failure"}:
         with pytest.raises(
             AssertionError, match="^Private transaction assertion failed$"
         ):

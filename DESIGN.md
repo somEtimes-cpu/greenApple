@@ -751,11 +751,13 @@ The transaction is the financial fact.
 ```text
 Transaction
 - id
-- user_id
+- ledger_id
+- created_by_user_id
 - direction
 - transaction_kind
 - amount
 - currency
+- occurred_on
 - occurred_at
 - merchant_id
 - merchant_display_name
@@ -766,6 +768,12 @@ Transaction
 - created_at
 - updated_at
 ```
+
+PEI-022 clarifies direct ledger ownership and creator provenance, non-negative
+money including zero, and an authoritative business date with optional precise
+instant. See [ADR-0007](docs/adr/0007-pei-022-transaction-schema.md) for the approved
+persistence constraints and staging of the eventual merchant/proposal references.
+These are schema guarantees, not transaction operations or future API isolation.
 
 ### `direction`
 

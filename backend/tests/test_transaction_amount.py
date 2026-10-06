@@ -17,6 +17,8 @@ from sqlalchemy.engine import Dialect
 
 from app.db.transaction_amount import TransactionAmount
 
+pytest_plugins = ["transaction_support"]
+
 
 def dialect() -> Dialect:
     # SQLAlchemy's bundled dialect constructor lacks its return annotation.
@@ -31,10 +33,10 @@ def implementation() -> type[TransactionAmount]:
 
 
 @pytest.mark.parametrize("case", ["valid", "invalid", "null", "sql_type"])
+@support.private_transaction_failures
 def test_binding_cases(case: str) -> None:
     module = implementation()
 
-    @support.private_transaction_failures
     def work() -> None:
         binding = module()
         if case == "valid":
@@ -80,10 +82,10 @@ def test_binding_cases(case: str) -> None:
 
 
 @pytest.mark.parametrize("rounding", [ROUND_DOWN, ROUND_UP])
+@support.private_transaction_failures
 def test_binding_ignores_ambient_context(rounding: str) -> None:
     module = implementation()
 
-    @support.private_transaction_failures
     def work() -> None:
         with localcontext() as ambient:
             ambient.prec = 2

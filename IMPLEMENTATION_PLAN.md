@@ -230,6 +230,14 @@ rollback once data exists. No PEI-022+ work is authorized.
 
 Implement transaction table/enums.
 
+Implementation authorized against exact accepted PEI-021
+`2fd1d522afdfedd1ef7e2334b11473c9e1c080f8`; isolated branch, unaccepted correction
+excluded. Schema-only execution follows the [approved design](docs/superpowers/specs/2026-10-06-pei-022-transaction-schema-design.md)
+and [plan](docs/superpowers/plans/2026-10-06-pei-022-transaction-schema.md).
+See [ADR-0007](docs/adr/0007-pei-022-transaction-schema.md) and
+[author guide](docs/testing/transactions.md). Implementation validation and
+independent review are required; this does not declare user acceptance.
+
 Acceptance:
 - Decimal money;
 - transfer kind available;
