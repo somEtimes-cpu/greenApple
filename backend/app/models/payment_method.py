@@ -65,6 +65,12 @@ class PaymentMethod(Base):
 
 Index("ix_payment_methods_ledger_id", PaymentMethod.ledger_id)
 Index(
+    "ux_payment_methods_ledger_id_id",
+    PaymentMethod.ledger_id,
+    PaymentMethod.id,
+    unique=True,
+)
+Index(
     "ux_payment_methods_ledger_cash",
     PaymentMethod.ledger_id,
     unique=True,

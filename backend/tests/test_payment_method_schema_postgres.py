@@ -124,7 +124,7 @@ def test_populated_predecessor_upgrade_and_exact_downgrade(
         command.downgrade(config, "20260930_0002")
         assert inventory(engine) == before_schema
         assert rows() == before
-        command.upgrade(config, "head")
+        command.upgrade(config, "20261005_0003")
         assert inventory(engine) == after_schema
         with engine.connect() as connection:
             assert not list(connection.execute(select(method)))

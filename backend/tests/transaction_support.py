@@ -1,7 +1,13 @@
 """Transaction-local private assertions; no product/runtime responsibilities."""
 
 from collections.abc import Callable
+from dataclasses import dataclass
 from functools import wraps
+from typing import Any
+
+from sqlalchemy import Engine, select
+
+from app.models import Transaction
 
 
 class PrivateTransactionFailure(AssertionError):
@@ -27,3 +33,22 @@ def private_transaction_failures[**P](test: Callable[P, None]) -> Callable[P, No
             raise AssertionError("Private transaction assertion failed") from None
 
     return checked
+
+
+@dataclass(frozen=True, repr=False)
+class TransactionSnapshot:
+    rows: list[Any]
+
+    def __repr__(self) -> str:
+        return "<private complete transaction snapshot>"
+
+
+def snapshot_transactions(engine: Engine) -> TransactionSnapshot:
+    with engine.connect() as connection:
+        return TransactionSnapshot(
+            list(connection.execute(select(Transaction).order_by(Transaction.id)))
+        )
+
+
+def unchanged(engine: Engine, before: TransactionSnapshot) -> None:
+    ensure(snapshot_transactions(engine) == before)

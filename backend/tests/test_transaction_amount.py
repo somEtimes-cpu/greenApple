@@ -9,27 +9,34 @@ from decimal import (
     getcontext,
     localcontext,
 )
-from types import ModuleType
 
 import pytest
-from sqlalchemy.dialects.postgresql import dialect
+import transaction_support as support
+from sqlalchemy.dialects.postgresql import dialect as postgres_dialect
+from sqlalchemy.engine import Dialect
+
+from app.db.transaction_amount import TransactionAmount
 
 
-def implementation() -> ModuleType:
+def dialect() -> Dialect:
+    # SQLAlchemy's bundled dialect constructor lacks its return annotation.
+    return postgres_dialect()  # type: ignore[no-untyped-call]
+
+
+def implementation() -> type[TransactionAmount]:
     assert importlib.util.find_spec("app.db.transaction_amount") is not None, (
         "Transaction amount binding must exist"
     )
-    return importlib.import_module("app.db.transaction_amount")
+    return TransactionAmount
 
 
 @pytest.mark.parametrize("case", ["valid", "invalid", "null", "sql_type"])
 def test_binding_cases(case: str) -> None:
     module = implementation()
-    support = importlib.import_module("transaction_support")
 
     @support.private_transaction_failures
     def work() -> None:
-        binding = module.TransactionAmount()
+        binding = module()
         if case == "valid":
             for raw, expected in (
                 ("0", "0.0000"),
@@ -75,7 +82,6 @@ def test_binding_cases(case: str) -> None:
 @pytest.mark.parametrize("rounding", [ROUND_DOWN, ROUND_UP])
 def test_binding_ignores_ambient_context(rounding: str) -> None:
     module = implementation()
-    support = importlib.import_module("transaction_support")
 
     @support.private_transaction_failures
     def work() -> None:
@@ -85,14 +91,12 @@ def test_binding_ignores_ambient_context(rounding: str) -> None:
             ambient.traps[Inexact] = True
             ambient.traps[Rounded] = True
             before = ambient.copy()
-            result = module.TransactionAmount().process_bind_param(
+            result = module().process_bind_param(
                 Decimal("999999999999999.999900"), dialect()
             )
             support.ensure(str(result) == "999999999999999.9999")
             with pytest.raises(ValueError):
-                module.TransactionAmount().process_bind_param(
-                    Decimal("1.00001"), dialect()
-                )
+                module().process_bind_param(Decimal("1.00001"), dialect())
             current = getcontext()
             support.ensure(current.prec == before.prec)
             support.ensure(current.rounding == before.rounding)

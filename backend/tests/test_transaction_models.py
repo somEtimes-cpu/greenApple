@@ -1,0 +1,125 @@
+from datetime import date
+from decimal import Decimal
+from importlib import import_module
+from uuid import uuid4
+
+import pytest
+from sqlalchemy import CHAR, Date, DateTime, Enum, create_engine, event, insert
+from sqlalchemy.exc import IntegrityError
+from transaction_support import private_transaction_failures
+
+from app.db.base import Base
+from app.main import create_app
+
+
+def test_exact_metadata_and_route_inventory() -> None:
+    assert "transactions" in Base.metadata.tables, "Transaction must be registered"
+    models = import_module("app.models")
+    table = models.Transaction.__table__
+    assert set(table.c.keys()) == {
+        "id",
+        "ledger_id",
+        "direction",
+        "transaction_kind",
+        "amount",
+        "currency",
+        "occurred_on",
+        "occurred_at",
+        "merchant_display_name",
+        "source_name",
+        "payment_method_id",
+        "notes",
+        "status",
+        "created_by_user_id",
+        "created_at",
+        "updated_at",
+    }
+    assert [v.value for v in models.TransactionDirection] == ["inflow", "outflow"]
+    assert [v.value for v in models.TransactionKind] == [
+        "purchase",
+        "income",
+        "refund",
+        "reimbursement",
+        "transfer",
+        "adjustment",
+    ]
+    assert [v.value for v in models.TransactionStatus] == ["confirmed", "voided"]
+    for name, length in (("direction", 16), ("transaction_kind", 24), ("status", 16)):
+        enum = table.c[name].type
+        assert isinstance(enum, Enum)
+        assert not enum.native_enum and enum.validate_strings and enum.create_constraint
+        assert enum.length == length
+        assert all(value == value.lower() for value in enum.enums)
+    assert isinstance(table.c.currency.type, CHAR) and table.c.currency.type.length == 3
+    assert isinstance(table.c.occurred_on.type, Date)
+    for name in ("occurred_at", "created_at", "updated_at"):
+        assert isinstance(table.c[name].type, DateTime) and table.c[name].type.timezone
+    optional = {
+        "occurred_at",
+        "merchant_display_name",
+        "source_name",
+        "notes",
+        "payment_method_id",
+    }
+    assert {c.name for c in table.c if c.nullable} == optional
+    assert {c.name for c in table.c if c.server_default is not None} == {
+        "status",
+        "created_at",
+        "updated_at",
+    }
+    assert str(table.c.status.server_default.arg) == "'confirmed'"
+    assert (
+        table.c.amount.type.impl.precision == 19 and table.c.amount.type.impl.scale == 4
+    )
+    assert {i.name for i in table.indexes} == {
+        "ix_transactions_ledger_occurred_on_id",
+        "ix_transactions_ledger_payment_method",
+    }
+    assert set(Base.metadata.tables) == {
+        "users",
+        "ledgers",
+        "ledger_memberships",
+        "categories",
+        "payment_methods",
+        "transactions",
+    }
+    paths = create_app().openapi()["paths"]
+    assert {path: set(methods) for path, methods in paths.items()} == {
+        "/health/live": {"get"},
+        "/api/v1/me": {"get"},
+        "/api/v1/ledgers/{ledger_id}/categories": {"get", "post"},
+        "/api/v1/ledgers/{ledger_id}/categories/{category_id}": {"patch", "delete"},
+        "/api/v1/ledgers/{ledger_id}/payment-methods": {"get", "post"},
+        "/api/v1/ledgers/{ledger_id}/payment-methods/{payment_method_id}": {
+            "patch",
+            "delete",
+        },
+    }
+
+
+@private_transaction_failures
+def test_sqlite_foreign_key_and_timezone_metadata_smoke() -> None:
+    assert "transactions" in Base.metadata.tables, "Transaction must be registered"
+    models = import_module("app.models")
+    engine = create_engine("sqlite:///:memory:")
+
+    @event.listens_for(engine, "connect")
+    def foreign_keys(dbapi_connection: object, record: object) -> None:
+        dbapi_connection.execute("PRAGMA foreign_keys=ON")  # type: ignore[attr-defined]
+
+    try:
+        Base.metadata.create_all(engine)
+        with engine.begin() as connection, pytest.raises(IntegrityError):
+            connection.execute(
+                insert(models.Transaction).values(
+                    ledger_id=uuid4(),
+                    created_by_user_id=uuid4(),
+                    direction="outflow",
+                    transaction_kind="purchase",
+                    amount=Decimal("0"),
+                    currency="USD",
+                    occurred_on=date(2026, 1, 1),
+                )
+            )
+    finally:
+        engine.dispose()

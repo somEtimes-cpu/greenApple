@@ -3,13 +3,13 @@ import importlib.util
 import traceback
 
 import pytest
+import transaction_support as support
 
 
 def test_private_failure_unwinds_work_frame() -> None:
     assert importlib.util.find_spec("transaction_support") is not None, (
         "Private transaction boundary must exist"
     )
-    support = importlib.import_module("transaction_support")
     finished: list[bool] = []
 
     @support.private_transaction_failures
@@ -30,7 +30,6 @@ def test_private_failure_unwinds_work_frame() -> None:
 @pytest.mark.parametrize("case", ["unexpected", "success", "cancellation"])
 def test_boundary_preserves_failure_and_cancellation(case: str) -> None:
     assert importlib.util.find_spec("transaction_support") is not None
-    support = importlib.import_module("transaction_support")
 
     @support.private_transaction_failures
     def work() -> None:
