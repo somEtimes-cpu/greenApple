@@ -671,8 +671,14 @@ def test_probes_are_absent_from_production_routes_and_openapi(
         "/health/live",
         "/api/v1/ledgers/{ledger_id}/categories",
         "/api/v1/ledgers/{ledger_id}/categories/{category_id}",
+        "/api/v1/ledgers/{ledger_id}/payment-methods",
+        "/api/v1/ledgers/{ledger_id}/payment-methods/{payment_method_id}",
     }
     assert set(paths["/api/v1/ledgers/{ledger_id}/categories"]) == {"get", "post"}
+    assert set(paths["/api/v1/ledgers/{ledger_id}/payment-methods"]) == {"get", "post"}
+    assert set(
+        paths["/api/v1/ledgers/{ledger_id}/payment-methods/{payment_method_id}"]
+    ) == {"patch", "delete"}
     assert set(paths["/api/v1/ledgers/{ledger_id}/categories/{category_id}"]) == {
         "patch",
         "delete",

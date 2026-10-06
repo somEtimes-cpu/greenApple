@@ -25,6 +25,11 @@ from app.category_http import (
 from app.category_http import (
     router as category_router,
 )
+from app.payment_method_http import (
+    PaymentMethodHTTPError,
+    payment_method_error_response,
+)
+from app.payment_method_http import router as payment_method_router
 from app.provisioning.http import (
     ProvisioningHTTPError,
     me_auth_error_response,
@@ -98,6 +103,10 @@ def create_app(
     application.include_router(router)
     application.add_exception_handler(CategoryHTTPError, category_error_response)
     application.include_router(category_router)
+    application.add_exception_handler(
+        PaymentMethodHTTPError, payment_method_error_response
+    )
+    application.include_router(payment_method_router)
     application.add_api_route("/health/live", live, response_model=LivenessResponse)
     return application
 
