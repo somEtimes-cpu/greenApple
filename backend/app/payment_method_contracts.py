@@ -16,6 +16,7 @@ from pydantic import (
     field_validator,
     model_validator,
 )
+from pydantic.config import JsonDict
 from pydantic.json_schema import SkipJsonSchema
 
 PaymentMethodStatus = Literal["active", "inactive", "all"]
@@ -99,11 +100,17 @@ class CardCreate(_PrivateModel):
 PaymentMethodCreate = Annotated[CashCreate | CardCreate, Field(discriminator="type")]
 
 
+def _omit_default(schema: JsonDict) -> None:
+    schema.pop("default", None)
+
+
 class PaymentMethodPatch(_PrivateModel):
     nickname: Nickname | None = None
     network: Network | None = None
     institution: Institution | None = None
-    active: StrictBool | SkipJsonSchema[None] = None
+    active: StrictBool | SkipJsonSchema[None] = Field(
+        default=None, json_schema_extra=_omit_default
+    )
 
     @field_validator("active", mode="before")
     @classmethod

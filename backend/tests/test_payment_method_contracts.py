@@ -1,8 +1,11 @@
 import importlib
 import importlib.util
+from datetime import UTC, datetime, timedelta, timezone
 from types import ModuleType
+from uuid import uuid4
 
 import pytest
+from payment_method_support import ensure, private_failures
 from pydantic import ValidationError
 
 
@@ -127,6 +130,59 @@ def test_patch_null_clears_but_omission_is_not_assignment() -> None:
     assert "network" not in patch.model_fields_set
     schema = contracts.PaymentMethodPatch.model_json_schema()
     assert schema["additionalProperties"] is False
+    assert "default" not in schema["properties"]["active"]
     assert any(
         v.get("type") == "null" for v in schema["properties"]["nickname"]["anyOf"]
     )
+
+
+@private_failures
+def test_response_invariant_utc_and_redacted_representation() -> None:
+    contracts = require_contracts()
+    key = uuid4()
+    now = datetime(2030, 1, 1, tzinfo=timezone(timedelta(hours=-6)))
+    response = contracts.PaymentMethodResponse(
+        id=key,
+        type="card",
+        last_four="0012",
+        network=None,
+        nickname="Private label",
+        institution=None,
+        active=True,
+        created_at=now,
+        updated_at=now,
+    )
+    ensure(response.created_at.tzinfo is UTC)
+    ensure(
+        str(key) not in repr(response)
+        and "0012" not in repr(response)
+        and "Private label" not in str(response)
+    )
+    public = response.model_dump(mode="json")
+    ensure(
+        set(public)
+        == {
+            "id",
+            "type",
+            "last_four",
+            "network",
+            "nickname",
+            "institution",
+            "active",
+            "created_at",
+            "updated_at",
+        }
+    )
+    for changes in (
+        {"type": "cash"},
+        {"last_four": None},
+        {"created_at": datetime(2030, 1, 1)},
+    ):
+        rejected = False
+        try:
+            contracts.PaymentMethodResponse.model_validate(
+                {**response.model_dump(), **changes}
+            )
+        except ValidationError:
+            rejected = True
+        ensure(rejected)

@@ -324,7 +324,10 @@ def test_http_success_waits_for_confirmed_commit(
             threading.Event(),
         )
         local = threading.local()
-        real_commit, real_response = engine.dialect.do_commit, boundary.Response
+        real_commit, real_response = (
+            engine.dialect.do_commit,
+            getattr(boundary, "Response"),
+        )
         successes: list[int] = []
         starts: list[int] = []
         original_app = client.app
@@ -523,3 +526,114 @@ def test_denied_body_and_nonempty_delete_never_drain(
         forbidden_after=2,
     )
     ensure(status == 422 and consumed == 2)
+
+
+@private_failures
+def test_locked_descriptor_overflow_preserves_all_state(
+    category_http_setup: HTTPSetup,
+) -> None:
+    scenario, pair, client, token_for = category_http_setup
+    with methods(scenario) as owned:
+        key = owned.commit_method(
+            ledger_id=pair.a.ledger_id,
+            type="card",
+            last_four="0012",
+            nickname="1" * 6,
+            network="2" * 5,
+        )
+        before = snapshot(scenario.engine)
+        response = client.patch(
+            payment_path(pair.a.ledger_id, key),
+            headers=headers(token_for, pair.a.subject),
+            json={"institution": "3", "active": False},
+        )
+        ensure(
+            response.status_code == 422
+            and response.headers["cache-control"] == "no-store"
+        )
+        unchanged(scenario.engine, before)
+
+
+@private_failures
+def test_invalid_digits_are_rejected_before_payment_sql(
+    category_http_setup: HTTPSetup,
+) -> None:
+    from fastapi import FastAPI
+
+    scenario, pair, client, token_for = category_http_setup
+    assert isinstance(client.app, FastAPI)
+    engine = client.app.state.provisioning_engine
+    queries: list[bool] = []
+
+    def observe(connection: Any, statement: Any, *args: Any) -> None:
+        if (
+            getattr(getattr(statement, "table", None), "name", None)
+            == "payment_methods"
+        ):
+            queries.append(True)
+
+    event.listen(engine, "before_execute", observe)
+    try:
+        response = client.post(
+            payment_path(pair.a.ledger_id),
+            headers=headers(token_for, pair.a.subject),
+            json={"type": "card", "last_four": "9" * 16},
+        )
+        ensure(response.status_code == 422 and not queries)
+    finally:
+        event.remove(engine, "before_execute", observe)
+
+
+@private_failures
+def test_auth_transport_and_selector_checkout_precedence(
+    category_http_setup: HTTPSetup,
+) -> None:
+    _, pair, client, token_for = category_http_setup
+    assert isinstance(client.app, FastAPI)
+    engine = client.app.state.provisioning_engine
+    checkouts: list[bool] = []
+
+    def checkout(*args: Any) -> None:
+        checkouts.append(True)
+
+    event.listen(engine, "checkout", checkout)
+    try:
+        malformed = client.post(
+            payment_path(pair.a.ledger_id),
+            headers={"Authorization": "Bearer"},
+            content=b"x" * 4097,
+        )
+        ensure(
+            malformed.status_code == 400
+            and "www-authenticate" in malformed.headers
+            and not checkouts
+        )
+        auth = headers(token_for, pair.a.subject)
+        private = client.get("/api/v1/ledgers/not-ledger/payment-methods", headers=auth)
+        ensure(private.status_code == 404 and not checkouts)
+        malformed_child = client.patch(
+            payment_path(pair.a.ledger_id, "not-method"), headers=auth, json={}
+        )
+        ensure(malformed_child.status_code == 404 and len(checkouts) == 1)
+        checkouts.clear()
+        invalid = client.post(
+            payment_path(pair.a.ledger_id),
+            headers=auth,
+            json={"type": "card", "last_four": "9" * 16},
+        )
+        ensure(invalid.status_code == 422 and len(checkouts) == 1)
+    finally:
+        event.remove(engine, "checkout", checkout)
+
+
+def test_worker_wait_cancellation_is_not_mapped_to_internal_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    module = require_http()
+
+    async def cancelled(*args: Any, **kwargs: Any) -> Any:
+        raise asyncio.CancelledError
+
+    monkeypatch.setattr(module, "run_in_threadpool", cancelled)
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(module._run(Request({"type": "http"}), lambda _: None))

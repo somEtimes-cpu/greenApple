@@ -168,8 +168,8 @@ def insert_witness(engine: Engine) -> Iterator[InsertWitness]:
 
     with _spy_lock:
         if _spy_users == 0:
-            _original_allocator = payment_method_service.uuid4
-            payment_method_service.uuid4 = _allocate
+            _original_allocator = getattr(payment_method_service, "uuid4")
+            setattr(payment_method_service, "uuid4", _allocate)
         _spy_users += 1
     event.listen(engine, "after_cursor_execute", executed)
     try:
@@ -181,7 +181,7 @@ def insert_witness(engine: Engine) -> Iterator[InsertWitness]:
             _spy_users -= 1
             if _spy_users == 0:
                 assert _original_allocator is not None
-                payment_method_service.uuid4 = _original_allocator
+                setattr(payment_method_service, "uuid4", _original_allocator)
                 _original_allocator = None
 
 

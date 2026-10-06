@@ -214,6 +214,18 @@ Acceptance:
 - last-four validated;
 - full PAN not accepted/stored.
 
+Tasks 1–4 are authorized against accepted PEI-020 `c7b5205`. Cash/card metadata
+is ledger-scoped; Cash is an optional singleton including inactive rows, created
+only by explicit POST. No provisioning/default/repair or frontend expansion.
+See the [approved design](docs/superpowers/specs/2026-10-05-pei-021-payment-method-schema-api-design.md),
+[execution plan](docs/superpowers/plans/2026-10-05-pei-021-payment-method-schema-api.md),
+[boundary guide](docs/testing/payment-methods.md),
+[ADR-0006](docs/adr/0006-pei-021-ledger-payment-methods.md), and
+[sanitized validation](docs/validation/pei-021.md). The supported contracts exclude
+PAN/CVV and specified PAN-like inputs; this is not universal DLP. Destructive
+payment downgrade is test/forward-correction tooling, not recommended operational
+rollback once data exists. No PEI-022+ work is authorized.
+
 ## PEI-022 Transaction schema
 
 Implement transaction table/enums.

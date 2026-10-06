@@ -83,6 +83,17 @@ def test_filters_order_roles_and_exact_scope(service_setup: Setup) -> None:
             service.create_payment_method(
                 access=viewer, session=session, data=CashCreate(type="cash")
             )
+        with Session(scenario.engine) as session, pytest.raises(InsufficientLedgerRole):
+            service.update_payment_method(
+                access=viewer,
+                session=session,
+                payment_method_id=card,
+                data=PaymentMethodPatch(active=False),
+            )
+        with Session(scenario.engine) as session, pytest.raises(InsufficientLedgerRole):
+            service.deactivate_payment_method(
+                access=viewer, session=session, payment_method_id=card
+            )
 
 
 @private_failures
@@ -359,12 +370,13 @@ def test_service_does_not_return_before_commit(
 
         def operation() -> bytes:
             with Session(scenario.engine) as session:
-                return service.update_payment_method(
+                result: bytes = service.update_payment_method(
                     access=access,
                     session=session,
                     payment_method_id=key,
                     data=PaymentMethodPatch(nickname="After"),
                 )
+                return result
 
         with (
             monkeypatch.context() as patch,

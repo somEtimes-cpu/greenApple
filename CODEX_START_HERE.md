@@ -113,6 +113,11 @@ For category API changes, read the [PEI-020 category boundary guide](docs/testin
 bounded authorized input and post-commit success are resource-specific proofs.
 PEI-020 adds no category frontend or later-ticket work.
 
+For payment-method changes, read the [PEI-021 boundary guide](docs/testing/payment-methods.md)
+and [ownership/lifecycle ADR](docs/adr/0006-pei-021-ledger-payment-methods.md).
+Payment isolation, optional Cash singleton, commit/cleanup and private-failure
+proofs are resource-specific; provisioning and frontend behavior are unchanged.
+
 For browser session/configuration work, read the [frontend session guide](docs/testing/frontend-auth.md)
 and approved PEI-015 design/plan. Do not bypass the root coordinator or treat
 displayed `/me` memberships as authorization.

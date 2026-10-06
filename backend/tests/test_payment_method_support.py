@@ -72,7 +72,7 @@ def test_creation_witness_receipt_and_exact_cleanup(
     category_http_setup: HTTPSetup,
 ) -> None:
     scenario, pair, client, token_for = category_http_setup
-    original = payment_method_service.uuid4
+    original = getattr(payment_method_service, "uuid4")
     before_hooks = list(client.event_hooks["response"])
     with methods(scenario) as owned:
         independent = owned.commit_method(
@@ -89,7 +89,7 @@ def test_creation_witness_receipt_and_exact_cleanup(
             created = UUID(response.json()["id"])
             ensure(created != independent)
         ensure(set(owned._ids) == {independent, created})
-        ensure(payment_method_service.uuid4 is original)
+        ensure(getattr(payment_method_service, "uuid4") is original)
         ensure(client.event_hooks["response"] == before_hooks)
     with scenario.engine.connect() as observer:
         ensure(
@@ -179,7 +179,8 @@ def test_untrustworthy_success_does_not_adopt_identical_or_foreign_row(
                     def uncorrelated(*args: Any, **kwargs: Any) -> httpx.Response:
                         token = _operation.set(None)
                         try:
-                            return real(*args, **kwargs)
+                            result: httpx.Response = real(*args, **kwargs)
+                            return result
                         finally:
                             _operation.reset(token)
 
