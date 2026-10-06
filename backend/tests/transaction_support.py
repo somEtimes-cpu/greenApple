@@ -1,13 +1,28 @@
 """Transaction-local private assertions; no product/runtime responsibilities."""
 
-from collections.abc import Callable
-from dataclasses import dataclass
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass, field
+from datetime import date, datetime
+from decimal import Decimal
 from functools import wraps
 from typing import Any
+from uuid import UUID, uuid4
 
-from sqlalchemy import Engine, select
+from sqlalchemy import Engine, delete, insert, select
+from tenant_support import TenantScenario
 
-from app.models import Transaction
+from app.models import (
+    Category,
+    Ledger,
+    LedgerMembership,
+    PaymentMethod,
+    Transaction,
+    TransactionDirection,
+    TransactionKind,
+    TransactionStatus,
+    User,
+)
 
 
 class PrivateTransactionFailure(AssertionError):
@@ -52,3 +67,90 @@ def snapshot_transactions(engine: Engine) -> TransactionSnapshot:
 
 def unchanged(engine: Engine, before: TransactionSnapshot) -> None:
     ensure(snapshot_transactions(engine) == before)
+
+
+def snapshot_database(
+    engine: Engine, *, include_transactions: bool = True
+) -> TransactionSnapshot:
+    models = (User, Ledger, LedgerMembership, Category, PaymentMethod)
+    with engine.connect() as connection:
+        rows = [
+            list(
+                connection.execute(select(model).order_by(*model.__table__.primary_key))
+            )
+            for model in models
+        ]
+        if include_transactions:
+            rows.append(
+                list(connection.execute(select(Transaction).order_by(Transaction.id)))
+            )
+        return TransactionSnapshot(rows)
+
+
+@dataclass(repr=False)
+class Transactions:
+    scenario: TenantScenario
+    _ids: list[UUID] = field(default_factory=list)
+
+    def __repr__(self) -> str:
+        return "<exact owned transaction setup>"
+
+    def commit_transaction(
+        self,
+        *,
+        ledger_id: UUID,
+        created_by_user_id: UUID,
+        direction: TransactionDirection,
+        transaction_kind: TransactionKind,
+        amount: Decimal,
+        currency: str,
+        occurred_on: date,
+        payment_method_id: UUID | None = None,
+        status: TransactionStatus = TransactionStatus.CONFIRMED,
+        occurred_at: datetime | None = None,
+        merchant_display_name: str | None = None,
+        source_name: str | None = None,
+        notes: str | None = None,
+    ) -> UUID:
+        self.scenario._require_setup_finished()
+        if (
+            ledger_id not in self.scenario._ledgers
+            or created_by_user_id not in self.scenario._users
+        ):
+            raise ValueError("Transaction setup requires owned ledger and creator")
+        key = uuid4()
+        with self.scenario.engine.begin() as connection:
+            connection.execute(
+                insert(Transaction).values(
+                    id=key,
+                    ledger_id=ledger_id,
+                    created_by_user_id=created_by_user_id,
+                    direction=direction,
+                    transaction_kind=transaction_kind,
+                    amount=amount,
+                    currency=currency,
+                    occurred_on=occurred_on,
+                    payment_method_id=payment_method_id,
+                    status=status,
+                    occurred_at=occurred_at,
+                    merchant_display_name=merchant_display_name,
+                    source_name=source_name,
+                    notes=notes,
+                )
+            )
+        self._ids.append(key)
+        return key
+
+    def cleanup(self) -> None:
+        with self.scenario.engine.begin() as connection:
+            connection.execute(delete(Transaction).where(Transaction.id.in_(self._ids)))
+        self._ids.clear()
+
+
+@contextmanager
+def transactions(scenario: TenantScenario) -> Iterator[Transactions]:
+    owned = Transactions(scenario)
+    try:
+        yield owned
+    finally:
+        owned.cleanup()
