@@ -235,8 +235,9 @@ Implementation authorized against exact accepted PEI-021
 excluded. Schema-only execution follows the [approved design](docs/superpowers/specs/2026-10-06-pei-022-transaction-schema-design.md)
 and [plan](docs/superpowers/plans/2026-10-06-pei-022-transaction-schema.md).
 See [ADR-0007](docs/adr/0007-pei-022-transaction-schema.md) and
-[author guide](docs/testing/transactions.md). Implementation validation and
-independent review are required; this does not declare user acceptance.
+[author guide](docs/testing/transactions.md). Implementation is validated; see
+[sanitized evidence](docs/validation/pei-022.md). Independent review and user
+acceptance remain required; no PEI-023+ work has begun.
 
 Acceptance:
 - Decimal money;
