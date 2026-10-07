@@ -160,3 +160,7 @@ Index(
     Transaction.ledger_id,
     Transaction.payment_method_id,
 )
+
+Index(
+    "ux_transactions_ledger_id_id", Transaction.ledger_id, Transaction.id, unique=True
+)

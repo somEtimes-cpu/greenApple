@@ -51,3 +51,5 @@ Index(
     func.lower(Category.name),
     unique=True,
 )
+
+Index("ux_categories_ledger_id_id", Category.ledger_id, Category.id, unique=True)

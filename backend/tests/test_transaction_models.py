@@ -74,6 +74,7 @@ def test_exact_metadata_and_route_inventory() -> None:
     assert {i.name for i in table.indexes} == {
         "ix_transactions_ledger_occurred_on_id",
         "ix_transactions_ledger_payment_method",
+        "ux_transactions_ledger_id_id",
     }
     assert set(Base.metadata.tables) == {
         "users",
@@ -82,6 +83,7 @@ def test_exact_metadata_and_route_inventory() -> None:
         "categories",
         "payment_methods",
         "transactions",
+        "transaction_allocations",
     }
     paths = create_app().openapi()["paths"]
     assert {path: set(methods) for path, methods in paths.items()} == {

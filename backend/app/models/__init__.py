@@ -7,6 +7,7 @@ from app.models.transaction import (
     TransactionKind,
     TransactionStatus,
 )
+from app.models.transaction_allocation import AllocationSource, TransactionAllocation
 
 __all__ = [
     "Category",
@@ -18,4 +19,6 @@ __all__ = [
     "TransactionDirection",
     "TransactionKind",
     "TransactionStatus",
+    "AllocationSource",
+    "TransactionAllocation",
 ]
