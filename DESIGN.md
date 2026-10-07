@@ -862,6 +862,7 @@ Use `TransactionAllocation`.
 ```text
 TransactionAllocation
 - id
+- ledger_id
 - transaction_id
 - category_id
 - amount
@@ -869,6 +870,7 @@ TransactionAllocation
 - confidence
 - user_confirmed
 - created_at
+- updated_at
 ```
 
 Possible `source`:
@@ -878,8 +880,13 @@ model
 user
 learned_rule
 item_rollup
-default_unknown
+default_unclassified
 ```
+
+The concrete V1 ledger-owned allocation boundary, positive-row/zero-empty-set
+rule and caller-owned exact replacement contract are recorded in
+[ADR-0008](docs/adr/0008-pei-023-transaction-allocation.md). This does not establish
+future transaction HTTP behavior or backfill existing facts.
 
 ---
 

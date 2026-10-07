@@ -59,6 +59,12 @@ def retain_after_commit(
     )
 
 
+def assert_acquisition_order(
+    traces: list[list[UUID]], expected: tuple[UUID, ...]
+) -> None:
+    ensure(all(tuple(trace) == expected for trace in traces))
+
+
 def replacement_worker(
     setup: AllocationSetup,
     access: LedgerAccess,
@@ -370,7 +376,7 @@ def test_category_locks_follow_uuid_order_for_opposite_inputs(
             release.set()
             for future in futures:
                 future.result(timeout=12)
-    ensure(all(tuple(trace) == expected for trace in traces))
+    assert_acquisition_order(traces, expected)
     for target in (setup.parents["a"], second):
         ensure(
             aggregate(replace(setup, parents={"a": target}))
@@ -424,7 +430,6 @@ def test_category_deactivation_and_selection_serialize(
         futures: list[Future[Any]] = []
         try:
             configure_owner(holder)
-            holder_pid = holder.scalar(text("SELECT pg_backend_pid()"))
             if order == "deactivate_first":
                 writer = pool.submit(setup.client.delete, url, headers=headers)
                 futures.append(writer)
@@ -451,22 +456,59 @@ def test_category_deactivation_and_selection_serialize(
                 )
                 ensure(aggregate(setup) == (Decimal("682.1723"), Decimal(0), 0))
             else:
-                result = replace_allocations_in_transaction(
-                    access=access,
-                    connection=holder,
-                    transaction_id=setup.parents["a"],
-                    allocations=desired(setup, "682.1723"),
-                )
+                category_ready = Event()
+                selection_pids = []
+
+                def select_before_dml() -> None:
+                    def gate(
+                        conn: Connection,
+                        cursor: Any,
+                        statement: str,
+                        parameters: Any,
+                        context: Any,
+                        many: bool,
+                    ) -> None:
+                        # Before child INSERT and its implicit FK KEY SHARE:
+                        # that lock cannot mask missing selection SHARE.
+                        if "FROM categories" in statement:
+                            category_ready.set()
+                            ensure(release.wait(3))
+
+                    with setup.scenario.engine.begin() as connection:
+                        configure_owner(connection)
+                        selection_pids.append(
+                            connection.scalar(text("SELECT pg_backend_pid()"))
+                        )
+                        event.listen(connection, "after_cursor_execute", gate)
+                        try:
+                            result = replace_allocations_in_transaction(
+                                access=access,
+                                connection=connection,
+                                transaction_id=setup.parents["a"],
+                                allocations=desired(setup, "682.1723"),
+                            )
+                        finally:
+                            event.remove(connection, "after_cursor_execute", gate)
+                    retain_after_commit(setup, result, set())
+
+                staged_selection = pool.submit(select_before_dml)
+                futures.append(staged_selection)
+                ensure(category_ready.wait(3))
+                before = snapshot_allocation_database(setup.scenario.engine).rows[-2]
                 writer = pool.submit(setup.client.delete, url, headers=headers)
                 futures.append(writer)
-                ensure(ready.wait(3) and blocked(setup, pids[0], holder_pid, writer))
-                root.commit()
-                retain_after_commit(setup, result, set())
-                before = snapshot_allocation_database(setup.scenario.engine).rows[-2:]
+                ensure(
+                    ready.wait(3) and blocked(setup, pids[0], selection_pids[0], writer)
+                )
+                release.set()
+                staged_selection.result(timeout=12)
                 ensure(writer.result(timeout=12).status_code == 204)
                 ensure(
-                    snapshot_allocation_database(setup.scenario.engine).rows[-2:]
+                    snapshot_allocation_database(setup.scenario.engine).rows[-2]
                     == before
+                )
+                ensure(
+                    aggregate(setup) == (Decimal("682.1723"), Decimal("682.1723"), 1)
                 )
         finally:
             release.set()

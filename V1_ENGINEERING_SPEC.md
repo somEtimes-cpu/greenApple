@@ -543,13 +543,18 @@ transaction_allocations
 - ledger_id UUID FK NOT NULL
 - transaction_id UUID FK NOT NULL
 - category_id UUID FK NOT NULL
-- amount NUMERIC(19,4) NOT NULL CHECK amount >= 0
+- amount NUMERIC(19,4) NOT NULL CHECK amount > 0
 - source VARCHAR(32) NOT NULL
 - confidence NUMERIC(5,4) NULL
 - user_confirmed BOOLEAN NOT NULL DEFAULT false
 - created_at TIMESTAMPTZ NOT NULL
 - updated_at TIMESTAMPTZ NOT NULL
 ```
+
+PEI-023's approved positive/finite row bound, zero-Transaction empty set,
+same-ledger pair FKs and exact caller-owned replacement contract are specified in
+[ADR-0008](docs/adr/0008-pei-023-transaction-allocation.md). Transaction amounts
+remain non-negative; no allocation backfill or automatic remainder is introduced.
 
 The service layer MUST enforce:
 ```text

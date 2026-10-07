@@ -23,7 +23,7 @@ selection and real membership authorization. Do not add those services here.
 Business DATE is authoritative; optional aware instant and row timestamps are
 distinct. No inferred time, date/UTC equality CHECK, automatic updated_at trigger,
 void transition enforcement, reporting or transfer pairing is established.
-Merchant/proposal FKs are staged, not abandoned. Allocations belong to PEI-023.
+Merchant/proposal FKs are staged, not abandoned. The PEI-023 boundary follows below.
 
 The payment FK checks the immediate same-ledger pair, not a global UUID alone.
 Inactive historical references are valid. Referenced parent delete/rekey/ledger
@@ -100,3 +100,76 @@ Focused portable smoke: test_transaction_models.py and test_migrations.py.
 Focused privacy/sensitivity: test_transaction_privacy.py and
 test_transaction_sensitivity.py. See [sanitized evidence](../validation/pei-022.md)
 for actual results, limitations and validated implementation commit.
+
+## PEI-023 allocation owner contract
+
+Read [ADR-0008](../adr/0008-pei-023-transaction-allocation.md) and the
+[approved plan](../superpowers/plans/2026-10-06-pei-023-transaction-allocation.md).
+The single internal entry is `replace_allocations_in_transaction`, accepting a
+fresh real editor-minimum LedgerAccess, one already-active PostgreSQL/psycopg
+Connection, a UUID Transaction key and the complete tuple of AllocationInput.
+There is no standalone committing wrapper or public allocation reader.
+
+The owner sets READ COMMITTED / READ WRITE, UTC, local lock_timeout=5s and local
+statement_timeout=10s before resource SQL. SQLAlchemy logical begin without a real
+driver transaction, autocommit and active savepoints are rejected, not repaired.
+Lock the scoped parent before editing amount/direction. The primitive locks that
+parent before each Category FOR SHARE in ascending UUID order, one query at a time.
+Do not replace this with an unordered IN query or a weaker KEY SHARE lock.
+
+Caller inputs must balance exactly. Zero means an empty set; positive rows never
+encode a zero placeholder. Explicitly supply Unclassified when appropriate; no
+automatic remainder, fallback creation or repair occurs. New/changed selections
+must be active and scope-compatible. An inactive selection survives only if its
+amount, source, confidence and confirmation are exactly unchanged; direction and
+fallback checks remain mandatory. Parent voiding preserves children; future UI
+policy is not inferred from the primitive's status-neutral behavior.
+
+One correct illustrative owner boundary (not an additional production service):
+
+```python
+try:
+    with engine.begin() as connection:
+        connection.exec_driver_sql(
+            "SET TRANSACTION ISOLATION LEVEL READ COMMITTED, READ WRITE"
+        )
+        connection.exec_driver_sql("SET LOCAL TIME ZONE 'UTC'")
+        connection.exec_driver_sql("SET LOCAL lock_timeout='5s'")
+        connection.exec_driver_sql("SET LOCAL statement_timeout='10s'")
+        # Lock/edit the scoped parent here if needed, before Category locks.
+        provisional = replace_allocations_in_transaction(
+            access=fresh_access, connection=connection,
+            transaction_id=target_id, allocations=complete_desired_set,
+        )
+        # Any materialization failure must also escape this block.
+except Exception:
+    # The owner has ended. Map only established error classes; never log
+    # exception objects, parameters, financial locals or credentials.
+    raise
+else:
+    # Only acknowledged commit permits publication/registration of NEW IDs.
+    publish_committed_result(provisional)
+```
+
+Do not catch/suppress validation inside the `with` block: domain failures do not
+necessarily abort PostgreSQL, so preceding valid edits could commit. Do not edit
+amount/direction after validation without another replacement. Provisional rows
+and IDs never confer committed cleanup ownership. If commit acknowledgement is
+lost, preserve the uncertainty and fail closed; do not adopt/delete by reachability.
+
+Allocation-local snapshots retain every field of all seven tables in one
+REPEATABLE READ snapshot. Protected work/cleanup frames finish before fixed pytest
+failures; visible arguments/locals/callspecs have redacted representations or safe
+case labels. Native controls inspect passing names, stdout/stderr, both log buffers,
+long/full --showlocals traces and complete JUnit in owner-only temporary storage.
+Disposable sensitivity requires original green → intended defect detection →
+exact source/catalog restoration → restored green. Its exclusive child-database
+cleanup after an intentionally premature-commit mutation is not an example of
+ordinary provisional-ID adoption.
+
+PEI-024 must establish real HTTP raw-input validation, fresh membership checks,
+scoped aggregate reads in one consistent snapshot, parent/set atomic rollback and
+post-commit publication, API-specific A/B proofs, stale authorization behavior and
+the voided-edit decision. Those obligations remain unimplemented. These internal
+proofs do not establish isolation for future APIs or live Supabase/browser behavior.
+See [sanitized PEI-023 evidence](../validation/pei-023.md) for executed validation.

@@ -248,6 +248,10 @@ Acceptance:
 
 Implement allocation model/service.
 
+Implementation authorized on accepted PEI-022 `10c5c1c`; validation and independent
+review evidence are recorded in [PEI-023 validation](docs/validation/pei-023.md).
+No transaction/allocation HTTP API or PEI-024+ implementation is included.
+
 Acceptance:
 - sum must exactly equal transaction amount;
 - foreign-ledger category rejected.

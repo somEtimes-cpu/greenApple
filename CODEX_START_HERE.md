@@ -128,4 +128,6 @@ outstanding live-provider validation. Do not begin PEI-016+ without authorizatio
 For transaction persistence, read the [PEI-022 schema guide](docs/testing/transactions.md)
 and [ADR-0007](docs/adr/0007-pei-022-transaction-schema.md). Exact typed Decimal writes
 and stored NUMERIC/CHAR behavior are distinct boundaries. Same-ledger FK integrity
-does not prove membership authorization for future APIs. PEI-023+ remains deferred.
+does not prove membership authorization for future APIs. For PEI-023's internal
+allocation primitive, read the caller-owned boundary in the same guide and
+[ADR-0008](docs/adr/0008-pei-023-transaction-allocation.md). PEI-024+ remains deferred.
