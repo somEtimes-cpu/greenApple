@@ -173,3 +173,9 @@ post-commit publication, API-specific A/B proofs, stale authorization behavior a
 the voided-edit decision. Those obligations remain unimplemented. These internal
 proofs do not establish isolation for future APIs or live Supabase/browser behavior.
 See [sanitized PEI-023 evidence](../validation/pei-023.md) for executed validation.
+
+PEI-024 now supplies those concrete aggregate API obligations; read its
+[owner/audit author guide](transaction-api.md) and
+[ADR-0009](../adr/0009-pei-024-transaction-api-audit.md). The preceding PEI-023
+description records that ticket's boundary, not a claim that internal primitive
+tests alone prove HTTP isolation. PEI-025+ remains deferred.

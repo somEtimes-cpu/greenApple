@@ -260,6 +260,14 @@ Acceptance:
 
 Create/list/detail/edit/void.
 
+Implementation prepared from exact accepted PEI-023
+`f9ab5669e89028259b87a8402bc63e0cfef4ba7f`; candidate validation and independent-review
+status are recorded in [PEI-024 validation](docs/validation/pei-024.md), not user
+acceptance. Read [ADR-0009](docs/adr/0009-pei-024-transaction-api-audit.md) and the
+[aggregate API author guide](docs/testing/transaction-api.md). Parent, full
+allocations and required durable audit share one acknowledged resource commit.
+No transaction/allocation UI or PEI-025+ implementation is included.
+
 Acceptance:
 - pagination;
 - ledger scoped;

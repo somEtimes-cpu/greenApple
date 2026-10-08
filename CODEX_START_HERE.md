@@ -130,4 +130,7 @@ and [ADR-0007](docs/adr/0007-pei-022-transaction-schema.md). Exact typed Decimal
 and stored NUMERIC/CHAR behavior are distinct boundaries. Same-ledger FK integrity
 does not prove membership authorization for future APIs. For PEI-023's internal
 allocation primitive, read the caller-owned boundary in the same guide and
-[ADR-0008](docs/adr/0008-pei-023-transaction-allocation.md). PEI-024+ remains deferred.
+[ADR-0008](docs/adr/0008-pei-023-transaction-allocation.md). For the PEI-024 aggregate
+API, read [its owner/audit guide](docs/testing/transaction-api.md) and
+[ADR-0009](docs/adr/0009-pei-024-transaction-api-audit.md). Audit shares the resource
+commit; correlation is never authority. PEI-025+ remains deferred.
