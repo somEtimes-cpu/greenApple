@@ -15,4 +15,5 @@ if not os.environ.get("PEI_TEST_DATABASE_URL"):
 @private_transaction_failures
 def test_real_financial_browser_acceptance(request: pytest.FixtureRequest) -> None:
     with financial_setup(request) as setup:
+        setup.prepare_projects()
         setup.run_browser()

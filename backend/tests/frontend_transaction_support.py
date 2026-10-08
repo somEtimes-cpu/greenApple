@@ -13,10 +13,12 @@ import stat
 import threading
 from collections.abc import Callable, Iterator
 from contextlib import ExitStack, contextmanager
+from datetime import date
+from decimal import Decimal
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import Any
-from uuid import UUID
+from typing import Any, Literal, cast
+from uuid import UUID, uuid4
 
 import anyio
 import httpx
@@ -26,6 +28,7 @@ from _pytest.logging import LogCaptureHandler
 from _pytest.outcomes import Failed
 from acceptance_process import assert_browser_artifacts_private, run_acceptance_command
 from fastapi import FastAPI
+from sqlalchemy import insert, select, update
 from starlette.responses import JSONResponse
 from starlette.types import Message, Receive, Scope, Send
 from transaction_api_support import (
@@ -37,6 +40,14 @@ from transaction_api_support import (
 from transaction_api_support import _prepare as prepare_aggregate
 
 from app.main import create_app
+from app.models import (
+    AuditEvent,
+    Category,
+    Ledger,
+    PaymentMethod,
+    Transaction,
+    TransactionAllocation,
+)
 
 _MUTATION = re.compile(
     r"/api/v1/ledgers/([0-9a-f-]{36})/transactions"
@@ -297,6 +308,405 @@ class FinancialBrowserSetup:
         finally:
             self.aggregate._stack.close()
 
+    def prepare_projects(self) -> None:
+        scenario = self.aggregate.scenario
+        self._project_pairs: dict[str, Any] = {}
+        self._snapshots: dict[str, Any] = {}
+        self._provenance: dict[str, Any] = {}
+        for name in ("desktop-chromium", "mobile-chromium"):
+            pair = scenario.commit_pair(shared_roles=("editor", "viewer"))
+            self._project_pairs[name] = pair
+            assert pair.shared_ledger_id is not None
+            actors: list[dict[str, Any]] = []
+            for label, tenant, title in (
+                ("a", pair.a, "Capture ledger"),
+                ("b", pair.b, "Other capture ledger"),
+            ):
+                token = self.aggregate.token_for(subject=tenant.subject)
+                self.wrapper.actors[f"Bearer {token}"] = tenant.user_id
+                self.private_values.append(token)
+                actors.append(
+                    {
+                        "id": tenant.subject,
+                        "email": "same@example.invalid",
+                        "loginEmail": f"{label}@example.invalid",
+                        "displayName": "Same",
+                        "ledgerId": str(tenant.ledger_id),
+                        "ledgerName": title,
+                        "accessToken": token,
+                        "expiresAt": self.clock // 1000 + 3600,
+                    }
+                )
+            categories: dict[str, dict[str, str]] = {}
+            with self.aggregate.engine.begin() as connection:
+                for ledger, title in (
+                    (pair.a.ledger_id, "Capture ledger"),
+                    (pair.b.ledger_id, "Other capture ledger"),
+                    (pair.shared_ledger_id, "Team ledger"),
+                ):
+                    connection.execute(
+                        update(Ledger).where(Ledger.id == ledger).values(name=title)
+                    )
+                for label, ledger in (
+                    ("a", pair.a.ledger_id),
+                    ("b", pair.b.ledger_id),
+                    ("shared", pair.shared_ledger_id),
+                ):
+                    categories[label] = {
+                        key: str(
+                            scenario.insert_category(
+                                connection,
+                                ledger_id=ledger,
+                                name=title,
+                                direction_scope=cast(
+                                    Literal["outflow", "inflow", "both"], scope
+                                ),
+                                is_system=key == "fallback",
+                            )
+                        )
+                        for key, title, scope in (
+                            ("ordinary", "Ordinary", "both"),
+                            ("outflow", "Outflow only", "outflow"),
+                            ("inflow", "Inflow only", "inflow"),
+                            ("fallback", "Unclassified", "both"),
+                            ("historical", "Historical", "both"),
+                        )
+                    }
+            methods = {
+                "cash": str(
+                    self.aggregate.payments.commit_method(
+                        ledger_id=pair.a.ledger_id, type="cash"
+                    )
+                ),
+                "card": str(
+                    self.aggregate.payments.commit_method(
+                        ledger_id=pair.a.ledger_id,
+                        type="card",
+                        nickname="Everyday",
+                        network="visa",
+                        last_four="1234",
+                    )
+                ),
+                "historical": str(
+                    self.aggregate.payments.commit_method(
+                        ledger_id=pair.a.ledger_id,
+                        type="card",
+                        nickname="Historical",
+                        last_four="5678",
+                    )
+                ),
+                "shared": str(
+                    self.aggregate.payments.commit_method(
+                        ledger_id=pair.shared_ledger_id, type="cash"
+                    )
+                ),
+            }
+            project: dict[str, Any] = {
+                "actors": actors,
+                "categories": categories,
+                "methods": methods,
+                "records": {},
+                "shared": str(pair.shared_ledger_id),
+            }
+            self.projects[name] = project
+
+            def seed(actor: int = 0, **overrides: Any) -> UUID:
+                payload = {
+                    "direction": "outflow",
+                    "transaction_kind": "purchase",
+                    "amount": "1.0000",
+                    "currency": "USD",
+                    "occurred_on": "2000-01-01",
+                    "merchant_display_name": "Seed history",
+                    "allocations": [
+                        {
+                            "category_id": categories["a" if actor == 0 else "b"][
+                                "ordinary"
+                            ],
+                            "amount": "1.0000",
+                        }
+                    ],
+                    **overrides,
+                }
+                response = self.call(
+                    "POST",
+                    f"/api/v1/ledgers/{actors[actor]['ledgerId']}/transactions",
+                    token=actors[actor]["accessToken"],
+                    json=payload,
+                )
+                witness = self.wrapper.witnesses[-1]
+                if (
+                    response.status_code != 201
+                    or witness.outcome != "committed"
+                    or witness.target is None
+                ):
+                    raise ValueError("Acknowledged browser fixture creation failed")
+                return witness.target
+
+            for _ in range(51):
+                seed()
+            project["records"]["inactive"] = str(
+                seed(
+                    payment_method_id=methods["historical"],
+                    allocations=[
+                        {
+                            "category_id": categories["a"]["historical"],
+                            "amount": "1.0000",
+                        }
+                    ],
+                )
+            )
+            project["records"]["foreign"] = str(seed(actor=1))
+            self.reconcile()
+            with self.aggregate.engine.begin() as connection:
+                connection.execute(
+                    update(Category)
+                    .where(Category.id == UUID(categories["a"]["historical"]))
+                    .values(is_active=False)
+                )
+                connection.execute(
+                    update(PaymentMethod)
+                    .where(PaymentMethod.id == UUID(methods["historical"]))
+                    .values(active=False)
+                )
+            deficient = self.aggregate.commit_parent(
+                ledger_id=pair.a.ledger_id,
+                created_by_user_id=pair.a.user_id,
+                amount=Decimal("2"),
+                occurred_on=date(2000, 1, 2),
+            )
+            many = self.aggregate.commit_parent(
+                ledger_id=pair.a.ledger_id,
+                created_by_user_id=pair.a.user_id,
+                amount=Decimal("101"),
+                occurred_on=date(2000, 1, 2),
+            )
+            allocation_ids = set()
+            with self.aggregate.engine.begin() as connection:
+                for index in range(101):
+                    category = scenario.insert_category(
+                        connection,
+                        ledger_id=pair.a.ledger_id,
+                        name=f"Legacy category {index:03}",
+                        direction_scope="both",
+                    )
+                    key = uuid4()
+                    connection.execute(
+                        insert(TransactionAllocation).values(
+                            id=key,
+                            ledger_id=pair.a.ledger_id,
+                            transaction_id=many,
+                            category_id=category,
+                            amount=Decimal("1"),
+                            source="model",
+                            confidence=Decimal("0.7500"),
+                            user_confirmed=False,
+                        )
+                    )
+                    allocation_ids.add(key)
+            with self.aggregate.engine.connect() as observer:
+                found = set(
+                    observer.scalars(
+                        select(TransactionAllocation.id).where(
+                            TransactionAllocation.ledger_id == pair.a.ledger_id,
+                            TransactionAllocation.transaction_id == many,
+                        )
+                    )
+                )
+                if found != allocation_ids:
+                    raise ValueError("Independent legacy allocation observation failed")
+            self.aggregate.ownership.allocations.update(allocation_ids)
+            project["records"].update(deficient=str(deficient), many=str(many))
+            self._provenance[name + "-legacy"] = self._allocation_rows(many)
+        self.wrapper.control = self._control
+
+    def _latest(self, name: str) -> UUID:
+        ledger = UUID(self.projects[name]["actors"][0]["ledgerId"])
+        self.reconcile()
+        targets = [
+            w.target
+            for w in self.wrapper.witnesses
+            if w.ledger_id == ledger and w.parents and w.outcome == "committed"
+        ]
+        if not targets or targets[-1] not in self.aggregate.ownership.parents:
+            raise ValueError("No exact owned browser operation")
+        assert targets[-1] is not None
+        return targets[-1]
+
+    def _allocation_rows(self, target: UUID) -> tuple[Any, ...]:
+        with self.aggregate.engine.connect() as observer:
+            return tuple(
+                observer.execute(
+                    select(TransactionAllocation)
+                    .where(TransactionAllocation.transaction_id == target)
+                    .order_by(TransactionAllocation.category_id)
+                )
+            )
+
+    def _control(self, path: str) -> JSONResponse:
+        parts = path.split("/")
+        if len(parts) != 6 or parts[4] not in self.projects:
+            return JSONResponse({"error": "unavailable"}, status_code=404)
+        name, action = parts[4:]
+        project, pair = self.projects[name], self._project_pairs[name]
+        if self.wrapper.active:
+            return JSONResponse({"error": "worker_active"}, status_code=409)
+        result: dict[str, Any] = {}
+        if action == "snapshot":
+            self._snapshots[name] = self.snapshot()
+            result = {"captured": True}
+        elif action == "unchanged":
+            result = {
+                "unchanged": name in self._snapshots
+                and self._snapshots[name] == self.snapshot()
+            }
+        elif action == "observe":
+            self.reconcile()
+            ledger = UUID(project["actors"][0]["ledgerId"])
+            result = {
+                "created": sum(
+                    bool(w.parents)
+                    and w.outcome == "committed"
+                    and w.ledger_id == ledger
+                    for w in self.wrapper.witnesses
+                )
+            }
+        elif action in {"downgrade", "restore", "revoke"}:
+            assert pair.shared_ledger_id is not None
+            if action == "revoke":
+                self.aggregate.scenario.commit_membership_removal(
+                    user_id=pair.a.user_id, ledger_id=pair.shared_ledger_id
+                )
+            else:
+                self.aggregate.scenario.commit_role_change(
+                    user_id=pair.a.user_id,
+                    ledger_id=pair.shared_ledger_id,
+                    role="viewer" if action == "downgrade" else "editor",
+                )
+            result = {"changed": True}
+        elif action == "annotate":
+            target = self._latest(name)
+            with self.aggregate.engine.begin() as connection:
+                connection.execute(
+                    update(TransactionAllocation)
+                    .where(
+                        TransactionAllocation.transaction_id == target,
+                        TransactionAllocation.id.in_(
+                            self.aggregate.ownership.allocations
+                        ),
+                    )
+                    .values(
+                        source="model",
+                        confidence=Decimal("0.7500"),
+                        user_confirmed=False,
+                    )
+                )
+            self._provenance[name] = self._allocation_rows(target)
+            result = {"annotated": True}
+        elif action in {"provenance", "retained-pair"}:
+            current = self._allocation_rows(self._latest(name))
+            before = self._provenance.get(name, ())
+            if action == "retained-pair":
+                ordinary = UUID(project["categories"]["a"]["ordinary"])
+                before = tuple(row for row in before if row.category_id == ordinary)
+                current = tuple(row for row in current if row.category_id == ordinary)
+            result = {"preserved": bool(before) and current == before}
+        elif action == "legacy-provenance":
+            result = {
+                "preserved": self._allocation_rows(UUID(project["records"]["many"]))
+                == self._provenance[name + "-legacy"]
+            }
+        elif action == "journey":
+            target = self._latest(name)
+            with self.aggregate.engine.connect() as observer:
+                row = observer.execute(
+                    select(Transaction).where(Transaction.id == target)
+                ).one()
+                allocations = set(
+                    observer.execute(
+                        select(
+                            TransactionAllocation.category_id,
+                            TransactionAllocation.amount,
+                        ).where(TransactionAllocation.transaction_id == target)
+                    )
+                )
+                events = sorted(
+                    observer.scalars(
+                        select(AuditEvent.event_type).where(
+                            AuditEvent.resource_id == target
+                        )
+                    )
+                )
+            result = {
+                "valid": row.amount == Decimal("0.4000")
+                and row.status == "voided"
+                and row.notes == "Reviewed note"
+                and allocations
+                == {
+                    (UUID(project["categories"]["a"]["ordinary"]), Decimal("0.1000")),
+                    (UUID(project["categories"]["a"]["fallback"]), Decimal("0.3000")),
+                }
+                and events
+                == [
+                    "transaction.created",
+                    "transaction.updated",
+                    "transaction.updated",
+                    "transaction.updated",
+                    "transaction.voided",
+                ]
+            }
+        elif action == "edges":
+            self.reconcile()
+            ledger = UUID(project["actors"][0]["ledgerId"])
+            keys = {
+                w.target
+                for w in self.wrapper.witnesses
+                if w.ledger_id == ledger and w.parents and w.outcome == "committed"
+            }
+            with self.aggregate.engine.connect() as observer:
+                rows = list(
+                    observer.execute(
+                        select(Transaction).where(Transaction.id.in_(keys))
+                    )
+                )
+                zero = [row for row in rows if row.amount == Decimal("0")]
+                zero_allocations = list(
+                    observer.scalars(
+                        select(TransactionAllocation.id).where(
+                            TransactionAllocation.transaction_id.in_(
+                                [row.id for row in zero]
+                            )
+                        )
+                    )
+                )
+            result = {
+                "valid": not zero_allocations
+                and {row.transaction_kind for row in zero}
+                == {
+                    "purchase",
+                    "income",
+                    "refund",
+                    "reimbursement",
+                    "transfer",
+                    "adjustment",
+                }
+                and any(
+                    row.amount == Decimal("999999999999999.9999")
+                    and row.notes is None
+                    and row.occurred_at is None
+                    and row.payment_method_id is None
+                    for row in rows
+                )
+                and any(
+                    row.transaction_kind == "purchase"
+                    and row.payment_method_id == UUID(project["methods"]["cash"])
+                    for row in zero
+                )
+            }
+        else:
+            return JSONResponse({"error": "unavailable"}, status_code=404)
+        return JSONResponse(result, headers={"cache-control": "no-store"})
+
     def run_browser(self) -> None:
         root = Path(__file__).resolve().parents[2]
         fixture = {
@@ -352,7 +762,11 @@ class FinancialBrowserSetup:
                     )
                 for line in output.splitlines():
                     if line.startswith(
-                        ("Browser acceptance:", "browser_acceptance_failed")
+                        (
+                            "Browser acceptance:",
+                            "browser_acceptance_failed",
+                            "browser_runner_failed",
+                        )
                     ):
                         print(line)
                 if result.returncode:
