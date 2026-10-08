@@ -1,0 +1,55 @@
+"use client";
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { useTransactionWorkspace } from "./workspace";
+import { ConfirmDialog } from "./confirm-dialog";
+import { paymentLabel } from "./references";
+import { allocationBalance } from "./money";
+export function TransactionDetailView({ transactionId }: { transactionId: string }) {
+  const { state, loadDetail, voidDetail } = useTransactionWorkspace();
+  const [confirm, setConfirm] = useState(false);
+  const [trigger, setTrigger] = useState<HTMLElement | null>(null);
+  const ledgerId = state.ledger?.id;
+  useEffect(() => { if (state.tag === "ready" && ledgerId) void loadDetail(transactionId); }, [state.tag, ledgerId, transactionId, loadDetail]);
+  if (state.tag !== "ready" || !state.ledger) return <p>Select an available ledger to see this transaction.</p>;
+  const resource = state.detail;
+  if (resource.tag === "failed") return <div role="alert"><p>{resource.error}</p><button type="button" onClick={() => { void loadDetail(transactionId); }}>Review latest saved version</button></div>;
+  if (resource.tag !== "ready") return <p role="status">Loading transaction…</p>;
+  const detail = resource.data;
+  if (detail.id !== transactionId) return <p role="status">Loading transaction…</p>;
+  const method = state.refs.methods.tag === "ready" && state.refs.methods.data.find((row) => row.id === detail.payment_method_id);
+  const balance = allocationBalance(detail.amount, detail.allocations.map((row) => row.amount));
+  const attempt: typeof state.voidAttempt = state.voidAttempt.transactionId === transactionId ? state.voidAttempt : { tag: "idle" };
+  return <section aria-labelledby="detail-heading">
+    <h1 id="detail-heading" tabIndex={-1}>Transaction</h1>
+    <p>{detail.status === "voided" ? "Voided" : "Confirmed"}</p>
+    <dl>
+      <dt>Amount</dt><dd>{detail.currency} {detail.amount}</dd>
+      <dt>Direction</dt><dd>{detail.direction === "outflow" ? "Money out" : "Money in"}</dd>
+      <dt>Kind</dt><dd>{detail.transaction_kind}</dd>
+      <dt>Business date</dt><dd>{detail.occurred_on}</dd>
+      <dt>Exact time (UTC)</dt><dd>{detail.occurred_at ?? "Not recorded"}</dd>
+      <dt>Merchant</dt><dd>{detail.merchant_display_name ?? "Not recorded"}</dd>
+      <dt>Source</dt><dd>{detail.source_name ?? "Not recorded"}</dd>
+      <dt>Payment method (current label)</dt><dd>{detail.payment_method_id === null ? "No payment method recorded" : method ? paymentLabel(method) : "Payment method unavailable"}</dd>
+      <dt>Notes</dt><dd className="transaction-notes">{detail.notes ?? "Not recorded"}</dd>
+    </dl>
+    <h2>Recorded allocations</h2>
+    <p>Category and payment method names are current labels, not historical snapshots.</p>
+    {detail.allocations.length === 0 ? <p>No recorded allocations.</p> : <ul>{detail.allocations.map((row, index) => {
+      const category = state.refs.categories.tag === "ready" && state.refs.categories.data.find((item) => item.id === row.category_id);
+      return <li key={`${row.category_id}-${index}`}><span>{category ? `${category.name}${category.is_active ? "" : " — Inactive"}` : "Category unavailable"}</span> · {detail.currency} {row.amount}</li>;
+    })}</ul>}
+    {balance.tag !== "balanced" && <p>Recorded allocations do not match the total. This saved history needs attention before editing.</p>}
+    {detail.status === "voided" && <p>This transaction remains in history. It cannot be restored or edited through this app.</p>}
+    {!state.readOnly && detail.status === "confirmed" && <>
+      <Link href={`/transactions/${detail.id}/edit`}>Edit transaction</Link>
+      <button type="button" disabled={attempt.tag === "submitting" || attempt.tag === "uncertain"} onClick={(event) => { setTrigger(event.currentTarget); setConfirm(true); }}>Void transaction</button>
+    </>}
+    {attempt.error && <p role="alert">{attempt.error}</p>}
+    {attempt.tag === "uncertain" && <p role="alert">The void outcome is unknown. Read the latest saved version before deciding on another attempt.</p>}
+    <button type="button" disabled={attempt.tag === "submitting"} onClick={() => { void loadDetail(transactionId); }}>Review latest saved version</button>
+    <ConfirmDialog open={confirm} intent="void" returnFocus={trigger} onCancel={() => setConfirm(false)} onConfirm={async () => { await voidDetail(transactionId); setConfirm(false); }} />
+    <Link href="/transactions">Back to history</Link>
+  </section>;
+}

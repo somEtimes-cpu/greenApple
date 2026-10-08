@@ -1,0 +1,41 @@
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { TransactionWorkspaceProvider } from "../../features/transactions/workspace";
+import { TransactionDetailView } from "../../features/transactions/detail";
+import { ApiFailure, type ApiRequest } from "../../lib/api";
+const control = vi.hoisted(() => ({ request: vi.fn(), viewer: false }));
+const id = "00000000-0000-4000-8000-000000000001"; const time = "2026-10-08T00:00:00.123456Z";
+vi.mock("../../app/auth-provider", () => ({ useAuth: () => {
+  const state = { tag: "authenticated", pending: false, me: { user: { id, email: null, display_name: null }, ledgers: [{ id, name: "Ledger", role: control.viewer ? "viewer" : "owner", base_currency: "USD", timezone: "UTC" }] } };
+  return { getSnapshot: () => state, observeState: (observer: (s: unknown) => void) => { observer(state); return () => {}; }, request: control.request, signOut: async () => {} };
+} }));
+const detail = { id, direction: "outflow", transaction_kind: "purchase", amount: "1.0000", currency: "USD", occurred_on: "2026-10-08", occurred_at: time, merchant_display_name: "Merchant", source_name: "Source", payment_method_id: id, status: "confirmed", notes: "<script>synthetic</script>\nTwo lines", allocations: [{ category_id: id, amount: "1.0000" }], created_at: time, updated_at: time };
+const category = { id, name: "Current name", direction_scope: "both", is_system: false, is_active: false, sort_order: 0, created_at: time, updated_at: time };
+beforeEach(() => { control.viewer = false; control.request.mockReset(); control.request.mockImplementation(async (options: ApiRequest<unknown>) => options.path.includes("categories?") ? { categories: [category] } : options.path.includes("payment-methods?") ? { payment_methods: [] } : options.method === "POST" ? { ...detail, status: "voided" } : detail); Object.defineProperty(HTMLDialogElement.prototype, "showModal", { configurable: true, value: function (this: HTMLDialogElement) { this.open = true; } }); Object.defineProperty(HTMLDialogElement.prototype, "close", { configurable: true, value: function (this: HTMLDialogElement) { this.open = false; } }); });
+afterEach(cleanup);
+function mount() { render(<TransactionWorkspaceProvider><TransactionDetailView transactionId={id} /></TransactionWorkspaceProvider>); }
+test("actual Detail preserves instant, both counterparties, notes and historical unavailable references", async () => {
+  mount(); await screen.findByText(time); await act(async () => {});
+  expect(screen.getByText("Merchant", { selector: "dd" }) !== null && screen.getByText("Source", { selector: "dd" }) !== null && screen.getByText("Current name — Inactive") !== null && screen.getByText("Payment method unavailable") !== null && document.querySelector("script") === null && screen.getByText(/Two lines/) !== null).toBe(true);
+});
+test("Cancel-first void is bodyless, latched, preserves values and renders returned voided state", async () => {
+  mount(); fireEvent.click(await screen.findByRole("button", { name: "Void transaction" }));
+  expect(document.activeElement === screen.getByRole("button", { name: "Cancel" })).toBe(true);
+  fireEvent.click(screen.getByRole("dialog").querySelectorAll("button")[1]); await screen.findByText("Voided");
+  const calls = control.request.mock.calls.filter(([options]) => options.method === "POST");
+  expect(calls.length === 1 && !Object.hasOwn(calls[0][0], "json") && screen.queryByRole("link", { name: "Edit transaction" }) === null && screen.getByText("Merchant", { selector: "dd" }) !== null).toBe(true);
+});
+test("uncertain void keeps readable detail and requires explicit latest read before another confirmation", async () => {
+  mount(); fireEvent.click(await screen.findByRole("button", { name: "Void transaction" }));
+  control.request.mockRejectedValueOnce(new ApiFailure("unavailable")); fireEvent.click(screen.getByRole("dialog").querySelectorAll("button")[1]);
+  await screen.findByText(/The void outcome is unknown/); await act(async () => {});
+  expect((screen.getByRole("button", { name: "Void transaction" }) as HTMLButtonElement).disabled && screen.getByText("Merchant", { selector: "dd" }) !== null).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "Review latest saved version" })); await act(async () => {});
+  expect(!(screen.getByRole("button", { name: "Void transaction" }) as HTMLButtonElement).disabled).toBe(true);
+});
+test("viewer can read deficient legacy allocations without edit or void controls", async () => {
+  control.viewer = true; const allocations = Array.from({ length: 101 }, (_, index) => ({ category_id: `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`, amount: "1.0000" }));
+  control.request.mockImplementation(async (options: ApiRequest<unknown>) => options.path.includes("categories?") ? { categories: [] } : options.path.includes("payment-methods?") ? { payment_methods: [] } : { ...detail, allocations });
+  mount(); await screen.findByText(/Recorded allocations do not match/);
+  expect(screen.getAllByText("Category unavailable").length === 101 && screen.queryByRole("button", { name: "Void transaction" }) === null && screen.queryByRole("link", { name: "Edit transaction" }) === null).toBe(true);
+});

@@ -145,3 +145,14 @@ test("history retains only page-start cursors and a successful save resets newes
   await act(async () => { await workspace.saveDraft(); });
   expect(workspace.state.historyPage === 0 && workspace.state.history.tag === "idle").toBe(true);
 });
+test.each([false, true])("late void success/error cannot replace a different route or draft (case %#)", async (failed) => {
+  mount(); await ready(); fill(); const draft = workspace.state.draft;
+  act(() => workspace.setNavigation(`/transactions/${id}`)); await act(async () => { await workspace.loadDetail(id); });
+  const pending = gate<unknown>(); control.request.mockReturnValueOnce(pending.promise); let attempt!: Promise<void>;
+  const before = control.request.mock.calls.length;
+  act(() => { attempt = workspace.voidDetail(id); void workspace.voidDetail(id); });
+  expect(control.request.mock.calls.length === before + 1).toBe(true);
+  act(() => workspace.setNavigation(`/transactions/${other}`)); await act(async () => { await workspace.loadDetail(other); });
+  await act(async () => { if (failed) pending.reject(new ApiFailure("unavailable")); else pending.resolve({ ...detail, status: "voided" }); await attempt; });
+  expect(workspace.state.draft === draft && workspace.state.detail.tag === "ready" && workspace.state.voidAttempt.tag === "uncertain").toBe(true);
+});

@@ -5,7 +5,7 @@ import { useAuth } from "../../app/auth-provider";
 import { ApiFailure } from "../../lib/api";
 import type { AuthState } from "../../lib/auth/session";
 import type { MeResponse } from "../../lib/me";
-import { createTransaction, getTransaction, isDefiniteRejection, listCategories, listPaymentMethods, listTransactions, patchTransaction, transactionError } from "./api";
+import { createTransaction, getTransaction, isDefiniteRejection, listCategories, listPaymentMethods, listTransactions, patchTransaction, transactionError, voidTransaction } from "./api";
 import type { TransactionDetail, TransactionList } from "./contracts";
 import { editDraft, isDirty, newDraft, serializeCreate, serializePatch, type Draft, type DraftErrors, type ReferenceState } from "./draft";
 import { parseDraftMoney } from "./money";
@@ -17,12 +17,13 @@ export type WorkspaceState = {
   tag: "neutral" | "locked" | "ready"; memberships: Ledger[]; ledger: Ledger | null;
   refs: ReferenceState; history: Resource<TransactionList>; detail: Resource<TransactionDetail>;
   draft: Draft | null; save: SaveState; readOnly: boolean; historyPage: number;
+  voidAttempt: { tag: "idle" | "submitting" | "rejected" | "uncertain"; transactionId?: string; error?: string };
 };
 function empty(tag: WorkspaceState["tag"] = "neutral"): WorkspaceState {
-  return { tag, memberships: [], ledger: null, refs: { categories: { tag: "loading" }, methods: { tag: "loading" } }, history: { tag: "idle" }, detail: { tag: "idle" }, draft: null, save: { tag: "editing" }, readOnly: true, historyPage: 0 };
+  return { tag, memberships: [], ledger: null, refs: { categories: { tag: "loading" }, methods: { tag: "loading" } }, history: { tag: "idle" }, detail: { tag: "idle" }, draft: null, save: { tag: "editing" }, readOnly: true, historyPage: 0, voidAttempt: { tag: "idle" } };
 }
 const serverState = empty();
-type Channel = "categories" | "methods" | "history" | "detail" | "save";
+type Channel = "categories" | "methods" | "history" | "detail" | "save" | "void";
 
 function createWorkspace(auth: Pick<ReturnType<typeof useAuth>, "getSnapshot" | "observeState" | "request" | "signOut">) {
   let alive = false;
@@ -55,6 +56,7 @@ function createWorkspace(auth: Pick<ReturnType<typeof useAuth>, "getSnapshot" | 
   }
   function lock(fromResource = false) {
     if (data.save.tag === "submitting") data.save = { ...data.save, tag: "uncertain" };
+    if (data.voidAttempt.tag === "submitting") data.voidAttempt = { ...data.voidAttempt, tag: "uncertain" };
     active = false; resourceLocked ||= fromResource; invalidate();
     data = { ...data, refs: empty().refs, history: { tag: "idle" }, detail: { tag: "idle" } };
     publish();
@@ -158,7 +160,8 @@ function createWorkspace(auth: Pick<ReturnType<typeof useAuth>, "getSnapshot" | 
   function setNavigation(path: string) {
     if (path !== navigation) {
       navigation = path; navigationRevision += 1;
-      for (const channel of ["history", "detail"] as const) { operations.get(channel)?.controller.abort(); operations.delete(channel); }
+      if (data.voidAttempt.tag === "submitting") data.voidAttempt = { ...data.voidAttempt, tag: "uncertain" };
+      for (const channel of ["history", "detail", "void"] as const) { operations.get(channel)?.controller.abort(); operations.delete(channel); }
       data.history = { tag: "idle" }; data.detail = { tag: "idle" }; publish();
     }
   }
@@ -190,9 +193,27 @@ function createWorkspace(auth: Pick<ReturnType<typeof useAuth>, "getSnapshot" | 
       const result = await getTransaction(auth.request, owner.ledgerId, id, owner.controller.signal);
       if (!current(owner, "detail")) return;
       data.detail = { tag: "ready", data: result };
+      if (data.voidAttempt.transactionId === id && data.voidAttempt.tag !== "submitting") data.voidAttempt = { tag: "idle" };
     } catch (error) {
       if (!current(owner, "detail") || resourceFailure(error)) return;
       data.detail = { tag: "failed", error: transactionError(error), retryAt: Date.now() + (error instanceof ApiFailure && error.status === 503 ? error.retryAfter * 1000 : 0) };
+    }
+    publish();
+  }
+  async function voidDetail(id: string) {
+    if (!authorized() || data.readOnly || data.detail.tag !== "ready" || data.detail.data.id !== id || data.detail.data.status !== "confirmed" || data.voidAttempt.tag === "submitting" || (data.voidAttempt.tag === "uncertain" && data.voidAttempt.transactionId === id)) return;
+    const owner = begin("void"); if (!owner) return;
+    const intent = navigationRevision;
+    data.voidAttempt = { tag: "submitting", transactionId: id }; publish();
+    try {
+      const result = await voidTransaction(auth.request, owner.ledgerId, id, owner.controller.signal);
+      if (!current(owner, "void") || intent !== navigationRevision || data.detail.tag !== "ready" || data.detail.data.id !== id) return;
+      data.detail = { tag: "ready", data: result }; data.voidAttempt = { tag: "idle" };
+      pageStarts = [undefined]; data.historyPage = 0; data.history = { tag: "idle" };
+    } catch (error) {
+      if (!current(owner, "void") || intent !== navigationRevision) return;
+      data.voidAttempt = { tag: isDefiniteRejection(error) ? "rejected" : "uncertain", transactionId: id, error: transactionError(error) };
+      if (resourceFailure(error)) return;
     }
     publish();
   }
@@ -240,7 +261,7 @@ function createWorkspace(auth: Pick<ReturnType<typeof useAuth>, "getSnapshot" | 
     getSnapshot: () => snapshot,
     subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
     connect: () => { alive = true; const off = auth.observeState(onAuth); return () => { off(); purge(); alive = false; }; },
-    actions: { selectLedger, beginCreate, beginEdit, updateDraft, discardDraft, setNavigation, saveDraft, loadHistory, nextHistory, previousHistory, loadDetail, refreshCategories, refreshMethods,
+    actions: { selectLedger, beginCreate, beginEdit, updateDraft, discardDraft, setNavigation, saveDraft, loadHistory, nextHistory, previousHistory, loadDetail, voidDetail, refreshCategories, refreshMethods,
       signOut: async () => { purge(); await auth.signOut(); },
     },
   };
