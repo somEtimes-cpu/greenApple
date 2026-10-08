@@ -16,10 +16,10 @@ type SaveState = { tag: "editing" | "submitting" | "succeeded" | "rejected" | "u
 export type WorkspaceState = {
   tag: "neutral" | "locked" | "ready"; memberships: Ledger[]; ledger: Ledger | null;
   refs: ReferenceState; history: Resource<TransactionList>; detail: Resource<TransactionDetail>;
-  draft: Draft | null; save: SaveState; readOnly: boolean;
+  draft: Draft | null; save: SaveState; readOnly: boolean; historyPage: number;
 };
 function empty(tag: WorkspaceState["tag"] = "neutral"): WorkspaceState {
-  return { tag, memberships: [], ledger: null, refs: { categories: { tag: "loading" }, methods: { tag: "loading" } }, history: { tag: "idle" }, detail: { tag: "idle" }, draft: null, save: { tag: "editing" }, readOnly: true };
+  return { tag, memberships: [], ledger: null, refs: { categories: { tag: "loading" }, methods: { tag: "loading" } }, history: { tag: "idle" }, detail: { tag: "idle" }, draft: null, save: { tag: "editing" }, readOnly: true, historyPage: 0 };
 }
 const serverState = empty();
 type Channel = "categories" | "methods" | "history" | "detail" | "save";
@@ -35,6 +35,7 @@ function createWorkspace(auth: Pick<ReturnType<typeof useAuth>, "getSnapshot" | 
   let draftRevision = 0;
   let navigation = "";
   let navigationRevision = 0;
+  let pageStarts: (string | undefined)[] = [undefined];
   let data = empty();
   let snapshot = serverState;
   const listeners = new Set<() => void>();
@@ -50,7 +51,7 @@ function createWorkspace(auth: Pick<ReturnType<typeof useAuth>, "getSnapshot" | 
   }
   function purge() {
     active = false; user = null; invalidate(); draftRevision += 1;
-    data = empty(); resourceLocked = false; verificationSeen = false; publish();
+    data = empty(); pageStarts = [undefined]; resourceLocked = false; verificationSeen = false; publish();
   }
   function lock(fromResource = false) {
     if (data.save.tag === "submitting") data.save = { ...data.save, tag: "uncertain" };
@@ -132,6 +133,7 @@ function createWorkspace(auth: Pick<ReturnType<typeof useAuth>, "getSnapshot" | 
     if (data.ledger?.id === id) return true;
     if (data.draft && (isDirty(data.draft) || data.save.tag === "uncertain" || data.save.tag === "submitting") && !discard) return false;
     invalidate(); draftRevision += 1; data = { ...empty(), memberships: state.me.ledgers, ledger: membership, readOnly: membership.role === "viewer" };
+    pageStarts = [undefined];
     publish(); void refreshCategories(); void refreshMethods(); return true;
   }
   function beginCreate(discard = false): boolean {
@@ -160,18 +162,26 @@ function createWorkspace(auth: Pick<ReturnType<typeof useAuth>, "getSnapshot" | 
       data.history = { tag: "idle" }; data.detail = { tag: "idle" }; publish();
     }
   }
-  async function loadHistory(cursor?: string) {
+  async function readHistory(starts: (string | undefined)[]) {
     const owner = begin("history"); if (!owner) return;
     data.history = { tag: "loading" }; publish();
     try {
-      const result = await listTransactions(auth.request, owner.ledgerId, owner.controller.signal, cursor);
+      const result = await listTransactions(auth.request, owner.ledgerId, owner.controller.signal, starts.at(-1));
       if (!current(owner, "history")) return;
+      pageStarts = starts; data.historyPage = starts.length - 1;
       data.history = { tag: "ready", data: result };
     } catch (error) {
       if (!current(owner, "history") || resourceFailure(error, true)) return;
       data.history = { tag: "failed", error: transactionError(error), retryAt: Date.now() + (error instanceof ApiFailure && error.status === 503 ? error.retryAfter * 1000 : 0) };
     }
     publish();
+  }
+  function loadHistory(cursor?: string) { return readHistory([cursor]); }
+  function nextHistory() {
+    if (data.history.tag === "ready" && data.history.data.next_cursor) return readHistory([...pageStarts, data.history.data.next_cursor]);
+  }
+  function previousHistory() {
+    if (data.history.tag === "ready" && pageStarts.length > 1) return readHistory(pageStarts.slice(0, -1));
   }
   async function loadDetail(id: string) {
     const owner = begin("detail"); if (!owner) return;
@@ -214,6 +224,7 @@ function createWorkspace(auth: Pick<ReturnType<typeof useAuth>, "getSnapshot" | 
       if (!current(owner, "save") || version !== draftRevision || data.draft !== draft) return null;
       const navigate = intent === navigationRevision;
       data.draft = null; draftRevision += 1; data.history = { tag: "idle" };
+      pageStarts = [undefined]; data.historyPage = 0;
       data.save = { tag: navigate ? "succeeded" : "editing" };
       if (navigate) data.detail = { tag: "ready", data: saved };
       publish(); return { detail: saved, navigate };
@@ -229,7 +240,7 @@ function createWorkspace(auth: Pick<ReturnType<typeof useAuth>, "getSnapshot" | 
     getSnapshot: () => snapshot,
     subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
     connect: () => { alive = true; const off = auth.observeState(onAuth); return () => { off(); purge(); alive = false; }; },
-    actions: { selectLedger, beginCreate, beginEdit, updateDraft, discardDraft, setNavigation, saveDraft, loadHistory, loadDetail, refreshCategories, refreshMethods,
+    actions: { selectLedger, beginCreate, beginEdit, updateDraft, discardDraft, setNavigation, saveDraft, loadHistory, nextHistory, previousHistory, loadDetail, refreshCategories, refreshMethods,
       signOut: async () => { purge(); await auth.signOut(); },
     },
   };

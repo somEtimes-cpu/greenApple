@@ -137,3 +137,11 @@ test("fresh balanced active one-row edit starts in Single; inactive history stay
   await act(async () => { await workspace.refreshCategories(); await workspace.beginEdit(id); });
   expect(workspace.state.draft?.mode === "split").toBe(true);
 });
+test("history retains only page-start cursors and a successful save resets newest without injecting a row", async () => {
+  mount(); await ready(); fill();
+  control.request.mockResolvedValueOnce({ transactions: [detail], next_cursor: "page_two" }).mockResolvedValueOnce({ transactions: [detail], next_cursor: "page_three" });
+  await act(async () => { await workspace.loadHistory(); await workspace.nextHistory(); });
+  expect(workspace.state.historyPage === 1 && control.request.mock.calls.at(-1)![0].path.endsWith("cursor=page_two")).toBe(true);
+  await act(async () => { await workspace.saveDraft(); });
+  expect(workspace.state.historyPage === 0 && workspace.state.history.tag === "idle").toBe(true);
+});
