@@ -721,6 +721,7 @@ def test_http_fixed_error_mapping_and_complete_rollback(
         monkeypatch.setattr(service, "_insert_transaction_audit", fail)
     before = snapshot_aggregate_database(setup.engine)
     response = call(setup, "PATCH", key=key, json=desired)
+    ensure(response.status_code == expected[0])
     ensure(
         (response.status_code, response.json()["error"]["code"]) == expected
         and response.json()["error"]["details"] == {}
