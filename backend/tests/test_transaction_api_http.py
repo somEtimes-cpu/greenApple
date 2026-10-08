@@ -19,7 +19,11 @@ from starlette.requests import ClientDisconnect, Request
 from tenant_support import TenantScenario, auth_headers
 from test_payment_method_schema_postgres import owned_database
 from test_transaction_api_writes_postgres import data, services
-from transaction_api_support import AggregateSetup, snapshot_aggregate_database
+from transaction_api_support import (
+    AggregateSetup,
+    CreationWitness,
+    snapshot_aggregate_database,
+)
 from transaction_support import ensure, private_transaction_failures
 
 from alembic import command
@@ -61,6 +65,7 @@ def call(
     actor: str = "a",
     ledger_id: UUID | None = None,
     void: bool = False,
+    witnesses: list[CreationWitness] | None = None,
     **kwargs: Any,
 ) -> Any:
     boundary()
@@ -86,7 +91,28 @@ def call(
                 **kwargs,
             )
         finally:
-            setup.ownership.reconcile(witness)
+            if witnesses is None:
+                setup.ownership.reconcile(witness)
+            else:
+                witnesses.append(witness)
+    if response.status_code == 201:
+        valid = False
+        try:
+            payload = response.json()
+            valid = (
+                witness.target is not None
+                and isinstance(payload, dict)
+                and payload.get("id") == str(witness.target)
+                and response.headers.get("Location")
+                == (
+                    f"/api/v1/ledgers/{witness.ledger_id}/transactions/{witness.target}"
+                )
+            )
+        except (ValueError, TypeError):
+            pass
+        # Receipt assertions follow confirmed-witness reconciliation, never
+        # create ownership. Their failure cannot redirect or lose exact cleanup.
+        ensure(valid)
     return response
 
 
