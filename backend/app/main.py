@@ -37,6 +37,8 @@ from app.provisioning.http import (
     router,
 )
 from app.provisioning.settings import ProvisioningSettings, make_engine
+from app.transaction_http import TransactionHTTPError, transaction_error_response
+from app.transaction_http import router as transaction_router
 
 
 class LivenessResponse(BaseModel):
@@ -107,6 +109,8 @@ def create_app(
         PaymentMethodHTTPError, payment_method_error_response
     )
     application.include_router(payment_method_router)
+    application.add_exception_handler(TransactionHTTPError, transaction_error_response)
+    application.include_router(transaction_router)
     application.add_api_route("/health/live", live, response_model=LivenessResponse)
     return application
 

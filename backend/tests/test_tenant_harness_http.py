@@ -383,6 +383,9 @@ def test_probe_routes_are_instance_local(tenant_client: ClientFactory) -> None:
             "/api/v1/ledgers/{ledger_id}/categories/{category_id}",
             "/api/v1/ledgers/{ledger_id}/payment-methods",
             "/api/v1/ledgers/{ledger_id}/payment-methods/{payment_method_id}",
+            "/api/v1/ledgers/{ledger_id}/transactions",
+            "/api/v1/ledgers/{ledger_id}/transactions/{transaction_id}",
+            "/api/v1/ledgers/{ledger_id}/transactions/{transaction_id}/void",
         }
         assert set(paths["/api/v1/ledgers/{ledger_id}/categories"]) == {"get", "post"}
         assert set(paths["/api/v1/ledgers/{ledger_id}/payment-methods"]) == {
@@ -407,6 +410,9 @@ def test_probe_routes_are_instance_local(tenant_client: ClientFactory) -> None:
             "/api/v1/ledgers/{ledger_id}/categories/{category_id}",
             "/api/v1/ledgers/{ledger_id}/payment-methods",
             "/api/v1/ledgers/{ledger_id}/payment-methods/{payment_method_id}",
+            "/api/v1/ledgers/{ledger_id}/transactions",
+            "/api/v1/ledgers/{ledger_id}/transactions/{transaction_id}",
+            "/api/v1/ledgers/{ledger_id}/transactions/{transaction_id}/void",
         }
 
 
