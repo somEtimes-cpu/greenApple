@@ -6,9 +6,9 @@ const copy = {
   discard: { title: "Discard this draft?", body: "This removes the draft from this tab. A pending save may still finish.", action: "Discard draft" },
   resend: { title: "Save as another transaction?", body: "This may create a duplicate. Save this draft as another transaction?", action: "Save as another transaction" },
 };
-export function ConfirmDialog({ open, intent, onCancel, onConfirm, returnFocus, fallbackFocus }: {
+export function ConfirmDialog({ open, intent, onCancel, onConfirm, returnFocus, fallbackFocus, discardTarget = "draft" }: {
   open: boolean; intent: keyof typeof copy; onCancel: () => void; onConfirm: () => void | Promise<void>;
-  returnFocus?: HTMLElement | null; fallbackFocus?: HTMLElement | null;
+  returnFocus?: HTMLElement | null; fallbackFocus?: HTMLElement | null; discardTarget?: "draft" | "allocations";
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
@@ -16,6 +16,7 @@ export function ConfirmDialog({ open, intent, onCancel, onConfirm, returnFocus, 
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const id = useId();
+  const text = intent === "discard" && discardTarget === "allocations" ? { title: "Discard these allocations?", body: "This removes the current allocation rows. The transaction total stays unchanged.", action: "Discard allocations" } : copy[intent];
   useEffect(() => {
     if (!open) return;
     const element = dialog.current!;
@@ -35,10 +36,10 @@ export function ConfirmDialog({ open, intent, onCancel, onConfirm, returnFocus, 
   }
   return <dialog ref={dialog} aria-labelledby={`${id}-title`} aria-describedby={`${id}-body`} aria-busy={busy}
     onCancel={(event) => { event.preventDefault(); if (!latch.current) onCancel(); }}>
-    <h2 id={`${id}-title`}>{copy[intent].title}</h2>
-    <p id={`${id}-body`}>{copy[intent].body}</p>
+    <h2 id={`${id}-title`}>{text.title}</h2>
+    <p id={`${id}-body`}>{text.body}</p>
     {failed && <p role="alert">Confirmation could not be completed. Review the current state.</p>}
     <button ref={cancel} type="button" disabled={busy} onClick={onCancel}>Cancel</button>
-    <button type="button" disabled={busy} onClick={() => { void confirm(); }}>{copy[intent].action}</button>
+    <button type="button" disabled={busy} onClick={() => { void confirm(); }}>{text.action}</button>
   </dialog>;
 }

@@ -1,0 +1,89 @@
+"use client";
+import { useId, useLayoutEffect, useRef, useState } from "react";
+import { allocationBalance, formatMoneyUnits, parseDraftMoney, parseWireMoney } from "./money";
+import type { Draft, LoadState } from "./draft";
+import { fallbackCategory, type Category } from "./references";
+import { CategorySelector } from "./reference-selectors";
+import { ConfirmDialog } from "./confirm-dialog";
+
+export function describeBalance(draft: Draft): string {
+  const balance = allocationBalance(draft.fields.amount, draft.rows.map((row) => row.amount));
+  if (balance.tag === "incomplete") return "Complete the allocation amounts to calculate the balance.";
+  return balance.tag === "balanced" ? `Balanced — ${draft.fields.currency} ${balance.allocated}` : `${balance.tag === "remaining" ? "Remaining" : "Over allocated by"} ${draft.fields.currency} ${balance.difference}`;
+}
+export function AllocationEditor({ draft, categories, onChange, onRetry, announcement, onAnnounce, disabled = false, error = false }: {
+  draft: Draft; categories: LoadState<Category[]>; onChange: (draft: Draft) => void; onRetry: () => void;
+  announcement: string; onAnnounce: (draft: Draft) => void; disabled?: boolean; error?: boolean;
+}) {
+  const id = useId();
+  const pendingFocus = useRef<string | null>(null);
+  const [confirmation, setConfirmation] = useState<"zero" | "single" | null>(null);
+  const [trigger, setTrigger] = useState<HTMLElement | null>(null);
+  const focusId = (key: string) => `${id}-${key}-category`;
+  useLayoutEffect(() => {
+    if (pendingFocus.current) { document.getElementById(pendingFocus.current)?.focus(); pendingFocus.current = null; }
+  }, [draft.rows]);
+  const fallback = categories.tag === "ready" ? fallbackCategory(categories.data) : null;
+  const total = parseDraftMoney(draft.fields.amount);
+  const balance = allocationBalance(draft.fields.amount, draft.rows.map((row) => row.amount));
+  function change(next: Draft, announce = false) { onChange(next); if (announce) onAnnounce(next); }
+  function assignFallback(full: boolean) {
+    if (!fallback || total.tag !== "valid" || total.units === BigInt("0")) return;
+    if (full) { change({ ...draft, rows: [{ key: draft.rows[0]?.key ?? crypto.randomUUID(), category_id: fallback.id, amount: total.canonical }] }, true); return; }
+    if (balance.tag !== "remaining") return;
+    const existing = draft.rows.find((row) => row.category_id === fallback.id);
+    if (!existing && draft.rows.length >= 100) return;
+    const increment = parseWireMoney(balance.difference)!;
+    const original = existing ? parseDraftMoney(existing.amount) : null;
+    if (existing && original?.tag !== "valid") return;
+    const updated = formatMoneyUnits((original?.tag === "valid" ? original.units : BigInt("0")) + increment);
+    const rows = existing ? draft.rows.map((row) => row === existing ? { ...row, amount: updated } : row) : [...draft.rows, { key: crypto.randomUUID(), category_id: fallback.id, amount: balance.difference }];
+    change({ ...draft, rows }, true);
+  }
+  function confirmDiscard(kind: "zero" | "single", origin: HTMLElement) { setTrigger(origin); setConfirmation(kind); }
+  return <fieldset className="allocation-editor" aria-describedby={`${id}-help`} aria-invalid={error} onBlur={() => onAnnounce(draft)}>
+    <legend>Allocations</legend>
+    <p id={`${id}-help`}>{error ? "Review all allocations. They must exactly equal the total." : "Every positive amount needs complete exact allocations. Unclassified is an explicit choice."}</p>
+    {categories.tag === "failed" && <p>Categories could not be loaded. Your draft is kept. Positive amounts cannot be saved until Categories recover. <button type="button" disabled={disabled} onClick={onRetry}>Retry Categories</button></p>}
+    {categories.tag === "loading" && <p>Loading Categories…</p>}
+    {draft.mode === "single" ? <>
+      <CategorySelector id={focusId("single")} label="One category — full amount" value={draft.rows[0]?.category_id ?? ""} amount={draft.fields.amount} direction={draft.fields.direction} baseline={draft.baseline?.allocations ?? []} load={categories} disabled={disabled} error={error}
+        onChange={(category_id) => { change({ ...draft, rows: [{ key: draft.rows[0]?.key ?? crypto.randomUUID(), category_id, amount: total.tag === "valid" ? total.canonical : "" }] }, true); }} />
+      <p>Full amount: {draft.fields.currency} {total.tag === "valid" ? total.canonical : "Enter an amount"}</p>
+      <button type="button" disabled={disabled} onClick={() => change({ ...draft, mode: "split" }, true)}>Split allocations</button>
+    </> : <>
+      {draft.rows.map((row, index) => {
+        const original = draft.baseline?.allocations.find((item) => item.category_id === row.category_id);
+        const category = categories.tag === "ready" && categories.data.find((item) => item.id === row.category_id);
+        const parsed = parseDraftMoney(row.amount);
+        const retained = category && !category.is_active && original && parsed.tag === "valid" && parsed.units === parseWireMoney(original.amount);
+        return <div className="allocation-row" key={row.key}>
+          <CategorySelector id={focusId(row.key)} label={`Category ${index + 1}`} value={row.category_id} amount={row.amount} direction={draft.fields.direction} baseline={draft.baseline?.allocations ?? []} load={categories} excluded={draft.rows.filter((item) => item !== row).map((item) => item.category_id)} disabled={disabled} error={error}
+            onChange={(category_id) => change({ ...draft, rows: draft.rows.map((item) => item === row ? { ...item, category_id } : item) })} />
+          <label htmlFor={`${id}-${row.key}-amount`}>Allocation amount {index + 1}</label>
+          <input id={`${id}-${row.key}-amount`} type="text" inputMode="decimal" value={row.amount} disabled={disabled} readOnly={!!retained} aria-invalid={error} aria-describedby={`${id}-help`} onChange={(event) => change({ ...draft, rows: draft.rows.map((item) => item === row ? { ...item, amount: event.target.value } : item) })} onBlur={() => { if (parsed.tag === "valid") change({ ...draft, rows: draft.rows.map((item) => item === row ? { ...item, amount: parsed.canonical } : item) }, true); }} />
+          {retained && <p>Inactive — retained amount is locked. Replace or remove this Category to change it.</p>}
+          <button type="button" disabled={disabled} aria-label={`Remove allocation ${index + 1}`} onClick={() => {
+            const rows = draft.rows.filter((item) => item !== row);
+            pendingFocus.current = rows[index] ? focusId(rows[index].key) : rows[index - 1] ? focusId(rows[index - 1].key) : `${id}-add`;
+            change({ ...draft, rows }, true);
+          }}>Remove</button>
+        </div>;
+      })}
+      <button id={`${id}-add`} type="button" disabled={disabled || draft.rows.length >= 100} onClick={() => {
+        const key = crypto.randomUUID(); pendingFocus.current = focusId(key);
+        change({ ...draft, rows: [...draft.rows, { key, category_id: "", amount: "" }] }, true);
+      }}>Add split</button>
+      <button type="button" disabled={disabled} onClick={(event) => draft.rows.length ? confirmDiscard("single", event.currentTarget) : change({ ...draft, mode: "single" }, true)}>One category — full amount</button>
+    </>}
+    <p>Total: {draft.fields.currency} {total.tag === "valid" ? total.canonical : "Enter an amount"}</p>
+    {balance.tag !== "incomplete" && <p>Allocated: {draft.fields.currency} {balance.allocated}</p>}
+    <p>{describeBalance(draft)}</p>
+    <p role="status" aria-live="polite" aria-atomic="true">{announcement}</p>
+    {categories.tag === "ready" && !fallback && <p>Unclassified is unavailable; this ledger needs attention.</p>}
+    {fallback && total.tag === "valid" && total.units > BigInt("0") && (draft.mode === "single" || draft.rows.length === 0) && <button type="button" disabled={disabled} onClick={() => assignFallback(true)}>Assign full amount to Unclassified</button>}
+    {fallback && balance.tag === "remaining" && draft.mode === "split" && draft.rows.length > 0 && <button type="button" disabled={disabled || (draft.rows.length >= 100 && !draft.rows.some((row) => row.category_id === fallback.id))} onClick={() => assignFallback(false)}>Assign remainder to Unclassified</button>}
+    {total.tag === "valid" && total.units === BigInt("0") && draft.rows.length > 0 && <button type="button" disabled={disabled} onClick={(event) => confirmDiscard("zero", event.currentTarget)}>Clear allocations for zero amount</button>}
+    <ConfirmDialog open={confirmation !== null} intent="discard" discardTarget="allocations" returnFocus={trigger} onCancel={() => setConfirmation(null)} onConfirm={() => { change({ ...draft, mode: confirmation === "single" ? "single" : draft.mode, rows: [] }, true); setConfirmation(null); }} />
+  </fieldset>;
+}
