@@ -556,10 +556,10 @@ def observe_mutation(engine: Engine) -> Iterator[CreationWitness]:
 
     with _spy_lock:
         if _allocator_users == 0:
-            _original_allocators["transaction"] = transaction_service.uuid4
-            _original_allocators["allocation"] = allocation_service.uuid4
-            transaction_service.uuid4 = _parent_or_audit_key
-            allocation_service.uuid4 = _child_key
+            _original_allocators["transaction"] = getattr(transaction_service, "uuid4")
+            _original_allocators["allocation"] = getattr(allocation_service, "uuid4")
+            setattr(transaction_service, "uuid4", _parent_or_audit_key)
+            setattr(allocation_service, "uuid4", _child_key)
         _allocator_users += 1
         if engine not in _driver_spies:
             state = _DriverSpy(
@@ -625,8 +625,14 @@ def observe_mutation(engine: Engine) -> Iterator[CreationWitness]:
                 del _driver_spies[engine]
             _allocator_users -= 1
             if _allocator_users == 0:
-                transaction_service.uuid4 = _original_allocators.pop("transaction")
-                allocation_service.uuid4 = _original_allocators.pop("allocation")
+                setattr(
+                    transaction_service,
+                    "uuid4",
+                    _original_allocators.pop("transaction"),
+                )
+                setattr(
+                    allocation_service, "uuid4", _original_allocators.pop("allocation")
+                )
 
 
 @pytest.fixture

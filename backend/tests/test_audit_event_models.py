@@ -1,12 +1,18 @@
+from collections.abc import Callable
 from importlib import import_module
+from typing import cast
 
 from sqlalchemy import JSON, DateTime, String, Uuid
 from sqlalchemy.dialects import postgresql, sqlite
+from sqlalchemy.engine import Dialect
 
 from app.db.base import Base
 
 
 def test_audit_event_metadata() -> None:
+    # SQLAlchemy's dialect constructors are untyped third-party factories.
+    pg = cast(Callable[[], Dialect], postgresql.dialect)()
+    portable = cast(Callable[[], Dialect], sqlite.dialect)()
     assert "audit_events" in Base.metadata.tables, "Audit model must be registered"
     table = import_module("app.models").AuditEvent.__table__
     assert set(table.c.keys()) == {
@@ -44,18 +50,16 @@ def test_audit_event_metadata() -> None:
         and table.c.created_at.type.timezone
     )
     assert (
-        str(table.c.created_at.server_default.arg.compile(dialect=postgresql.dialect()))
+        str(table.c.created_at.server_default.arg.compile(dialect=pg))
         == "statement_timestamp()"
     )
     assert (
-        str(table.c.created_at.server_default.arg.compile(dialect=sqlite.dialect()))
+        str(table.c.created_at.server_default.arg.compile(dialect=portable))
         == "CURRENT_TIMESTAMP"
     )
     assert isinstance(table.c.metadata_json.type, JSON)
     assert table.c.metadata_json.type.none_as_null
-    assert isinstance(
-        table.c.metadata_json.type.dialect_impl(postgresql.dialect()), postgresql.JSONB
-    )
+    assert isinstance(table.c.metadata_json.type.dialect_impl(pg), postgresql.JSONB)
     assert {fk.name for fk in table.foreign_key_constraints} == {
         "fk_audit_events_ledger",
         "fk_audit_events_user",

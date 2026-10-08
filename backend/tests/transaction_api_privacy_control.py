@@ -14,7 +14,7 @@ import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from pathlib import Path
 from threading import RLock
-from typing import Any
+from typing import Any, cast
 from uuid import uuid4
 
 import pytest
@@ -212,7 +212,7 @@ def pytest_runtest_call(item: pytest.Function) -> None:
         result = original_token(**kwargs)
         state.remember(result)
         state.save()
-        return result
+        return cast(str, result)
 
     state.patch.setattr(setup, "token_for", token)
     original_request = setup.client.request

@@ -4,7 +4,7 @@ from datetime import date
 from decimal import Decimal
 from importlib import import_module
 from threading import Event, get_ident
-from typing import Any
+from typing import Any, cast
 from uuid import UUID, uuid4
 
 import pytest
@@ -43,8 +43,9 @@ def reads() -> Any:
 def detail(setup: AggregateSetup, key: UUID, actor: str = "a") -> bytes:
     service, access = reads(), setup.access(actor)
     with Session(setup.engine) as session:
-        return service.get_transaction(
-            access=access, session=session, transaction_id=key
+        return cast(
+            bytes,
+            service.get_transaction(access=access, session=session, transaction_id=key),
         )
 
 
@@ -59,8 +60,11 @@ def listing(
             update={"cursor": decode_cursor(token=token, access=access, query=query)}
         )
     with Session(setup.engine) as session:
-        return json.loads(
-            service.list_transactions(access=access, session=session, query=query)
+        return cast(
+            dict[str, Any],
+            json.loads(
+                service.list_transactions(access=access, session=session, query=query)
+            ),
         )
 
 
@@ -91,8 +95,11 @@ def test_detail_is_one_repeatable_read_snapshot(
     def read() -> bytes:
         reader.append(get_ident())
         with Session(setup.engine) as session:
-            return service.get_transaction(
-                access=access, session=session, transaction_id=old.transaction_id
+            return cast(
+                bytes,
+                service.get_transaction(
+                    access=access, session=session, transaction_id=old.transaction_id
+                ),
             )
 
     with monkeypatch.context() as patch:

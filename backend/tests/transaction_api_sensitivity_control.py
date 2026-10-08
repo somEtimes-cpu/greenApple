@@ -498,7 +498,7 @@ def test_native_detector(
             )
 
         monkeypatch.setattr(setup.ownership, "reconcile_batch", reconciled)
-        original_response = http.Response
+        original_response = getattr(http, "Response")
 
         def receipt(body: bytes, **kwargs: Any) -> Any:
             if kwargs.get("status_code") == 201:
