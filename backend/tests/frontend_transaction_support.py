@@ -12,9 +12,11 @@ import socket
 import stat
 import threading
 from collections.abc import Callable, Iterator
-from contextlib import ExitStack, contextmanager
+from contextlib import ExitStack, contextmanager, redirect_stderr, redirect_stdout
 from datetime import date
 from decimal import Decimal
+from functools import wraps
+from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any, Literal, cast
@@ -25,7 +27,7 @@ import httpx
 import pytest
 import uvicorn
 from _pytest.logging import LogCaptureHandler
-from _pytest.outcomes import Failed
+from _pytest.outcomes import Failed, Skipped
 from acceptance_process import assert_browser_artifacts_private, run_acceptance_command
 from fastapi import FastAPI
 from sqlalchemy import insert, select, update
@@ -53,6 +55,59 @@ _MUTATION = re.compile(
     r"/api/v1/ledgers/([0-9a-f-]{36})/transactions"
     r"(?:/([0-9a-f-]{36})(/void)?)?"
 )
+
+
+def _publish_safe_output(output: StringIO) -> None:
+    for line in output.getvalue().splitlines():
+        if (
+            re.fullmatch(
+                r"Browser acceptance: (?:passed|failed|timedout|interrupted); "
+                r'\{(?:(?:"(?:passed|failed|timedOut|skipped|interrupted)":\d+),?)*\}',
+                line,
+            )
+            or re.fullmatch(
+                r"browser_acceptance_failed(?: at [a-z-]+\.spec\.ts:\d+)? "
+                r"presentation=-?\d+ assertion=(?:failed|ambiguous_locator|"
+                r"scalar_(?:true|false|[0-9]+)_(?:true|false|[0-9]+))",
+                line,
+            )
+            or line == "browser_runner_failed"
+        ):
+            print(line)
+
+
+def private_financial_failures[**P](test: Callable[P, None]) -> Callable[P, None]:
+    @wraps(test)
+    def checked(*args: P.args, **kwargs: P.kwargs) -> None:
+        outcome = "passed"
+        stdout, stderr = StringIO(), StringIO()
+        try:
+            with redirect_stdout(stdout), redirect_stderr(stderr):
+                test(*args, **kwargs)
+        except KeyboardInterrupt:
+            outcome = "interrupted"
+        except SystemExit:
+            outcome = "exit"
+        except Skipped:
+            outcome = "skipped"
+        except (Exception, Failed):
+            outcome = "failed"
+        # Private work/cleanup/capture frames unwind before native reports exist.
+        _publish_safe_output(stdout)
+        _publish_safe_output(stderr)
+        if outcome != "passed":
+            _clear_logs()
+        if outcome == "interrupted":
+            raise KeyboardInterrupt("Private financial test interrupted") from None
+        if outcome == "exit":
+            raise SystemExit(1) from None
+        if outcome == "skipped":
+            pytest.skip("Private financial test skipped")
+        if outcome == "failed":
+            raise AssertionError("Private financial assertion failed") from None
+
+    setattr(checked, "_private_transaction_test", True)
+    return checked
 
 
 class FinancialWrapper:

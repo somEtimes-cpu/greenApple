@@ -3,22 +3,23 @@ from importlib import import_module
 from typing import Any
 
 import pytest
+from frontend_transaction_support import private_financial_failures
 from sqlalchemy import event, select
-from transaction_support import ensure, private_transaction_failures
+from transaction_support import ensure
 
 from app.models import Transaction
 
 pytest_plugins = ["transaction_support", "transaction_api_support"]
 
 
-@private_transaction_failures
+@private_financial_failures
 def test_financial_browser_harness_is_available() -> None:
     ensure(
         hasattr(import_module("frontend_transaction_support"), "FinancialBrowserSetup")
     )
 
 
-@private_transaction_failures
+@private_financial_failures
 def test_real_app_threadpool_commit_is_independently_owned(
     request: pytest.FixtureRequest,
 ) -> None:
@@ -52,7 +53,7 @@ def test_real_app_threadpool_commit_is_independently_owned(
             )
 
 
-@private_transaction_failures
+@private_financial_failures
 def test_rejected_and_unknown_credentials_grant_no_ownership(
     request: pytest.FixtureRequest,
 ) -> None:
@@ -80,7 +81,7 @@ def test_rejected_and_unknown_credentials_grant_no_ownership(
         )
 
 
-@private_transaction_failures
+@private_financial_failures
 def test_response_ids_and_matching_fields_cannot_grant_cleanup_ownership(
     request: pytest.FixtureRequest,
 ) -> None:
@@ -107,7 +108,7 @@ def test_response_ids_and_matching_fields_cannot_grant_cleanup_ownership(
         ensure(len(setup.aggregate.ownership.parents) == 1)
 
 
-@private_transaction_failures
+@private_financial_failures
 def test_held_response_keeps_observation_until_actual_worker_finishes(
     request: pytest.FixtureRequest,
 ) -> None:
@@ -137,7 +138,7 @@ def test_held_response_keeps_observation_until_actual_worker_finishes(
         ensure(len(setup.aggregate.ownership.parents) == 1)
 
 
-@private_transaction_failures
+@private_financial_failures
 def test_actual_rollback_confers_no_cleanup_ownership(
     request: pytest.FixtureRequest,
 ) -> None:
@@ -175,7 +176,7 @@ def test_actual_rollback_confers_no_cleanup_ownership(
         ensure(not setup.aggregate.ownership.parents and setup.snapshot() == before)
 
 
-@private_transaction_failures
+@private_financial_failures
 def test_client_timeout_does_not_release_actual_worker_hooks(
     request: pytest.FixtureRequest,
 ) -> None:
