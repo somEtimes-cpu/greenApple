@@ -20,6 +20,11 @@ def test_aggregate_support_is_available() -> None:
 
 
 @private_transaction_failures
+def test_operation_correlated_commit_witness_is_available() -> None:
+    ensure(hasattr(import_module("transaction_api_support"), "observe_mutation"))
+
+
+@private_transaction_failures
 def test_aggregate_snapshot_retains_all_values_and_redacts(
     request: pytest.FixtureRequest,
 ) -> None:
