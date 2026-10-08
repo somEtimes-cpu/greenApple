@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useEffect } from "react";
 import { useReadCooldown, useTransactionWorkspace } from "./workspace";
 import type { TransactionSummary } from "./contracts";
+import { TransactionHeading } from "./page-heading";
 const kinds = { purchase: "Purchase", income: "Income", refund: "Refund", reimbursement: "Reimbursement", transfer: "Transfer", adjustment: "Adjustment" };
 function counterparty(row: TransactionSummary) { return (row.direction === "outflow" ? row.merchant_display_name : row.source_name) ?? "Not recorded"; }
 export function TransactionHistory() {
@@ -13,7 +14,7 @@ export function TransactionHistory() {
   if (state.tag !== "ready" || !state.ledger) return <p>Select an available ledger to see transactions.</p>;
   const history = state.history;
   return <section aria-labelledby="history-heading">
-    <h1 id="history-heading" tabIndex={-1}>Transactions</h1>
+    <TransactionHeading id="history-heading">Transactions</TransactionHeading>
     {!state.readOnly && <Link href="/transactions/new">New transaction</Link>}
     <p>Pages can change when transactions are added or edited. Refresh to return to the newest page.</p>
     <button type="button" onClick={() => { void loadHistory(); }} disabled={history.tag === "loading" || cooling}>Refresh history</button>

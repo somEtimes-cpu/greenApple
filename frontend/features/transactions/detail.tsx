@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useReadCooldown, useTransactionWorkspace } from "./workspace";
 import { ConfirmDialog } from "./confirm-dialog";
+import { TransactionHeading } from "./page-heading";
 import { paymentLabel } from "./references";
 import { allocationBalance } from "./money";
 export function TransactionDetailView({ transactionId }: { transactionId: string }) {
@@ -22,7 +23,7 @@ export function TransactionDetailView({ transactionId }: { transactionId: string
   const balance = allocationBalance(detail.amount, detail.allocations.map((row) => row.amount));
   const attempt: typeof state.voidAttempt = state.voidAttempt.transactionId === transactionId ? state.voidAttempt : { tag: "idle" };
   return <section aria-labelledby="detail-heading">
-    <h1 id="detail-heading" tabIndex={-1}>Transaction</h1>
+    <TransactionHeading id="detail-heading">Transaction</TransactionHeading>
     <p>{detail.status === "voided" ? "Voided" : "Confirmed"}</p>
     <dl>
       <dt>Amount</dt><dd>{detail.currency} {detail.amount}</dd>

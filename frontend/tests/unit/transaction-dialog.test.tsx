@@ -36,3 +36,13 @@ test("removed trigger returns focus to safe supplied destination", () => {
   const root = render(<ConfirmDialog open intent="discard" onCancel={() => {}} onConfirm={() => {}} returnFocus={trigger} fallbackFocus={fallback} />);
   trigger.remove(); root.unmount(); expect(document.activeElement === fallback).toBe(true); fallback.remove();
 });
+test("removed trigger prefers the page heading over earlier navigation", () => {
+  const main = document.createElement("main");
+  main.innerHTML = '<a href="/transactions">History</a><h1 tabindex="-1">Transaction</h1><button>Void transaction</button>';
+  document.body.append(main);
+  const trigger = main.querySelector("button")!;
+  const root = render(<ConfirmDialog open intent="void" onCancel={() => {}} onConfirm={() => {}} returnFocus={trigger} />);
+  trigger.remove(); root.unmount();
+  expect(document.activeElement === main.querySelector("h1")).toBe(true);
+  main.remove();
+});

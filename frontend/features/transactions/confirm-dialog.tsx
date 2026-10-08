@@ -26,7 +26,7 @@ export function ConfirmDialog({ open, intent, onCancel, onConfirm, returnFocus, 
     element.showModal(); cancel.current?.focus();
     return () => {
       if (element.open) element.close();
-      const target = origin?.isConnected ? origin : fallbackFocus?.isConnected ? fallbackFocus : document.querySelector<HTMLElement>("main h1[tabindex], main button, main a");
+      const target = origin?.isConnected ? origin : fallbackFocus?.isConnected ? fallbackFocus : document.querySelector<HTMLElement>("main h1[tabindex]") ?? document.querySelector<HTMLElement>("main button, main a");
       target?.focus();
     };
   }, [open, returnFocus, fallbackFocus]);

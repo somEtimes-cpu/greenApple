@@ -1,3 +1,4 @@
 import { TransactionForm } from "../../../features/transactions/transaction-form";
+import { TransactionHeading } from "../../../features/transactions/page-heading";
 export const dynamic = "force-dynamic";
-export default function NewPage() { return <><h1 tabIndex={-1}>New transaction</h1><TransactionForm /></>; }
+export default function NewPage() { return <><TransactionHeading>New transaction</TransactionHeading><TransactionForm /></>; }

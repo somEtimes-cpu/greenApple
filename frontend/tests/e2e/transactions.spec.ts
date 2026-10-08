@@ -1,6 +1,35 @@
 import { actor, assertPrivateValuesAbsent, expect, gate, login, me, mockMe, observeErrors, provider, test } from "./auth-support";
 import { cardId, cashId, categoryId, enterPurchase, financialResources, financialValuesAbsentFromPersistence, moreDetails, privateNote, saved, startCapture } from "./transaction-support";
 
+test("route changes focus the page heading once and confirmed void uses that heading", async ({ page, context }) => {
+  const { resources } = await startCapture(page, context);
+  await expect(page.getByRole("heading", { name: "New transaction", exact: true })).toBeFocused();
+  await enterPurchase(page);
+  await page.getByRole("button", { name: "Save transaction", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Transaction", exact: true })).toBeFocused();
+  await page.getByRole("link", { name: "Edit transaction", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Edit transaction", exact: true })).toBeFocused();
+  await page.getByRole("button", { name: "Discard draft", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Transactions", exact: true })).toBeFocused();
+  const refresh = page.getByRole("button", { name: "Refresh history", exact: true });
+  await expect(refresh).toBeEnabled();
+  const reads = resources.reads.history;
+  const pending = gate(); resources.readGate = pending;
+  const navigation = page.getByRole("navigation", { name: "Transactions", exact: true }).getByRole("link", { name: "New transaction", exact: true });
+  try {
+    await refresh.click(); await expect.poll(() => resources.reads.history).toBe(reads + 1);
+    await navigation.focus(); pending.open();
+    await expect(refresh).toBeEnabled();
+    await expect(navigation).toBeFocused();
+  } finally { pending.open(); resources.readGate = undefined; }
+  await page.locator('.history-mobile:visible a, .history-desktop:visible tbody a').first().click();
+  await expect(page.getByRole("heading", { name: "Transaction", exact: true })).toBeFocused();
+  await page.getByRole("button", { name: "Void transaction", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Void transaction", exact: true }).click();
+  await expect(page.getByText("Voided", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Transaction", exact: true })).toBeFocused();
+});
+
 test("purchase create, metadata and split edits, void and retained history work with exact strings", async ({ page, context }) => {
   const { auth, resources } = await startCapture(page, context); const errors = observeErrors(page, () => [...auth.issuedTokens, privateNote]);
   await enterPurchase(page, "0.3000"); await moreDetails(page); await page.getByLabel("Notes (optional)", { exact: true }).fill(privateNote);
