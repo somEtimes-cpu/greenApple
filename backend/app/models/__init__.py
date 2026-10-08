@@ -1,3 +1,4 @@
+from app.models.audit_event import AuditEvent
 from app.models.category import Category
 from app.models.identity import Ledger, LedgerMembership, User
 from app.models.payment_method import PaymentMethod
@@ -10,6 +11,7 @@ from app.models.transaction import (
 from app.models.transaction_allocation import AllocationSource, TransactionAllocation
 
 __all__ = [
+    "AuditEvent",
     "Category",
     "Ledger",
     "LedgerMembership",

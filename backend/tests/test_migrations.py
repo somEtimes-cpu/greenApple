@@ -22,6 +22,7 @@ def test_initial_migration_upgrades_and_downgrades_sqlite(tmp_path: Path) -> Non
             "payment_methods",
             "transactions",
             "transaction_allocations",
+            "audit_events",
         }.issubset(inspect(engine).get_table_names())
         assert any(
             index["column_names"] == ["user_id"]
@@ -36,6 +37,7 @@ def test_initial_migration_upgrades_and_downgrades_sqlite(tmp_path: Path) -> Non
             "payment_methods",
             "transactions",
             "transaction_allocations",
+            "audit_events",
         }.intersection(inspect(engine).get_table_names())
     finally:
         engine.dispose()
