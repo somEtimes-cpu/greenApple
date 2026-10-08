@@ -1,0 +1,44 @@
+"use client";
+import { useEffect, useId, useRef, useState } from "react";
+
+const copy = {
+  void: { title: "Void this transaction?", body: "This keeps the transaction in your history and marks it voided. You cannot restore it through this app.", action: "Void transaction" },
+  discard: { title: "Discard this draft?", body: "This removes the draft from this tab. A pending save may still finish.", action: "Discard draft" },
+  resend: { title: "Save as another transaction?", body: "This may create a duplicate. Save this draft as another transaction?", action: "Save as another transaction" },
+};
+export function ConfirmDialog({ open, intent, onCancel, onConfirm, returnFocus, fallbackFocus }: {
+  open: boolean; intent: keyof typeof copy; onCancel: () => void; onConfirm: () => void | Promise<void>;
+  returnFocus?: HTMLElement | null; fallbackFocus?: HTMLElement | null;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const cancel = useRef<HTMLButtonElement>(null);
+  const latch = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const id = useId();
+  useEffect(() => {
+    if (!open) return;
+    const element = dialog.current!;
+    const origin = returnFocus ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+    element.showModal(); cancel.current?.focus();
+    return () => {
+      if (element.open) element.close();
+      const target = origin?.isConnected ? origin : fallbackFocus?.isConnected ? fallbackFocus : document.querySelector<HTMLElement>("main h1[tabindex], main button, main a");
+      target?.focus();
+    };
+  }, [open, returnFocus, fallbackFocus]);
+  async function confirm() {
+    if (latch.current) return;
+    latch.current = true; setBusy(true); setFailed(false);
+    try { await onConfirm(); } catch { setFailed(true); }
+    finally { latch.current = false; setBusy(false); }
+  }
+  return <dialog ref={dialog} aria-labelledby={`${id}-title`} aria-describedby={`${id}-body`} aria-busy={busy}
+    onCancel={(event) => { event.preventDefault(); if (!latch.current) onCancel(); }}>
+    <h2 id={`${id}-title`}>{copy[intent].title}</h2>
+    <p id={`${id}-body`}>{copy[intent].body}</p>
+    {failed && <p role="alert">Confirmation could not be completed. Review the current state.</p>}
+    <button ref={cancel} type="button" disabled={busy} onClick={onCancel}>Cancel</button>
+    <button type="button" disabled={busy} onClick={() => { void confirm(); }}>{copy[intent].action}</button>
+  </dialog>;
+}
