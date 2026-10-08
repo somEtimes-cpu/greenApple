@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { allocationBalance, formatMoneyUnits, parseDraftMoney, parseWireMoney } from "../../features/transactions/money";
 
 test.each(["", "."])("keeps incomplete input distinct from zero (case %#)", (raw) => {
@@ -33,4 +33,14 @@ test("uses integer arithmetic beyond safe Number range and exact one-unit remain
   expect(allocationBalance("0", []).tag === "balanced").toBe(true);
   expect(allocationBalance("1", ["."]).tag === "incomplete").toBe(true);
   expect(allocationBalance("1", Array.from({ length: 100 }, () => "0.01")).tag === "balanced").toBe(true);
+});
+
+test("missing BigInt never evaluates money with Number or crashes module import", async () => {
+  const exactUnit = parseWireMoney("1.0000")!;
+  vi.stubGlobal("BigInt", undefined); vi.resetModules();
+  try {
+    const unsupported = await import("../../features/transactions/money");
+    expect(unsupported.parseWireMoney("1.0000") === null && unsupported.allocationBalance("1", []).tag === "incomplete").toBe(true);
+    expect(() => unsupported.formatMoneyUnits(exactUnit)).toThrow("money_unsupported");
+  } finally { vi.unstubAllGlobals(); vi.resetModules(); }
 });

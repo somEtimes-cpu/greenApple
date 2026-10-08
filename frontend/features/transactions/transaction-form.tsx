@@ -82,16 +82,19 @@ function ManualForm({ draft }: { draft: Draft }) {
       <p id={`${fieldId(key)}-help`}>{errors[key] ? messages[errors[key]!] : help}</p>
     </div>;
   }
-  async function submit(confirmed = false) {
-    const found = validateDraft(draft, state.refs).errors;
-    setAnnouncement(describeBalance(draft));
+  async function submit(confirmed = false, attempt = workspace.getSnapshot()) {
+    const reviewed = attempt.draft;
+    // Blur normalization can commit before React Hook Form's asynchronous submit callback.
+    if (!reviewed || reviewed.initialFields !== draft.initialFields) return;
+    const found = validateDraft(reviewed, attempt.refs).errors;
+    setAnnouncement(describeBalance(reviewed));
     focusErrors.current = Object.keys(found).length > 0;
     setErrors(found);
     if (focusErrors.current) return;
-    const result = await workspace.saveDraft(confirmed, draft);
+    const result = await workspace.saveDraft(confirmed, reviewed);
     if (result?.navigate) router.push(`/transactions/${result.detail.id}`);
   }
-  return <form aria-label="Manual transaction" noValidate aria-busy={state.save.tag === "submitting"} onSubmit={(event) => { void handleSubmit(() => submit())(event); }}>
+  return <form aria-label="Manual transaction" noValidate aria-busy={state.save.tag === "submitting"} onSubmit={(event) => { const attempt = workspace.getSnapshot(); void handleSubmit(() => submit(false, attempt))(event); }}>
     {Object.keys(errors).length > 0 && <div role="alert" aria-label="Review transaction" tabIndex={-1} ref={summary}>
       <p>Review the transaction before saving.</p>
       <ul>{(Object.entries(errors) as [keyof DraftErrors, string][]).map(([key, code]) => <li key={key}><a href={`#${fieldId(key)}`} onClick={(event) => {

@@ -13,6 +13,7 @@ export function ConfirmDialog({ open, intent, onCancel, onConfirm, returnFocus, 
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
+  const action = useRef<HTMLButtonElement>(null);
   const latch = useRef(false);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -36,11 +37,15 @@ export function ConfirmDialog({ open, intent, onCancel, onConfirm, returnFocus, 
     finally { latch.current = false; setBusy(false); }
   }
   return <dialog ref={dialog} aria-labelledby={`${id}-title`} aria-describedby={`${id}-body`} aria-busy={busy}
-    onCancel={(event) => { event.preventDefault(); if (!latch.current) onCancel(); }}>
+    onCancel={(event) => { event.preventDefault(); if (!latch.current) onCancel(); }} onKeyDown={(event) => {
+      if (event.key !== "Tab") return;
+      event.preventDefault();
+      if (!latch.current) (document.activeElement === cancel.current ? action.current : cancel.current)?.focus();
+    }}>
     <h2 id={`${id}-title`}>{text.title}</h2>
     <p id={`${id}-body`}>{text.body}</p>
     {failed && <p role="alert">Confirmation could not be completed. Review the current state.</p>}
     <button ref={cancel} type="button" disabled={busy} onClick={onCancel}>Cancel</button>
-    <button type="button" disabled={busy} onClick={() => { void confirm(); }}>{text.action}</button>
+    <button ref={action} type="button" disabled={busy} onClick={() => { void confirm(); }}>{text.action}</button>
   </dialog>;
 }

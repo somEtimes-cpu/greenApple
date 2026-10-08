@@ -46,18 +46,18 @@ function SignOut({ action }: { action?: () => Promise<void> }) {
   return <button type="button" className={control} disabled={state.pending} onClick={() => void (action ?? signOut)()}>Sign out</button>;
 }
 
-function OpenLedger({ id, name }: { id: string; name: string }) {
+function OpenLedger({ id, name, destination }: { id: string; name: string; destination: string }) {
   const workspace = useTransactionWorkspace();
   const router = useRouter();
   const [confirm, setConfirm] = useState(false);
   const [trigger, setTrigger] = useState<HTMLElement | null>(null);
   return <><button type="button" onClick={(event) => {
-    if (workspace.selectLedger(id)) router.push("/transactions");
+    if (workspace.selectLedger(id)) router.push(destination);
     else { setTrigger(event.currentTarget); setConfirm(true); }
-  }}>Open ledger: {name}</button><ConfirmDialog open={confirm} intent="discard" returnFocus={trigger} onCancel={() => setConfirm(false)} onConfirm={() => { if (workspace.selectLedger(id, true)) router.push("/transactions"); setConfirm(false); }} /></>;
+  }}>Open ledger: {name}</button><ConfirmDialog open={confirm} intent="discard" returnFocus={trigger} onCancel={() => setConfirm(false)} onConfirm={() => { if (workspace.selectLedger(id, true)) router.push(destination); setConfirm(false); }} /></>;
 }
 
-export function AuthView({ route, children, ledgerActions = false, signOutAction, workspaceLocked = false }: { route: "login" | "app"; children?: ReactNode; ledgerActions?: boolean; signOutAction?: () => Promise<void>; workspaceLocked?: boolean }) {
+export function AuthView({ route, children, ledgerActions = false, signOutAction, workspaceLocked = false, ledgerDestination = "/transactions" }: { route: "login" | "app"; children?: ReactNode; ledgerActions?: boolean; signOutAction?: () => Promise<void>; workspaceLocked?: boolean; ledgerDestination?: string }) {
   const { state, getSnapshot } = useAuth();
   const router = useRouter();
   const replaced = useRef<string | null>(null);
@@ -80,7 +80,7 @@ export function AuthView({ route, children, ledgerActions = false, signOutAction
     {children ?? <ul aria-label="Ledgers" className="space-y-3">
       {state.me.ledgers.map((ledger) => <li key={ledger.id} className="rounded-md border border-gray-300 p-4">
         <h2 className="font-semibold">{ledger.name}</h2><p>{ledger.role} · {ledger.base_currency} · {ledger.timezone}</p>
-        {ledgerActions && <OpenLedger id={ledger.id} name={ledger.name} />}
+        {ledgerActions && <OpenLedger id={ledger.id} name={ledger.name} destination={ledgerDestination} />}
       </li>)}
     </ul>}<SignOut action={signOutAction} />
   </>;

@@ -2,6 +2,7 @@ import "./globals.css";
 
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import { headers } from "next/headers";
 import { AuthProvider } from "./auth-provider";
 import { TransactionWorkspaceProvider } from "../features/transactions/workspace";
 
@@ -12,6 +13,10 @@ export const metadata: Metadata = {
   description: "A personal, evidence-backed financial record.",
 };
 
-export default function RootLayout({ children }: { children: ReactNode }) {
-  return <html lang="en"><body><AuthProvider><TransactionWorkspaceProvider>{children}</TransactionWorkspaceProvider></AuthProvider></body></html>;
+const exactMoneyGuard = `if(typeof BigInt!=="function"){const show=()=>{if(!document.body)return;if(document.body.children.length===1&&document.getElementById("pei-money-unsupported"))return;const main=document.createElement("main");main.id="pei-money-unsupported";const message=document.createElement("p");message.setAttribute("role","alert");message.textContent="This browser does not support exact money entry. Use a browser with BigInt support.";main.append(message);document.body.replaceChildren(main)};new MutationObserver(show).observe(document.documentElement,{childList:true,subtree:true});addEventListener("DOMContentLoaded",show,{once:true});show()}`;
+
+export default async function RootLayout({ children }: { children: ReactNode }) {
+  const nonce = (await headers()).get("x-nonce") ?? "";
+  // Zod also requires BigInt at import time, so this fixed fallback precedes hydration.
+  return <html lang="en"><body><script nonce={nonce} dangerouslySetInnerHTML={{ __html: exactMoneyGuard }} /><AuthProvider><TransactionWorkspaceProvider>{children}</TransactionWorkspaceProvider></AuthProvider></body></html>;
 }

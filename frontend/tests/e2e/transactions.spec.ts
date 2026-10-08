@@ -1,0 +1,256 @@
+import { actor, assertPrivateValuesAbsent, expect, gate, login, me, mockMe, observeErrors, provider, test } from "./auth-support";
+import { cardId, cashId, categoryId, enterPurchase, financialResources, financialValuesAbsentFromPersistence, moreDetails, privateNote, saved, startCapture } from "./transaction-support";
+
+test("purchase create, metadata and split edits, void and retained history work with exact strings", async ({ page, context }) => {
+  const { auth, resources } = await startCapture(page, context); const errors = observeErrors(page, () => [...auth.issuedTokens, privateNote]);
+  await enterPurchase(page, "0.3000"); await moreDetails(page); await page.getByLabel("Notes (optional)", { exact: true }).fill(privateNote);
+  await page.getByRole("button", { name: "Save transaction", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Transaction", exact: true })).toBeVisible();
+  expect(resources.writes.length === 1 && resources.writes[0].json?.amount === "0.3000" && JSON.stringify(resources.writes[0].json?.allocations) === JSON.stringify([{ category_id: categoryId, amount: "0.3000" }])).toBe(true);
+  await page.getByRole("link", { name: "Edit transaction", exact: true }).click(); await moreDetails(page);
+  await page.getByLabel("Notes (optional)", { exact: true }).fill(`${privateNote}-edited`); await page.getByRole("button", { name: "Save transaction", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Transaction", exact: true })).toBeVisible();
+  expect(resources.writes.length === 2 && JSON.stringify(resources.writes[1].json) === JSON.stringify({ notes: `${privateNote}-edited` })).toBe(true);
+  await page.getByRole("link", { name: "Edit transaction", exact: true }).click(); await page.getByRole("button", { name: "Split allocations", exact: true }).click();
+  await page.getByLabel("Allocation amount 1", { exact: true }).fill("0.1");
+  await page.getByRole("button", { name: "Assign remainder to Unclassified", exact: true }).click();
+  await page.getByRole("button", { name: "Save transaction", exact: true }).click(); await expect(page.getByRole("heading", { name: "Transaction", exact: true })).toBeVisible();
+  expect(resources.writes.length === 3 && (resources.writes[2].json?.allocations as unknown[]).length === 2).toBe(true);
+  await page.getByRole("button", { name: "Void transaction", exact: true }).click();
+  await expect(page.getByRole("dialog").getByRole("button", { name: "Cancel", exact: true })).toBeFocused();
+  await page.getByRole("dialog").getByRole("button", { name: "Void transaction", exact: true }).click();
+  await expect(page.getByText("Voided", { exact: true })).toBeVisible();
+  expect(resources.writes.length === 4 && resources.writes[3].json === undefined && resources.records[0].notes === `${privateNote}-edited`).toBe(true);
+  await financialValuesAbsentFromPersistence(page, [privateNote]);
+  await page.getByRole("link", { name: "Back to history", exact: true }).click(); await expect(page.getByText("Voided", { exact: true }).filter({ visible: true })).toBeVisible();
+  expect(resources.bearerCorrect && resources.cookies === 0 && resources.fixedList && errors.page + errors.csp === 0 && !errors.sensitive).toBe(true);
+});
+
+test("maximum exact money, compatible kinds, zero and nullable timestamp are deliberate", async ({ page, context }) => {
+  const { resources } = await startCapture(page, context);
+  await enterPurchase(page, "999999999999999.9999"); await moreDetails(page);
+  await page.getByLabel("Exact time (optional, with UTC offset)", { exact: true }).fill("2026-10-08T07:00:00.123456-05:00");
+  await page.getByLabel("Source (optional)", { exact: true }).fill("Secondary kept");
+  await page.getByLabel("Payment method (optional)", { exact: true }).selectOption(cardId);
+  await page.getByRole("button", { name: "Save transaction", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Transaction", exact: true })).toBeVisible();
+  expect(resources.writes[0].json?.amount === "999999999999999.9999" && resources.writes[0].json?.occurred_at === "2026-10-08T12:00:00.123456Z").toBe(true);
+  await page.getByRole("link", { name: "Edit transaction", exact: true }).click(); await moreDetails(page);
+  await expect(page.getByLabel("Exact time (optional, with UTC offset)", { exact: true })).toHaveValue("2026-10-08T12:00:00.123456Z");
+  await page.getByLabel("Exact time (optional, with UTC offset)", { exact: true }).fill("");
+  await page.getByLabel("Payment method (optional)", { exact: true }).selectOption(cashId);
+  await page.getByRole("button", { name: "Save transaction", exact: true }).click(); await expect(page.getByRole("heading", { name: "Transaction", exact: true })).toBeVisible();
+  expect(resources.writes[1].json?.occurred_at === null && resources.writes[1].json?.payment_method_id === cashId && !Object.hasOwn(resources.writes[1].json!, "allocations")).toBe(true);
+  for (const kind of ["income", "refund", "reimbursement", "transfer", "adjustment"]) {
+    await page.getByRole("navigation", { name: "Transactions", exact: true }).getByRole("link", { name: "New transaction", exact: true }).click();
+    await page.getByLabel("Money in", { exact: true }).check(); await page.getByLabel("Transaction kind", { exact: true }).selectOption(kind);
+    await page.getByLabel("Amount (required)", { exact: true }).fill("0");
+    await page.getByRole("button", { name: "Save transaction", exact: true }).click(); await expect(page.getByRole("heading", { name: "Transaction", exact: true })).toBeVisible();
+    const json = resources.writes.at(-1)!.json!;
+    expect(json.amount === "0.0000" && json.transaction_kind === kind && Array.isArray(json.allocations) && json.allocations.length === 0 && json.payment_method_id === null && json.occurred_at === null).toBe(true);
+  }
+});
+
+test("invalid direction preserves text and linked error summary focuses the right advanced field", async ({ page, context }) => {
+  const { resources } = await startCapture(page, context); await enterPurchase(page);
+  await page.getByLabel("Merchant (optional)", { exact: true }).fill("Merchant kept"); await moreDetails(page);
+  await page.getByLabel("Source (optional)", { exact: true }).fill("Source kept");
+  await page.getByLabel("Exact time (optional, with UTC offset)", { exact: true }).fill("2026-10-08T00:00:00");
+  await page.getByLabel("Money in", { exact: true }).check(); await page.getByRole("button", { name: "Save transaction", exact: true }).click();
+  await expect(page.getByRole("alert", { name: "Review transaction", exact: true })).toBeFocused();
+  expect(resources.writes.length === 0).toBe(true);
+  await page.getByRole("alert", { name: "Review transaction", exact: true }).getByRole("link", { name: /^Exact time:/ }).click();
+  await expect(page.getByLabel("Exact time (optional, with UTC offset)", { exact: true })).toBeFocused();
+  await expect(page.getByLabel("Merchant (optional)", { exact: true })).toHaveValue("Merchant kept"); await expect(page.getByLabel("Source (optional)", { exact: true })).toHaveValue("Source kept");
+  await page.getByLabel("Exact time (optional, with UTC offset)", { exact: true }).fill(""); await page.getByLabel("Transaction kind", { exact: true }).selectOption("income");
+  await page.getByRole("button", { name: "Save transaction", exact: true }).click(); await expect(page.getByRole("heading", { name: "Transaction", exact: true })).toBeVisible();
+});
+
+test("Category initial/refresh failures and optional method failure recover without clearing the draft", async ({ page, context }) => {
+  const auth = await provider(context); await mockMe(context, auth); const resources = await financialResources(context, auth);
+  resources.categoriesStatus = 503; resources.methodsStatus = 503;
+  await page.goto("/login"); await login(page); await expect(page.getByRole("list", { name: "Ledgers" })).toBeVisible();
+  await page.getByRole("button", { name: `Open ledger: ${actor.ledgerName}`, exact: true }).click();
+  await page.getByRole("navigation", { name: "Transactions", exact: true }).getByRole("link", { name: "New transaction", exact: true }).click();
+  await page.getByLabel("Amount (required)", { exact: true }).fill("2"); await moreDetails(page); await page.getByLabel("Notes (optional)", { exact: true }).fill(privateNote);
+  await page.getByRole("button", { name: "Save transaction", exact: true }).click(); await expect(page.getByRole("alert", { name: "Review transaction", exact: true })).toBeVisible(); expect(resources.writes.length === 0).toBe(true);
+  resources.categoriesStatus = 200; resources.methods = [];
+  await expect(page.getByRole("button", { name: "Retry Categories", exact: true })).toBeEnabled(); await page.getByRole("button", { name: "Retry Categories", exact: true }).click();
+  await page.getByLabel("One category — full amount", { exact: true }).selectOption(categoryId);
+  resources.categoriesStatus = 503; await page.getByRole("button", { name: "Refresh Categories", exact: true }).click();
+  await expect(page.getByText(/Categories could not be loaded/)).toBeVisible(); await expect(page.getByLabel("Notes (optional)", { exact: true })).toHaveValue(privateNote);
+  resources.categoriesStatus = 200; resources.methodsStatus = 200;
+  await expect(page.getByRole("button", { name: "Retry Categories", exact: true })).toBeEnabled(); await page.getByRole("button", { name: "Retry Categories", exact: true }).click();
+  await page.getByRole("button", { name: "Retry payment methods", exact: true }).click();
+  await expect(page.getByText("No saved payment methods. You can save without one.", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Save transaction", exact: true }).click(); await expect(page.getByRole("heading", { name: "Transaction", exact: true })).toBeVisible();
+  expect(resources.writes.length === 1 && resources.writes[0].json?.payment_method_id === null).toBe(true);
+});
+
+for (const failure of ["abort", "malformed", "500", "503"]) test(`uncertain create keeps its exact draft across every inspection action (${failure})`, async ({ page, context }) => {
+  const { resources } = await startCapture(page, context); const errors = observeErrors(page, () => [privateNote]);
+  resources.records.push(...Array.from({ length: 55 }, () => saved({ notes: null })));
+  await enterPurchase(page, "2.0001"); await moreDetails(page); await page.getByLabel("Notes (optional)", { exact: true }).fill(privateNote);
+  resources.failure = failure === "abort" ? { abort: true } : failure === "malformed" ? { malformed: true } : { status: Number(failure), code: failure === "503" ? "transaction_unavailable" : "internal_error" };
+  await page.getByRole("button", { name: "Save transaction", exact: true }).click(); await expect(page.getByText(/Saving may have succeeded/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Save transaction", exact: true })).toBeDisabled();
+  await page.getByRole("link", { name: "View history", exact: true }).click(); await page.getByRole("button", { name: "Next page", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Previous page", exact: true })).toBeEnabled();
+  await page.getByRole("button", { name: "Previous page", exact: true }).click(); await page.getByRole("button", { name: "Next page", exact: true }).click();
+  await page.getByRole("button", { name: "Newest page", exact: true }).click(); await page.getByRole("button", { name: "Refresh history", exact: true }).click();
+  const visibleLink = page.locator('.history-mobile:visible a, .history-desktop:visible tbody a').first(); await visibleLink.click();
+  await expect(page.getByRole("heading", { name: "Transaction", exact: true })).toBeVisible(); await page.getByRole("link", { name: "Resume draft", exact: true }).click(); await moreDetails(page);
+  await expect(page.getByLabel("Amount (required)", { exact: true })).toHaveValue("2.0001"); await expect(page.getByLabel("Notes (optional)", { exact: true })).toHaveValue(privateNote);
+  expect(resources.writes.length === 1).toBe(true); await financialValuesAbsentFromPersistence(page, [privateNote, "page_50"]);
+  await page.getByRole("button", { name: "Save as another transaction", exact: true }).click(); const dialog = page.getByRole("dialog"); await expect(dialog.getByRole("button", { name: "Cancel", exact: true })).toBeFocused();
+  await page.keyboard.press("Tab"); await expect(dialog.getByRole("button", { name: "Save as another transaction", exact: true })).toBeFocused();
+  await page.keyboard.press("Tab"); await expect(dialog.getByRole("button", { name: "Cancel", exact: true })).toBeFocused();
+  await page.keyboard.press("Escape"); await expect(page.getByRole("button", { name: "Save as another transaction", exact: true })).toBeFocused(); expect(resources.writes.length === 1).toBe(true);
+  await page.getByRole("button", { name: "Save as another transaction", exact: true }).click(); await dialog.getByRole("button", { name: "Save as another transaction", exact: true }).click(); await expect(page.getByRole("heading", { name: "Transaction", exact: true })).toBeVisible();
+  expect(resources.writes.length === 2 && errors.page + errors.csp === 0 && !errors.sensitive).toBe(true);
+});
+
+test("pending save can finish after navigation without pulling the user back", async ({ page, context }) => {
+  const { resources } = await startCapture(page, context); const pending = gate(); resources.writeGate = pending;
+  try {
+    await enterPurchase(page); await page.getByRole("button", { name: "Save transaction", exact: true }).click(); await expect.poll(() => resources.writes.length).toBe(1);
+    await page.getByRole("navigation", { name: "Transactions", exact: true }).getByRole("link", { name: "History", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Transactions", exact: true })).toBeVisible(); pending.open();
+    await expect(page.getByRole("link", { name: "Resume draft", exact: true })).toHaveCount(0);
+    await expect(page).toHaveURL("/transactions"); expect(resources.writes.length === 1).toBe(true);
+  } finally { pending.open(); }
+});
+
+test("two-tab logout and account replacement purge a pending financial draft before a late response", async ({ page, context }) => {
+  const { auth, backend, resources } = await startCapture(page, context); const other = await context.newPage(); const pending = gate(); resources.writeGate = pending;
+  const replacement = { ...actor, id: "00000000-0000-4000-8000-000000000003", ledgerId: "00000000-0000-4000-8000-000000000004", ledgerName: "Replacement ledger" };
+  try {
+    await enterPurchase(page); await moreDetails(page); await page.getByLabel("Notes (optional)", { exact: true }).fill(privateNote);
+    await page.getByRole("button", { name: "Save transaction", exact: true }).click(); await expect.poll(() => resources.writes.length).toBe(1);
+    await other.goto("/"); await expect(other.getByRole("list", { name: "Ledgers" })).toBeVisible(); await other.getByRole("button", { name: "Sign out", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeEnabled(); await assertPrivateValuesAbsent(page, [privateNote, actor.ledgerName]);
+    auth.who = replacement; backend.who = replacement; await login(other, replacement); await expect(other.getByRole("list", { name: "Ledgers" })).toContainText(replacement.ledgerName);
+    pending.open(); await expect(page.getByRole("list", { name: "Ledgers" })).toContainText(replacement.ledgerName);
+    await assertPrivateValuesAbsent(page, [privateNote, actor.ledgerName]); expect(resources.writes.length === 1).toBe(true);
+  } finally { pending.open(); await other.close(); }
+});
+
+test("direct routes stay neutral, scoped requests use no-store, and only visible history is accessible at all widths", async ({ page, context }) => {
+  await context.addInitScript(() => {
+    const original = window.fetch;
+    const checks = { calls: 0, safe: true };
+    Object.defineProperty(window, "pei025WireChecks", { value: checks });
+    window.fetch = (...args) => {
+      if (String(args[0]).includes("/api/v1/ledgers/")) { checks.calls += 1; checks.safe &&= args[1]?.cache === "no-store" && args[1]?.credentials === "omit" && args[1]?.referrerPolicy === "no-referrer"; }
+      return original(...args);
+    };
+  });
+  const { auth, resources } = await startCapture(page, context); const errors = observeErrors(page, () => [...auth.issuedTokens, privateNote]);
+  resources.records.push(saved({ merchant_display_name: "A".repeat(255), notes: privateNote }));
+  await page.getByRole("navigation", { name: "Transactions", exact: true }).getByRole("link", { name: "History", exact: true }).click();
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  for (const width of [320, 360, 768, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(page.locator(width < 768 ? ".history-mobile" : ".history-desktop")).toBeVisible();
+    expect(await page.getByRole("link", { name: width < 768 ? /2026-10-08 — A/ : "2026-10-08", exact: width >= 768 }).count()).toBe(1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  }
+  const id = resources.records[0].id;
+  for (const path of ["/transactions", "/transactions/new", `/transactions/${id}`, `/transactions/${id}/edit`]) {
+    const response = await page.request.get(path); const html = await response.text(); const policy = response.headers()["content-security-policy"] ?? "";
+    expect(response.status() === 200 && !html.includes(privateNote) && !html.includes(actor.ledgerName) && policy.includes("'nonce-") && !policy.includes("unsafe-eval") && !policy.includes("unsafe-inline")).toBe(true);
+    const rsc = await page.request.get(path, { headers: { RSC: "1" } }); expect(!(await rsc.text()).includes(privateNote)).toBe(true);
+  }
+  expect(await page.evaluate(() => { const checks = (window as unknown as { pei025WireChecks: { calls: number; safe: boolean } }).pei025WireChecks; return checks.calls > 0 && checks.safe; })).toBe(true);
+  await financialValuesAbsentFromPersistence(page, [privateNote, "page_50"]);
+  expect(await page.evaluate(async () => (await caches.keys()).length === 0 && (await indexedDB.databases()).length === 0 && (await navigator.serviceWorker.getRegistrations()).length === 0)).toBe(true);
+  expect(errors.page + errors.csp === 0 && !errors.sensitive).toBe(true);
+});
+
+test("inactive references preserve history and an ordinary complete set works without fallback", async ({ page, context }) => {
+  const { resources } = await startCapture(page, context);
+  await page.getByRole("button", { name: "Discard draft", exact: true }).click(); await expect(page).toHaveURL("/transactions");
+  const record = saved({ payment_method_id: cardId }); resources.records.push(record);
+  resources.categories[0].is_active = false; resources.methods.find((row) => row.id === cardId)!.active = false;
+  await page.getByRole("button", { name: "Refresh history", exact: true }).click(); await page.locator('.history-mobile:visible a, .history-desktop:visible tbody a').first().click();
+  // The current dictionary is explicitly refreshed by a full document entry.
+  await expect(page.getByRole("heading", { name: "Transaction", exact: true })).toBeVisible(); await page.reload(); await expect(page.getByText("Ordinary — Inactive", { exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "Edit transaction", exact: true }).click();
+  await expect(page.getByLabel("Allocation amount 1", { exact: true })).toHaveAttribute("readonly", "");
+  expect(await page.getByLabel("Payment method (optional)", { exact: true }).evaluate((element) => (element as HTMLSelectElement).selectedOptions[0].textContent?.includes("Inactive"))).toBe(true);
+  await moreDetails(page); await page.getByLabel("Notes (optional)", { exact: true }).fill("Metadata only"); await page.getByRole("button", { name: "Save transaction", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Transaction", exact: true })).toBeVisible(); expect(JSON.stringify(resources.writes.at(-1)!.json) === '{"notes":"Metadata only"}').toBe(true);
+  resources.categories[0].is_active = true; resources.categories = resources.categories.filter((row) => !row.is_system);
+  await page.getByRole("navigation", { name: "Transactions", exact: true }).getByRole("link", { name: "New transaction", exact: true }).click(); await page.getByRole("button", { name: "Refresh Categories", exact: true }).click();
+  await expect(page.getByText("Unclassified is unavailable; this ledger needs attention.", { exact: true })).toBeVisible(); await enterPurchase(page);
+  await page.getByRole("button", { name: "Save transaction", exact: true }).click(); await expect(page.getByRole("heading", { name: "Transaction", exact: true })).toBeVisible();
+});
+
+test("viewer deep link requires an explicit ledger choice and cannot open mutations", async ({ page, context }) => {
+  const auth = await provider(context); await mockMe(context, auth); const resources = await financialResources(context, auth); const record = saved(); resources.records.push(record);
+  await context.route("**/api/v1/me", (route) => route.fulfill({ headers: { "cache-control": "no-store" }, json: { ...me(), ledgers: [{ ...me().ledgers[0], role: "viewer" }, { ...me().ledgers[0], id: "00000000-0000-4000-8000-000000000099", name: "Other ledger", role: "owner" }] } }));
+  await page.goto("/login"); await login(page); await expect(page).toHaveURL("/"); await page.goto(`/transactions/${record.id}`); await expect(page.getByRole("list", { name: "Ledgers" })).toBeVisible();
+  expect(resources.reads.detail === 0).toBe(true); await page.getByRole("button", { name: `Open ledger: ${actor.ledgerName}`, exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Transaction", exact: true })).toBeVisible();
+  expect(await page.getByRole("button", { name: "Void transaction", exact: true }).count()).toBe(0); expect(await page.getByRole("link", { name: "Edit transaction", exact: true }).count()).toBe(0);
+  await page.goto(`/transactions/${record.id}/edit`); await page.getByRole("button", { name: `Open ledger: ${actor.ledgerName}`, exact: true }).click(); await expect(page.getByText("This ledger is read-only.", { exact: true })).toBeVisible();
+  await page.goto("/transactions/new"); await page.getByRole("button", { name: `Open ledger: ${actor.ledgerName}`, exact: true }).click(); await expect(page.getByText("This ledger is read-only.", { exact: true })).toBeVisible();
+  expect(resources.writes.length === 0).toBe(true);
+});
+
+test("real SDK rotation preserves the continuously mounted financial draft", async ({ page, context }) => {
+  await page.clock.install(); const { auth, resources } = await startCapture(page, context, Math.floor(Date.now() / 1000) + 180);
+  await enterPurchase(page); await moreDetails(page); await page.getByLabel("Notes (optional)", { exact: true }).fill(privateNote);
+  const form = await page.getByRole("form", { name: "Manual transaction" }).elementHandle(); const oldToken = auth.token;
+  auth.who = { ...actor, expiresAt: Math.floor(Date.now() / 1000) + 3600 };
+  await page.clock.runFor(90_001); await expect.poll(() => auth.calls.refresh > 0 && auth.token !== oldToken).toBe(true);
+  expect(await form!.evaluate((element) => element.isConnected)).toBe(true); await expect(page.getByLabel("Notes (optional)", { exact: true })).toHaveValue(privateNote);
+  expect(resources.writes.length === 0 && auth.calls.login === 1).toBe(true);
+});
+
+test("expired refresh outage hides financial values then restores the same draft after verification", async ({ page, context }) => {
+  await page.clock.install(); const { auth, resources } = await startCapture(page, context, Math.floor(Date.now() / 1000) + 180);
+  await enterPurchase(page); await moreDetails(page); await page.getByLabel("Notes (optional)", { exact: true }).fill(privateNote);
+  auth.refreshStatus = 503; await page.clock.runFor(90_001); await expect.poll(() => auth.calls.refresh > 0).toBe(true);
+  await page.clock.runFor(100_000); await expect(page.getByRole("main").getByRole("alert")).toContainText("Sign-in is temporarily unavailable");
+  await assertPrivateValuesAbsent(page, [privateNote]);
+  auth.refreshStatus = 200; auth.who = { ...actor, expiresAt: Math.floor(Date.now() / 1000) + 3600 };
+  await page.clock.runFor(30_000); await expect(page.getByRole("button", { name: "Retry", exact: true })).toBeEnabled(); await page.getByRole("button", { name: "Retry", exact: true }).click();
+  await moreDetails(page); await expect(page.getByLabel("Notes (optional)", { exact: true })).toHaveValue(privateNote); expect(resources.writes.length === 0 && auth.calls.login === 1).toBe(true);
+});
+
+test("unsupported exact-integer browsers show a fixed message and cannot dispatch financial writes", async ({ page, context }) => {
+  await context.addInitScript(() => { Object.defineProperty(window, "BigInt", { value: undefined }); });
+  const auth = await provider(context); await mockMe(context, auth); const resources = await financialResources(context, auth);
+  await page.goto("/transactions/new"); await expect(page.getByText("This browser does not support exact money entry. Use a browser with BigInt support.", { exact: true })).toBeVisible();
+  expect(resources.writes.length === 0).toBe(true);
+});
+
+test("stale gated history cannot replace a newer same-ledger page or draft", async ({ page, context }) => {
+  const { resources } = await startCapture(page, context); await enterPurchase(page); await moreDetails(page); await page.getByLabel("Notes (optional)", { exact: true }).fill(privateNote);
+  resources.records.push(saved({ merchant_display_name: "Old financial counterparty" })); const old = gate(); resources.readGate = old;
+  try {
+    await page.getByRole("navigation", { name: "Transactions", exact: true }).getByRole("link", { name: "History", exact: true }).click(); await expect.poll(() => resources.reads.history).toBe(2);
+    await page.getByRole("link", { name: "Resume draft", exact: true }).click(); await expect(page.getByRole("form", { name: "Manual transaction" })).toBeVisible();
+    resources.readGate = undefined; resources.records.splice(0, 1, saved({ merchant_display_name: "New financial counterparty" }));
+    await page.getByRole("navigation", { name: "Transactions", exact: true }).getByRole("link", { name: "History", exact: true }).click(); await expect(page.getByText("New financial counterparty", { exact: false }).filter({ visible: true })).toBeVisible();
+    old.open(); expect(await page.getByText("Old financial counterparty", { exact: false }).count()).toBe(0);
+    await page.getByRole("link", { name: "Resume draft", exact: true }).click(); await moreDetails(page); await expect(page.getByLabel("Notes (optional)", { exact: true })).toHaveValue(privateNote); expect(resources.writes.length === 0).toBe(true);
+  } finally { old.open(); }
+});
+
+test("403 preserves a disabled draft, while malicious error text never becomes explanation", async ({ page, context }) => {
+  const { resources } = await startCapture(page, context); const errors = observeErrors(page, () => [privateNote]); await enterPurchase(page); await moreDetails(page); await page.getByLabel("Notes (optional)", { exact: true }).fill(privateNote);
+  resources.failure = { status: 403, code: "insufficient_ledger_role" }; await page.getByRole("button", { name: "Save transaction", exact: true }).click();
+  await expect(page.getByText("This ledger is read-only. Your same-ledger draft is kept for review or deliberate discard.", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Notes (optional)", { exact: true })).toHaveValue(privateNote); await expect(page.getByRole("button", { name: "Save transaction", exact: true })).toBeDisabled();
+  expect(await page.getByText("financial-private-error-sentinel", { exact: false }).count()).toBe(0); expect(resources.writes.length === 1 && resources.records.length === 0 && !errors.sensitive).toBe(true);
+});
+
+for (const outcome of ["resource401", "scope404"]) test(`resource authorization loss closes all private presentation (${outcome})`, async ({ page, context }) => {
+  const { auth, resources } = await startCapture(page, context); await enterPurchase(page); await moreDetails(page); await page.getByLabel("Notes (optional)", { exact: true }).fill(privateNote);
+  if (outcome === "resource401") { resources.failure = { status: 401, code: "invalid_token" }; await page.getByRole("button", { name: "Save transaction", exact: true }).click(); }
+  else { resources.readFailure = { status: 404, code: "not_found" }; await page.getByRole("navigation", { name: "Transactions", exact: true }).getByRole("link", { name: "History", exact: true }).click(); }
+  await expect(page.getByText(/Protected results are hidden/)).toBeVisible(); await assertPrivateValuesAbsent(page, [privateNote, actor.ledgerName, actor.displayName]);
+  expect(auth.calls.refresh === 0).toBe(true); await page.getByRole("button", { name: "Sign out", exact: true }).click(); await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeEnabled();
+});

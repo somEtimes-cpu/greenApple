@@ -291,11 +291,15 @@ function createWorkspace(auth: Pick<ReturnType<typeof useAuth>, "getSnapshot" | 
   };
 }
 const WorkspaceContext = createContext<ReturnType<typeof createWorkspace> | null>(null);
+const subscribeSupport = () => () => {};
+const exactSupport = () => typeof BigInt === "function";
+const serverSupport = () => true;
 export function TransactionWorkspaceProvider({ children }: { children: ReactNode }) {
   const auth = useAuth();
   const [store] = useState(() => createWorkspace(auth));
+  const supported = useSyncExternalStore(subscribeSupport, exactSupport, serverSupport);
   useLayoutEffect(() => store.connect(), [store]);
-  return <WorkspaceContext.Provider value={store}>{children}</WorkspaceContext.Provider>;
+  return <WorkspaceContext.Provider value={store}>{supported ? children : <main><p role="alert">This browser does not support exact money entry. Use a browser with BigInt support.</p><button type="button" onClick={() => { void store.actions.signOut(); }}>Sign out</button></main>}</WorkspaceContext.Provider>;
 }
 export function useTransactionWorkspace() {
   const store = useContext(WorkspaceContext);

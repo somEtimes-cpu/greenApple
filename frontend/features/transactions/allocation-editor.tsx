@@ -81,7 +81,7 @@ export function AllocationEditor({ draft, categories, onChange, onRetry, announc
     <p>Total: {draft.fields.currency} {total.tag === "valid" ? total.canonical : "Enter an amount"}</p>
     {balance.tag !== "incomplete" && <p>Allocated: {draft.fields.currency} {balance.allocated}</p>}
     <p>{describeBalance(draft)}</p>
-    <p role="status" aria-live="polite" aria-atomic="true">{announcement}</p>
+    <p className="sr-only" role="status" aria-live="polite" aria-atomic="true">{announcement}</p>
     {categories.tag === "ready" && !fallback && <p>Unclassified is unavailable; this ledger needs attention.</p>}
     {fallback && total.tag === "valid" && total.units > BigInt("0") && (draft.mode === "single" || draft.rows.length === 0) && <button type="button" disabled={disabled} onClick={() => assignFallback(true)}>Assign full amount to Unclassified</button>}
     {fallback && balance.tag === "remaining" && draft.mode === "split" && draft.rows.length > 0 && <button type="button" disabled={disabled || (draft.rows.length >= 100 && !draft.rows.some((row) => row.category_id === fallback.id))} onClick={() => assignFallback(false)}>Assign remainder to Unclassified</button>}

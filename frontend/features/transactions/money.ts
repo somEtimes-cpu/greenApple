@@ -1,5 +1,5 @@
-const SCALE = BigInt("10000");
-const ZERO = BigInt("0");
+const SCALE = typeof BigInt === "function" ? BigInt("10000") : null;
+const ZERO = typeof BigInt === "function" ? BigInt("0") : null;
 export type DraftMoney =
   | { tag: "incomplete" }
   | { tag: "invalid"; reason: "format" | "range" }
@@ -19,12 +19,14 @@ export function parseDraftMoney(raw: string): DraftMoney {
 }
 
 export function parseWireMoney(raw: string): bigint | null {
+  if (SCALE === null) return null;
   if (raw.length > 20 || /^(?:0|[1-9][0-9]{0,14})\.[0-9]{4}/.exec(raw)?.[0] !== raw) return null;
   const [integer, fraction] = raw.split(".");
   return BigInt(integer) * SCALE + BigInt(fraction);
 }
 
 export function formatMoneyUnits(units: bigint): string {
+  if (SCALE === null || ZERO === null) throw new Error("money_unsupported");
   if (units < ZERO) throw new RangeError("money_magnitude_required");
   return `${units / SCALE}.${(units % SCALE).toString().padStart(4, "0")}`;
 }
@@ -32,6 +34,7 @@ export function formatMoneyUnits(units: bigint): string {
 export function allocationBalance(total: string, amounts: readonly string[]):
   | { tag: "incomplete" }
   | { tag: "remaining" | "over" | "balanced"; allocated: string; difference: string } {
+  if (ZERO === null) return { tag: "incomplete" };
   const parent = parseDraftMoney(total);
   const rows = amounts.map(parseDraftMoney);
   if (parent.tag !== "valid" || rows.some((row) => row.tag !== "valid")) return { tag: "incomplete" };

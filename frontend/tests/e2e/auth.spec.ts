@@ -1,5 +1,8 @@
 import { createServer, type Server } from "node:http";
 import { actor, assertPrivateValuesAbsent, expect, gate, login, mockMe, observeErrors, PASSWORD, persistedCredential, provider, session, test } from "./auth-support";
+import { mockReferences } from "./transaction-support";
+
+test.beforeEach(async ({ context }) => { await mockReferences(context); });
 
 let upstream: Server;
 let sink: Server;
