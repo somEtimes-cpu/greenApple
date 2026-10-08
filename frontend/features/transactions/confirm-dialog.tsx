@@ -5,6 +5,7 @@ const copy = {
   void: { title: "Void this transaction?", body: "This keeps the transaction in your history and marks it voided. You cannot restore it through this app.", action: "Void transaction" },
   discard: { title: "Discard this draft?", body: "This removes the draft from this tab. A pending save may still finish.", action: "Discard draft" },
   resend: { title: "Save as another transaction?", body: "This may create a duplicate. Save this draft as another transaction?", action: "Save as another transaction" },
+  patch: { title: "Save these changes again?", body: "The earlier save may have succeeded. Review the latest saved version. Saving again may overwrite changes from another tab.", action: "Save reviewed changes" },
 };
 export function ConfirmDialog({ open, intent, onCancel, onConfirm, returnFocus, fallbackFocus, discardTarget = "draft" }: {
   open: boolean; intent: keyof typeof copy; onCancel: () => void; onConfirm: () => void | Promise<void>;

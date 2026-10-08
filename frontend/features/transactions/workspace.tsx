@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useAuth } from "../../app/auth-provider";
 import { ApiFailure } from "../../lib/api";
 import type { AuthState } from "../../lib/auth/session";
@@ -12,7 +12,7 @@ import { parseDraftMoney } from "./money";
 
 type Ledger = MeResponse["ledgers"][number];
 type Resource<T> = { tag: "idle" | "loading" } | { tag: "failed"; error: string; retryAt: number } | { tag: "ready"; data: T };
-type SaveState = { tag: "editing" | "submitting" | "succeeded" | "rejected" | "uncertain"; error?: string; errors?: DraftErrors; submitted?: Draft };
+type SaveState = { tag: "editing" | "submitting" | "succeeded" | "rejected" | "uncertain"; error?: string; errors?: DraftErrors; submitted?: Draft; reviewed?: boolean; code?: string };
 export type WorkspaceState = {
   tag: "neutral" | "locked" | "ready"; memberships: Ledger[]; ledger: Ledger | null;
   refs: ReferenceState; history: Resource<TransactionList>; detail: Resource<TransactionDetail>;
@@ -42,7 +42,7 @@ function createWorkspace(auth: Pick<ReturnType<typeof useAuth>, "getSnapshot" | 
   const listeners = new Set<() => void>();
   const operations = new Map<Channel, { sequence: number; controller: AbortController }>();
   function publish() {
-    snapshot = active && !resourceLocked ? { ...data, tag: "ready" } : empty(user ? "locked" : "neutral");
+    snapshot = active && !resourceLocked ? { ...data, tag: "ready" } : empty(user || resourceLocked ? "locked" : "neutral");
     for (const listener of listeners) listener();
   }
   function invalidate() {
@@ -82,7 +82,18 @@ function createWorkspace(auth: Pick<ReturnType<typeof useAuth>, "getSnapshot" | 
     if (error instanceof ApiFailure && error.status === 403) data.readOnly = true;
     return false;
   }
+  function retryAt(error: unknown) {
+    return error instanceof ApiFailure && error.status === 503 ? Date.now() + Math.max(1, Math.min(30, Number.isFinite(error.retryAfter) ? error.retryAfter : 1)) * 1000 : 0;
+  }
+  function writable() {
+    const state = auth.getSnapshot();
+    return authorized() && !data.readOnly && state.tag === "authenticated" && state.me.ledgers.some((ledger) => ledger.id === data.ledger?.id && ledger.role !== "viewer");
+  }
+  function draftVoided() {
+    return data.draft?.baseline && data.detail.tag === "ready" && data.detail.data.id === data.draft.baseline.id && data.detail.data.status === "voided";
+  }
   async function refreshCategories() {
+    if (data.refs.categories.tag === "failed" && Date.now() < (data.refs.categories.retryAt ?? 0)) return;
     const owner = begin("categories"); if (!owner) return;
     data.refs = { ...data.refs, categories: { tag: "loading" } }; publish();
     try {
@@ -91,11 +102,12 @@ function createWorkspace(auth: Pick<ReturnType<typeof useAuth>, "getSnapshot" | 
       data.refs = { ...data.refs, categories: { tag: "ready", data: result.categories } };
     } catch (error) {
       if (!current(owner, "categories") || resourceFailure(error, true)) return;
-      data.refs = { ...data.refs, categories: { tag: "failed" } };
+      data.refs = { ...data.refs, categories: { tag: "failed", retryAt: retryAt(error) } };
     }
     publish();
   }
   async function refreshMethods() {
+    if (data.refs.methods.tag === "failed" && Date.now() < (data.refs.methods.retryAt ?? 0)) return;
     const owner = begin("methods"); if (!owner) return;
     data.refs = { ...data.refs, methods: { tag: "loading" } }; publish();
     try {
@@ -104,7 +116,7 @@ function createWorkspace(auth: Pick<ReturnType<typeof useAuth>, "getSnapshot" | 
       data.refs = { ...data.refs, methods: { tag: "ready", data: result.payment_methods } };
     } catch (error) {
       if (!current(owner, "methods") || resourceFailure(error, true)) return;
-      data.refs = { ...data.refs, methods: { tag: "failed" } };
+      data.refs = { ...data.refs, methods: { tag: "failed", retryAt: retryAt(error) } };
     }
     publish();
   }
@@ -139,7 +151,7 @@ function createWorkspace(auth: Pick<ReturnType<typeof useAuth>, "getSnapshot" | 
     publish(); void refreshCategories(); void refreshMethods(); return true;
   }
   function beginCreate(discard = false): boolean {
-    if (!authorized() || data.readOnly) return false;
+    if (!writable()) return false;
     if (data.draft) {
       if (data.draft.baseline === null) return true;
       if (!discard) return false;
@@ -148,7 +160,7 @@ function createWorkspace(auth: Pick<ReturnType<typeof useAuth>, "getSnapshot" | 
     data.draft = newDraft(data.ledger!); data.save = { tag: "editing" }; publish(); return true;
   }
   function updateDraft(draft: Draft) {
-    if (!authorized() || data.readOnly || data.save.tag === "submitting" || !data.draft) return;
+    if (!writable() || data.save.tag === "submitting" || data.save.code === "transaction_voided" || draftVoided() || !data.draft) return;
     draftRevision += 1; data.draft = draft;
     if (data.save.tag !== "uncertain") data.save = { tag: "editing" };
     publish();
@@ -166,6 +178,7 @@ function createWorkspace(auth: Pick<ReturnType<typeof useAuth>, "getSnapshot" | 
     }
   }
   async function readHistory(starts: (string | undefined)[]) {
+    if (data.history.tag === "failed" && Date.now() < data.history.retryAt) return;
     const owner = begin("history"); if (!owner) return;
     data.history = { tag: "loading" }; publish();
     try {
@@ -175,7 +188,7 @@ function createWorkspace(auth: Pick<ReturnType<typeof useAuth>, "getSnapshot" | 
       data.history = { tag: "ready", data: result };
     } catch (error) {
       if (!current(owner, "history") || resourceFailure(error, true)) return;
-      data.history = { tag: "failed", error: transactionError(error), retryAt: Date.now() + (error instanceof ApiFailure && error.status === 503 ? error.retryAfter * 1000 : 0) };
+      data.history = { tag: "failed", error: transactionError(error), retryAt: retryAt(error) };
     }
     publish();
   }
@@ -187,6 +200,7 @@ function createWorkspace(auth: Pick<ReturnType<typeof useAuth>, "getSnapshot" | 
     if (data.history.tag === "ready" && pageStarts.length > 1) return readHistory(pageStarts.slice(0, -1));
   }
   async function loadDetail(id: string) {
+    if (data.detail.tag === "failed" && Date.now() < data.detail.retryAt) return;
     const owner = begin("detail"); if (!owner) return;
     data.detail = { tag: "loading" }; publish();
     try {
@@ -194,14 +208,16 @@ function createWorkspace(auth: Pick<ReturnType<typeof useAuth>, "getSnapshot" | 
       if (!current(owner, "detail")) return;
       data.detail = { tag: "ready", data: result };
       if (data.voidAttempt.transactionId === id && data.voidAttempt.tag !== "submitting") data.voidAttempt = { tag: "idle" };
+      if (data.save.tag === "uncertain" && data.draft?.baseline?.id === id) data.save = { ...data.save, reviewed: true };
     } catch (error) {
       if (!current(owner, "detail") || resourceFailure(error)) return;
-      data.detail = { tag: "failed", error: transactionError(error), retryAt: Date.now() + (error instanceof ApiFailure && error.status === 503 ? error.retryAfter * 1000 : 0) };
+      data.detail = { tag: "failed", error: transactionError(error), retryAt: retryAt(error) };
     }
     publish();
   }
-  async function voidDetail(id: string) {
-    if (!authorized() || data.readOnly || data.detail.tag !== "ready" || data.detail.data.id !== id || data.detail.data.status !== "confirmed" || data.voidAttempt.tag === "submitting" || (data.voidAttempt.tag === "uncertain" && data.voidAttempt.transactionId === id)) return;
+  async function voidDetail(id: string, expectedDetail?: TransactionDetail) {
+    if (expectedDetail && (data.detail.tag !== "ready" || data.detail.data !== expectedDetail)) return;
+    if (!writable() || data.detail.tag !== "ready" || data.detail.data.id !== id || data.detail.data.status !== "confirmed" || data.voidAttempt.tag === "submitting" || (data.voidAttempt.tag === "uncertain" && data.voidAttempt.transactionId === id)) return;
     const owner = begin("void"); if (!owner) return;
     const intent = navigationRevision;
     data.voidAttempt = { tag: "submitting", transactionId: id }; publish();
@@ -218,10 +234,10 @@ function createWorkspace(auth: Pick<ReturnType<typeof useAuth>, "getSnapshot" | 
     publish();
   }
   async function beginEdit(id: string, discard = false): Promise<boolean> {
-    if (!authorized() || data.readOnly || (data.draft && !discard)) return false;
+    if (!writable() || (data.draft && !discard)) return false;
     const version = draftRevision; const scope = epoch; const intent = navigationRevision;
     await loadDetail(id);
-    if (version !== draftRevision || scope !== epoch || intent !== navigationRevision || !authorized() || data.readOnly || data.detail.tag !== "ready" || data.detail.data.id !== id || data.detail.data.status === "voided") return false;
+    if (version !== draftRevision || scope !== epoch || intent !== navigationRevision || !writable() || data.detail.tag !== "ready" || data.detail.data.id !== id || data.detail.data.status === "voided") return false;
     const draft = editDraft(data.detail.data);
     const amount = parseDraftMoney(draft.fields.amount);
     const row = draft.rows[0];
@@ -229,8 +245,9 @@ function createWorkspace(auth: Pick<ReturnType<typeof useAuth>, "getSnapshot" | 
     if (draft.rows.length === 1 && category && category.is_active && (category.direction_scope === "both" || category.direction_scope === draft.fields.direction) && amount.tag === "valid" && amount.units > BigInt("0") && row.amount === amount.canonical) draft.mode = "single";
     draftRevision += 1; data.draft = draft; data.save = { tag: "editing" }; publish(); return true;
   }
-  async function saveDraft(confirmedResend = false): Promise<{ detail: TransactionDetail; navigate: boolean } | null> {
-    if (!authorized() || data.readOnly || !data.draft || data.save.tag === "submitting" || (data.save.tag === "uncertain" && !confirmedResend)) return null;
+  async function saveDraft(confirmedResend = false, expectedDraft?: Draft): Promise<{ detail: TransactionDetail; navigate: boolean } | null> {
+    if (expectedDraft && data.draft !== expectedDraft) return null;
+    if (!writable() || !data.draft || data.save.tag === "submitting" || data.save.code === "transaction_voided" || draftVoided() || (data.save.tag === "uncertain" && (!confirmedResend || (data.draft.baseline && !data.save.reviewed)))) return null;
     const draft = data.draft;
     const result = draft.baseline ? serializePatch(draft, data.refs) : serializeCreate(draft, data.refs);
     if (result.tag !== "valid") {
@@ -248,11 +265,13 @@ function createWorkspace(auth: Pick<ReturnType<typeof useAuth>, "getSnapshot" | 
       pageStarts = [undefined]; data.historyPage = 0;
       data.save = { tag: navigate ? "succeeded" : "editing" };
       if (navigate) data.detail = { tag: "ready", data: saved };
-      publish(); return { detail: saved, navigate };
+      publish(); return { detail: saved, get navigate() { return current(owner, "save") && intent === navigationRevision; } };
     } catch (error) {
       if (!current(owner, "save") || version !== draftRevision || data.draft !== draft) return null;
       const definite = isDefiniteRejection(error);
-      data.save = { tag: definite ? "rejected" : "uncertain", error: transactionError(error), submitted: draft };
+      const code = error instanceof ApiFailure ? error.code : undefined;
+      const errors: DraftErrors | undefined = code === "allocation_total_mismatch" ? { allocations: "balance" } : code === "allocation_category_ineligible" || code === "allocation_state_conflict" ? { allocations: "category" } : code === "payment_method_ineligible" ? { payment_method_id: "method" } : undefined;
+      data.save = { tag: definite ? "rejected" : "uncertain", error: transactionError(error), submitted: draft, errors, code };
       if (resourceFailure(error)) return null;
       publish(); return null;
     }
@@ -260,7 +279,12 @@ function createWorkspace(auth: Pick<ReturnType<typeof useAuth>, "getSnapshot" | 
   return {
     getSnapshot: () => snapshot,
     subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
-    connect: () => { alive = true; const off = auth.observeState(onAuth); return () => { off(); purge(); alive = false; }; },
+    connect: () => {
+      alive = true; const off = auth.observeState(onAuth);
+      const warn = (event: BeforeUnloadEvent) => { if (data.draft && (isDirty(data.draft) || data.save.tag === "submitting" || data.save.tag === "uncertain")) { event.preventDefault(); event.returnValue = ""; } };
+      window.addEventListener("beforeunload", warn);
+      return () => { window.removeEventListener("beforeunload", warn); off(); purge(); alive = false; };
+    },
     actions: { selectLedger, beginCreate, beginEdit, updateDraft, discardDraft, setNavigation, saveDraft, loadHistory, nextHistory, previousHistory, loadDetail, voidDetail, refreshCategories, refreshMethods,
       signOut: async () => { purge(); await auth.signOut(); },
     },
@@ -277,5 +301,10 @@ export function useTransactionWorkspace() {
   const store = useContext(WorkspaceContext);
   if (!store) throw new Error("workspace_unavailable");
   const state = useSyncExternalStore(store.subscribe, store.getSnapshot, () => serverState);
-  return { state, ...store.actions };
+  return { state, getSnapshot: store.getSnapshot, ...store.actions };
+}
+export function useReadCooldown(retryAt = 0) {
+  const [clock, setClock] = useState(() => Date.now());
+  useEffect(() => { const timer = setTimeout(() => setClock(Date.now()), Math.max(0, retryAt - Date.now())); return () => clearTimeout(timer); }, [retryAt]);
+  return clock < retryAt;
 }

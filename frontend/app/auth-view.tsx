@@ -57,7 +57,7 @@ function OpenLedger({ id, name }: { id: string; name: string }) {
   }}>Open ledger: {name}</button><ConfirmDialog open={confirm} intent="discard" returnFocus={trigger} onCancel={() => setConfirm(false)} onConfirm={() => { if (workspace.selectLedger(id, true)) router.push("/transactions"); setConfirm(false); }} /></>;
 }
 
-export function AuthView({ route, children, ledgerActions = false, signOutAction }: { route: "login" | "app"; children?: ReactNode; ledgerActions?: boolean; signOutAction?: () => Promise<void> }) {
+export function AuthView({ route, children, ledgerActions = false, signOutAction, workspaceLocked = false }: { route: "login" | "app"; children?: ReactNode; ledgerActions?: boolean; signOutAction?: () => Promise<void>; workspaceLocked?: boolean }) {
   const { state, getSnapshot } = useAuth();
   const router = useRouter();
   const replaced = useRef<string | null>(null);
@@ -74,6 +74,7 @@ export function AuthView({ route, children, ledgerActions = false, signOutAction
 
   let content;
   if (route === "login" && (state.tag === "unauthenticated" || state.tag === "authenticating")) content = <LoginForm />;
+  else if (route === "app" && state.tag === "authenticated" && workspaceLocked) content = <><p role="alert">Session verification is required or ledger access changed. Protected results are hidden. Signing out clears this tab’s draft. Sign in again to continue.</p><SignOut action={signOutAction} /></>;
   else if (route === "app" && state.tag === "authenticated") content = <>
     <p>{state.me.user.display_name ?? state.me.user.email ?? "Your account"}</p>
     {children ?? <ul aria-label="Ledgers" className="space-y-3">

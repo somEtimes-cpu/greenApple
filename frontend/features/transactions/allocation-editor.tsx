@@ -5,6 +5,7 @@ import type { Draft, LoadState } from "./draft";
 import { fallbackCategory, type Category } from "./references";
 import { CategorySelector } from "./reference-selectors";
 import { ConfirmDialog } from "./confirm-dialog";
+import { useReadCooldown } from "./workspace";
 
 export function describeBalance(draft: Draft): string {
   const balance = allocationBalance(draft.fields.amount, draft.rows.map((row) => row.amount));
@@ -16,6 +17,7 @@ export function AllocationEditor({ draft, categories, onChange, onRetry, announc
   announcement: string; onAnnounce: (draft: Draft) => void; disabled?: boolean; error?: boolean;
 }) {
   const id = useId();
+  const cooling = useReadCooldown(categories.tag === "failed" ? categories.retryAt : 0);
   const pendingFocus = useRef<string | null>(null);
   const [confirmation, setConfirmation] = useState<"zero" | "single" | null>(null);
   const [trigger, setTrigger] = useState<HTMLElement | null>(null);
@@ -44,7 +46,7 @@ export function AllocationEditor({ draft, categories, onChange, onRetry, announc
   return <fieldset className="allocation-editor" aria-describedby={`${id}-help`} aria-invalid={error} onBlur={() => onAnnounce(draft)}>
     <legend>Allocations</legend>
     <p id={`${id}-help`}>{error ? "Review all allocations. They must exactly equal the total." : "Every positive amount needs complete exact allocations. Unclassified is an explicit choice."}</p>
-    {categories.tag === "failed" && <p>Categories could not be loaded. Your draft is kept. Positive amounts cannot be saved until Categories recover. <button type="button" disabled={disabled} onClick={onRetry}>Retry Categories</button></p>}
+    {categories.tag === "failed" && <p>Categories could not be loaded. Your draft is kept. Positive amounts cannot be saved until Categories recover. <button type="button" disabled={disabled || cooling} onClick={onRetry}>Retry Categories</button></p>}
     {categories.tag === "loading" && <p>Loading Categories…</p>}
     {draft.mode === "single" ? <>
       <CategorySelector id={focusId("single")} label="One category — full amount" value={draft.rows[0]?.category_id ?? ""} amount={draft.fields.amount} direction={draft.fields.direction} baseline={draft.baseline?.allocations ?? []} load={categories} disabled={disabled} error={error}

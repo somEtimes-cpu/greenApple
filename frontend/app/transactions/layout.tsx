@@ -8,9 +8,10 @@ export default function TransactionsLayout({ children }: { children: ReactNode }
   const { state, setNavigation, signOut } = useTransactionWorkspace();
   const pathname = usePathname();
   useLayoutEffect(() => { setNavigation(pathname); }, [pathname, setNavigation]);
-  return <AuthView route="app" ledgerActions signOutAction={signOut}>{state.ledger ? <div className="transaction-workspace">
+  return <AuthView route="app" ledgerActions signOutAction={signOut} workspaceLocked={state.tag === "locked"}>{state.ledger ? <div className="transaction-workspace">
     <p>Ledger: {state.ledger.name} · {state.ledger.role}</p>
     <nav aria-label="Transactions"><Link href="/transactions">History</Link>{!state.readOnly && <Link href="/transactions/new">New transaction</Link>}<Link href="/">Choose ledger</Link></nav>
+    {state.draft && <p>{state.save.tag === "uncertain" ? "A save outcome is unknown. Your draft is kept in memory." : "Your draft is kept in memory."} <Link href={state.draft.baseline ? `/transactions/${state.draft.baseline.id}/edit` : "/transactions/new"}>Resume draft</Link></p>}
     {children}
   </div> : undefined}</AuthView>;
 }

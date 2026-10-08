@@ -120,3 +120,8 @@ test("protected children are hidden until verification and do not duplicate the 
   emit({ tag: "authenticated", me, pending: false });
   expect(screen.getByText("Protected synthetic content") !== null && screen.queryByRole("list", { name: "Ledgers" }) === null && screen.getAllByRole("main").length === 1 && screen.getAllByRole("button", { name: "Sign out" }).length === 1).toBe(true);
 });
+test("workspace lock closes all private account and ledger presentation with draft-loss copy", () => {
+  controlled.state = { tag: "authenticated", me, pending: false };
+  render(<AuthProvider><AuthView route="app" workspaceLocked><p>Protected synthetic content</p></AuthView></AuthProvider>);
+  expect(screen.queryByText("Protected synthetic content") === null && screen.queryByText(me.user.display_name) === null && screen.queryByRole("list", { name: "Ledgers" }) === null && screen.getByRole("alert").textContent?.includes("clears this tab’s draft")).toBe(true);
+});

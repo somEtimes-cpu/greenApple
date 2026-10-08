@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { useTransactionWorkspace } from "./workspace";
+import { useReadCooldown, useTransactionWorkspace } from "./workspace";
 import { ConfirmDialog } from "./confirm-dialog";
 import { paymentLabel } from "./references";
 import { allocationBalance } from "./money";
@@ -10,10 +10,11 @@ export function TransactionDetailView({ transactionId }: { transactionId: string
   const [confirm, setConfirm] = useState(false);
   const [trigger, setTrigger] = useState<HTMLElement | null>(null);
   const ledgerId = state.ledger?.id;
+  const cooling = useReadCooldown(state.detail.tag === "failed" ? state.detail.retryAt : 0);
   useEffect(() => { if (state.tag === "ready" && ledgerId) void loadDetail(transactionId); }, [state.tag, ledgerId, transactionId, loadDetail]);
   if (state.tag !== "ready" || !state.ledger) return <p>Select an available ledger to see this transaction.</p>;
   const resource = state.detail;
-  if (resource.tag === "failed") return <div role="alert"><p>{resource.error}</p><button type="button" onClick={() => { void loadDetail(transactionId); }}>Review latest saved version</button></div>;
+  if (resource.tag === "failed") return <div role="alert"><p>{resource.error}</p>{cooling && <p>Wait briefly before retrying this read.</p>}<button type="button" disabled={cooling} onClick={() => { void loadDetail(transactionId); }}>Review latest saved version</button></div>;
   if (resource.tag !== "ready") return <p role="status">Loading transaction…</p>;
   const detail = resource.data;
   if (detail.id !== transactionId) return <p role="status">Loading transaction…</p>;
@@ -49,7 +50,7 @@ export function TransactionDetailView({ transactionId }: { transactionId: string
     {attempt.error && <p role="alert">{attempt.error}</p>}
     {attempt.tag === "uncertain" && <p role="alert">The void outcome is unknown. Read the latest saved version before deciding on another attempt.</p>}
     <button type="button" disabled={attempt.tag === "submitting"} onClick={() => { void loadDetail(transactionId); }}>Review latest saved version</button>
-    <ConfirmDialog open={confirm} intent="void" returnFocus={trigger} onCancel={() => setConfirm(false)} onConfirm={async () => { await voidDetail(transactionId); setConfirm(false); }} />
+    <ConfirmDialog open={confirm} intent="void" returnFocus={trigger} onCancel={() => setConfirm(false)} onConfirm={async () => { await voidDetail(transactionId, detail); setConfirm(false); }} />
     <Link href="/transactions">Back to history</Link>
   </section>;
 }

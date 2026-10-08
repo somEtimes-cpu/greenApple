@@ -3,7 +3,7 @@ import { BusinessDateSchema, DirectionSchema, KindSchema, UUIDSchema, type Trans
 import { parseDraftMoney, parseWireMoney } from "./money";
 import { eligibleCategory } from "./references";
 import type { Category, PaymentMethod } from "./references";
-export type LoadState<T> = { tag: "loading" | "failed" } | { tag: "ready"; data: T };
+export type LoadState<T> = { tag: "loading" } | { tag: "failed"; retryAt?: number } | { tag: "ready"; data: T };
 export type ReferenceState = { categories: LoadState<Category[]>; methods: LoadState<PaymentMethod[]> };
 export type DraftFields = { direction: TransactionDetail["direction"]; transaction_kind: TransactionDetail["transaction_kind"]; amount: string; currency: string; occurred_on: string; occurred_at: string; merchant_display_name: string; source_name: string; payment_method_id: string; notes: string };
 export type AllocationRow = { key: string; category_id: string; amount: string };

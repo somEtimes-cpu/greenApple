@@ -3,6 +3,7 @@ import { useId } from "react";
 import type { TransactionDetail } from "./contracts";
 import type { LoadState } from "./draft";
 import { eligibleCategory, eligibleMethod, paymentLabel, type Category, type PaymentMethod } from "./references";
+import { useReadCooldown } from "./workspace";
 
 export function CategorySelector({ id, label, value, amount, direction, baseline, load, excluded = [], onChange, disabled = false, error = false }: {
   id: string; label: string; value: string; amount: string; direction: string; baseline: TransactionDetail["allocations"];
@@ -28,6 +29,7 @@ export function PaymentMethodSelector({ value, originalId, load, onChange, onRet
   onChange: (id: string) => void; onRetry?: () => void; disabled?: boolean; error?: boolean;
 }) {
   const id = useId();
+  const cooling = useReadCooldown(load.tag === "failed" ? load.retryAt : 0);
   const rows = load.tag === "ready" ? load.data.filter((row) => eligibleMethod(row, originalId)) : [];
   const labels = rows.map(paymentLabel);
   return <div>
@@ -38,6 +40,6 @@ export function PaymentMethodSelector({ value, originalId, load, onChange, onRet
       {rows.map((row, index) => <option key={row.id} value={row.id}>{labels[index]}{labels.filter((label) => label === labels[index]).length > 1 ? ` — option ${index + 1}` : ""}</option>)}
     </select>
     <p id={`${id}-help`}>{error ? "Review the selected payment method." : load.tag === "failed" ? "Payment methods could not be loaded." : load.tag === "loading" ? "Loading payment methods…" : rows.length === 0 ? "No saved payment methods. You can save without one." : "Record an existing method or leave this blank."}</p>
-    {load.tag === "failed" && <button type="button" disabled={disabled} onClick={onRetry}>Retry payment methods</button>}
+    {load.tag === "failed" && <button type="button" disabled={disabled || cooling} onClick={onRetry}>Retry payment methods</button>}
   </div>;
 }

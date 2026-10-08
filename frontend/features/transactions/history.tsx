@@ -1,13 +1,14 @@
 "use client";
 import Link from "next/link";
 import { useEffect } from "react";
-import { useTransactionWorkspace } from "./workspace";
+import { useReadCooldown, useTransactionWorkspace } from "./workspace";
 import type { TransactionSummary } from "./contracts";
 const kinds = { purchase: "Purchase", income: "Income", refund: "Refund", reimbursement: "Reimbursement", transfer: "Transfer", adjustment: "Adjustment" };
 function counterparty(row: TransactionSummary) { return (row.direction === "outflow" ? row.merchant_display_name : row.source_name) ?? "Not recorded"; }
 export function TransactionHistory() {
   const { state, loadHistory, nextHistory, previousHistory } = useTransactionWorkspace();
   const ledgerId = state.ledger?.id;
+  const cooling = useReadCooldown(state.history.tag === "failed" ? state.history.retryAt : 0);
   useEffect(() => { if (state.tag === "ready" && ledgerId && state.history.tag === "idle") void loadHistory(); }, [state.tag, state.history.tag, ledgerId, loadHistory]);
   if (state.tag !== "ready" || !state.ledger) return <p>Select an available ledger to see transactions.</p>;
   const history = state.history;
@@ -15,9 +16,9 @@ export function TransactionHistory() {
     <h1 id="history-heading" tabIndex={-1}>Transactions</h1>
     {!state.readOnly && <Link href="/transactions/new">New transaction</Link>}
     <p>Pages can change when transactions are added or edited. Refresh to return to the newest page.</p>
-    <button type="button" onClick={() => { void loadHistory(); }} disabled={history.tag === "loading"}>Refresh history</button>
+    <button type="button" onClick={() => { void loadHistory(); }} disabled={history.tag === "loading" || cooling}>Refresh history</button>
     {(history.tag === "loading" || history.tag === "idle") && <p role="status">Loading transactions…</p>}
-    {history.tag === "failed" && <div role="alert"><p>{history.error}</p><button type="button" onClick={() => { void loadHistory(); }}>Start over at newest</button></div>}
+    {history.tag === "failed" && <div role="alert"><p>{history.error}</p>{cooling && <p>Wait briefly before retrying this read.</p>}<button type="button" disabled={cooling} onClick={() => { void loadHistory(); }}>Start over at newest</button></div>}
     {history.tag === "ready" && <>
       {history.data.transactions.length === 0 ? <p>No transactions recorded.</p> : <>
         <div className="history-mobile"><ul>{history.data.transactions.map((row) => <li key={row.id}>
