@@ -129,3 +129,11 @@ test("newest lookup owns recovery and failure cannot erase draft text", async ()
   await act(async () => { latest.resolve({ categories: [category] }); await second; stale.reject(new Error("private-sentinel")); await first; });
   expect(workspace.state.refs.categories.tag === "ready" && workspace.state.draft === draft).toBe(true);
 });
+test("fresh balanced active one-row edit starts in Single; inactive history stays Split", async () => {
+  mount(); await ready(); await act(async () => { await workspace.beginEdit(id); });
+  expect(workspace.state.draft?.mode === "single").toBe(true);
+  act(() => workspace.discardDraft());
+  control.request.mockResolvedValueOnce({ categories: [{ ...category, is_active: false }] });
+  await act(async () => { await workspace.refreshCategories(); await workspace.beginEdit(id); });
+  expect(workspace.state.draft?.mode === "split").toBe(true);
+});

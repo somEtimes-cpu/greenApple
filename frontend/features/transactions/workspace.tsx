@@ -8,6 +8,7 @@ import type { MeResponse } from "../../lib/me";
 import { createTransaction, getTransaction, isDefiniteRejection, listCategories, listPaymentMethods, listTransactions, patchTransaction, transactionError } from "./api";
 import type { TransactionDetail, TransactionList } from "./contracts";
 import { editDraft, isDirty, newDraft, serializeCreate, serializePatch, type Draft, type DraftErrors, type ReferenceState } from "./draft";
+import { parseDraftMoney } from "./money";
 
 type Ledger = MeResponse["ledgers"][number];
 type Resource<T> = { tag: "idle" | "loading" } | { tag: "failed"; error: string; retryAt: number } | { tag: "ready"; data: T };
@@ -190,7 +191,12 @@ function createWorkspace(auth: Pick<ReturnType<typeof useAuth>, "getSnapshot" | 
     const version = draftRevision; const scope = epoch; const intent = navigationRevision;
     await loadDetail(id);
     if (version !== draftRevision || scope !== epoch || intent !== navigationRevision || !authorized() || data.readOnly || data.detail.tag !== "ready" || data.detail.data.id !== id || data.detail.data.status === "voided") return false;
-    draftRevision += 1; data.draft = editDraft(data.detail.data); data.save = { tag: "editing" }; publish(); return true;
+    const draft = editDraft(data.detail.data);
+    const amount = parseDraftMoney(draft.fields.amount);
+    const row = draft.rows[0];
+    const category = data.refs.categories.tag === "ready" && data.refs.categories.data.find((item) => item.id === row?.category_id);
+    if (draft.rows.length === 1 && category && category.is_active && (category.direction_scope === "both" || category.direction_scope === draft.fields.direction) && amount.tag === "valid" && amount.units > BigInt("0") && row.amount === amount.canonical) draft.mode = "single";
+    draftRevision += 1; data.draft = draft; data.save = { tag: "editing" }; publish(); return true;
   }
   async function saveDraft(confirmedResend = false): Promise<{ detail: TransactionDetail; navigate: boolean } | null> {
     if (!authorized() || data.readOnly || !data.draft || data.save.tag === "submitting" || (data.save.tag === "uncertain" && !confirmedResend)) return null;
