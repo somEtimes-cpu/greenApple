@@ -121,3 +121,16 @@ test("API cancellation removes caller listeners without logging exception values
   expect(remove).toHaveBeenCalledWith("abort", expect.any(Function));
   pending.resolve(Response.json({ ok: true }));
 });
+
+test.each([
+  [403, "insufficient_ledger_role"], [409, "transaction_voided"], [409, "transaction_state_conflict"],
+  [409, "allocation_state_conflict"], [413, "request_body_too_large"], [415, "unsupported_media_type"],
+  [422, "validation_error"], [422, "allocation_total_mismatch"], [422, "allocation_category_ineligible"],
+  [422, "payment_method_ineligible"], [503, "category_unavailable"], [503, "payment_method_unavailable"],
+  [503, "authorization_unavailable"], [503, "transaction_unavailable"],
+] as const)("resource error classification stays fixed (case %#)", async (status, code) => {
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json({ error: { code, message: "private-sentinel", details: { unsafe: "private-sentinel" } } }, { status }));
+  const result = await requestApi(options, wiring).catch((error: unknown) => error);
+  expect(result instanceof ApiFailure && result.code === code && result.status === status).toBe(true);
+  expect(String(result).includes("private-sentinel")).toBe(false);
+});

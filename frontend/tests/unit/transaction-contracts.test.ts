@@ -29,7 +29,8 @@ test.each([
 test("keeps summary and detail wrappers distinct and requires nullable fields", () => {
   expect(TransactionSummarySchema.safeParse(detail).success).toBe(false);
   expect(TransactionDetailSchema.safeParse(summary).success).toBe(false);
-  const { source_name: _source, ...missing } = detail;
+  const missing: Partial<typeof detail> = { ...detail };
+  delete missing.source_name;
   expect(TransactionDetailSchema.safeParse(missing).success).toBe(false);
   expect(TransactionListSchema.safeParse({ transactions: [detail], next_cursor: null }).success).toBe(false);
   expect(CategoryListSchema.safeParse({ payment_methods: [] }).success).toBe(false);
