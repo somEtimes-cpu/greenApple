@@ -86,11 +86,14 @@ metadata_json is actual SQL NULL, with explicit JSON/JSONB none_as_null semantic
 not JSON null or a copy of request/financial data. created_at uses aware SQL types
 and PostgreSQL statement_timestamp().
 
-Revision `20261007_0006` follows `20261006_0005`. Upgrade verifies the accepted
-seven-table predecessor inventory/data before adding audit; afterward that subset
-is unchanged. Downgrade destroys audit history and owned schema objects only,
-preserving all seven predecessor tables/data. It is test/forward-correction
-tooling, not a recommended production rollback after audit data exists.
+Revision `20261007_0006` follows `20261006_0005`. Migration execution adds the
+approved audit schema without intentionally rewriting predecessor tables/data.
+Independent migration regression tests on disposable databases verify the accepted
+seven-table predecessor inventory/data across upgrade, downgrade and re-upgrade;
+the migration does not perform that runtime verification. Downgrade destroys audit
+history and owned schema objects only, preserving all seven predecessor tables/data.
+It is test/forward-correction tooling, not a recommended production rollback after
+audit data exists.
 
 Matched application responses are no-store with fixed payload-free errors:
 malformed auth 400, invalid credential 401, insufficient role 403, private missing 404,

@@ -1,5 +1,6 @@
 from concurrent.futures import Future, ThreadPoolExecutor
 from contextvars import ContextVar
+from decimal import Decimal
 from importlib import import_module
 from threading import Barrier, Event
 from time import monotonic
@@ -7,7 +8,7 @@ from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import Engine, event, select, text
+from sqlalchemy import Engine, event, select, text, update
 from tenant_support import auth_headers
 from test_transaction_api_http import boundary, call, create, resource_engine
 from test_transaction_api_isolation_postgres import created
@@ -29,7 +30,7 @@ from transaction_support import (
     private_transaction_failures,
 )
 
-from app.models import Category, PaymentMethod
+from app.models import Category, PaymentMethod, TransactionAllocation
 
 pytest_plugins = ["transaction_support", "transaction_api_support"]
 
@@ -384,6 +385,184 @@ def test_http_parent_lock_serializes_whole_aggregate(
         if case == "patch_void":
             ensure(row["notes"] == "Private first concurrent note")
     ensure(len(events) == (2 if case in {"void_patch", "two_voids"} else 3))
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "reject_amount",
+        "reject_direction",
+        "reject_currency",
+        "noop_amount",
+        "noop_direction",
+        "noop_currency",
+        "noop_metadata_allocations",
+    ],
+)
+@private_transaction_failures
+def test_waiting_patch_uses_current_locked_state(
+    transaction_api_setup: AggregateSetup, monkeypatch: pytest.MonkeyPatch, case: str
+) -> None:
+    setup = transaction_api_setup
+    allocations = [{"category_id": str(setup.categories["a"][0]), "amount": "12"}]
+    if case == "noop_metadata_allocations":
+        allocations = [
+            {"category_id": str(setup.categories["a"][0]), "amount": "7"},
+            {"category_id": str(setup.categories["a"][1]), "amount": "5"},
+        ]
+    key = create(setup, transaction_kind="adjustment", allocations=allocations)
+    with setup.engine.begin() as connection:
+        connection.execute(
+            update(TransactionAllocation)
+            .where(TransactionAllocation.transaction_id == key)
+            .values(source="model", confidence=Decimal("0.7500"), user_confirmed=False)
+        )
+    initial_children = children(setup, key)
+    field = case.split("_", 1)[1]
+    old_values = {"amount": "12", "direction": "outflow", "currency": "USD"}
+    new_values = {"amount": "24", "direction": "inflow", "currency": "EUR"}
+    if field == "metadata_allocations":
+        first_json: dict[str, Any] = {
+            "notes": "Private serialized note",
+            "allocations": list(reversed(allocations)),
+        }
+        second_json = {
+            "notes": "  Private serialized note  ",
+            "allocations": allocations,
+        }
+    else:
+        first_json = {
+            field: new_values[field],
+            "allocations": [
+                {
+                    "category_id": str(setup.categories["a"][0]),
+                    "amount": "24" if field == "amount" else "12",
+                }
+            ],
+        }
+        second_json = {
+            field: old_values[field]
+            if case.startswith("reject_")
+            else new_values[field]
+        }
+    locked, release_first, waiting, acquired, release_second = (
+        Event(),
+        Event(),
+        Event(),
+        Event(),
+        Event(),
+    )
+    service = services()
+    original = service._target
+    pids: dict[str, int] = {}
+    witnesses: list[CreationWitness] = []
+    second_dml = 0
+
+    def target(**kwargs: Any) -> Any:
+        phase = _phase.get()
+        if not kwargs["lock"] or kwargs["transaction_id"] != key:
+            return original(**kwargs)
+        pids[phase] = kwargs["connection"].scalar(text("SELECT pg_backend_pid()"))
+        if phase == "second":
+            waiting.set()
+        row = original(**kwargs)
+        if phase == "first":
+            locked.set()
+            ensure(release_first.wait(5))
+        elif phase == "second":
+            acquired.set()
+            ensure(release_second.wait(5))
+        return row
+
+    def executed(
+        connection: Any,
+        cursor: Any,
+        statement: Any,
+        parameters: Any,
+        context: Any,
+        executemany: bool,
+    ) -> None:
+        nonlocal second_dml
+        if _phase.get() == "second" and (
+            context.isinsert or context.isupdate or context.isdelete
+        ):
+            second_dml += 1
+
+    monkeypatch.setattr(service, "_target", target)
+    engine = resource_engine(setup)
+    futures: list[Future[Any]] = []
+    event.listen(engine, "before_cursor_execute", executed)
+    try:
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            try:
+                first = pool.submit(
+                    operation,
+                    setup,
+                    "first",
+                    witnesses,
+                    "PATCH",
+                    key=key,
+                    json=first_json,
+                )
+                futures.append(first)
+                ensure(locked.wait(3))
+                before_first = snapshot_aggregate_database(setup.engine)
+                second = pool.submit(
+                    operation,
+                    setup,
+                    "second",
+                    witnesses,
+                    "PATCH",
+                    key=key,
+                    json=second_json,
+                )
+                futures.append(second)
+                ensure(
+                    waiting.wait(3)
+                    and blocked(setup.engine, pids["second"], pids["first"], second)
+                )
+                ensure(snapshot_aggregate_database(setup.engine) == before_first)
+                release_first.set()
+                ensure(first.result(timeout=12).status_code == 200)
+                ensure(acquired.wait(3))
+                # The first commit is visible independently while the waiter
+                # holds its actual parent lock, before evaluating that row.
+                before_second = snapshot_aggregate_database(setup.engine)
+                saved_parent = parent(setup, key)
+                saved_children = children(setup, key)
+                saved_audits = audits(setup, key)
+                ensure(len(saved_audits) == 2)
+                ensure(saved_audits[-1]["event_type"] == "transaction.updated")
+                if field != "amount":
+                    ensure(saved_children == initial_children)
+            finally:
+                release_first.set()
+                release_second.set()
+                responses = [future.result(timeout=12) for future in futures]
+    finally:
+        event.remove(engine, "before_cursor_execute", executed)
+        setup.ownership.reconcile_batch(tuple(witnesses))
+    expected_status = 422 if case.startswith("reject_") else 200
+    ensure(responses[0].status_code == 200)
+    ensure(responses[1].status_code == expected_status)
+    ensure(second_dml == 0)
+    ensure(snapshot_aggregate_database(setup.engine) == before_second)
+    ensure(parent(setup, key) == saved_parent)
+    ensure(children(setup, key) == saved_children)
+    ensure(audits(setup, key) == saved_audits)
+    if case.startswith("reject_"):
+        ensure(
+            responses[1].json()
+            == {
+                "error": {
+                    "code": "validation_error",
+                    "message": "Invalid transaction request.",
+                    "details": {},
+                }
+            }
+        )
+    else:
+        ensure(responses[1].json() == responses[0].json())
 
 
 @private_transaction_failures

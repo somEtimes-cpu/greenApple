@@ -106,9 +106,11 @@ date_from/date_to/direction/kind/status/category_id/payment_method_id. Status
 defaults to all; limit defaults to 50 and ranges 1–100. Ordering is occurred_on DESC,
 id DESC, fetching limit+1. The bounded versioned unsigned cursor binds effective
 ledger/filters, not limit. It cannot grant access or establish a cross-page
-snapshot. Missing/inactive/foreign filter IDs simply produce no matching rows;
-no global anchor lookup reveals existence. Remaining V1 filters are staged, not
-deleted from the eventual contract.
+snapshot. Inactive same-ledger Category and PaymentMethod IDs may filter existing
+historical references; filtering does not reactivate them. Missing and foreign
+filter IDs return the same empty result without disclosing existence. New selection
+eligibility is separate from historical filtering. No global anchor lookup reveals
+existence. Remaining V1 filters are staged, not deleted from the eventual contract.
 
 All matched application responses are no-store. Authentication 400/401, role 403,
 private missing 404, void/state 409, body 413, media 415, validation/eligibility 422,
