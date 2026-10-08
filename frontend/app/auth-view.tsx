@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { useAuth } from "./auth-provider";
+import { useTransactionWorkspace } from "../features/transactions/workspace";
+import { ConfirmDialog } from "../features/transactions/confirm-dialog";
 
 const control = "min-h-11 rounded-md border border-gray-400 px-4 py-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 disabled:opacity-50";
 
@@ -39,12 +41,23 @@ function RetryButton({ retryAt = 0 }: { retryAt?: number }) {
   return <button className={control} disabled={state.pending || clock < retryAt} onClick={retry}>Retry</button>;
 }
 
-function SignOut() {
+function SignOut({ action }: { action?: () => Promise<void> }) {
   const { state, signOut } = useAuth();
-  return <button type="button" className={control} disabled={state.pending} onClick={() => void signOut()}>Sign out</button>;
+  return <button type="button" className={control} disabled={state.pending} onClick={() => void (action ?? signOut)()}>Sign out</button>;
 }
 
-export function AuthView({ route }: { route: "login" | "app" }) {
+function OpenLedger({ id, name }: { id: string; name: string }) {
+  const workspace = useTransactionWorkspace();
+  const router = useRouter();
+  const [confirm, setConfirm] = useState(false);
+  const [trigger, setTrigger] = useState<HTMLElement | null>(null);
+  return <><button type="button" onClick={(event) => {
+    if (workspace.selectLedger(id)) router.push("/transactions");
+    else { setTrigger(event.currentTarget); setConfirm(true); }
+  }}>Open ledger: {name}</button><ConfirmDialog open={confirm} intent="discard" returnFocus={trigger} onCancel={() => setConfirm(false)} onConfirm={() => { if (workspace.selectLedger(id, true)) router.push("/transactions"); setConfirm(false); }} /></>;
+}
+
+export function AuthView({ route, children, ledgerActions = false, signOutAction }: { route: "login" | "app"; children?: ReactNode; ledgerActions?: boolean; signOutAction?: () => Promise<void> }) {
   const { state, getSnapshot } = useAuth();
   const router = useRouter();
   const replaced = useRef<string | null>(null);
@@ -63,11 +76,12 @@ export function AuthView({ route }: { route: "login" | "app" }) {
   if (route === "login" && (state.tag === "unauthenticated" || state.tag === "authenticating")) content = <LoginForm />;
   else if (route === "app" && state.tag === "authenticated") content = <>
     <p>{state.me.user.display_name ?? state.me.user.email ?? "Your account"}</p>
-    <ul aria-label="Ledgers" className="space-y-3">
+    {children ?? <ul aria-label="Ledgers" className="space-y-3">
       {state.me.ledgers.map((ledger) => <li key={ledger.id} className="rounded-md border border-gray-300 p-4">
         <h2 className="font-semibold">{ledger.name}</h2><p>{ledger.role} · {ledger.base_currency} · {ledger.timezone}</p>
+        {ledgerActions && <OpenLedger id={ledger.id} name={ledger.name} />}
       </li>)}
-    </ul><SignOut />
+    </ul>}<SignOut action={signOutAction} />
   </>;
   else if (state.tag === "temporarily_unavailable") content = <>
     <p role="alert">{state.reason === "verification" ? "Sign-in verification is temporarily unavailable." : state.reason === "provisioning" ? "Account setup is temporarily unavailable." : "Sign-in is temporarily unavailable. Please retry."}</p>

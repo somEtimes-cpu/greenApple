@@ -113,3 +113,10 @@ test("root subscription disposes its lifetime on unmount", () => {
   root.unmount(); expect(controlled.dispose).toHaveBeenCalledTimes(1);
   expect(controlled.listeners.size).toBe(0);
 });
+
+test("protected children are hidden until verification and do not duplicate the default ledger shell", () => {
+  const content = <AuthProvider><AuthView route="app"><p>Protected synthetic content</p></AuthView></AuthProvider>;
+  render(content); expect(screen.queryByText("Protected synthetic content")).toBeNull();
+  emit({ tag: "authenticated", me, pending: false });
+  expect(screen.getByText("Protected synthetic content") !== null && screen.queryByRole("list", { name: "Ledgers" }) === null && screen.getAllByRole("main").length === 1 && screen.getAllByRole("button", { name: "Sign out" }).length === 1).toBe(true);
+});
