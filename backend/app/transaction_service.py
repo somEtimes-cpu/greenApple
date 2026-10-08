@@ -9,7 +9,7 @@ from uuid import UUID, uuid4
 
 import psycopg
 from pydantic import ValidationError
-from sqlalchemy import Connection, RowMapping, func, insert, select, update
+from sqlalchemy import Connection, RowMapping, func, insert, select, tuple_, update
 from sqlalchemy.exc import DBAPIError, TimeoutError
 from sqlalchemy.orm import Session
 
@@ -37,6 +37,8 @@ from app.transaction_contracts import (
     ManualAllocationInput,
     TransactionCreate,
     TransactionDetail,
+    TransactionListQuery,
+    TransactionListResponse,
     TransactionNotFound,
     TransactionPatch,
     TransactionPaymentMethodIneligible,
@@ -47,6 +49,7 @@ from app.transaction_contracts import (
     TransactionVoided,
     validate_direction_kind,
 )
+from app.transaction_cursor import encode_cursor
 
 
 @contextmanager
@@ -103,7 +106,7 @@ def _resource_transaction(
         raise
 
 
-def _validated[T: TransactionCreate | TransactionPatch](
+def _validated[T: TransactionCreate | TransactionPatch | TransactionListQuery](
     data: T, expected: type[T]
 ) -> T:
     result = None
@@ -489,5 +492,84 @@ def void_transaction(
             )
         body = _detail(
             connection=connection, access=access, transaction_id=transaction_id
+        )
+    return body
+
+
+def get_transaction(
+    *, access: LedgerAccess, session: Session, transaction_id: UUID
+) -> bytes:
+    require_minimum_role(access=access, minimum_role="viewer")
+    if type(transaction_id) is not UUID:
+        raise InvalidTransactionRequest
+    with _resource_transaction(session=session, mode="detail") as connection:
+        body = _detail(
+            connection=connection, access=access, transaction_id=transaction_id
+        )
+    return body
+
+
+def list_transactions(
+    *, access: LedgerAccess, session: Session, query: TransactionListQuery
+) -> bytes:
+    require_minimum_role(access=access, minimum_role="viewer")
+    query = _validated(query, TransactionListQuery)
+    statement = select(
+        *(getattr(Transaction, name) for name in TransactionSummary.model_fields)
+    ).where(Transaction.ledger_id == access.ledger_id)
+    if query.date_from is not None:
+        statement = statement.where(Transaction.occurred_on >= query.date_from)
+    if query.date_to is not None:
+        statement = statement.where(Transaction.occurred_on <= query.date_to)
+    if query.direction is not None:
+        statement = statement.where(Transaction.direction == query.direction)
+    if query.kind is not None:
+        statement = statement.where(Transaction.transaction_kind == query.kind)
+    if query.status != "all":
+        statement = statement.where(Transaction.status == query.status)
+    if query.payment_method_id is not None:
+        statement = statement.where(
+            Transaction.payment_method_id == query.payment_method_id
+        )
+    if query.category_id is not None:
+        statement = statement.where(
+            select(TransactionAllocation.id)
+            .where(
+                TransactionAllocation.ledger_id == access.ledger_id,
+                TransactionAllocation.transaction_id == Transaction.id,
+                TransactionAllocation.category_id == query.category_id,
+            )
+            .exists()
+        )
+    if query.cursor is not None:
+        statement = statement.where(
+            tuple_(Transaction.occurred_on, Transaction.id)
+            < (query.cursor.occurred_on, query.cursor.id)
+        )
+    statement = statement.order_by(
+        Transaction.occurred_on.desc(), Transaction.id.desc()
+    ).limit(query.limit + 1)
+    with _resource_transaction(session=session, mode="list") as connection:
+        rows = connection.execute(statement).mappings().all()
+        returned = rows[: query.limit]
+        cursor = None
+        if len(rows) > query.limit:
+            anchor = returned[-1]
+            cursor = encode_cursor(
+                access=access,
+                query=query,
+                occurred_on=anchor["occurred_on"],
+                transaction_id=anchor["id"],
+            )
+        body = (
+            TransactionListResponse(
+                transactions=[
+                    TransactionSummary.model_validate(_public_parent(row))
+                    for row in returned
+                ],
+                next_cursor=cursor,
+            )
+            .model_dump_json()
+            .encode("utf-8")
         )
     return body
