@@ -158,6 +158,74 @@ as an open gate. Apple's [cursor navigation commands](https://support.apple.com/
 can help distinguish keyboard focus from the VoiceOver cursor; changing system
 settings is not a substitute for recording the actual result.
 
+### Human keyboard and VoiceOver checklist
+
+Allow **5–10 minutes after fixture setup**. This is a generated checklist, not a
+completed review. Record keyboard and spoken-feedback results separately for
+each row: **Pass**, **Fail** or **Unable**. Every row is currently **Not run**.
+Pass requires the expected behavior to be observed; Unable means the screen,
+focus, speech or input could not be reliably observed. Word order and role
+phrasing may vary, but a control's meaningful name must be present.
+
+Have the maintainer prepare one disposable headed Chromium session using the
+existing `provider`, `mockMe` and `financialResources` fixtures in
+`frontend/tests/e2e/auth-support.ts` and `transaction-support.ts`, with the
+ordinary synthetic settings above. Setup may authenticate and select the
+synthetic ledger, then must hold at **Transactions** with **No transactions
+recorded**. Categories are **Ordinary** and **Unclassified**, currency **USD**;
+there must be no personal records or live provider/backend. Use the actual
+running frontend, with trace/video/screenshots off and the existing safe
+reporter/artifact policy. If this fixture is unavailable, record Unable rather
+than substituting a personal ledger. The previous temporary session is closed.
+
+Use keyboard app/window switching to bring that exact PEI window forward. It
+must show **Personal Expense Intelligence**, the **Transactions** heading and
+the empty History screen; **New Tab**, VoiceOver Utility and Codex are not the
+test screen. Keep the mouse still throughout. Use Tab/Shift-Tab to reach the
+named control, Return for links/submission, Space for buttons/radios, and
+Space/arrows/Return for native selects. Do not click a control to recover a lost
+keyboard journey. If keyboard access cannot reach it, record the limitation.
+
+Here **VO** means the reviewer's configured VoiceOver modifier (normally
+Control-Option or Caps Lock). Use VO-Right/Left to read content and VO-U for the
+landmark rotor. If cursor attribution is unclear, record the ordinary Tab
+announcement first, then use **VO-Shift-Fn-F4** to move the VoiceOver cursor to
+keyboard focus and record that result separately. Fn requirements depend on the
+Mac's function-key configuration. These commands follow Apple's
+[navigation documentation](https://support.apple.com/guide/voiceover/navigation-commands-cpvokys04/mac).
+Do not infer speech from a browser tree or mouse hover.
+
+| Step / synthetic screen | Keyboard action | Expected focus, name and spoken content |
+|---|---|---|
+| 1. Empty History | Confirm the exact foreground PEI window; navigate its content with VO. | Transactions heading; main landmark; Transactions navigation containing History/New transaction. Confirm speech comes from this window before grading controls. |
+| 2. History → New | Tab to New transaction; Return. Explore the form with VO, then resume Tab navigation. | New transaction heading receives focus; Manual transaction form is named. Visible keyboard focus follows each control. |
+| 3. New fields | Reach Money out; use arrows to Money in and back to Money out. Choose Purchase in Transaction kind. Enter `0.3000`, `USD` and business date `2026-10-08`. | Named direction radios with checked state, Transaction kind with Purchase selected, Amount/Currency/Business date with required labels. Date can be entered using the native date segments. |
+| 4. Category and split | Choose Ordinary in One category — full amount. Tab to Split allocations; listen before pressing Space. | Selected Ordinary and the selector label are spoken. Split allocations is announced with its name on keyboard focus; activation reveals Category 1 and Allocation amount 1. |
+| 5. Split add/remove | Set Allocation amount 1 to `0.1000`; blur. Activate Add split. From Category 2, Tab to Remove allocation 2 and activate it. | Addition focuses Category 2; its name and new row are understandable. Removal focuses Category 1 and only row 1 remains. Named Add split/Remove allocation 2 controls; remaining balance is USD 0.2000. |
+| 6. Incomplete Save | With only Ordinary `0.1000`, Tab to Save transaction; Return. Tab to the Allocations error link; Return. | Review transaction alert/summary receives focus and explains the exact allocation mismatch. The link moves focus to Category 1; draft remains and no Detail appears. |
+| 7. Precision error | Return to Amount, replace with `0.30001`, then keyboard Save. Activate the Amount error link. Replace with `0.3`; Tab away. | Summary receives focus and names Amount plus the four-decimal limit; link focuses Amount with its error. Corrected amount becomes `0.3000` on blur. |
+| 8. Exact balance | Activate Assign remainder to Unclassified. Listen to the update; inspect rows with VO. | Ordinary `0.1000` plus Unclassified `0.2000`; Total/Allocated USD 0.3000. Polite balance announcement conveys Balanced and USD 0.3000 without requiring hover. |
+| 9. Save → Detail | Tab to Save transaction; Return. Read Detail using VO. | Transaction heading receives focus. Confirmed status, amount, direction/kind and both recorded allocations are readable with their labels. |
+| 10. Edit and keyboard Save | Activate Edit transaction. Tab to Merchant (optional); Cmd-A, type `Keyboard closeout`, then Tab. Open More details; enter `Synthetic source` in Source (optional), then Tab. Continue by keyboard to Save transaction; Return. | Edit transaction heading receives focus. After each text edit, Tab reaches the next visible named control rather than staying in selected text or moving to browser chrome. Save remains named/reachable; Detail heading receives focus and both edited synthetic values are readable. |
+| 11. Void cancellation | Tab to Void transaction; Space. Tab and Shift-Tab within the dialog, then Escape. | Dialog is named Void this transaction?; Cancel receives initial focus. Tab stays between named Cancel/Void transaction buttons. Escape closes it, restores focus to Void transaction and leaves Confirmed status. |
+| 12. Void confirmation → History | Reopen Void transaction; Tab from Cancel to Void transaction; Space. Read status with VO, then keyboard-activate Back to history. | Dialog closes; Transaction heading receives focus because the removed trigger cannot. Voided status and retained-history explanation are readable; editing/void controls are absent. History heading receives focus and the synthetic row remains Voided. |
+
+For any failure, report the step, exact keys, expected **static** control name,
+actual safe phrase (for example “button”), and which focus was verified: visible
+keyboard ring, VoiceOver cursor, or maintainer-observed DOM/browser AX focus.
+Tool-selected text alone verifies none of those. A generic role is a confirmed
+speech failure only after the exact window and corresponding focused control
+are established; otherwise mark Unable. Record hover behavior separately and
+never use it as a keyboard pass.
+
+Return a text-only result such as `Step 4: keyboard Pass; speech Fail; Tab;
+verified PEI window and Split allocations focus; heard "button".` Include browser,
+macOS/VoiceOver versions if known. Do not include screenshots, recordings, raw
+trees, transaction/ledger IDs, URLs with IDs, credentials or personal financial
+values. The maintainer must stop the owned fixture, scan/remove its temporary
+artifacts and verify local listeners close. Human reports must be added as a
+separate dated result; generating this checklist closes no acceptance gate.
+
 Inspect 320/360px phone, 768px tablet and 1440px desktop layouts, 200% browser
 zoom/reflow, long names/notes, exact amounts and reduced motion. Confirm only one
 History presentation is exposed at a time and controls remain usable without
