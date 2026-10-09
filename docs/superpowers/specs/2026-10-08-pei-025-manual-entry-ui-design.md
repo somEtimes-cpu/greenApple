@@ -41,13 +41,13 @@ Repository instructions permit a design document and contain no more-specific
 `docs/specs/YYYY-MM-DD-pei-NNN-…-design.md` path is used. Earlier accepted designs
 live under `docs/superpowers/specs/`; none is moved or rewritten.
 
-**Required authority read:** [AGENTS.md](../../AGENTS.md),
-[CODEX_START_HERE.md](../../CODEX_START_HERE.md),
-[DESIGN.md](../../DESIGN.md) §§2–4, 11–13, 19–20, 24, 26–27, 37–38, 44–45;
-[V1_ENGINEERING_SPEC.md](../../V1_ENGINEERING_SPEC.md) frontend/tenancy/schema,
+**Required authority read:** [AGENTS.md](../../../AGENTS.md),
+[CODEX_START_HERE.md](../../../CODEX_START_HERE.md),
+[DESIGN.md](../../../DESIGN.md) §§2–4, 11–13, 19–20, 24, 26–27, 37–38, 44–45;
+[V1_ENGINEERING_SPEC.md](../../../V1_ENGINEERING_SPEC.md) frontend/tenancy/schema,
 API §§10–15, frontend §§24–25, auth/security/acceptance §§32–37, 44–45;
-[SECURITY.md](../../SECURITY.md), especially §§4–6, 9, 12–13, 19, 25; and
-[IMPLEMENTATION_PLAN.md](../../IMPLEMENTATION_PLAN.md) PEI-015 and PEI-020–027.
+[SECURITY.md](../../../SECURITY.md), especially §§4–6, 9, 12–13, 19, 25; and
+[IMPLEMENTATION_PLAN.md](../../../IMPLEMENTATION_PLAN.md) PEI-015 and PEI-020–027.
 Deployment is unchanged; no deployment design or deployment validation is claimed.
 
 The accepted predecessor designs, their approval clarifications, actual code and
@@ -56,12 +56,12 @@ the implemented API:
 
 | Ticket | Inspected design and implementation authority | Relevant recorded evidence, not rerun here |
 |---|---|---|
-| PEI-015 | [Design](../superpowers/specs/2026-10-02-pei-015-frontend-login-session-design.md), [ADR-0004](../adr/0004-pei-015-browser-session-storage.md), [session guide](../testing/frontend-auth.md); `frontend/lib/auth/{session,provider,config}.ts`, `lib/{api,me}.ts`, root/auth views, proxy and browser tests | [Validation](../validation/pei-015.md): 147 frontend unit tests, 48 mocked-provider browser tests across two viewports; separate real PostgreSQL/backend browser acceptance. Live hosted Supabase remains outstanding. |
-| PEI-020 | [Design](../superpowers/specs/2026-10-04-pei-020-category-schema-api-design.md), [ADR-0005](../adr/0005-pei-020-customizable-defaults.md), [guide](../testing/categories.md); category contracts/HTTP/service and fallback manifest | [Validation](../validation/pei-020.md): final recorded backend 695 tests, category privacy corrections, separate browser regression; no Category frontend. |
-| PEI-021 | [Design](../superpowers/specs/2026-10-05-pei-021-payment-method-schema-api-design.md), [ADR-0006](../adr/0006-pei-021-ledger-payment-methods.md), [guide](../testing/payment-methods.md); PaymentMethod contracts/HTTP/service | [Validation](../validation/pei-021.md): 881 backend tests, separate browser acceptance; optional Cash and finite descriptor defenses, no PaymentMethod frontend. |
-| PEI-022 | [Design](../superpowers/specs/2026-10-06-pei-022-transaction-schema-design.md), [ADR-0007](../adr/0007-pei-022-transaction-schema.md), [schema guide](../testing/transactions.md) | [Validation](../validation/pei-022.md): 1005 backend tests; stored versus typed money boundaries and a retained predecessor coverage limitation. |
-| PEI-023 | [Design](../superpowers/specs/2026-10-06-pei-023-transaction-allocation-design.md), [ADR-0008](../adr/0008-pei-023-transaction-allocation.md), allocation guide; `allocation_service.py` eligibility/balance/replacement | [Validation](../validation/pei-023.md): 1238 backend tests; exact-set primitive and inactive retention, no public allocation-row API. |
-| PEI-024 | [Design](../superpowers/specs/2026-10-07-pei-024-transaction-crud-api-design.md), [ADR-0009](../adr/0009-pei-024-transaction-api-audit.md), [API guide](../testing/transaction-api.md); `transaction_{contracts,http,service,cursor,currency}.py` | [Validation](../validation/pei-024.md): final correction records 1586 backend tests and seven locked-state PATCH regressions. No manual-entry browser acceptance, idempotency or stale-edit protection. |
+| PEI-015 | [Design](2026-10-02-pei-015-frontend-login-session-design.md), [ADR-0004](../../adr/0004-pei-015-browser-session-storage.md), [session guide](../../testing/frontend-auth.md); `frontend/lib/auth/{session,provider,config}.ts`, `lib/{api,me}.ts`, root/auth views, proxy and browser tests | [Validation](../../validation/pei-015.md): 147 frontend unit tests, 48 mocked-provider browser tests across two viewports; separate real PostgreSQL/backend browser acceptance. Live hosted Supabase remains outstanding. |
+| PEI-020 | [Design](2026-10-04-pei-020-category-schema-api-design.md), [ADR-0005](../../adr/0005-pei-020-customizable-defaults.md), [guide](../../testing/categories.md); category contracts/HTTP/service and fallback manifest | [Validation](../../validation/pei-020.md): final recorded backend 695 tests, category privacy corrections, separate browser regression; no Category frontend. |
+| PEI-021 | [Design](2026-10-05-pei-021-payment-method-schema-api-design.md), [ADR-0006](../../adr/0006-pei-021-ledger-payment-methods.md), [guide](../../testing/payment-methods.md); PaymentMethod contracts/HTTP/service | [Validation](../../validation/pei-021.md): 881 backend tests, separate browser acceptance; optional Cash and finite descriptor defenses, no PaymentMethod frontend. |
+| PEI-022 | [Design](2026-10-06-pei-022-transaction-schema-design.md), [ADR-0007](../../adr/0007-pei-022-transaction-schema.md), [schema guide](../../testing/transactions.md) | [Validation](../../validation/pei-022.md): 1005 backend tests; stored versus typed money boundaries and a retained predecessor coverage limitation. |
+| PEI-023 | [Design](2026-10-06-pei-023-transaction-allocation-design.md), [ADR-0008](../../adr/0008-pei-023-transaction-allocation.md), allocation guide; `allocation_service.py` eligibility/balance/replacement | [Validation](../../validation/pei-023.md): 1238 backend tests; exact-set primitive and inactive retention, no public allocation-row API. |
+| PEI-024 | [Design](2026-10-07-pei-024-transaction-crud-api-design.md), [ADR-0009](../../adr/0009-pei-024-transaction-api-audit.md), [API guide](../../testing/transaction-api.md); `transaction_{contracts,http,service,cursor,currency}.py` | [Validation](../../validation/pei-024.md): final correction records 1586 backend tests and seven locked-state PATCH regressions. No manual-entry browser acceptance, idempotency or stale-edit protection. |
 
 Historical documents retain “awaiting acceptance” language. The exact baseline
 acceptance in this assignment supplies the current acceptance boundary; this
@@ -359,12 +359,12 @@ and requires explicit review of the full allocation set before save.
 
 **Verified accepted contract:** `/api/v1/me` includes `timezone` on every ledger
 summary. `MeLedger` and `_ledger_response` in
-[backend/app/provisioning/service.py](../../backend/app/provisioning/service.py)
+[backend/app/provisioning/service.py](../../../backend/app/provisioning/service.py)
 require and return the stored value; `_ledger_response` calls `validate_timezone`
-in [backend/app/provisioning/settings.py](../../backend/app/provisioning/settings.py),
+in [backend/app/provisioning/settings.py](../../../backend/app/provisioning/settings.py),
 which checks the IANA timezone database via `available_timezones()` and `ZoneInfo`.
 An invalid stored zone causes provisioning conflict, not a guessed value. The
-accepted [frontend/lib/me.ts](../../frontend/lib/me.ts) also requires a nonempty,
+accepted [frontend/lib/me.ts](../../../frontend/lib/me.ts) also requires a nonempty,
 bounded timezone string, although it does not independently validate IANA membership.
 Existing `test_stored_timezone_currency_and_order` and `/me` HTTP timezone cases
 were inspected as source evidence; no tests were executed for this revision.

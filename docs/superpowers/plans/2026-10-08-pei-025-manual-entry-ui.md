@@ -2,7 +2,7 @@
 
 **Status: plan for review; implementation is not authorized by this document.**
 PEI CONTROL approved all sixteen decisions in the
-[design](../../specs/2026-10-08-pei-025-manual-entry-ui-design.md). That approval
+[design](../specs/2026-10-08-pei-025-manual-entry-ui-design.md). That approval
 supersedes the design's historical review-status wording; the design remains
 unchanged. This assignment creates only this plan. No code, tests, configuration,
 dependencies, authority documents or ADRs are changed, and no runtime validation,
@@ -64,7 +64,7 @@ git branch --show-current
 git rev-list --left-right --count 8f82c055b30037d48bb9d4dcf3290dbf7cf61d9f...HEAD
 git status --short --untracked-files=all
 git diff --check
-shasum -a 256 docs/specs/2026-10-08-pei-025-manual-entry-ui-design.md
+shasum -a 256 docs/superpowers/specs/2026-10-08-pei-025-manual-entry-ui-design.md
 ```
 
 ## Binding implementation boundaries
@@ -927,7 +927,7 @@ pnpm --filter frontend test:e2e
 git diff --check
 git status --short --untracked-files=all
 git diff --stat
-shasum -a 256 docs/specs/2026-10-08-pei-025-manual-entry-ui-design.md
+shasum -a 256 docs/superpowers/specs/2026-10-08-pei-025-manual-entry-ui-design.md
 ```
 
 `make check-frontend` runs installed lint, strict typecheck, all Vitest units and
