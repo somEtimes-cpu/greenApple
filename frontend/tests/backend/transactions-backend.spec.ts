@@ -118,8 +118,13 @@ test("inactive pairs, deficient history and more than one hundred allocations re
   await page.getByRole("link", { name: "Back to history", exact: true }).click(); await historyReady(page);
   await page.locator(`.history-mobile:visible a[href='/transactions/${p.records.many}'], .history-desktop:visible a[href='/transactions/${p.records.many}']`).click();
   await expect(page.getByRole("list").filter({ hasText: "Legacy category 000" }).getByRole("listitem")).toHaveCount(101);
-  await page.getByRole("link", { name: "Edit transaction", exact: true }).click(); await moreDetails(page); await page.getByLabel("Notes (optional)", { exact: true }).fill("Legacy metadata"); await save(page);
-  const legacy = await (await api(request, a, "GET", path(a.ledgerId, p.records.many))).json(); expect(legacy.allocations.length === 101).toBe(true); expect((await control(request, data, info, "legacy-provenance")).preserved).toBe(true);
+  let minimalLegacyPatch = false;
+  await page.route(`**${path(a.ledgerId, p.records.many)}`, async route => {
+    if (route.request().method() === "PATCH") minimalLegacyPatch = JSON.stringify(route.request().postDataJSON()) === '{"merchant_display_name":"Legacy metadata"}';
+    await route.continue();
+  });
+  await page.getByRole("link", { name: "Edit transaction", exact: true }).click(); await page.getByLabel("Merchant (optional)", { exact: true }).fill("Legacy metadata"); await save(page);
+  const legacy = await (await api(request, a, "GET", path(a.ledgerId, p.records.many))).json(); expect(legacy.allocations.length === 101 && legacy.notes === "legacy-note-".repeat(7000) && minimalLegacyPatch).toBe(true); expect((await control(request, data, info, "legacy-provenance")).preserved).toBe(true);
   await page.getByRole("link", { name: "Back to history", exact: true }).click(); await historyReady(page); await page.locator(`.history-mobile:visible a[href='/transactions/${p.records.deficient}'], .history-desktop:visible a[href='/transactions/${p.records.deficient}']`).click();
   await expect(page.getByText("No recorded allocations.", { exact: true })).toBeVisible(); await page.getByRole("link", { name: "Edit transaction", exact: true }).click(); await page.getByRole("button", { name: "Assign full amount to Unclassified", exact: true }).click(); await save(page);
   const repaired = await (await api(request, a, "GET", path(a.ledgerId, p.records.deficient))).json(); expect(repaired.allocations.length === 1 && repaired.allocations[0].category_id === p.categories.a.fallback && repaired.allocations[0].amount === "2.0000").toBe(true);

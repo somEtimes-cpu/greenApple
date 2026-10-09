@@ -66,3 +66,34 @@ test("explicit latest load confirms dirty replacement and nullable clear sends n
   change("Notes (optional)", ""); fireEvent.submit(screen.getByRole("form", { name: "Manual transaction" }));
   await vi.waitFor(() => expect(mutations().length === 1).toBe(true)); expect(mutations()[0][0].json.notes === null).toBe(true);
 });
+
+test.each(["notes", "allocations", "ordinary"])("pre-submit metadata PATCH omits unchanged historical content (case %#)", async (legacy) => {
+  const categories = Array.from({ length: legacy === "allocations" ? 101 : 1 }, (_, n) => ({ ...category, id: `00000000-0000-4000-8000-${String(n + 1).padStart(12, "0")}` }));
+  const loaded = { ...detail, notes: legacy === "notes" ? "x".repeat(70000) : "Notes", amount: legacy === "allocations" ? "1.0100" : "0.0100", allocations: categories.map((row) => ({ category_id: row.id, amount: "0.0100" })) };
+  const original = JSON.stringify(loaded);
+  control.request.mockImplementation(async (options: ApiRequest<unknown>) => options.path.includes("categories?") ? { categories } : options.path.includes("payment-methods?") ? { payment_methods: [] } : loaded);
+  await mount(id);
+  if (legacy === "allocations") {
+    change("Currency (required)", "EUR"); fireEvent.submit(screen.getByRole("form", { name: "Manual transaction" })); await act(async () => {});
+    expect(mutations().length === 0 && screen.getByRole("alert", { name: "Review transaction" }).textContent?.includes("100 allocations")).toBe(true);
+    change("Currency (required)", "USD");
+  }
+  change("Merchant (optional)", "  Updated  ");
+  fireEvent.submit(screen.getByRole("form", { name: "Manual transaction" })); await act(async () => {});
+  expect(mutations().length === 1 && mutations()[0][0].method === "PATCH" && JSON.stringify(mutations()[0][0].json) === '{"merchant_display_name":"Updated"}').toBe(true);
+  expect(JSON.stringify(loaded) === original).toBe(true);
+}, 20_000);
+
+test("pre-submit legacy no-op does not send a PATCH or revalidate unchanged notes as new text", async () => {
+  control.request.mockImplementation(async (options: ApiRequest<unknown>) => options.path.includes("categories?") ? { categories: [category] } : options.path.includes("payment-methods?") ? { payment_methods: [] } : { ...detail, notes: "x".repeat(70000) });
+  await mount(id); fireEvent.submit(screen.getByRole("form", { name: "Manual transaction" })); await act(async () => {});
+  expect(mutations().length === 0 && screen.getByRole("alert").textContent?.includes("No changes")).toBe(true);
+});
+
+test("pre-submit still rejects unchanged deficient classification and changed over-limit text", async () => {
+  control.request.mockImplementation(async (options: ApiRequest<unknown>) => options.path.includes("categories?") ? { categories: [category] } : options.path.includes("payment-methods?") ? { payment_methods: [] } : { ...detail, allocations: [{ category_id: id, amount: "0.5000" }] });
+  await mount(id); change("Merchant (optional)", "Updated"); change("Notes (optional)", "x".repeat(4001));
+  fireEvent.submit(screen.getByRole("form", { name: "Manual transaction" })); await act(async () => {});
+  const summary = screen.getByRole("alert", { name: "Review transaction" });
+  expect(document.activeElement === summary && summary.textContent?.includes("Allocations") && summary.textContent?.includes("Notes") && mutations().length === 0).toBe(true);
+});

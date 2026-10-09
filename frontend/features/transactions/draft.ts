@@ -93,6 +93,9 @@ function changes(draft: Draft, json: Record<string, unknown>): Record<string, un
   if (!base) return { ...json };
   return Object.fromEntries(Object.entries(json).filter(([key, value]) => value !== base[key as keyof TransactionDetail]));
 }
+export function exceedsRequestBodyLimit(json: Record<string, unknown>): boolean {
+  return new TextEncoder().encode(JSON.stringify(json)).length > 65536;
+}
 export function validateDraft(draft: Draft, refs: ReferenceState): { errors: DraftErrors; json?: Record<string, unknown> } {
   const { json, errors, amount } = normalized(draft);
   const changed = changes(draft, json);
@@ -123,9 +126,10 @@ export function validateDraft(draft: Draft, refs: ReferenceState): { errors: Dra
   if (method && (!draft.baseline || method !== draft.baseline.payment_method_id)) {
     if (refs.methods.tag !== "ready" || !refs.methods.data.some((item) => item.id.toLowerCase() === method && item.active)) errors.payment_method_id = "method";
   }
-  json.allocations = allocations;
-  if (new TextEncoder().encode(JSON.stringify(json)).length > 65536) errors.body = "body_size";
-  return { errors, ...(Object.keys(errors).length === 0 ? { json } : {}) };
+  const payload = draft.baseline ? changed : json;
+  if (replacement) payload.allocations = allocations;
+  if (exceedsRequestBodyLimit(payload)) errors.body = "body_size";
+  return { errors, ...(Object.keys(errors).length === 0 ? { json: payload } : {}) };
 }
 export function serializeCreate(draft: Draft, refs: ReferenceState): Serialization {
   const result = validateDraft(draft, refs);
@@ -134,10 +138,7 @@ export function serializeCreate(draft: Draft, refs: ReferenceState): Serializati
 export function serializePatch(draft: Draft, refs: ReferenceState): Serialization {
   const result = validateDraft(draft, refs);
   if (!result.json || !draft.baseline) return { tag: "invalid", errors: result.errors };
-  const { allocations, ...scalars } = result.json;
-  const json = changes(draft, scalars);
-  if (!sameAllocations(draft) || ["amount", "currency", "direction"].some((key) => Object.hasOwn(json, key))) json.allocations = allocations;
-  return Object.keys(json).length ? { tag: "valid", json } : { tag: "unchanged" };
+  return Object.keys(result.json).length ? { tag: "valid", json: result.json } : { tag: "unchanged" };
 }
 export function isDirty(draft: Draft): boolean {
   if (!draft.baseline) return draft.rows.length > 0 || (Object.keys(draft.fields) as (keyof DraftFields)[]).some((key) => draft.fields[key] !== draft.initialFields[key]);

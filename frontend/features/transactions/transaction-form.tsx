@@ -33,9 +33,23 @@ export function TransactionForm({ transactionId }: { transactionId?: string }) {
   }, [state.tag, state.readOnly, ledgerId, transactionId, beginCreate, beginEdit]);
   if (state.tag !== "ready" || !state.ledger) return <p>Select an available ledger to continue.</p>;
   if (state.readOnly && !state.draft) return <p>This ledger is read-only.</p>;
-  if (!state.draft) return <p>{state.detail.tag === "failed" ? state.detail.error : state.save.tag === "succeeded" ? "Transaction saved." : "Preparing transaction…"}</p>;
+  if (!state.draft) return transactionId ? <InitialEditState transactionId={transactionId} /> : <p>{state.save.tag === "succeeded" ? "Transaction saved." : "Preparing transaction…"}</p>;
   if ((state.draft.baseline?.id ?? undefined) !== transactionId) return <RetainedDraft transactionId={transactionId} />;
   return <ManualForm draft={state.draft} />;
+}
+function InitialEditState({ transactionId }: { transactionId: string }) {
+  const { state, beginEdit } = useTransactionWorkspace();
+  const message = useRef<HTMLDivElement>(null);
+  const failed = state.detail.tag === "failed" ? state.detail : null;
+  const voided = state.detail.tag === "ready" && state.detail.data.id === transactionId && state.detail.data.status === "voided";
+  const cooling = useReadCooldown(failed?.retryAt);
+  useLayoutEffect(() => { if (failed || voided) message.current?.focus(); }, [failed, voided]);
+  if (failed || voided) return <div ref={message} tabIndex={-1} role={failed ? "alert" : "status"} aria-label="Edit unavailable">
+    <p>{failed ? failed.error : "This transaction is voided and cannot be edited."}</p>
+    {failed?.retryable && <button type="button" disabled={cooling} onClick={() => { void beginEdit(transactionId); }}>Retry loading transaction</button>}
+    {voided && <Link href={`/transactions/${transactionId}`}>View read-only detail</Link>}
+  </div>;
+  return <p role="status">Loading transaction for editing…</p>;
 }
 function ManualForm({ draft }: { draft: Draft }) {
   const workspace = useTransactionWorkspace();

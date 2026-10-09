@@ -535,7 +535,9 @@ class FinancialBrowserSetup:
                 created_by_user_id=pair.a.user_id,
                 amount=Decimal("101"),
                 occurred_on=date(2000, 1, 2),
+                notes="legacy-note-" * 7000,
             )
+            self.private_values.append("legacy-note-")
             allocation_ids = set()
             with self.aggregate.engine.begin() as connection:
                 for index in range(101):

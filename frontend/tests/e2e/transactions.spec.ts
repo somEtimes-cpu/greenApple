@@ -1,6 +1,32 @@
 import { actor, assertPrivateValuesAbsent, expect, gate, login, me, mockMe, observeErrors, provider, test } from "./auth-support";
 import { cardId, cashId, categoryId, enterPurchase, financialResources, financialValuesAbsentFromPersistence, moreDetails, privateNote, saved, startCapture } from "./transaction-support";
 
+test("initial voided Edit offers keyboard-reachable read-only Detail without a mutation", async ({ page, context }) => {
+  const { resources } = await startCapture(page, context); const record = saved({ status: "voided" }); resources.records.push(record);
+  await page.goto(`/transactions/${record.id}/edit`);
+  await expect(page.getByRole("status", { name: "Edit unavailable" })).toBeFocused();
+  await expect(page.getByRole("form", { name: "Manual transaction" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Save transaction", exact: true })).toHaveCount(0);
+  await page.keyboard.press("Tab"); await expect(page.getByRole("link", { name: "View read-only detail", exact: true })).toBeFocused(); await page.keyboard.press("Enter");
+  await expect(page.getByText("Voided", { exact: true })).toBeVisible();
+  expect(resources.writes.length === 0).toBe(true);
+});
+
+test("initial Edit read recovery is explicit, focused and keyboard operable without writes", async ({ page, context }) => {
+  const { resources } = await startCapture(page, context); const record = saved(); resources.records.push(record);
+  resources.readFailure = { status: 503, code: "transaction_unavailable" };
+  await page.goto(`/transactions/${record.id}/edit`);
+  const error = page.getByRole("alert", { name: "Edit unavailable" }); const retry = page.getByRole("button", { name: "Retry loading transaction", exact: true });
+  await expect(error).toBeFocused(); await expect(retry).toBeDisabled(); await expect(retry).toBeEnabled();
+  expect(resources.reads.detail === 1 && resources.writes.length === 0 && !(await error.textContent())?.includes("financial-private-error-sentinel")).toBe(true);
+  resources.readFailure = { status: 500, code: "internal_error" };
+  await page.keyboard.press("Tab"); await expect(retry).toBeFocused(); await page.keyboard.press("Enter");
+  await expect(error).toBeFocused(); expect(resources.reads.detail === 2 && resources.writes.length === 0).toBe(true);
+  await page.keyboard.press("Tab"); await expect(retry).toBeFocused(); await page.keyboard.press("Enter");
+  await expect(page.getByLabel("Merchant (optional)", { exact: true })).toHaveValue("Synthetic merchant");
+  expect(resources.reads.detail === 3 && resources.writes.length === 0).toBe(true);
+});
+
 test("route changes focus the page heading once and confirmed void uses that heading", async ({ page, context }) => {
   const { resources } = await startCapture(page, context);
   await expect(page.getByRole("heading", { name: "New transaction", exact: true })).toBeFocused();

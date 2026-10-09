@@ -11,7 +11,7 @@ import { editDraft, isDirty, newDraft, serializeCreate, serializePatch, type Dra
 import { parseDraftMoney } from "./money";
 
 type Ledger = MeResponse["ledgers"][number];
-type Resource<T> = { tag: "idle" | "loading" } | { tag: "failed"; error: string; retryAt: number } | { tag: "ready"; data: T };
+type Resource<T> = { tag: "idle" | "loading" } | { tag: "failed"; error: string; retryAt: number; retryable?: boolean } | { tag: "ready"; data: T };
 type SaveState = { tag: "editing" | "submitting" | "succeeded" | "rejected" | "uncertain"; error?: string; errors?: DraftErrors; submitted?: Draft; reviewed?: boolean; code?: string };
 export type WorkspaceState = {
   tag: "neutral" | "locked" | "ready"; memberships: Ledger[]; ledger: Ledger | null;
@@ -211,7 +211,7 @@ function createWorkspace(auth: Pick<ReturnType<typeof useAuth>, "getSnapshot" | 
       if (data.save.tag === "uncertain" && data.draft?.baseline?.id === id) data.save = { ...data.save, reviewed: true };
     } catch (error) {
       if (!current(owner, "detail") || resourceFailure(error)) return;
-      data.detail = { tag: "failed", error: transactionError(error), retryAt: retryAt(error) };
+      data.detail = { tag: "failed", error: transactionError(error), retryAt: retryAt(error), retryable: !(error instanceof ApiFailure && (error.status === 403 || error.status === 404)) };
     }
     publish();
   }

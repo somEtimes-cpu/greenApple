@@ -1,6 +1,6 @@
 import { expect, test, vi } from "vitest";
 import { isDeepStrictEqual } from "node:util";
-import { editDraft, isDirty, newDraft, serializeCreate, serializePatch, validateDraft, type Draft, type ReferenceState } from "../../features/transactions/draft";
+import { editDraft, exceedsRequestBodyLimit, isDirty, newDraft, serializeCreate, serializePatch, validateDraft, type Draft, type ReferenceState } from "../../features/transactions/draft";
 import type { TransactionDetail } from "../../features/transactions/contracts";
 const id = "00000000-0000-4000-8000-000000000001";
 const other = "00000000-0000-4000-8000-000000000002";
@@ -146,4 +146,42 @@ test("new draft changed defaults count as unsaved work", () => {
 });
 test.each(["usd\n", "uſd", "USDX", " USD"])("rejects non-ASCII or trailing currency input (case %#)", (currency) => {
   const draft = valid(); draft.fields.currency = currency; expect(ok(draft)).toBe(false);
+});
+
+test.each(["notes", "allocations", "ordinary"])("metadata PATCH sizes only outgoing fields and preserves omitted history (case %#)", (legacy) => {
+  const categories = Array.from({ length: legacy === "allocations" ? 1000 : 1 }, (_, n) => ({ ...category, id: `00000000-0000-4000-8000-${String(n + 1).padStart(12, "0")}` }));
+  const loaded = { ...baseline, notes: legacy === "notes" ? "x".repeat(70000) : "Notes", amount: legacy === "allocations" ? "10.0000" : "0.0100", allocations: categories.map((row) => ({ category_id: row.id, amount: "0.0100" })) };
+  const original = JSON.stringify(loaded);
+  const references: ReferenceState = { ...refs, categories: { tag: "ready", data: categories } };
+  const draft = editDraft(loaded); draft.fields.merchant_display_name = "  Updated  ";
+  const result = serializePatch(draft, references);
+  expect(result.tag === "valid" && JSON.stringify(result.json) === '{"merchant_display_name":"Updated"}').toBe(true);
+  expect(Object.keys(validateDraft(draft, references).errors).length === 0 && JSON.stringify(loaded) === original).toBe(true);
+  draft.fields.merchant_display_name = "Merchant";
+  expect(serializePatch(draft, references).tag === "unchanged").toBe(true);
+  draft.fields.notes = "x".repeat(4001);
+  const invalidText = serializePatch(draft, references);
+  expect(invalidText.tag === "invalid" && invalidText.errors.notes === "text").toBe(true);
+  if (legacy === "allocations") {
+    draft.fields.notes = "Notes"; draft.fields.currency = "EUR";
+    const replacement = serializePatch(draft, references);
+    expect(replacement.tag === "invalid" && replacement.errors.allocations === "row_limit").toBe(true);
+  }
+});
+
+test("omitted invalid historical allocations still fail classification validation", () => {
+  const draft = editDraft({ ...baseline, allocations: [{ category_id: id, amount: "0.5000" }] });
+  draft.fields.merchant_display_name = "Updated";
+  const result = serializePatch(draft, refs);
+  expect(result.tag === "invalid" && result.errors.allocations === "balance").toBe(true);
+});
+
+test("outgoing JSON byte guard accepts exactly 65536 UTF-8 bytes and rejects one byte more", () => {
+  const atCap = { notes: "é".repeat(32762) };
+  const aboveCap = { notes: atCap.notes + "a" };
+  expect(Buffer.byteLength(JSON.stringify(atCap), "utf8") === 65536 && !exceedsRequestBodyLimit(atCap)).toBe(true);
+  expect(Buffer.byteLength(JSON.stringify(aboveCap), "utf8") === 65537 && exceedsRequestBodyLimit(aboveCap)).toBe(true);
+  const draft = editDraft(baseline); draft.fields.notes = atCap.notes;
+  const rejected = serializePatch(draft, refs);
+  expect(rejected.tag === "invalid" && rejected.errors.notes === "text").toBe(true);
 });
