@@ -17,6 +17,18 @@ Before making architectural changes, read:
 
 If two documents conflict, do not silently choose one. Preserve the safer/product-consistent interpretation and record the discrepancy as an ADR before changing behavior.
 
+## Development coordination
+
+The primary Codex session owns both design and orchestration, per the user's
+2026-10-16 decision. A separate CONTROL/controller session is no longer part of
+the development process. Historical references to that role do not require a
+new controller handoff. Independent design reviews may support the primary
+session; the user prefers a high-reasoning model for those reviews.
+
+For frontend appearance, use the
+[approved visual direction and mockups](docs/design/2026-10-16-approved-visual-direction.md).
+Keep the product, security, engineering, and ticket-order authorities above.
+
 ## North-star workflow
 
 The most important V1 flow is:

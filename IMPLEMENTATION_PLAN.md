@@ -275,6 +275,8 @@ Acceptance:
 
 ## PEI-025 Manual transaction UI
 
+Visual refresh reference: [approved neutral and pastel direction](docs/design/2026-10-16-approved-visual-direction.md).
+
 Mobile-friendly form supporting:
 - expense/income;
 - amount/date;
@@ -287,6 +289,8 @@ Acceptance:
 - can replace basic spreadsheet manual entry.
 
 ## PEI-026 Transaction history UI
+
+Use the same [approved visual direction](docs/design/2026-10-16-approved-visual-direction.md) for responsive history.
 
 Mobile list + desktop table.
 

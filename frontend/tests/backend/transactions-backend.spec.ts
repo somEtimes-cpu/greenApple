@@ -26,7 +26,7 @@ async function open(page: Page, context: BrowserContext, data: Fixture, project:
 }
 async function purchase(page: Page, project: Project, amount = "0.3000", category = project.categories.a.ordinary) {
   await page.getByLabel("Amount (required)", { exact: true }).fill(amount);
-  await page.getByLabel("One category — full amount", { exact: true }).selectOption(category);
+  await page.getByLabel("Category", { exact: true }).selectOption(category);
 }
 async function save(page: Page) { await page.getByRole("button", { name: "Save transaction", exact: true }).click(); await expect(page.getByRole("heading", { name: "Transaction", exact: true })).toBeVisible(); }
 function path(ledger: string, id?: string) { return `/api/v1/ledgers/${ledger}/transactions${id ? `/${id}` : ""}`; }
@@ -59,7 +59,7 @@ test("real purchase, minimal and split PATCH, provenance and deliberate void per
   expect((await control(request, data, info, "annotate")).annotated).toBe(true);
   await page.getByRole("link", { name: "Edit transaction", exact: true }).click(); await moreDetails(page); await page.getByLabel("Notes (optional)", { exact: true }).fill("Reviewed note"); await save(page);
   expect((await control(request, data, info, "provenance")).preserved).toBe(true);
-  await page.getByRole("link", { name: "Edit transaction", exact: true }).click(); await page.getByRole("button", { name: "Split allocations", exact: true }).click(); await page.getByLabel("Allocation amount 1", { exact: true }).fill("0.1000"); await page.getByRole("button", { name: "Assign remainder to Unclassified", exact: true }).click(); await save(page);
+  await page.getByRole("link", { name: "Edit transaction", exact: true }).click(); await page.getByRole("button", { name: "Split across categories", exact: true }).click(); await page.getByLabel("Allocation amount 1", { exact: true }).fill("0.1000"); await page.getByRole("button", { name: "Assign remainder to Unclassified", exact: true }).click(); await save(page);
   await control(request, data, info, "annotate");
   await page.getByRole("link", { name: "Edit transaction", exact: true }).click(); await page.getByLabel("Amount (required)", { exact: true }).fill("0.4000"); await page.getByRole("button", { name: "Assign remainder to Unclassified", exact: true }).click(); await save(page);
   expect((await control(request, data, info, "retained-pair")).preserved).toBe(true);
@@ -81,7 +81,7 @@ test("exact maximum, zero kinds, methods, null clearing and UTC microseconds tra
   await page.getByRole("link", { name: "Edit transaction", exact: true }).click(); await moreDetails(page); await page.getByLabel("Exact time (optional, with UTC offset)", { exact: true }).fill(""); await page.getByLabel("Notes (optional)", { exact: true }).fill(""); await page.getByLabel("Payment method (optional)", { exact: true }).selectOption(""); await save(page);
   const cleared = await (await api(request, project.actors[0], "GET", path(project.actors[0].ledgerId, id))).json(); expect(cleared.notes === null && cleared.occurred_at === null && cleared.payment_method_id === null).toBe(true);
   for (const [kind, direction] of [["purchase", "outflow"], ["income", "inflow"], ["refund", "inflow"], ["reimbursement", "inflow"], ["transfer", "outflow"], ["adjustment", "outflow"]]) {
-    await page.getByRole("navigation", { name: "Transactions", exact: true }).getByRole("link", { name: "New transaction", exact: true }).click();
+    await page.getByRole("link", { name: "New transaction", exact: true }).click();
     await page.getByLabel(direction === "outflow" ? "Money out" : "Money in", { exact: true }).check(); await page.getByLabel("Transaction kind", { exact: true }).selectOption(kind); await page.getByLabel("Amount (required)", { exact: true }).fill("0");
     if (kind === "purchase") await page.getByLabel("Payment method (optional)", { exact: true }).selectOption(project.methods.cash);
     await save(page); const key = new URL(page.url()).pathname.split("/").at(-1)!; const row = await (await api(request, project.actors[0], "GET", path(project.actors[0].ledgerId, key))).json();
@@ -126,7 +126,7 @@ test("inactive pairs, deficient history and more than one hundred allocations re
   await page.getByRole("link", { name: "Edit transaction", exact: true }).click(); await page.getByLabel("Merchant (optional)", { exact: true }).fill("Legacy metadata"); await save(page);
   const legacy = await (await api(request, a, "GET", path(a.ledgerId, p.records.many))).json(); expect(legacy.allocations.length === 101 && legacy.notes === "legacy-note-".repeat(7000) && minimalLegacyPatch).toBe(true); expect((await control(request, data, info, "legacy-provenance")).preserved).toBe(true);
   await page.getByRole("link", { name: "Back to history", exact: true }).click(); await historyReady(page); await page.locator(`.history-mobile:visible a[href='/transactions/${p.records.deficient}'], .history-desktop:visible a[href='/transactions/${p.records.deficient}']`).click();
-  await expect(page.getByText("No recorded allocations.", { exact: true })).toBeVisible(); await page.getByRole("link", { name: "Edit transaction", exact: true }).click(); await page.getByRole("button", { name: "Assign full amount to Unclassified", exact: true }).click(); await save(page);
+  await expect(page.getByText("No recorded allocations.", { exact: true })).toBeVisible(); await page.getByRole("link", { name: "Edit transaction", exact: true }).click(); await page.getByRole("button", { name: "Use Unclassified", exact: true }).click(); await save(page);
   const repaired = await (await api(request, a, "GET", path(a.ledgerId, p.records.deficient))).json(); expect(repaired.allocations.length === 1 && repaired.allocations[0].category_id === p.categories.a.fallback && repaired.allocations[0].amount === "2.0000").toBe(true);
   await page.getByRole("button", { name: "Void transaction", exact: true }).click(); await page.getByRole("dialog").getByRole("button", { name: "Void transaction", exact: true }).click(); await expect(page.getByText("Voided", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Sign out", exact: true }).click(); await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeEnabled();
@@ -167,7 +167,7 @@ for (const outcome of ["navigation-success", "account-success", "account-error"]
   try {
     await page.getByRole("button", { name: "Save transaction", exact: true }).click(); await fetched.waiting;
     if (outcome === "navigation-success") {
-      await page.getByRole("navigation", { name: "Transactions", exact: true }).getByRole("link", { name: "History", exact: true }).click(); await historyReady(page); pending.open(); await delivered.waiting;
+      await page.getByRole("navigation", { name: "Transactions", exact: true }).getByRole("link", { name: "Transactions", exact: true }).click(); await historyReady(page); pending.open(); await delivered.waiting;
       await expect(page.getByRole("link", { name: "Resume draft", exact: true })).toHaveCount(0); await expect(page).toHaveURL("/transactions");
     } else {
       await page.getByRole("button", { name: "Sign out", exact: true }).click(); await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeEnabled(); await assertPrivateValuesAbsent(page, ["Late old account note", p.actors[0].ledgerName]);
@@ -187,9 +187,9 @@ test("stale actual history cannot replace a newer page or its retained draft", a
     const actual = await route.fetch({ maxRedirects: 0 }); if (hold) { hold = false; fetched.open(); try { await pending.waiting; await route.fulfill({ response: actual }); } finally { delivered.open(); } } else await route.fulfill({ response: actual });
   });
   try {
-    await page.getByRole("navigation", { name: "Transactions", exact: true }).getByRole("link", { name: "History", exact: true }).click(); await fetched.waiting;
+    await page.getByRole("navigation", { name: "Transactions", exact: true }).getByRole("link", { name: "Transactions", exact: true }).click(); await fetched.waiting;
     await page.getByRole("link", { name: "Resume draft", exact: true }).click(); const fresh = await api(request, a, "POST", path(a.ledgerId), payload(p.categories.a.ordinary, { occurred_on: "2099-01-01", merchant_display_name: "Latest page marker" })); expect(fresh.status() === 201).toBe(true); const freshId = (await fresh.json()).id;
-    await page.getByRole("navigation", { name: "Transactions", exact: true }).getByRole("link", { name: "History", exact: true }).click(); await historyReady(page); const first = page.locator(".history-mobile:visible a, .history-desktop:visible tbody a").first(); await expect(first).toHaveAttribute("href", `/transactions/${freshId}`); pending.open(); await delivered.waiting; await expect(first).toHaveAttribute("href", `/transactions/${freshId}`);
+    await page.getByRole("navigation", { name: "Transactions", exact: true }).getByRole("link", { name: "Transactions", exact: true }).click(); await historyReady(page); const first = page.locator(".history-mobile:visible a, .history-desktop:visible tbody a").first(); await expect(first).toHaveAttribute("href", `/transactions/${freshId}`); pending.open(); await delivered.waiting; await expect(first).toHaveAttribute("href", `/transactions/${freshId}`);
     await page.getByRole("link", { name: "Resume draft", exact: true }).click(); await moreDetails(page); await expect(page.getByLabel("Notes (optional)", { exact: true })).toHaveValue("Retained stale read draft"); expect(queriesSafe).toBe(true); await financialValuesAbsentFromPersistence(page, ["Retained stale read draft", "cursor="]);
   } finally { pending.open(); }
 });
@@ -209,5 +209,5 @@ test("tampered displayed role cannot override the actual viewer or revoked membe
   await page.getByRole("button", { name: "Save transaction", exact: true }).click(); await expect(page.getByText("This ledger is read-only. Your same-ledger draft is kept for review or deliberate discard.", { exact: true })).toBeVisible(); await expect(page.getByRole("button", { name: "Save transaction", exact: true })).toBeDisabled(); expect((await control(request, data, info, "unchanged")).unchanged).toBe(true);
   await expect(page.getByLabel("Notes (optional)", { exact: true })).toHaveValue("Disabled viewer draft"); await page.getByRole("button", { name: "Sign out", exact: true }).click(); await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeEnabled(); await context.unroute(`${data.provider}/**`); await provider(context, p.actors[0], data.provider); await login(page, p.actors[0]); await expect(page).toHaveURL("/"); await page.goto("/transactions/new"); await page.getByRole("button", { name: "Open ledger: Team ledger", exact: true }).click(); await purchase(page, p, "1.0000", p.categories.shared.ordinary); await moreDetails(page); await page.getByLabel("Notes (optional)", { exact: true }).fill("Revoked private draft");
   await control(request, data, info, "revoke"); await control(request, data, info, "snapshot"); await page.getByRole("button", { name: "Save transaction", exact: true }).click(); await expect(page.getByText("This transaction or a selected reference is unavailable, or access changed.", { exact: true })).toBeVisible(); expect((await control(request, data, info, "unchanged")).unchanged).toBe(true);
-  await page.getByRole("navigation", { name: "Transactions", exact: true }).getByRole("link", { name: "History", exact: true }).click(); await expect(page.getByText(/Protected results are hidden/)).toBeVisible(); await assertPrivateValuesAbsent(page, ["Revoked private draft", "Team ledger"]); await denied(request, data, info, p.actors[0], "GET", path(p.shared), 404);
+  await page.getByRole("navigation", { name: "Transactions", exact: true }).getByRole("link", { name: "Transactions", exact: true }).click(); await expect(page.getByText(/Protected results are hidden/)).toBeVisible(); await assertPrivateValuesAbsent(page, ["Revoked private draft", "Team ledger"]); await denied(request, data, info, p.actors[0], "GET", path(p.shared), 404);
 });

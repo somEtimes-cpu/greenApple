@@ -37,3 +37,18 @@ test("read failure shows fixed copy and explicit start-over; empty and viewer st
   control.request.mockResolvedValueOnce({ transactions: [], next_cursor: null });
   fireEvent.click(screen.getByRole("button", { name: "Start over at newest" })); await screen.findByText("No transactions recorded.");
 });
+
+test.each([true, false])("history resolves current payment labels including inactive methods (active=%s)", async (active) => {
+  const method = { id, type: "cash", nickname: null, network: null, last_four: null, institution: null, active, created_at: time, updated_at: time };
+  control.request.mockImplementation(async (options: ApiRequest<unknown>) => options.path.includes("categories?") ? { categories: [] } : options.path.includes("payment-methods?") ? { payment_methods: [method] } : { transactions: [{ ...row, payment_method_id: id }], next_cursor: null });
+  mount();
+  await screen.findAllByText(active ? "Cash" : "Cash — Inactive — retained");
+  expect(screen.getByRole("columnheader", { name: "Payment" })).toBeTruthy();
+});
+
+test("history distinguishes a missing payment reference from an unrecorded method", async () => {
+  control.request.mockImplementation(async (options: ApiRequest<unknown>) => options.path.includes("categories?") ? { categories: [] } : options.path.includes("payment-methods?") ? { payment_methods: [] } : { transactions: [{ ...row, payment_method_id: id }, { ...row, id: "00000000-0000-4000-8000-000000000002", payment_method_id: null }], next_cursor: null });
+  mount();
+  await screen.findAllByText("Payment method unavailable");
+  expect(screen.getAllByText("Not recorded").length).toBeGreaterThan(0);
+});

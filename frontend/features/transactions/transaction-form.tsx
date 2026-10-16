@@ -73,7 +73,7 @@ function ManualForm({ draft }: { draft: Draft }) {
   useLayoutEffect(() => {
     if (!focusErrors.current && !state.save.errors) return;
     focusErrors.current = false;
-    if (details.current && ["occurred_at", "notes", draft.fields.direction === "outflow" ? "source_name" : "merchant_display_name"].some((key) => Object.hasOwn(errors, key))) details.current.open = true;
+    if (details.current && ["occurred_at", draft.fields.direction === "outflow" ? "source_name" : "merchant_display_name"].some((key) => Object.hasOwn(errors, key))) details.current.open = true;
     summary.current?.focus();
   }, [errors, draft.fields.direction, state.save.errors]);
   function change<K extends keyof DraftFields>(key: K, value: DraftFields[K]) {
@@ -87,13 +87,13 @@ function ManualForm({ draft }: { draft: Draft }) {
   }
   const fieldId = (key: keyof DraftErrors) => `${id}-${key}`;
   function text(key: keyof DraftFields, label: string, type = "text", help?: string) {
-    return <div>
-      <label htmlFor={fieldId(key)}>{label}</label>
-      <input {...register(key, { onChange: (event) => change(key, event.target.value) })} id={fieldId(key)} type={type} inputMode={key === "amount" ? "decimal" : undefined} aria-required={["amount", "currency", "occurred_on"].includes(key)} value={draft.fields[key]} disabled={disabled} aria-invalid={!!errors[key]} aria-describedby={`${fieldId(key)}-help`} onBlur={() => {
+    return <div className="form-field">
+      <label htmlFor={fieldId(key)}>{label.replace("Business date", "Date").replace(/ \(required\)| \(optional\)/g, "")}</label>
+      <input {...register(key, { onChange: (event) => change(key, event.target.value) })} id={fieldId(key)} aria-label={label} type={type} inputMode={key === "amount" ? "decimal" : undefined} aria-required={["amount", "currency", "occurred_on"].includes(key)} value={draft.fields[key]} disabled={disabled} aria-invalid={!!errors[key]} aria-describedby={`${fieldId(key)}-help`} onBlur={() => {
         if (key === "amount") { const amount = parseDraftMoney(draft.fields.amount); if (amount.tag === "valid") change(key, amount.canonical); setAnnouncement(describeBalance(draft)); }
         if (key === "currency") change(key, draft.fields.currency.replace(/[a-z]/g, (letter) => letter.toUpperCase()));
       }} />
-      <p id={`${fieldId(key)}-help`}>{errors[key] ? messages[errors[key]!] : help}</p>
+      <p className={errors[key] || key === "occurred_at" ? "field-help" : "sr-only"} id={`${fieldId(key)}-help`}>{errors[key] ? messages[errors[key]!] : help}</p>
     </div>;
   }
   async function submit(confirmed = false, attempt = workspace.getSnapshot()) {
@@ -108,45 +108,47 @@ function ManualForm({ draft }: { draft: Draft }) {
     const result = await workspace.saveDraft(confirmed, reviewed);
     if (result?.navigate) router.push(`/transactions/${result.detail.id}`);
   }
-  return <form aria-label="Manual transaction" noValidate aria-busy={state.save.tag === "submitting"} onSubmit={(event) => { const attempt = workspace.getSnapshot(); void handleSubmit(() => submit(false, attempt))(event); }}>
+  return <form className="transaction-form" aria-label="Manual transaction" noValidate aria-busy={state.save.tag === "submitting"} onSubmit={(event) => { const attempt = workspace.getSnapshot(); void handleSubmit(() => submit(false, attempt))(event); }}>
     {Object.keys(errors).length > 0 && <div role="alert" aria-label="Review transaction" tabIndex={-1} ref={summary}>
       <p>Review the transaction before saving.</p>
       <ul>{(Object.entries(errors) as [keyof DraftErrors, string][]).map(([key, code]) => <li key={key}><a href={`#${fieldId(key)}`} onClick={(event) => {
         event.preventDefault();
-        if (details.current && ["occurred_at", "notes", "source_name", "merchant_display_name"].includes(key)) details.current.open = true;
+        if (details.current && ["occurred_at", "source_name", "merchant_display_name"].includes(key)) details.current.open = true;
         const target = document.getElementById(fieldId(key));
         const control = target?.matches("input,select,textarea") ? target : target?.querySelector<HTMLElement>("input:not(:disabled),select:not(:disabled),textarea:not(:disabled)") ?? target;
         control?.focus();
       }}>{labels[key]}: {messages[code]}</a></li>)}</ul>
     </div>}
-    <p>Your draft stays only in memory in this tab. Reloading or signing out clears it.</p>
-    <fieldset disabled={disabled} id={fieldId("direction")} aria-invalid={!!errors.direction} aria-describedby={`${fieldId("direction")}-help`}>
+    <fieldset className="direction-choices" disabled={disabled} id={fieldId("direction")} aria-invalid={!!errors.direction} aria-describedby={`${fieldId("direction")}-help`}>
       <legend>Direction</legend>
-      {(["outflow", "inflow"] as const).map((value) => <label key={value}><input {...register("direction")} type="radio" value={value} checked={draft.fields.direction === value} onChange={() => change("direction", value)} />{value === "outflow" ? "Money out" : "Money in"}</label>)}
+      {(["outflow", "inflow"] as const).map((value) => <label className="direction-choice" key={value}><input {...register("direction")} type="radio" value={value} checked={draft.fields.direction === value} onChange={() => change("direction", value)} />{value === "outflow" ? "Money out" : "Money in"}</label>)}
       <p id={`${fieldId("direction")}-help`}>{errors.direction && messages[errors.direction]}</p>
     </fieldset>
-    <label htmlFor={fieldId("transaction_kind")}>Transaction kind</label>
+    <div className="form-field"><label htmlFor={fieldId("transaction_kind")}>Transaction kind</label>
     <select {...register("transaction_kind")} id={fieldId("transaction_kind")} value={draft.fields.transaction_kind} disabled={disabled} aria-invalid={!!errors.transaction_kind} aria-describedby={`${fieldId("transaction_kind")}-help`} onChange={(event) => change("transaction_kind", event.target.value as DraftFields["transaction_kind"])}>
       {["purchase", "income", "refund", "reimbursement", "transfer", "adjustment"].map((kind) => <option key={kind} value={kind}>{kind[0].toUpperCase() + kind.slice(1)}</option>)}
     </select>
-    <p id={`${fieldId("transaction_kind")}-help`}>{errors.transaction_kind ? messages[errors.transaction_kind] : "Refund and reimbursement are separate kinds. Transfers stay transfers."}</p>
-    {text("amount", "Amount (required)")}
-    {text("currency", "Currency (required)")}
+    <p className={errors.transaction_kind ? "field-help" : "sr-only"} id={`${fieldId("transaction_kind")}-help`}>{errors.transaction_kind ? messages[errors.transaction_kind] : "Refund and reimbursement are separate kinds. Transfers stay transfers."}</p></div>
+    <div className="money-fields">{text("amount", "Amount (required)")}
+    {text("currency", "Currency (required)")}</div>
     {text("occurred_on", "Business date (required)", "date", `Business date uses ledger timezone ${state.ledger?.timezone}. No exact time is inferred.`)}
     {draft.dateUnavailable && <p>Automatic ledger date is unavailable. Enter the business date explicitly.</p>}
     {draft.fields.direction === "outflow" ? text("merchant_display_name", "Merchant (optional)") : text("source_name", "Source (optional)")}
-    <div id={fieldId("payment_method_id")}><PaymentMethodSelector value={draft.fields.payment_method_id} originalId={draft.baseline?.payment_method_id ?? null} load={state.refs.methods} onChange={(value) => change("payment_method_id", value)} onRetry={workspace.refreshMethods} disabled={disabled} error={!!errors.payment_method_id} /></div>
     <div id={fieldId("allocations")} tabIndex={-1}><AllocationEditor draft={draft} categories={state.refs.categories} onChange={updateDraft} onRetry={workspace.refreshCategories} announcement={announcement} onAnnounce={(next) => setAnnouncement(describeBalance(next))} disabled={disabled} error={!!errors.allocations} /></div>
-    <button type="button" disabled={disabled || categoryCooling} onClick={workspace.refreshCategories}>Refresh Categories</button>
-    <details ref={details}>
+    <button className="text-button refresh-categories" type="button" disabled={disabled || categoryCooling} onClick={workspace.refreshCategories}>Refresh Categories</button>
+    <div id={fieldId("payment_method_id")}><PaymentMethodSelector value={draft.fields.payment_method_id} originalId={draft.baseline?.payment_method_id ?? null} load={state.refs.methods} onChange={(value) => change("payment_method_id", value)} onRetry={workspace.refreshMethods} disabled={disabled} error={!!errors.payment_method_id} /></div>
+    <div className="form-field">
+      <label htmlFor={fieldId("notes")}>Notes (optional)</label>
+      <textarea {...register("notes")} id={fieldId("notes")} placeholder="Add a note…" rows={3} value={draft.fields.notes} disabled={disabled} aria-invalid={!!errors.notes} aria-describedby={`${fieldId("notes")}-help`} onChange={(event) => change("notes", event.target.value)} />
+      <p className={errors.notes ? "field-help" : "sr-only"} id={`${fieldId("notes")}-help`}>{errors.notes ? messages[errors.notes] : "Do not enter full card or account credentials, passwords, or secrets."}</p>
+    </div>
+    <details className="more-details" ref={details}>
       <summary>More details</summary>
+      <p className="field-help">Business date uses ledger timezone {state.ledger?.timezone}. No exact time is inferred.</p>
       {draft.fields.direction === "outflow" ? text("source_name", "Source (optional)") : text("merchant_display_name", "Merchant (optional)")}
       {text("occurred_at", "Exact time (optional, with UTC offset)", "text", "For example 2026-10-08T12:30:00-05:00. Blank means no exact time recorded.")}
-      <label htmlFor={fieldId("notes")}>Notes (optional)</label>
-      <textarea {...register("notes")} id={fieldId("notes")} value={draft.fields.notes} disabled={disabled} aria-invalid={!!errors.notes} aria-describedby={`${fieldId("notes")}-help`} onChange={(event) => change("notes", event.target.value)} />
-      <p id={`${fieldId("notes")}-help`}>{errors.notes ? messages[errors.notes] : "Do not enter full card or account credentials, passwords, or secrets."}</p>
     </details>
-    <p id={fieldId("body")} tabIndex={-1}>Editing replaces the fields you change; concurrent edits may be overwritten.</p>
+    <p className="field-help" id={fieldId("body")} tabIndex={-1}>{errors.body ? messages[errors.body] : draft.baseline ? "Editing replaces the fields you change; concurrent edits may be overwritten." : ""}</p>
     {draft.baseline && <button type="button" disabled={disabled} onClick={(event) => {
       if (isDirty(draft) || state.save.tag === "uncertain") { setTrigger(event.currentTarget); setReplace(true); }
       else void workspace.beginEdit(draft.baseline!.id, true);
@@ -166,11 +168,12 @@ function ManualForm({ draft }: { draft: Draft }) {
         <button type="button" disabled={disabled || !state.save.reviewed || (state.detail.tag === "ready" && state.detail.data.status === "voided")} onClick={(event) => { setTrigger(event.currentTarget); setAction("patch"); }}>Save reviewed changes</button>
       </> : <button type="button" disabled={disabled} onClick={(event) => { setTrigger(event.currentTarget); setAction("resend"); }}>Save as another transaction</button>}
     </>}
-    <button type="submit" disabled={disabled || state.save.tag === "uncertain"}>{state.save.tag === "submitting" ? "Saving…" : "Save transaction"}</button>
-    <button type="button" onClick={(event) => {
+    <button className="button button-primary save-transaction" type="submit" disabled={disabled || state.save.tag === "uncertain"}>{state.save.tag === "submitting" ? "Saving…" : "Save transaction"}</button>
+    <button className="text-button discard-draft" type="button" onClick={(event) => {
       if (isDirty(draft) || state.save.tag === "uncertain" || state.save.tag === "submitting") { setTrigger(event.currentTarget); setAction("discard"); }
       else { workspace.discardDraft(); router.push("/transactions"); }
     }}>Discard draft</button>
+    <p className="field-help draft-lifetime">Your draft stays only in memory in this tab. Reloading or signing out clears it.</p>
     <ConfirmDialog open={action !== null} intent={action ?? "discard"} returnFocus={trigger} onCancel={() => setAction(null)} onConfirm={async () => { if (action === "discard") { workspace.discardDraft(); router.push("/transactions"); } else await submit(true); setAction(null); }} />
   </form>;
 }

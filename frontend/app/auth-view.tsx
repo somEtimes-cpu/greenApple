@@ -6,6 +6,7 @@ import { useForm } from "react-hook-form";
 import { useAuth } from "./auth-provider";
 import { useTransactionWorkspace } from "../features/transactions/workspace";
 import { ConfirmDialog } from "../features/transactions/confirm-dialog";
+import { AppHeader } from "../components/app-header";
 
 const control = "min-h-11 rounded-md border border-gray-400 px-4 py-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 disabled:opacity-50";
 
@@ -57,7 +58,7 @@ function OpenLedger({ id, name, destination }: { id: string; name: string; desti
   }}>Open ledger: {name}</button><ConfirmDialog open={confirm} intent="discard" returnFocus={trigger} onCancel={() => setConfirm(false)} onConfirm={() => { if (workspace.selectLedger(id, true)) router.push(destination); setConfirm(false); }} /></>;
 }
 
-export function AuthView({ route, children, ledgerActions = false, signOutAction, workspaceLocked = false, ledgerDestination = "/transactions" }: { route: "login" | "app"; children?: ReactNode; ledgerActions?: boolean; signOutAction?: () => Promise<void>; workspaceLocked?: boolean; ledgerDestination?: string }) {
+export function AuthView({ route, children, navigation, ledgerActions = false, signOutAction, workspaceLocked = false, ledgerDestination = "/transactions" }: { route: "login" | "app"; children?: ReactNode; navigation?: ReactNode; ledgerActions?: boolean; signOutAction?: () => Promise<void>; workspaceLocked?: boolean; ledgerDestination?: string }) {
   const { state, getSnapshot } = useAuth();
   const router = useRouter();
   const replaced = useRef<string | null>(null);
@@ -76,13 +77,13 @@ export function AuthView({ route, children, ledgerActions = false, signOutAction
   if (route === "login" && (state.tag === "unauthenticated" || state.tag === "authenticating")) content = <LoginForm />;
   else if (route === "app" && state.tag === "authenticated" && workspaceLocked) content = <><p role="alert">Session verification is required or ledger access changed. Protected results are hidden. Signing out clears this tab’s draft. Sign in again to continue.</p><SignOut action={signOutAction} /></>;
   else if (route === "app" && state.tag === "authenticated") content = <>
-    <p>{state.me.user.display_name ?? state.me.user.email ?? "Your account"}</p>
+    {!children && <p>{state.me.user.display_name ?? state.me.user.email ?? "Your account"}</p>}
     {children ?? <ul aria-label="Ledgers" className="space-y-3">
       {state.me.ledgers.map((ledger) => <li key={ledger.id} className="rounded-md border border-gray-300 p-4">
         <h2 className="font-semibold">{ledger.name}</h2><p>{ledger.role} · {ledger.base_currency} · {ledger.timezone}</p>
         {ledgerActions && <OpenLedger id={ledger.id} name={ledger.name} destination={ledgerDestination} />}
       </li>)}
-    </ul>}<SignOut action={signOutAction} />
+    </ul>}{!children && <SignOut action={signOutAction} />}
   </>;
   else if (state.tag === "temporarily_unavailable") content = <>
     <p role="alert">{state.reason === "verification" ? "Sign-in verification is temporarily unavailable." : state.reason === "provisioning" ? "Account setup is temporarily unavailable." : "Sign-in is temporarily unavailable. Please retry."}</p>
@@ -98,7 +99,12 @@ export function AuthView({ route, children, ledgerActions = false, signOutAction
       {terminal ? <button className={control} onClick={() => window.location.reload()}>Reload</button> : <div className="flex gap-3"><RetryButton /><SignOut /></div>}
     </>;
   } else content = <p role="status">Connecting securely…</p>;
-  return <main className="mx-auto max-w-3xl space-y-4 px-6 py-12 font-sans sm:py-20">
+  if (route === "app" && state.tag === "authenticated" && !workspaceLocked && children) return <>
+    <a href="#main-content" className="skip-link">Skip to content</a>
+    <AppHeader navigation={navigation} accountAction={<SignOut action={signOutAction} />} />
+    <main id="main-content" className="app-content"><div ref={status} tabIndex={-1} className="outline-none">{content}</div></main>
+  </>;
+  return <main className="auth-content mx-auto max-w-3xl space-y-4 px-6 py-12 font-sans sm:py-20">
     <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Personal Expense Intelligence</h1>
     <div ref={status} tabIndex={-1} className="space-y-4 outline-none">{content}</div>
   </main>;

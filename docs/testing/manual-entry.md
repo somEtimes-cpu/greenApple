@@ -197,10 +197,10 @@ Do not infer speech from a browser tree or mouse hover.
 
 | Step / synthetic screen | Keyboard action | Expected focus, name and spoken content |
 |---|---|---|
-| 1. Empty History | Confirm the exact foreground PEI window; navigate its content with VO. | Transactions heading; main landmark; Transactions navigation containing History/New transaction. Confirm speech comes from this window before grading controls. |
+| 1. Empty History | Confirm the exact foreground PEI window; navigate its content with VO. | Transactions heading; main landmark; Transactions navigation containing Home/Transactions, with New transaction in the main toolbar. Confirm speech comes from this window before grading controls. |
 | 2. History → New | Tab to New transaction; Return. Explore the form with VO, then resume Tab navigation. | New transaction heading receives focus; Manual transaction form is named. Visible keyboard focus follows each control. |
 | 3. New fields | Reach Money out; use arrows to Money in and back to Money out. Choose Purchase in Transaction kind. Enter `0.3000`, `USD` and business date `2026-10-08`. | Named direction radios with checked state, Transaction kind with Purchase selected, Amount/Currency/Business date with required labels. Date can be entered using the native date segments. |
-| 4. Category and split | Choose Ordinary in One category — full amount. Tab to Split allocations; listen before pressing Space. | Selected Ordinary and the selector label are spoken. Split allocations is announced with its name on keyboard focus; activation reveals Category 1 and Allocation amount 1. |
+| 4. Category and split | Choose Ordinary in Category. Tab to Split across categories; listen before pressing Space. | Selected Ordinary and the selector label are spoken. Split across categories is announced with its name on keyboard focus; activation reveals Category 1 and Allocation amount 1. |
 | 5. Split add/remove | Set Allocation amount 1 to `0.1000`; blur. Activate Add split. From Category 2, Tab to Remove allocation 2 and activate it. | Addition focuses Category 2; its name and new row are understandable. Removal focuses Category 1 and only row 1 remains. Named Add split/Remove allocation 2 controls; remaining balance is USD 0.2000. |
 | 6. Incomplete Save | With only Ordinary `0.1000`, Tab to Save transaction; Return. Tab to the Allocations error link; Return. | Review transaction alert/summary receives focus and explains the exact allocation mismatch. The link moves focus to Category 1; draft remains and no Detail appears. |
 | 7. Precision error | Return to Amount, replace with `0.30001`, then keyboard Save. Activate the Amount error link. Replace with `0.3`; Tab away. | Summary receives focus and names Amount plus the four-decimal limit; link focuses Amount with its error. Corrected amount becomes `0.3000` on blur. |
@@ -219,15 +219,21 @@ are established; otherwise mark Unable. Record hover behavior separately and
 never use it as a keyboard pass.
 
 Return a text-only result such as `Step 4: keyboard Pass; speech Fail; Tab;
-verified PEI window and Split allocations focus; heard "button".` Include browser,
+verified PEI window and Split across categories focus; heard "button".` Include browser,
 macOS/VoiceOver versions if known. Do not include screenshots, recordings, raw
 trees, transaction/ledger IDs, URLs with IDs, credentials or personal financial
 values. The maintainer must stop the owned fixture, scan/remove its temporary
 artifacts and verify local listeners close. Human reports must be added as a
 separate dated result; generating this checklist closes no acceptance gate.
 
-Inspect 320/360px phone, 768px tablet and 1440px desktop layouts, 200% browser
+Inspect 320/360px phone, 768px tablet and 1000/1440/1536px desktop layouts, 200% browser
 zoom/reflow, long names/notes, exact amounts and reduced motion. Confirm only one
 History presentation is exposed at a time and controls remain usable without
 horizontal clipping. Record the browser/device and any limits; these checks do
 not certify deployment, all browsers or physical mobile hardware.
+
+The neutral/pastel refresh uses cards below 1000px and a seven-column table at
+1000px and above. Notes remain visible while More details is closed; alternate
+counterparty and exact time are inside the disclosure. Discard draft retains its
+explicit name and existing confirmation. These presentation changes do not
+complete the outstanding human spoken-feedback review.

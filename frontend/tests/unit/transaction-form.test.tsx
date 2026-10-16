@@ -20,7 +20,7 @@ test("defaults and controlled exact text produce complete create with one full C
   await mount(); const amount = screen.getByLabelText("Amount (required)") as HTMLInputElement;
   expect(amount.type === "text" && amount.inputMode === "decimal" && amount.value === "" && (screen.getByLabelText("Currency (required)") as HTMLInputElement).value === "USD").toBe(true);
   expect((screen.getByLabelText("Money out") as HTMLInputElement).checked && (screen.getByLabelText("Transaction kind") as HTMLSelectElement).value === "purchase").toBe(true);
-  change("Amount (required)", "0.1"); change("One category — full amount", id); change("Amount (required)", "0.3");
+  change("Amount (required)", "0.1"); change("Category", id); change("Amount (required)", "0.3");
   fireEvent.blur(amount); expect(amount.value === "0.3000").toBe(true);
   fireEvent.submit(screen.getByRole("form", { name: "Manual transaction" }));
   await vi.waitFor(() => expect(mutations().length === 1).toBe(true));
@@ -33,6 +33,18 @@ test("failed submit focuses linked summary and preserves fields; advanced invali
   expect(document.activeElement === summary && summary.querySelector("a[href]") !== null && mutations().length === 0).toBe(true);
   expect((screen.getByLabelText("Merchant (optional)") as HTMLInputElement).value === "Retained" && (screen.getByText("More details").parentElement as HTMLDetailsElement).open).toBe(true);
 });
+test("create body errors link to a visible explanation and focusable target", async () => {
+  await mount(); change("Amount (required)", "0"); change("Notes (optional)", "x".repeat(70000));
+  fireEvent.submit(screen.getByRole("form", { name: "Manual transaction" }));
+  const summary = await screen.findByRole("alert", { name: "Review transaction" });
+  const link = summary.querySelector<HTMLAnchorElement>('a[href$="-body"]')!;
+  const target = document.getElementById(link.hash.slice(1))!;
+  expect(target.textContent).toContain("Reduce the transaction text before saving.");
+  fireEvent.click(link);
+  expect(document.activeElement).toBe(target);
+  expect((screen.getByText("More details").parentElement as HTMLDetailsElement).open).toBe(false);
+  expect(mutations()).toHaveLength(0);
+});
 test("fresh edit metadata PATCH omits allocation set; equal save sends no request", async () => {
   await mount(id); expect((screen.getByLabelText("Exact time (optional, with UTC offset)") as HTMLInputElement).value === time).toBe(true);
   fireEvent.submit(screen.getByRole("form", { name: "Manual transaction" })); await act(async () => {}); expect(mutations().length === 0).toBe(true);
@@ -40,7 +52,7 @@ test("fresh edit metadata PATCH omits allocation set; equal save sends no reques
   await vi.waitFor(() => expect(mutations().length === 1).toBe(true)); expect(JSON.stringify(mutations()[0][0].json) === '{"notes":"Changed"}').toBe(true);
 });
 test("Category refresh failure keeps draft and blocks positive submit until recovery", async () => {
-  await mount(); change("Amount (required)", "1"); change("One category — full amount", id); change("Notes (optional)", "Kept");
+  await mount(); change("Amount (required)", "1"); change("Category", id); change("Notes (optional)", "Kept");
   control.request.mockImplementationOnce(async () => { throw new Error("private-sentinel"); });
   fireEvent.click(screen.getByRole("button", { name: "Refresh Categories" })); await act(async () => {});
   fireEvent.submit(screen.getByRole("form", { name: "Manual transaction" })); expect(mutations().length === 0 && (screen.getByLabelText("Notes (optional)") as HTMLTextAreaElement).value === "Kept").toBe(true);

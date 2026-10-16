@@ -88,13 +88,13 @@ export async function startCapture(page: Page, context: BrowserContext, expiresA
   await page.goto("/login"); await login(page); await expect(page.getByRole("list", { name: "Ledgers" })).toBeVisible();
   await page.getByRole("button", { name: `Open ledger: ${actor.ledgerName}`, exact: true }).click();
   await expect(page.getByRole("heading", { name: "Transactions", exact: true })).toBeVisible();
-  await page.getByRole("navigation", { name: "Transactions", exact: true }).getByRole("link", { name: "New transaction", exact: true }).click();
+  await page.getByRole("link", { name: "New transaction", exact: true }).click();
   await expect(page.getByRole("form", { name: "Manual transaction" })).toBeVisible();
   return { auth, backend, resources };
 }
 export async function enterPurchase(page: Page, amount = "1.0000") {
   await page.getByLabel("Amount (required)", { exact: true }).fill(amount);
-  await page.getByLabel("One category — full amount", { exact: true }).selectOption(categoryId);
+  await page.getByLabel("Category", { exact: true }).selectOption(categoryId);
 }
 export async function moreDetails(page: Page) { const details = page.locator("details").filter({ has: page.locator("summary", { hasText: /^More details$/ }) }); if (!await details.evaluate((element) => (element as HTMLDetailsElement).open)) await details.locator("summary").click(); }
 export async function financialValuesAbsentFromPersistence(page: Page, values: string[]) {

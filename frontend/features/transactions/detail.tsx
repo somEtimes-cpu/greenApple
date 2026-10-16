@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useReadCooldown, useTransactionWorkspace } from "./workspace";
 import { ConfirmDialog } from "./confirm-dialog";
 import { TransactionHeading } from "./page-heading";
+import { TransactionStatus } from "./history";
 import { paymentLabel } from "./references";
 import { allocationBalance } from "./money";
 export function TransactionDetailView({ transactionId }: { transactionId: string }) {
@@ -22,9 +23,9 @@ export function TransactionDetailView({ transactionId }: { transactionId: string
   const method = state.refs.methods.tag === "ready" && state.refs.methods.data.find((row) => row.id === detail.payment_method_id);
   const balance = allocationBalance(detail.amount, detail.allocations.map((row) => row.amount));
   const attempt: typeof state.voidAttempt = state.voidAttempt.transactionId === transactionId ? state.voidAttempt : { tag: "idle" };
-  return <section aria-labelledby="detail-heading">
+  return <section className="transaction-detail" aria-labelledby="detail-heading">
     <TransactionHeading id="detail-heading">Transaction</TransactionHeading>
-    <p>{detail.status === "voided" ? "Voided" : "Confirmed"}</p>
+    <TransactionStatus status={detail.status} />
     <dl>
       <dt>Amount</dt><dd>{detail.currency} {detail.amount}</dd>
       <dt>Direction</dt><dd>{detail.direction === "outflow" ? "Money out" : "Money in"}</dd>
@@ -44,13 +45,13 @@ export function TransactionDetailView({ transactionId }: { transactionId: string
     })}</ul>}
     {balance.tag !== "balanced" && <p>Recorded allocations do not match the total. This saved history needs attention before editing.</p>}
     {detail.status === "voided" && <p>This transaction remains in history. It cannot be restored or edited through this app.</p>}
-    {!state.readOnly && detail.status === "confirmed" && <>
-      <Link href={`/transactions/${detail.id}/edit`}>Edit transaction</Link>
+    {!state.readOnly && detail.status === "confirmed" && <div className="detail-actions">
+      <Link className="button button-primary" href={`/transactions/${detail.id}/edit`}>Edit transaction</Link>
       <button type="button" disabled={attempt.tag === "submitting" || attempt.tag === "uncertain"} onClick={(event) => { setTrigger(event.currentTarget); setConfirm(true); }}>Void transaction</button>
-    </>}
+    </div>}
     {attempt.error && <p role="alert">{attempt.error}</p>}
     {attempt.tag === "uncertain" && <p role="alert">The void outcome is unknown. Read the latest saved version before deciding on another attempt.</p>}
-    <button type="button" disabled={attempt.tag === "submitting"} onClick={() => { void loadDetail(transactionId); }}>Review latest saved version</button>
+    <button className="text-button" type="button" disabled={attempt.tag === "submitting"} onClick={() => { void loadDetail(transactionId); }}>Review latest saved version</button>
     <ConfirmDialog open={confirm} intent="void" returnFocus={trigger} onCancel={() => setConfirm(false)} onConfirm={async () => { await voidDetail(transactionId, detail); setConfirm(false); }} />
     <Link href="/transactions">Back to history</Link>
   </section>;

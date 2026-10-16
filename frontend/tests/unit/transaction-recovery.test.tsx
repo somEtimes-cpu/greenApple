@@ -28,7 +28,7 @@ function submit() { fireEvent.submit(screen.getByRole("form", { name: "Manual tr
 function writes() { return control.request.mock.calls.filter(([options]) => options.method === "POST" || options.method === "PATCH").length; }
 const failures = [new ApiFailure("cancelled"), new ApiFailure("unavailable"), new ApiFailure("contract"), new ApiFailure("http", 500, "internal_error"), ...["identity_provider_unavailable", "provisioning_unavailable", "category_unavailable", "payment_method_unavailable", "authorization_unavailable", "transaction_unavailable"].map((code) => new ApiFailure("http", 503, code))];
 test.each(failures)("unknown create survives inspection, editing and Cancel-first resend (case %#)", async (failure) => {
-  await mount(); change("Amount (required)", "1"); change("One category — full amount", id); change("Notes (optional)", "Submitted private text");
+  await mount(); change("Amount (required)", "1"); change("Category", id); change("Notes (optional)", "Submitted private text");
   control.request.mockRejectedValueOnce(failure); submit(); await screen.findByText(/Saving may have succeeded/); await act(async () => {});
   const original = workspace.state.draft; const submitted = workspace.state.save.submitted;
   fireEvent.click(screen.getByRole("button", { name: "history" })); await screen.findByRole("button", { name: "Refresh history" }); await act(async () => {});
@@ -63,14 +63,14 @@ test("GET503 cooldown prevents early retries and releases without a mutation", a
   await act(() => vi.advanceTimersByTimeAsync(1000)); expect(!(retry as HTMLButtonElement).disabled).toBe(true); fireEvent.click(retry); await act(async () => {}); expect(writes() === 0).toBe(true);
 });
 test("navigation and account change after save resolves invalidate its redirect permission", async () => {
-  await mount(); change("Amount (required)", "1"); change("One category — full amount", id);
+  await mount(); change("Amount (required)", "1"); change("Category", id);
   let result!: Awaited<ReturnType<typeof workspace.saveDraft>>;
   await act(async () => { result = await workspace.saveDraft(); }); expect(result?.navigate === true).toBe(true);
   act(() => { workspace.setNavigation("history"); }); expect(result?.navigate === false).toBe(true);
   act(() => { control.state = { tag: "unauthenticated", pending: false }; for (const observer of control.observers) observer(control.state); }); expect(result?.navigate === false).toBe(true);
 });
 test.each(["allocation_total_mismatch", "allocation_category_ineligible", "payment_method_ineligible"])("known 422 associates a safe local error (case %#)", async (code) => {
-  await mount(); change("Amount (required)", "1"); change("One category — full amount", id);
+  await mount(); change("Amount (required)", "1"); change("Category", id);
   control.request.mockRejectedValueOnce(new ApiFailure("http", 422, code)); submit(); const summary = await screen.findByRole("alert", { name: "Review transaction" });
   expect(document.activeElement === summary && workspace.state.save.tag === "rejected" && writes() === 1 && summary.querySelector("a[href]") !== null).toBe(true);
 });
@@ -81,13 +81,13 @@ test("fresh observed voided detail blocks editing and another PATCH while preser
   await act(async () => { await workspace.saveDraft(); }); expect(writes() === 0 && workspace.state.draft?.fields.notes === "Kept").toBe(true);
 });
 test("stale form callback cannot save a replacement draft", async () => {
-  await mount(); change("Amount (required)", "1"); change("One category — full amount", id); const original = workspace.state.draft!;
+  await mount(); change("Amount (required)", "1"); change("Category", id); const original = workspace.state.draft!;
   act(() => { workspace.discardDraft(); workspace.beginCreate(); });
-  change("Amount (required)", "2"); change("One category — full amount", id);
+  change("Amount (required)", "2"); change("Category", id);
   await act(async () => { await workspace.saveDraft(false, original); }); expect(writes() === 0).toBe(true);
 });
 test("latest membership role is checked even before its React observation", async () => {
-  await mount(); change("Amount (required)", "1"); change("One category — full amount", id);
+  await mount(); change("Amount (required)", "1"); change("Category", id);
   control.state = { tag: "authenticated", pending: false, me: { ...me, ledgers: [{ ...me.ledgers[0], role: "viewer" }] } };
   await act(async () => { await workspace.saveDraft(); }); expect(writes() === 0).toBe(true);
 });

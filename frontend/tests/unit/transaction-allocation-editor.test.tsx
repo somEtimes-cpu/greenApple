@@ -16,9 +16,9 @@ beforeEach(() => { Object.defineProperty(HTMLDialogElement.prototype, "showModal
 afterEach(cleanup);
 test("single explicit selection assigns full exact amount; Split preserves it and row add/remove focuses", () => {
   render(<Harness initial={draft()} />);
-  fireEvent.change(screen.getByLabelText("One category — full amount"), { target: { value: id } });
+  fireEvent.change(screen.getByLabelText("Category"), { target: { value: id } });
   expect(last.rows.length === 1 && last.rows[0].amount === "1.0000").toBe(true);
-  fireEvent.click(screen.getByRole("button", { name: "Split allocations" })); expect(last.rows[0].amount === "1.0000").toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "Split across categories" })); expect(last.rows[0].amount === "1.0000").toBe(true);
   fireEvent.click(screen.getByRole("button", { name: "Add split" }));
   expect(last.rows.length === 2 && document.activeElement === screen.getByLabelText("Category 2")).toBe(true);
   fireEvent.click(screen.getByRole("button", { name: "Remove allocation 2" }));
