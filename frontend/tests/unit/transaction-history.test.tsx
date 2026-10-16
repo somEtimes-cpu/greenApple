@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { useLayoutEffect } from "react";
 import { TransactionWorkspaceProvider, useTransactionWorkspace } from "../../features/transactions/workspace";
 import { TransactionHistory } from "../../features/transactions/history";
-import type { ApiRequest } from "../../lib/api";
+import { ApiFailure, type ApiRequest } from "../../lib/api";
 const control = vi.hoisted(() => ({ request: vi.fn(), viewer: false }));
 const id = "00000000-0000-4000-8000-000000000001"; const time = "2026-10-08T00:00:00.123456Z";
 vi.mock("../../app/auth-provider", () => ({ useAuth: () => {
@@ -110,4 +110,41 @@ test("a new query hides previous rows through failure and Apply and Clear retain
   fireEvent.click(clear); await act(async () => {});
   expect(document.activeElement).toBe(clear);
   expect(screen.getAllByText("USD 999999999999999.0001")).toHaveLength(2);
+});
+
+test("Apply and Clear announce the read cooldown without losing focus or discarding editable filters", async () => {
+  vi.useFakeTimers();
+  try {
+    let unavailable = true;
+    control.request.mockImplementation(async (options: ApiRequest<unknown>) => {
+      if (options.path.includes("categories?")) return { categories: [] };
+      if (options.path.includes("payment-methods?")) return { payment_methods: [] };
+      if (unavailable) { unavailable = false; throw new ApiFailure("unavailable", 503, "transaction_unavailable", 30); }
+      return { transactions: [row], next_cursor: null };
+    });
+    mount(); await act(async () => {});
+    const failed = workspace.state.history;
+    const applied = workspace.state.historyFilters;
+    const before = paths().length;
+    const apply = screen.getByRole("button", { name: "Apply filters" });
+    const clear = screen.getByRole("button", { name: "Clear filters" });
+    expect(apply.getAttribute("aria-disabled")).toBe("true");
+    expect(clear.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.change(screen.getByLabelText("From date"), { target: { value: "2026-10-01" } });
+    for (const button of [apply, clear]) {
+      button.focus(); fireEvent.click(button); await act(async () => {});
+      expect(document.activeElement).toBe(button);
+    }
+    expect((screen.getByLabelText("From date") as HTMLInputElement).value).toBe("2026-10-01");
+    expect(paths()).toHaveLength(before);
+    expect(workspace.state.history).toBe(failed);
+    expect(workspace.state.historyFilters).toBe(applied);
+    await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+    expect(apply.getAttribute("aria-disabled")).toBe("false");
+    expect(clear.getAttribute("aria-disabled")).toBe("false");
+    fireEvent.click(apply); await act(async () => {});
+    expect(paths()).toHaveLength(before + 1);
+    expect(Object.fromEntries(new URLSearchParams(paths().at(-1)!.split("?")[1]))).toEqual({ status: "all", limit: "50", date_from: "2026-10-01" });
+    expect(workspace.state.historyPage).toBe(0);
+  } finally { vi.useRealTimers(); }
 });

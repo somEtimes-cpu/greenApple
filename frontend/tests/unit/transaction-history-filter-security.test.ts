@@ -25,7 +25,10 @@ const other = "00000000-0000-4000-8000-000000000002";
 const time = "2026-10-08T00:00:00.123456Z";
 const ledger = { id, name: "Ledger", role: "owner" as const, base_currency: "USD", timezone: "UTC" };
 const me = { user: { id, email: null, display_name: null }, ledgers: [ledger] };
-const category = { id, name: "Ordinary", direction_scope: "both", is_system: false, is_active: true, sort_order: 0, created_at: time, updated_at: time };
+const category = { id, name: "Private initial category", direction_scope: "both", is_system: false, is_active: true, sort_order: 0, created_at: time, updated_at: time };
+const otherUserCategory = { ...category, id: other, name: "Private other-user category" };
+const otherLedgerCategory = { ...category, id: other, name: "Private other-ledger category" };
+const restoredCategory = { ...category, id: other, name: "Private restored category" };
 const summary = { id, direction: "outflow", transaction_kind: "purchase", amount: "1.0000", currency: "USD", occurred_on: "2026-10-08", occurred_at: null, merchant_display_name: null, source_name: null, payment_method_id: null, status: "confirmed", created_at: time, updated_at: time };
 const detail = { ...summary, notes: "Private financial draft", allocations: [{ category_id: id, amount: "1.0000" }] };
 const blank = { date_from: "", date_to: "", direction: "" as const, category_id: "" };
@@ -58,11 +61,12 @@ async function applySelected() {
   act(() => workspace.updateHistoryFilterDraft({ ...selected }));
   await act(async () => { expect(await workspace.applyHistoryFilters()).toBe(true); });
 }
-function expectCleared() {
-  expect(workspace.state.historyFilterDraft).toEqual(blank);
-  expect(workspace.state.historyFilters).toEqual({});
-  expect(workspace.state.historyFilterErrors).toEqual({});
-  expect(workspace.state.historyPage).toBe(0);
+function expectCleared(labels: Record<string, string> = {}, state = workspace.state) {
+  expect(state.historyFilterDraft).toEqual(blank);
+  expect(state.historyFilters).toEqual({});
+  expect(state.historyFilterErrors).toEqual({});
+  expect(state.historyPage).toBe(0);
+  expect(state.historyCategoryLabels).toEqual(labels);
 }
 function lastQuery() {
   const options = control.request.mock.calls.at(-1)![0] as ApiRequest<unknown>;
@@ -84,7 +88,9 @@ beforeEach(() => {
   control.state = { tag: "initializing", pending: false };
   control.observers.clear(); control.request.mockReset(); control.signOut.mockReset();
   control.request.mockImplementation(async (options: ApiRequest<unknown>) => {
-    const payload = options.path.includes("categories?") ? { categories: [category] }
+    const scopedCategory = options.path.startsWith(`/api/v1/ledgers/${other}/`) ? otherLedgerCategory
+      : control.state.tag === "authenticated" && control.state.me.user.id === other ? otherUserCategory : category;
+    const payload = options.path.includes("categories?") ? { categories: [scopedCategory] }
       : options.path.includes("payment-methods?") ? { payment_methods: [] }
         : options.path.includes("transactions?") ? { transactions: [summary], next_cursor: "private_cursor" } : detail;
     const parsed = options.schema.safeParse(payload);
@@ -103,7 +109,7 @@ test.each(["unauthenticated", "authenticating", "auth_error", "provisioning_conf
   expect(Object.keys(workspace.state.historyFilterErrors).length).toBeGreaterThan(0);
   emit(tag === "auth_error" ? { tag, reason: "contract", pending: false } : { tag, pending: false });
   expectCleared();
-  await ready(); expectCleared();
+  await ready(); expectCleared({ [id]: category.name });
   await act(async () => { await workspace.loadHistory(); });
   expect(Object.fromEntries(lastQuery().searchParams)).toEqual({ status: "all", limit: "50" });
 });
@@ -114,11 +120,16 @@ test.each([
   { scope: "selection", failed: false }, { scope: "selection", failed: true },
 ])("scope change rejects late filtered success and authorization failure (case %#)", async ({ scope, failed }) => {
   await mount(); await applySelected();
+  expect(workspace.state.historyCategoryLabels).toEqual({ [id]: category.name });
   await act(async () => { await workspace.nextHistory(); });
   const old = deferred<unknown>(); control.request.mockReturnValueOnce(old.promise);
   let pending!: Promise<unknown>;
   act(() => { pending = workspace.loadHistory(); });
   const request = control.request.mock.calls.at(-1)![0] as ApiRequest<unknown>;
+  const oldCategories = deferred<unknown>(); control.request.mockReturnValueOnce(oldCategories.promise);
+  let categoriesPending!: Promise<void>;
+  act(() => { categoriesPending = workspace.refreshCategories(); });
+  const categoryRequest = control.request.mock.calls.at(-1)![0] as ApiRequest<unknown>;
   const nextMe = scope === "user" ? { ...me, user: { ...me.user, id: other } }
     : { ...me, ledgers: [{ ...ledger, id: other }] };
   if (scope === "selection") {
@@ -126,23 +137,31 @@ test.each([
     act(() => { expect(workspace.selectLedger(other)).toBe(true); });
     await act(async () => {});
   } else await ready(nextMe);
-  expectCleared(); expect(request.signal?.aborted).toBe(true);
+  const labels = { [other]: scope === "user" ? otherUserCategory.name : otherLedgerCategory.name };
+  expectCleared(labels);
+  expect(request.signal?.aborted).toBe(true); expect(categoryRequest.signal?.aborted).toBe(true);
   await act(async () => { await workspace.loadHistory(); });
   const current = workspace.state.history;
   await act(async () => {
-    if (failed) old.reject(new ApiFailure("http", 401, "invalid_token"));
-    else old.resolve({ transactions: [{ ...summary, merchant_display_name: "Old scope private merchant" }], next_cursor: "old_scope_cursor" });
-    await pending;
+    if (failed) {
+      old.reject(new ApiFailure("http", 401, "invalid_token"));
+      oldCategories.reject(new ApiFailure("http", 401, "invalid_token"));
+    } else {
+      old.resolve({ transactions: [{ ...summary, merchant_display_name: "Old scope private merchant" }], next_cursor: "old_scope_cursor" });
+      oldCategories.resolve({ categories: [{ ...category, name: "Late old-scope private category" }] });
+    }
+    await pending; await categoriesPending;
   });
   expect(workspace.state.tag).toBe("ready");
   expect(workspace.state.history).toBe(current);
-  expectCleared();
+  expectCleared(labels);
   expect(lastQuery().pathname).toBe(`/api/v1/ledgers/${scope === "user" ? id : other}/transactions`);
   expect(Object.fromEntries(lastQuery().searchParams)).toEqual({ status: "all", limit: "50" });
 });
 
 test.each(["verification", "resource401"] as const)("existing privacy lock clears filters and cannot restore them with a financial draft (case %#)", async (trigger) => {
   await mount(); fillFinancialDraft(); const draft = workspace.state.draft;
+  expect(workspace.state.historyCategoryLabels).toEqual({ [id]: category.name });
   await applySelected(); await act(async () => { await workspace.nextHistory(); });
   const old = deferred<unknown>(); control.request.mockReturnValueOnce(old.promise);
   let pending!: Promise<unknown>; act(() => { pending = workspace.loadHistory(); });
@@ -153,19 +172,38 @@ test.each(["verification", "resource401"] as const)("existing privacy lock clear
   }
   expect(workspace.state.tag).toBe("locked"); expectCleared();
   if (trigger === "resource401") emit({ tag: "bootstrapping", pending: false });
-  await ready(); expect(workspace.state.draft).toBe(draft); expectCleared();
+  control.request.mockResolvedValueOnce({ categories: [restoredCategory] });
+  await ready(); expect(workspace.state.draft).toBe(draft); expectCleared({ [other]: restoredCategory.name });
   await act(async () => { old.resolve({ transactions: [summary], next_cursor: "old_private_cursor" }); await pending; });
-  expect(workspace.state.history.tag).toBe("idle"); expectCleared();
+  expect(workspace.state.history.tag).toBe("idle"); expectCleared({ [other]: restoredCategory.name });
   await act(async () => { await workspace.loadHistory(); });
   expect(Object.fromEntries(lastQuery().searchParams)).toEqual({ status: "all", limit: "50" });
 });
 
-test("explicit sign-out purges filter memory before invoking the provider", async () => {
-  await mount(); await applySelected();
+test("explicit sign-out purges private memory before and during pending provider logout", async () => {
+  await mount(); fillFinancialDraft(); await applySelected();
   await act(async () => { await workspace.nextHistory(); });
-  control.signOut.mockImplementation(async () => { expectCleared(); });
-  await act(async () => { await workspace.signOut(); });
+  control.request.mockRejectedValueOnce(new ApiFailure("unavailable"));
+  await act(async () => { await workspace.saveDraft(); });
+  expect(workspace.state.save.tag).toBe("uncertain");
+  expect(workspace.state.save.submitted).toBe(workspace.state.draft);
+  const logout = deferred<void>();
+  control.signOut.mockImplementation(() => {
+    const state = workspace.getSnapshot();
+    expectCleared({}, state);
+    expect(state.draft).toBeNull(); expect(state.save).toEqual({ tag: "editing" });
+    return logout.promise;
+  });
+  let pending!: Promise<void>; let finished = false;
+  act(() => { pending = workspace.signOut().then(() => { finished = true; }); });
   expect(control.signOut).toHaveBeenCalledTimes(1);
+  expect(finished).toBe(false); expectCleared();
+  expect(workspace.state.draft).toBeNull(); expect(workspace.state.save).toEqual({ tag: "editing" });
+  expect(workspace.state.history.tag).toBe("idle"); expect(workspace.state.ledger).toBeNull();
+  const unload = new Event("beforeunload", { cancelable: true });
+  window.dispatchEvent(unload); expect(unload.defaultPrevented).toBe(false);
+  await act(async () => { logout.resolve(); await pending; });
+  expect(finished).toBe(true);
 });
 
 test.each([

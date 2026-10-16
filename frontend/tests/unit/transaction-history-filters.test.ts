@@ -3,7 +3,7 @@ import { createElement, useLayoutEffect } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { HistoryFilterDraft } from "../../features/transactions/history-filters";
 import { TransactionWorkspaceProvider, useTransactionWorkspace } from "../../features/transactions/workspace";
-import type { ApiRequest } from "../../lib/api";
+import { ApiFailure, type ApiRequest } from "../../lib/api";
 import type { AuthState } from "../../lib/auth/session";
 
 const control = vi.hoisted(() => ({ state: { tag: "initializing", pending: false } as AuthState, request: vi.fn() }));
@@ -57,7 +57,7 @@ beforeEach(() => {
     options.path.includes("categories?") ? { categories: [] } :
       options.path.includes("payment-methods?") ? { payment_methods: [] } : page("First", "first_next"));
 });
-afterEach(cleanup);
+afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 test("editing filters makes no request; Apply takes one snapshot and starts at the first page", async () => {
   await mount();
@@ -131,6 +131,56 @@ test("Clear resets draft, errors, applied filters and cursor history", async () 
   const before = historyRequests().length;
   await act(async () => { await workspace.previousHistory(); });
   expect(historyRequests()).toHaveLength(before);
+});
+
+test.each(["Apply", "Clear"] as const)("%s honors history 503 cooldown before resetting filters or pagination", async (action) => {
+  await mount(); editFilters(applied);
+  await act(async () => { await workspace.applyHistoryFilters(); });
+  control.request.mockResolvedValueOnce(page("Second", "second_next"));
+  await act(async () => { await workspace.nextHistory(); });
+  vi.useFakeTimers(); vi.setSystemTime(new Date("2026-10-16T12:00:00Z"));
+  control.request.mockRejectedValueOnce(new ApiFailure("http", 503, "transaction_unavailable", 5));
+  await act(async () => { await workspace.nextHistory(); });
+  const failed = workspace.state.history;
+  expect(failed.tag).toBe("failed");
+  if (failed.tag !== "failed") throw new Error("Expected a history read failure");
+  expect(failed.retryAt).toBe(Date.now() + 5000);
+  const filters = workspace.state.historyFilters;
+  const before = historyRequests().length;
+  const retry = () => action === "Apply" ? workspace.applyHistoryFilters() : workspace.clearHistoryFilters();
+  await act(async () => { await retry(); });
+  expect(historyRequests()).toHaveLength(before);
+  expect(workspace.state.history).toBe(failed);
+  expect(workspace.state.historyFilters).toBe(filters);
+  expect(workspace.state.historyPage).toBe(1);
+  expect(lastQuery()).toEqual({ status: "all", limit: "50", ...applied, cursor: "second_next" });
+
+  editFilters({ date_from: "2025-01-01" });
+  expect(workspace.state.historyFilterDraft.date_from).toBe("2025-01-01");
+  expect(historyRequests()).toHaveLength(before);
+  vi.setSystemTime(failed.retryAt - 1);
+  await act(async () => { await retry(); });
+  expect(historyRequests()).toHaveLength(before);
+  expect(workspace.state.history).toBe(failed);
+  expect(workspace.state.historyFilters).toBe(filters);
+  expect(workspace.state.historyPage).toBe(1);
+
+  vi.setSystemTime(failed.retryAt);
+  expect(historyRequests()).toHaveLength(before);
+  const pending = gate<unknown>();
+  control.request.mockReturnValueOnce(pending.promise);
+  let read!: Promise<boolean | void>;
+  act(() => { read = retry(); });
+  const expected = action === "Apply" ? { ...applied, date_from: "2025-01-01" } : {};
+  expect(historyRequests()).toHaveLength(before + 1);
+  expect(lastQuery()).toEqual({ status: "all", limit: "50", ...expected });
+  expect(workspace.state.historyFilters).toEqual(expected);
+  expect(workspace.state.historyPage).toBe(0);
+  await act(async () => { pending.resolve(page("Recovered")); await read; });
+  expect(workspace.state.history).toEqual({ tag: "ready", data: page("Recovered") });
+  expect(workspace.state.historyPage).toBe(0);
+  expect(workspace.state.historyFilterDraft).toEqual(action === "Apply" ? { ...applied, date_from: "2025-01-01" } : blank);
+  expect(historyRequests()).toHaveLength(before + 1);
 });
 
 test.each(["success", "error"] as const)("an older filtered page %s cannot overwrite a newer query or its cursors", async (outcome) => {

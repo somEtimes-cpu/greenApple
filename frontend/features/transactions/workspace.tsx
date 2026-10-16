@@ -211,14 +211,14 @@ function createWorkspace(auth: Pick<ReturnType<typeof useAuth>, "getSnapshot" | 
     data.historyFilterDraft = { ...draft }; data.historyFilterErrors = {}; publish();
   }
   async function applyHistoryFilters(): Promise<boolean> {
-    if (!authorized()) return false;
+    if (!authorized() || (data.history.tag === "failed" && Date.now() < data.history.retryAt)) return false;
     const result = validateHistoryFilters(data.historyFilterDraft);
     if (result.tag === "invalid") { data.historyFilterErrors = result.errors; publish(); return false; }
     data.historyFilters = result.filters; data.historyFilterErrors = {};
     resetHistory(); await readHistory([undefined]); return true;
   }
   async function clearHistoryFilters(): Promise<void> {
-    if (!authorized()) return;
+    if (!authorized() || (data.history.tag === "failed" && Date.now() < data.history.retryAt)) return;
     const cleared = empty();
     data.historyFilterDraft = cleared.historyFilterDraft; data.historyFilters = cleared.historyFilters; data.historyFilterErrors = {};
     resetHistory(); await readHistory([undefined]);

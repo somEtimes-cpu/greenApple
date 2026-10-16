@@ -53,6 +53,7 @@ export function TransactionHistory() {
     </div>
     <form className="history-filters" aria-label="Filter transaction history" autoComplete="off" noValidate onSubmit={async (event) => {
       event.preventDefault();
+      if (cooling) return;
       if (!await applyHistoryFilters()) {
         const currentErrors = getSnapshot().historyFilterErrors;
         const first = (["date_from", "date_to", "direction", "category_id"] as const).find((field) => currentErrors[field]);
@@ -89,7 +90,7 @@ export function TransactionHistory() {
       <p className="field-help" id="history-category-help">Category matches any recorded allocation; the full transaction amount is shown.</p>
       {state.refs.categories.tag !== "ready" && <p className="field-help" role="status">{state.refs.categories.tag === "loading" ? "Loading categories…" : <>Categories could not be loaded. Category selections are kept; date and direction filters remain available. <button className="text-button" type="button" disabled={categoriesCooling} onClick={refreshCategories}>Retry categories</button></>}</p>}
       {Object.keys(errors).length > 0 && <p role="alert">Review the filter fields. The applied filters and results have not changed.</p>}
-      <div className="history-filter-actions"><button className="button-primary" type="submit">Apply filters</button><button type="button" onClick={() => { void clearHistoryFilters(); }}>Clear filters</button></div>
+      <div className="history-filter-actions"><button className="button-primary" type="submit" aria-disabled={cooling}>Apply filters</button><button type="button" aria-disabled={cooling} onClick={() => { if (!cooling) void clearHistoryFilters(); }}>Clear filters</button></div>
     </form>
     <p className="field-help history-result-status" role="status" aria-atomic="true">Applied: {appliedDescription}. {history.tag === "ready" ? `${history.data.transactions.length} ${filtered ? "matching " : ""}transaction${history.data.transactions.length === 1 ? "" : "s"} on page ${state.historyPage + 1}.` : history.tag === "failed" ? "History could not be loaded." : "Loading transactions…"}</p>
     {(history.tag === "loading" || history.tag === "idle") && <p className="empty-state">Loading transactions…</p>}

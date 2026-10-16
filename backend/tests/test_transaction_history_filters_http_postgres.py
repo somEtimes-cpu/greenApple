@@ -84,9 +84,7 @@ def test_filtered_owner_history_keeps_ledger_and_category_authority_private(
         response.status_code == 200
         and [row["id"] for row in response.json()["transactions"]] == [own]
     )
-    denied = call(
-        setup, actor="b", ledger_id=setup.pair.a.ledger_id, params=filters
-    )
+    denied = call(setup, actor="b", ledger_id=setup.pair.a.ledger_id, params=filters)
     ensure(
         denied.status_code == 404
         and denied.json()
@@ -130,9 +128,7 @@ def test_removed_member_cannot_replay_filtered_history_or_its_cursor(
         "category_id": str(setup.categories["shared"][0]),
         "limit": "1",
     }
-    response = call(
-        setup, actor="b", ledger_id=shared, headers=headers, params=filters
-    )
+    response = call(setup, actor="b", ledger_id=shared, headers=headers, params=filters)
     ensure(response.status_code == 200)
     cursor = response.json()["next_cursor"]
     ensure(isinstance(cursor, str) and bool(cursor))

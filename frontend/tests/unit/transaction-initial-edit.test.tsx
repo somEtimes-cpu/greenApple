@@ -75,7 +75,7 @@ test.each(["navigation", "account", "ledger"])("late initial Edit Retry cannot p
     emit({ tag: "authenticated", pending: false, me: { ...me, user: { ...me.user, id: change === "account" ? other : id }, ledgers: [{ ...ledger, id: other }] } });
   }
   await act(async () => { resolve(detail); });
-  expect(workspace.state.draft === null && screen.queryByRole("form") === null && writes() === 0).toBe(true);
+  expect(workspace.state.draft === null && screen.queryByRole("form", { name: "Manual transaction", exact: true }) === null && writes() === 0).toBe(true);
   expect(change === "navigation" ? workspace.state.detail.tag === "idle" : workspace.state.ledger?.id === other && workspace.state.detail.tag === "failed").toBe(true);
 });
 
