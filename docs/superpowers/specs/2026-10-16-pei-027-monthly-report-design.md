@@ -1,6 +1,6 @@
 # PEI-027 — Monthly Basic Cash-Flow Report Design
 
-Date: 2026-10-16. Status: **Written spec human-approved; implementation plan pending review.**
+Date: 2026-10-16. Status: **Written spec and implementation plan human-approved; execution bootstrapped.**
 
 ## 1. Intent, authority and scope
 
@@ -243,6 +243,6 @@ Mac writes source only; Dell runs approved unit, PostgreSQL HTTP/isolation,
 lint/type/build and browser validation. Use separate fresh unit/security test
 authors and fresh Astra/high security review before completion. No runtime evidence
 exists for PEI-027 yet. **Human functional acceptance: NOT RUN. Monitor: PAUSED.**
-The next gate is human review of the separate implementation plan before execution
-using the already selected lead/Mac/Dell method. PEI-028 and later ticket
+Execution follows the human-approved implementation plan and its test-first gates
+using the selected lead/Mac/Dell method. PEI-028 and later ticket
 order remain unchanged; this document marks no ticket implemented or accepted.

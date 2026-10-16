@@ -8,7 +8,7 @@
 
 **Tech Stack:** Existing Python 3.12/FastAPI/Pydantic v2/SQLAlchemy 2/psycopg/PostgreSQL; Next.js App Router/React/strict TypeScript/Zod; pytest/Vitest/Playwright. No new dependencies.
 
-**Spec:** [Human-approved written design](../specs/2026-10-16-pei-027-monthly-report-design.md), source checkpoint `c6e7536a5c32fe5c49f4503529aa0b414fd0ff8f`; read it with this plan. Human “Continue” approved the written spec, not this implementation plan. **Plan review pending; execution not authorized yet.**
+**Spec:** [Human-approved written design](../specs/2026-10-16-pei-027-monthly-report-design.md), source checkpoint `c6e7536a5c32fe5c49f4503529aa0b414fd0ff8f`; read it with this plan. Human “Continue” approved this implementation plan at `626ad7f52727dc5bd0101df85e5107d99ffd81c4`. **Execution bootstrapped; tests and implementation not yet started.**
 
 ## Global Constraints
 
@@ -135,4 +135,4 @@ These are existing Makefile/package checks, with the actual PEI-026 validated We
 
 ## Inline plan self-review
 
-Spec §§1–4 map to Task 1 and shared constraints; §5 maps to Task 2; every §6 acceptance class maps to independent/rendered/e2e tests and Task 3 evidence. All consumed new types/ports/exports above have producers; actual existing auth/workspace/API/model/test/config entry points were source-inspected. Review Focus is pinned in Tasks 1–2. No product code bodies, new framework, policy waiver, numeric performance promise or execution authorization is included. No unresolved spec conflict found. Stop for human plan review; retain the already selected lead/Mac/Dell execution method.
+Spec §§1–4 map to Task 1 and shared constraints; §5 maps to Task 2; every §6 acceptance class maps to independent/rendered/e2e tests and Task 3 evidence. All consumed new types/ports/exports above have producers; actual existing auth/workspace/API/model/test/config entry points were source-inspected. Review Focus is pinned in Tasks 1–2. No product code bodies, new framework, policy waiver or numeric performance promise is included. No unresolved spec conflict found. Human plan approval is recorded above; retain the selected lead/Mac/Dell execution method and assigned test-first sequence.
