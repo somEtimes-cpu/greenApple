@@ -1,5 +1,118 @@
 import { actor, assertPrivateValuesAbsent, expect, gate, login, me, mockMe, observeErrors, provider, test } from "./auth-support";
-import { cardId, cashId, categoryId, enterPurchase, financialResources, financialValuesAbsentFromPersistence, moreDetails, privateNote, saved, startCapture } from "./transaction-support";
+import { cardId, cashId, categoryId, fallbackId, enterPurchase, financialResources, financialValuesAbsentFromPersistence, moreDetails, privateNote, saved, startCapture } from "./transaction-support";
+
+test("history filters keep inclusive dates, whole split amounts and applied paging while drafts change", async ({ page, context }) => {
+  const { resources } = await startCapture(page, context);
+  resources.categories[0].is_active = false;
+  resources.records.push(...Array.from({ length: 55 }, () => saved({ occurred_on: "2024-02-29", merchant_display_name: "Matching split", amount: "2.0001", allocations: [{ category_id: categoryId, amount: "1.0000" }, { category_id: fallbackId, amount: "1.0001" }] })));
+  resources.records.push(saved({ occurred_on: "2024-03-01", merchant_display_name: "Outside range" }), saved({ occurred_on: "2024-02-29", direction: "inflow", transaction_kind: "income", source_name: "Other direction" }));
+  await page.getByRole("button", { name: "Refresh Categories", exact: true }).click();
+  await page.getByRole("navigation", { name: "Transactions", exact: true }).getByRole("link", { name: "Transactions", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Next page", exact: true })).toBeEnabled();
+  await expect(page.getByRole("option", { name: "Ordinary — Inactive", exact: true })).toHaveCount(1);
+  const before = resources.reads.history;
+  await page.getByLabel("From date", { exact: true }).fill("2024-02-29"); await page.getByLabel("To date", { exact: true }).fill("2024-02-29");
+  await page.getByLabel("Direction", { exact: true }).selectOption("outflow"); await page.getByLabel("Category", { exact: true }).selectOption(categoryId);
+  expect(resources.reads.history === before).toBe(true);
+  const apply = page.getByRole("button", { name: "Apply filters", exact: true }); await apply.focus(); await page.keyboard.press("Enter");
+  await expect(page.locator(".page-number")).toHaveText("Page 1"); await expect(page.locator(".history-result-status")).toContainText("50 matching transactions"); await expect(apply).toBeFocused();
+  await expect(page.getByText("USD 2.0001", { exact: true }).filter({ visible: true })).toHaveCount(50);
+  await expect(page.getByText("Outside range", { exact: true })).toHaveCount(0); await expect(page.getByText("Other direction", { exact: true })).toHaveCount(0);
+  await page.getByLabel("Direction", { exact: true }).selectOption("inflow");
+  await page.getByRole("button", { name: "Next page", exact: true }).click(); await expect(page.locator(".page-number")).toHaveText("Page 2");
+  const next = new URL(resources.historyPaths.at(-1)!, "https://synthetic.invalid");
+  expect(next.searchParams.get("direction") === "outflow" && !!next.searchParams.get("cursor")).toBe(true);
+  await expect(page.getByText("USD 2.0001", { exact: true }).filter({ visible: true })).toHaveCount(5);
+  await page.getByRole("button", { name: "Previous page", exact: true }).click(); await expect(page.locator(".page-number")).toHaveText("Page 1");
+  await page.getByRole("button", { name: "Refresh history", exact: true }).click(); await expect(page.locator(".history-result-status")).toContainText("50 matching transactions");
+  await expect(page.getByLabel("Direction", { exact: true })).toHaveValue("inflow");
+  expect(new URL(resources.historyPaths.at(-1)!, "https://synthetic.invalid").searchParams.get("direction") === "outflow").toBe(true);
+  await page.getByLabel("Direction", { exact: true }).selectOption("outflow"); await page.getByLabel("Category", { exact: true }).selectOption(fallbackId); await apply.click();
+  await expect(page.locator(".history-result-status")).toContainText("Unclassified");
+  await expect(page.locator(".history-result-status")).toContainText("50 matching transactions");
+  expect(new URL(resources.historyPaths.at(-1)!, "https://synthetic.invalid").searchParams.get("category_id") === fallbackId).toBe(true);
+  const validReads = resources.reads.history;
+  await page.getByLabel("From date", { exact: true }).fill("2024-03-01"); await apply.click();
+  await expect(page.getByLabel("To date", { exact: true })).toBeFocused();
+  await expect(page.getByLabel("To date", { exact: true })).toHaveAttribute("aria-describedby", /history-date_to-error/);
+  expect(resources.reads.history === validReads).toBe(true);
+  await expect(page.getByText("USD 2.0001", { exact: true }).filter({ visible: true })).toHaveCount(50);
+  const clear = page.getByRole("button", { name: "Clear filters", exact: true }); await clear.click();
+  await expect(page.getByLabel("From date", { exact: true })).toHaveValue(""); await expect(page.getByLabel("Direction", { exact: true })).toHaveValue(""); await expect(clear).toBeFocused();
+  await expect(page.locator(".history-result-status")).toContainText("All categories");
+  await expect(page.locator(".history-result-status")).toContainText("50 transactions on page 1.");
+  expect(Object.fromEntries(new URL(resources.historyPaths.at(-1)!, "https://synthetic.invalid").searchParams)).toEqual({ status: "all", limit: "50" });
+  await page.getByLabel("From date", { exact: true }).fill("2099-01-01"); await apply.click();
+  await expect(page.getByText("No transactions match these filters.", { exact: true })).toBeVisible();
+  await financialValuesAbsentFromPersistence(page, ["2024-02-29", "2099-01-01", categoryId, fallbackId, next.searchParams.get("cursor")!]);
+  expect(resources.writes.length === 0 && resources.fixedList && resources.bearerCorrect && resources.cookies === 0).toBe(true);
+  await expect(page).toHaveURL("/transactions");
+});
+
+test("confirmed save and void return to the applied history without changing its draft controls", async ({ page, context }) => {
+  const { resources } = await startCapture(page, context);
+  resources.records.push(saved({ direction: "inflow", transaction_kind: "income", source_name: "Income history" }));
+  await page.getByRole("navigation", { name: "Transactions", exact: true }).getByRole("link", { name: "Transactions", exact: true }).click();
+  await page.getByLabel("Direction", { exact: true }).selectOption("inflow"); await page.getByRole("button", { name: "Apply filters", exact: true }).click();
+  await expect(page.locator(".history-result-status")).toContainText("1 matching transaction");
+  await page.getByLabel("From date", { exact: true }).fill("2099-01-01");
+  await page.getByRole("link", { name: "New transaction", exact: true }).click(); await enterPurchase(page);
+  await page.getByLabel("Merchant (optional)", { exact: true }).fill("Excluded new purchase");
+  await page.getByRole("button", { name: "Save transaction", exact: true }).click(); await expect(page.getByRole("heading", { name: "Transaction", exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "Back to history", exact: true }).click(); await expect(page.locator(".history-result-status")).toContainText("1 matching transaction");
+  await expect(page.getByLabel("From date", { exact: true })).toHaveValue("2099-01-01"); await expect(page.getByText("Excluded new purchase", { exact: true })).toHaveCount(0);
+  await page.locator(".history-mobile:visible a, .history-desktop:visible tbody a").first().click();
+  await page.getByRole("button", { name: "Void transaction", exact: true }).click(); await page.getByRole("dialog").getByRole("button", { name: "Void transaction", exact: true }).click();
+  await expect(page.getByText("Voided", { exact: true })).toBeVisible(); await page.getByRole("link", { name: "Back to history", exact: true }).click();
+  await expect(page.getByText("Voided", { exact: true }).filter({ visible: true })).toBeVisible();
+  await expect(page.getByLabel("From date", { exact: true })).toHaveValue("2099-01-01");
+  expect(Object.fromEntries(new URL(resources.historyPaths.at(-1)!, "https://synthetic.invalid").searchParams)).toEqual({ status: "all", limit: "50", direction: "inflow" });
+  expect(resources.writes.length === 2).toBe(true);
+});
+
+for (const failure of [false, true]) test(`a newer applied filter suppresses a gated old history outcome (${failure ? "error" : "success"})`, async ({ page, context }) => {
+  const { resources } = await startCapture(page, context);
+  resources.records.push(saved({ merchant_display_name: "Old outflow" }), saved({ direction: "inflow", transaction_kind: "income", source_name: "Current inflow" }));
+  await page.getByRole("navigation", { name: "Transactions", exact: true }).getByRole("link", { name: "Transactions", exact: true }).click();
+  await expect(page.locator(".history-result-status")).toContainText("2 transactions");
+  const old = gate(); resources.readGate = old; if (failure) resources.readFailure = { status: 401, code: "invalid_token" };
+  try {
+    const before = resources.reads.history;
+    const finished = resources.reads.finished;
+    await page.getByLabel("Direction", { exact: true }).selectOption("outflow"); await page.getByRole("button", { name: "Apply filters", exact: true }).click();
+    await expect.poll(() => resources.reads.history).toBe(before + 1);
+    await expect(page.getByText("Old outflow", { exact: true })).toHaveCount(0);
+    resources.readGate = undefined;
+    await page.getByLabel("Direction", { exact: true }).selectOption("inflow"); await page.getByRole("button", { name: "Apply filters", exact: true }).click();
+    await expect(page.getByText("Current inflow", { exact: true }).filter({ visible: true })).toBeVisible();
+    old.open();
+    await expect.poll(() => resources.reads.finished).toBe(finished + 2);
+    await expect(page.getByText("Old outflow", { exact: true })).toHaveCount(0); await expect(page.getByRole("alert")).toHaveCount(0);
+    await expect(page.getByLabel("Direction", { exact: true })).toHaveValue("inflow");
+    await expect(page.getByRole("button", { name: "Previous page", exact: true })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Apply filters", exact: true })).toBeFocused();
+  } finally { old.open(); resources.readGate = undefined; }
+});
+
+test("history retains a selected category through a reference failure and explicit retry", async ({ page, context }) => {
+  const { resources } = await startCapture(page, context); resources.records.push(saved());
+  const historyLink = page.getByRole("navigation", { name: "Transactions", exact: true }).getByRole("link", { name: "Transactions", exact: true });
+  await historyLink.click(); await page.getByLabel("Category", { exact: true }).selectOption(categoryId); await page.getByRole("button", { name: "Apply filters", exact: true }).click();
+  await expect(page.locator(".history-result-status")).toContainText("1 matching transaction");
+  await page.getByRole("link", { name: "New transaction", exact: true }).click();
+  resources.categoriesStatus = 503; await page.getByRole("button", { name: "Refresh Categories", exact: true }).click();
+  await expect(page.getByText(/Categories could not be loaded/)).toBeVisible();
+  await historyLink.click(); await expect(page.getByLabel("Category", { exact: true })).toBeDisabled();
+  await expect(page.getByLabel("Category", { exact: true })).toHaveValue(categoryId);
+  await expect(page.locator(".history-result-status")).toContainText("Ordinary");
+  await page.getByLabel("From date", { exact: true }).fill("2026-10-08"); await page.getByRole("button", { name: "Apply filters", exact: true }).click();
+  await expect(page.locator(".history-result-status")).toContainText("1 matching transaction");
+  expect(Object.fromEntries(new URL(resources.historyPaths.at(-1)!, "https://synthetic.invalid").searchParams)).toEqual({ status: "all", limit: "50", date_from: "2026-10-08", category_id: categoryId });
+  resources.categoriesStatus = 200;
+  const retry = page.getByRole("button", { name: "Retry categories", exact: true }); await expect(retry).toBeEnabled(); await retry.click();
+  await expect(page.getByLabel("Category", { exact: true })).toBeEnabled(); await expect(page.getByLabel("Category", { exact: true })).toHaveValue(categoryId);
+  expect(resources.writes.length === 0).toBe(true);
+});
 
 test("initial voided Edit offers keyboard-reachable read-only Detail without a mutation", async ({ page, context }) => {
   const { resources } = await startCapture(page, context); const record = saved({ status: "voided" }); resources.records.push(record);
@@ -319,8 +432,13 @@ test("403 preserves a disabled draft, while malicious error text never becomes e
 
 for (const outcome of ["resource401", "scope404"]) test(`resource authorization loss closes all private presentation (${outcome})`, async ({ page, context }) => {
   const { auth, resources } = await startCapture(page, context); await enterPurchase(page); await moreDetails(page); await page.getByLabel("Notes (optional)", { exact: true }).fill(privateNote);
+  await page.getByRole("navigation", { name: "Transactions", exact: true }).getByRole("link", { name: "Transactions", exact: true }).click();
+  await page.getByLabel("From date", { exact: true }).fill("2024-02-29"); await page.getByLabel("Category", { exact: true }).selectOption(fallbackId);
+  await page.getByRole("button", { name: "Apply filters", exact: true }).click(); await expect(page.getByText("No transactions match these filters.", { exact: true })).toBeVisible();
+  await financialValuesAbsentFromPersistence(page, ["2024-02-29", fallbackId]);
+  await page.getByRole("link", { name: "Resume draft", exact: true }).click();
   if (outcome === "resource401") { resources.failure = { status: 401, code: "invalid_token" }; await page.getByRole("button", { name: "Save transaction", exact: true }).click(); }
   else { resources.readFailure = { status: 404, code: "not_found" }; await page.getByRole("navigation", { name: "Transactions", exact: true }).getByRole("link", { name: "Transactions", exact: true }).click(); }
-  await expect(page.getByText(/Protected results are hidden/)).toBeVisible(); await assertPrivateValuesAbsent(page, [privateNote, actor.ledgerName, actor.displayName]);
+  await expect(page.getByText(/Protected results are hidden/)).toBeVisible(); await assertPrivateValuesAbsent(page, [privateNote, actor.ledgerName, actor.displayName, "2024-02-29"]);
   expect(auth.calls.refresh === 0).toBe(true); await page.getByRole("button", { name: "Sign out", exact: true }).click(); await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeEnabled();
 });

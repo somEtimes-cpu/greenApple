@@ -30,6 +30,7 @@ main button:hover:not(:disabled), .button:hover { background: #f0f0f7; border-co
 main .button-primary { background: var(--lavender); border-color: #dcd0fb; color: var(--purple); font-weight: 600; }
 main .button-primary:hover:not(:disabled) { background: var(--lavender-hover); border-color: #cab8ef; }
 main button:disabled, main input:disabled, main select:disabled, main textarea:disabled { opacity: .55; }
+main button[aria-disabled="true"] { opacity: .55; cursor: not-allowed; }
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 4px; }
 h1:focus { outline: none; }
 .icon { flex: none; }
@@ -59,6 +60,12 @@ h1:focus { outline: none; }
 .draft-notice { margin-bottom: 24px; padding: 12px 16px; border: 1px solid #d8ccf2; border-radius: var(--radius); background: #f0ebfb; color: var(--purple); }
 .draft-notice a { margin-left: 8px; text-decoration: underline; }
 
+.history-filters { display: grid; gap: 12px; padding: 20px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.history-filters fieldset { min-width: 0; padding: 0; border: 0; }
+.history-filters legend { margin-bottom: 12px; }
+.history-filter-fields { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.history-filter-actions { display: flex; flex-wrap: wrap; gap: 12px; }
+.history-result-status { overflow-wrap: anywhere; }
 .history-desktop { display: none; overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
 .history-desktop table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 16px; }
 .history-desktop .date-column { width: 13%; }
@@ -172,6 +179,7 @@ main dialog button + button { color: var(--purple); background: var(--lavender);
   .status-badge { padding-inline: 8px; font-size: 12px; }
 }
 @media (max-width: 999px) {
+  .history-filter-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .app-header-inner { gap: 20px; padding-inline: 24px; }
   .app-brand { font-size: 17px; max-width: 230px; }
   .app-header nav a { padding-inline: 14px; }
@@ -181,6 +189,8 @@ main dialog button + button { color: var(--purple); background: var(--lavender);
   .page-actions .button { min-height: 48px; padding-inline: 14px; font-size: 16px; }
 }
 @media (max-width: 639px) {
+  .history-filter-fields { grid-template-columns: minmax(0, 1fr); }
+  .history-filters { padding: 16px; }
   .app-header-inner { min-height: 64px; padding: 8px 20px; gap: 8px; }
   .app-brand { display: none; }
   .app-header nav { gap: 0; }

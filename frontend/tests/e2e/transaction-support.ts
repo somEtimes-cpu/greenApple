@@ -24,6 +24,7 @@ export async function mockReferences(context: BrowserContext) {
 }
 export async function financialResources(context: BrowserContext, auth: Awaited<ReturnType<typeof provider>>) {
   const ledgerRecords = new Map<string, TransactionDetail[]>([[actor.ledgerId, []]]);
+  const cursors = new Map<string, { query: string; occurred_on: string; id: string }>();
   const controls = {
     records: ledgerRecords.get(actor.ledgerId)!, ledgerRecords, categories: structuredClone(categories), methods: structuredClone(methods),
     categoriesStatus: 200, methodsStatus: 200, writes: [] as { method: string; path: string; json: Record<string, unknown> | undefined }[],
@@ -31,7 +32,7 @@ export async function financialResources(context: BrowserContext, auth: Awaited<
     failure: undefined as { abort?: boolean; malformed?: boolean; status?: number; code?: string } | undefined,
     writeGate: undefined as ReturnType<typeof gate> | undefined,
     readGate: undefined as ReturnType<typeof gate> | undefined,
-    reads: { history: 0, detail: 0 },
+    reads: { history: 0, detail: 0, finished: 0 }, historyPaths: [] as string[],
     readFailure: undefined as { status: number; code: string } | undefined,
   };
   await context.route("**/api/v1/ledgers/**", async (route) => {
@@ -51,18 +52,25 @@ export async function financialResources(context: BrowserContext, auth: Awaited<
     if (request.method() === "GET") {
       if (!id) controls.reads.history += 1; else controls.reads.detail += 1;
       const failure = controls.readFailure; controls.readFailure = undefined;
-      if (failure) { await error(failure.status, failure.code); return; }
+      if (failure) { try { await controls.readGate?.waiting; await error(failure.status, failure.code); } finally { controls.reads.finished += 1; } return; }
       if (!id) {
-        controls.fixedList &&= url.searchParams.get("status") === "all" && url.searchParams.get("limit") === "50" && [...url.searchParams.keys()].every((key) => ["status", "limit", "cursor"].includes(key));
-        const start = url.searchParams.has("cursor") ? Number(url.searchParams.get("cursor")!.slice(5)) : 0;
-        const rows = [...records].reverse().slice(start, start + 50).map(summary);
-        const result = { transactions: rows, next_cursor: start + 50 < records.length ? `page_${start + 50}` : null };
-        await controls.readGate?.waiting; await route.fulfill({ headers, json: result });
+        controls.historyPaths.push(url.pathname + url.search);
+        controls.fixedList &&= url.searchParams.get("status") === "all" && url.searchParams.get("limit") === "50" && [...url.searchParams.keys()].every((key) => ["status", "limit", "cursor", "date_from", "date_to", "direction", "category_id"].includes(key));
+        const from = url.searchParams.get("date_from"), to = url.searchParams.get("date_to"), direction = url.searchParams.get("direction"), category = url.searchParams.get("category_id");
+        const query = JSON.stringify([ledgerId, from, to, direction, category, "all", "50"]);
+        const cursor = url.searchParams.get("cursor");
+        const anchor = cursor ? cursors.get(cursor) : undefined;
+        if (cursor && (!anchor || anchor.query !== query)) { await error(400, "invalid_request"); return; }
+        const matches = records.filter((row) => (!from || row.occurred_on >= from) && (!to || row.occurred_on <= to) && (!direction || row.direction === direction) && (!category || row.allocations.some((allocation) => allocation.category_id.toLowerCase() === category.toLowerCase())) && (!anchor || row.occurred_on < anchor.occurred_on || (row.occurred_on === anchor.occurred_on && row.id < anchor.id)))
+          .sort((a, b) => b.occurred_on.localeCompare(a.occurred_on) || b.id.localeCompare(a.id));
+        const next = matches.length > 50 ? `page_50_${cursors.size}` : null;
+        if (next) cursors.set(next, { query, occurred_on: matches[49].occurred_on, id: matches[49].id });
+        const result = { transactions: matches.slice(0, 50).map(summary), next_cursor: next };
+        try { await controls.readGate?.waiting; await route.fulfill({ headers, json: result }); } finally { controls.reads.finished += 1; }
       } else {
         const detail = records.find((row) => row.id === id);
         const result = detail && structuredClone(detail);
-        await controls.readGate?.waiting;
-        if (!result) await error(404, "not_found"); else await route.fulfill({ headers, json: result });
+        try { await controls.readGate?.waiting; if (!result) await error(404, "not_found"); else await route.fulfill({ headers, json: result }); } finally { controls.reads.finished += 1; }
       }
       return;
     }

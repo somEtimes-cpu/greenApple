@@ -1,14 +1,20 @@
 import { ApiFailure, type ApiRequest } from "../../lib/api";
 import { CategoryListSchema, CursorSchema, PaymentMethodListSchema, TransactionDetailSchema, TransactionListSchema, UUIDSchema } from "./contracts";
+import { HistoryFiltersSchema, type HistoryFilters } from "./history-filters";
 
 export type ResourceRequest = <T>(options: ApiRequest<T>) => Promise<T>;
 function ledgerPath(ledgerId: string, transactionId?: string) {
   if (!UUIDSchema.safeParse(ledgerId).success || (transactionId !== undefined && !UUIDSchema.safeParse(transactionId).success)) throw new ApiFailure("contract");
   return `/api/v1/ledgers/${ledgerId}${transactionId === undefined ? "" : `/transactions/${transactionId}`}`;
 }
-export async function listTransactions(request: ResourceRequest, ledgerId: string, signal?: AbortSignal, cursor?: string) {
+export async function listTransactions(request: ResourceRequest, ledgerId: string, signal?: AbortSignal, cursor?: string, filters: HistoryFilters = {}) {
   if (cursor !== undefined && !CursorSchema.safeParse(cursor).success) throw new ApiFailure("contract");
-  const path = `${ledgerPath(ledgerId)}/transactions?status=all&limit=50${cursor === undefined ? "" : `&cursor=${encodeURIComponent(cursor)}`}`;
+  const parsed = HistoryFiltersSchema.safeParse(filters);
+  if (!parsed.success) throw new ApiFailure("contract");
+  const query = new URLSearchParams({ status: "all", limit: "50" });
+  for (const [key, value] of Object.entries(parsed.data)) if (value !== undefined) query.set(key, value);
+  if (cursor !== undefined) query.set("cursor", cursor);
+  const path = `${ledgerPath(ledgerId)}/transactions?${query}`;
   return request({ path, method: "GET", schema: TransactionListSchema, signal, cache: "no-store" });
 }
 export async function getTransaction(request: ResourceRequest, ledgerId: string, transactionId: string, signal?: AbortSignal) {

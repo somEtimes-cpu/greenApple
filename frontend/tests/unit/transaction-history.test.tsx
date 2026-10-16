@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { TransactionWorkspaceProvider } from "../../features/transactions/workspace";
+import { useLayoutEffect } from "react";
+import { TransactionWorkspaceProvider, useTransactionWorkspace } from "../../features/transactions/workspace";
 import { TransactionHistory } from "../../features/transactions/history";
 import type { ApiRequest } from "../../lib/api";
 const control = vi.hoisted(() => ({ request: vi.fn(), viewer: false }));
@@ -13,7 +14,9 @@ const row = { id, direction: "outflow", transaction_kind: "transfer", amount: "9
 const rows = Array.from({ length: 50 }, (_, index) => ({ ...row, id: `00000000-0000-4000-8000-${String(index).padStart(12, "0")}` }));
 beforeEach(() => { control.viewer = false; control.request.mockReset(); control.request.mockImplementation(async (options: ApiRequest<unknown>) => options.path.includes("categories?") ? { categories: [] } : options.path.includes("payment-methods?") ? { payment_methods: [] } : { transactions: [row], next_cursor: null }); });
 afterEach(cleanup);
-function mount() { render(<TransactionWorkspaceProvider><TransactionHistory /></TransactionWorkspaceProvider>); }
+let workspace!: ReturnType<typeof useTransactionWorkspace>;
+function Probe() { const current = useTransactionWorkspace(); useLayoutEffect(() => { workspace = current; }); return null; }
+function mount() { render(<TransactionWorkspaceProvider><Probe /><TransactionHistory /></TransactionWorkspaceProvider>); }
 function paths() { return control.request.mock.calls.filter(([options]) => options.path.includes("transactions?")).map(([options]) => options.path); }
 test("actual Summary money, void and transfer are readable without fabricated allocation or HTML", async () => {
   mount(); await screen.findAllByText("USD 999999999999999.0001");
@@ -51,4 +54,60 @@ test("history distinguishes a missing payment reference from an unrecorded metho
   mount();
   await screen.findAllByText("Payment method unavailable");
   expect(screen.getAllByText("Not recorded").length).toBeGreaterThan(0);
+});
+
+test("invalid dates focus an associated error and preserve the current history without a request", async () => {
+  mount(); await screen.findAllByText("USD 999999999999999.0001");
+  const before = paths().length;
+  fireEvent.change(screen.getByLabelText("From date"), { target: { value: "2026-10-16" } });
+  fireEvent.change(screen.getByLabelText("To date"), { target: { value: "2026-10-15" } });
+  fireEvent.click(screen.getByRole("button", { name: "Apply filters" })); await act(async () => {});
+  const end = screen.getByLabelText("To date");
+  expect(document.activeElement).toBe(end);
+  expect(end.getAttribute("aria-invalid")).toBe("true");
+  expect(end.getAttribute("aria-describedby")).toContain("history-date_to-error");
+  expect(screen.getByRole("alert").textContent).toContain("have not changed");
+  fireEvent.change(screen.getByLabelText("From date"), { target: { value: "2023-02-29" } });
+  fireEvent.click(screen.getByRole("button", { name: "Apply filters" })); await act(async () => {});
+  expect(document.activeElement).toBe(screen.getByLabelText("From date"));
+  expect(paths()).toHaveLength(before);
+  expect(screen.getAllByText("USD 999999999999999.0001")).toHaveLength(2);
+});
+
+test("category reference failure retains its applied UUID and label while date and direction remain usable", async () => {
+  const category = { id, name: "Historical", direction_scope: "both", is_system: false, is_active: false, sort_order: 0, created_at: time, updated_at: time };
+  control.request.mockImplementation(async (options: ApiRequest<unknown>) => options.path.includes("categories?") ? { categories: [category] } : options.path.includes("payment-methods?") ? { payment_methods: [] } : { transactions: [row], next_cursor: null });
+  mount(); await screen.findByRole("option", { name: "Historical — Inactive" });
+  fireEvent.change(screen.getByLabelText("Category"), { target: { value: id } });
+  fireEvent.click(screen.getByRole("button", { name: "Apply filters" })); await act(async () => {});
+  control.request.mockRejectedValueOnce(new Error("private category failure"));
+  await act(async () => { await workspace.refreshCategories(); });
+  expect((screen.getByLabelText("Category") as HTMLSelectElement).disabled).toBe(true);
+  expect(screen.getByRole("option", { name: "Historical — Inactive" })).toBeTruthy();
+  fireEvent.change(screen.getByLabelText("From date"), { target: { value: "2026-01-01" } });
+  fireEvent.change(screen.getByLabelText("Direction"), { target: { value: "outflow" } });
+  fireEvent.click(screen.getByRole("button", { name: "Apply filters" })); await act(async () => {});
+  expect(Object.fromEntries(new URLSearchParams(paths().at(-1)!.split("?")[1]))).toEqual({ status: "all", limit: "50", category_id: id, date_from: "2026-01-01", direction: "outflow" });
+  expect(document.body.textContent).not.toContain("private category failure");
+  fireEvent.click(screen.getByRole("button", { name: "Retry categories" })); await act(async () => {});
+  expect((screen.getByLabelText("Category") as HTMLSelectElement).disabled).toBe(false);
+});
+
+test("a new query hides previous rows through failure and Apply and Clear retain focus", async () => {
+  mount(); await screen.findAllByText("USD 999999999999999.0001");
+  let reject!: (error: unknown) => void;
+  const pending = new Promise<unknown>((_resolve, no) => { reject = no; });
+  control.request.mockReturnValueOnce(pending);
+  fireEvent.change(screen.getByLabelText("Direction"), { target: { value: "inflow" } });
+  const apply = screen.getByRole("button", { name: "Apply filters" }); apply.focus();
+  fireEvent.click(apply); await act(async () => {});
+  expect(document.activeElement).toBe(apply);
+  expect(screen.queryAllByText("USD 999999999999999.0001")).toHaveLength(0);
+  await act(async () => { reject(new Error("private read failure")); });
+  expect(screen.queryAllByText("USD 999999999999999.0001")).toHaveLength(0);
+  expect(document.body.textContent).not.toContain("private read failure");
+  const clear = screen.getByRole("button", { name: "Clear filters" }); clear.focus();
+  fireEvent.click(clear); await act(async () => {});
+  expect(document.activeElement).toBe(clear);
+  expect(screen.getAllByText("USD 999999999999999.0001")).toHaveLength(2);
 });
