@@ -290,6 +290,9 @@ Acceptance:
 
 ## PEI-026 Transaction history UI
 
+Status: **IMPLEMENTED**; automated checks and independent reviews passed. See
+[PEI-026 validation](docs/validation/pei-026.md). **Human functional acceptance: NOT RUN.**
+
 Use the same [approved visual direction](docs/design/2026-10-16-approved-visual-direction.md) for responsive history.
 
 Mobile list + desktop table.
