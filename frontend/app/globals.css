@@ -106,6 +106,53 @@ h1:focus { outline: none; }
 .history-help p { margin-top: 4px; }
 .empty-state { padding: 64px 24px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--muted); text-align: center; }
 
+.report-workspace, .monthly-report, .report-currencies { display: grid; gap: 24px; min-width: 0; overflow-wrap: anywhere; }
+.report-ledger { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; color: var(--muted); }
+.report-workspace .draft-notice { margin-bottom: 0; }
+.report-introduction { margin-top: 12px; color: var(--muted); }
+.report-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 20px; padding: 20px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.report-controls label { color: var(--muted); font-weight: 500; }
+.report-controls input { display: block; width: 100%; min-width: 0; min-height: 48px; padding: 10px 14px; border: 1px solid #828ca0; border-radius: 10px; background: var(--surface); color: var(--ink); }
+.report-controls .form-field { flex: 1 1 240px; }
+.report-actions { display: flex; flex-wrap: wrap; gap: 12px; align-self: center; }
+.report-currency-notice { color: var(--purple); }
+.report-status { color: var(--muted); }
+.report-currency { display: grid; gap: 20px; min-width: 0; padding: 24px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.report-currency-heading { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 24px; }
+.report-currency-heading h2 { font-size: 22px; font-weight: 600; }
+.report-currency-heading p { color: var(--muted); }
+.report-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.report-summary > div { min-width: 0; padding: 16px; border-radius: var(--radius); background: var(--canvas); }
+.report-summary > div:first-child { background: var(--sage); }
+.report-summary > div:last-child { background: #f1edfa; }
+.report-summary dt { margin-bottom: 8px; color: var(--muted); }
+.report-summary dd { font-size: clamp(18px, 2vw, 26px); font-weight: 600; overflow-wrap: anywhere; }
+.report-categories-desktop { display: none; }
+.report-categories-desktop table { width: 100%; table-layout: fixed; border-collapse: collapse; }
+.report-categories-desktop th, .report-categories-desktop td { width: 25%; padding: 16px; border-bottom: 1px solid var(--line); text-align: right; overflow-wrap: anywhere; vertical-align: top; }
+.report-categories-desktop th:first-child { text-align: left; }
+.report-categories-desktop thead th { background: var(--canvas); color: var(--muted); font-weight: 500; }
+.report-categories-desktop tbody th { font-weight: 500; }
+.report-categories-desktop .status-badge { display: table; margin-top: 8px; }
+.report-categories-mobile ul { display: grid; gap: 16px; }
+.report-categories-mobile li { min-width: 0; padding: 16px; border: 1px solid var(--line); border-radius: var(--radius); }
+.report-categories-mobile h3 { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-weight: 600; }
+.report-categories-mobile dl { display: grid; gap: 8px; margin-top: 16px; }
+.report-categories-mobile dl > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+.report-categories-mobile dt { color: var(--muted); }
+.report-categories-mobile dd { text-align: right; overflow-wrap: anywhere; }
+@media (min-width: 1000px) {
+  .report-categories-mobile { display: none; }
+  .report-categories-desktop { display: block; }
+}
+@media (max-width: 639px) {
+  .app-header nav:has(a[href="/reports"]) { flex-wrap: wrap; }
+  .report-controls, .report-currency { padding: 16px; }
+  .report-summary { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .report-actions { width: 100%; }
+  .report-actions button { flex: 1 1 auto; }
+}
+
 .transaction-entry { max-width: 620px; margin-inline: auto; }
 .transaction-entry > .page-title { margin-bottom: 28px; }
 .transaction-entry .page-title h1 { font-size: 34px; letter-spacing: -.8px; }

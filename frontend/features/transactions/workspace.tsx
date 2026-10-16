@@ -12,6 +12,14 @@ import { parseDraftMoney } from "./money";
 import { validateHistoryFilters, type HistoryFilters, type HistoryFilterDraft, type HistoryFilterErrors } from "./history-filters";
 
 type Ledger = MeResponse["ledgers"][number];
+export type WorkspaceScopeOwner = { epoch: number; userId: string; ledgerId: string };
+export type WorkspaceScope = { tag: "closed" } | (WorkspaceScopeOwner & { tag: "ready"; ledger: Ledger });
+export type WorkspaceScopeSource = {
+  getSnapshot(): WorkspaceScope;
+  subscribe(listener: () => void): () => void;
+  reject(owner: WorkspaceScopeOwner, reason: "authentication" | "missing" | "permission"): void;
+};
+const closedScope: WorkspaceScope = Object.freeze({ tag: "closed" });
 type Resource<T> = { tag: "idle" | "loading" } | { tag: "failed"; error: string; retryAt: number; retryable?: boolean } | { tag: "ready"; data: T };
 type SaveState = { tag: "editing" | "submitting" | "succeeded" | "rejected" | "uncertain"; error?: string; errors?: DraftErrors; submitted?: Draft; reviewed?: boolean; code?: string };
 export type WorkspaceState = {
@@ -43,9 +51,18 @@ function createWorkspace(auth: Pick<ReturnType<typeof useAuth>, "getSnapshot" | 
   let data = empty();
   let snapshot = serverState;
   const listeners = new Set<() => void>();
+  let scopeSnapshot: WorkspaceScope = closedScope;
+  const scopeListeners = new Set<() => void>();
   const operations = new Map<Channel, { sequence: number; controller: AbortController }>();
   function publish() {
     snapshot = active && !resourceLocked ? { ...data, tag: "ready" } : empty(user || resourceLocked ? "locked" : "neutral");
+    const nextScope: WorkspaceScope = authorized() && user && data.ledger ? { tag: "ready", epoch, userId: user, ledgerId: data.ledger.id, ledger: data.ledger } : closedScope;
+    if (nextScope.tag !== scopeSnapshot.tag || (nextScope.tag === "ready" && scopeSnapshot.tag === "ready" &&
+      (nextScope.epoch !== scopeSnapshot.epoch || nextScope.userId !== scopeSnapshot.userId || nextScope.ledger !== scopeSnapshot.ledger))) {
+      scopeSnapshot = nextScope;
+      // Private consumers purge synchronously before React or other workspace observers.
+      for (const listener of scopeListeners) listener();
+    }
     for (const listener of listeners) listener();
   }
   function invalidate() {
@@ -87,10 +104,20 @@ function createWorkspace(auth: Pick<ReturnType<typeof useAuth>, "getSnapshot" | 
   }
   function resourceFailure(error: unknown, collection = false) {
     if (error instanceof ApiFailure && (error.status === 401 || error.kind === "unauthenticated")) { lock(true); return true; }
-    if (collection && error instanceof ApiFailure && error.status === 404) { purge(); resourceLocked = true; publish(); return true; }
+    if (collection && error instanceof ApiFailure && error.status === 404) { missingCollection(); return true; }
     if (error instanceof ApiFailure && error.status === 403) data.readOnly = true;
     return false;
   }
+  function missingCollection() { purge(); resourceLocked = true; publish(); }
+  const scopeSource: WorkspaceScopeSource = {
+    getSnapshot: () => scopeSnapshot,
+    subscribe: (listener) => { scopeListeners.add(listener); return () => { scopeListeners.delete(listener); }; },
+    reject: (owner, reason) => {
+      if (!authorized() || owner.epoch !== epoch || owner.userId !== user || owner.ledgerId !== data.ledger?.id) return;
+      if (reason === "missing") missingCollection();
+      else lock(true);
+    },
+  };
   function retryAt(error: unknown) {
     return error instanceof ApiFailure && error.status === 503 ? Date.now() + Math.max(1, Math.min(30, Number.isFinite(error.retryAfter) ? error.retryAfter : 1)) * 1000 : 0;
   }
@@ -307,6 +334,7 @@ function createWorkspace(auth: Pick<ReturnType<typeof useAuth>, "getSnapshot" | 
   }
   return {
     getSnapshot: () => snapshot,
+    scope: scopeSource,
     subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
     connect: () => {
       alive = true; const off = auth.observeState(onAuth);
@@ -335,6 +363,11 @@ export function useTransactionWorkspace() {
   if (!store) throw new Error("workspace_unavailable");
   const state = useSyncExternalStore(store.subscribe, store.getSnapshot, () => serverState);
   return { state, getSnapshot: store.getSnapshot, ...store.actions };
+}
+export function useWorkspaceScope(): WorkspaceScopeSource {
+  const store = useContext(WorkspaceContext);
+  if (!store) throw new Error("workspace_unavailable");
+  return store.scope;
 }
 export function useReadCooldown(retryAt = 0) {
   const [clock, setClock] = useState(() => Date.now());
