@@ -1,6 +1,6 @@
 # ADR-0010 PEI-025 coordination and review policy
 
-Status: Accepted user process decision, relayed by the sole lead  
+Status: Accepted user process decision, relayed by the sole lead
 Date: 2026-10-16
 
 ## Context

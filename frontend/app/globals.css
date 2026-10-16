@@ -48,6 +48,7 @@ h1:focus { outline: none; }
 .app-content { max-width: 1600px; margin: auto; padding: 52px 56px 64px; }
 .transaction-workspace { min-width: 0; overflow-wrap: anywhere; }
 .transaction-workspace section { display: grid; gap: 24px; }
+.transaction-workspace summary { min-height: 44px; padding-block: 10px; }
 .page-title h1 { font-size: clamp(30px, 3vw, 48px); line-height: 1.15; font-weight: 700; letter-spacing: -1.5px; }
 .ledger-subtitle { display: flex; align-items: center; gap: 12px; margin-top: 4px; color: var(--muted); font-size: 21px; }
 .page-toolbar { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; margin-bottom: 12px; }

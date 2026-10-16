@@ -149,6 +149,19 @@ for (const failure of ["abort", "malformed", "500", "503"]) test(`uncertain crea
   resources.failure = failure === "abort" ? { abort: true } : failure === "malformed" ? { malformed: true } : { status: Number(failure), code: failure === "503" ? "transaction_unavailable" : "internal_error" };
   await page.getByRole("button", { name: "Save transaction", exact: true }).click(); await expect(page.getByText(/Saving may have succeeded/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Save transaction", exact: true })).toBeDisabled();
+  const submittedSummary = page.locator("summary").filter({ hasText: /^Submitted draft values$/ });
+  const submittedValues = submittedSummary.locator("..");
+  await expect(submittedSummary).toBeVisible();
+  expect(await submittedSummary.evaluate((element) => {
+    const target = element.getBoundingClientRect();
+    return target.height >= 44 && target.width >= 44;
+  })).toBe(true);
+  await expect(submittedValues).not.toHaveAttribute("open");
+  await submittedSummary.focus(); await page.keyboard.press("Enter");
+  await expect(submittedValues).toHaveAttribute("open", ""); await expect(submittedSummary).toBeFocused();
+  await page.keyboard.press("Space"); await expect(submittedValues).not.toHaveAttribute("open");
+  await expect(page.getByRole("button", { name: "Save transaction", exact: true })).toBeDisabled();
+  expect(resources.writes.length === 1).toBe(true);
   await page.getByRole("link", { name: "View history", exact: true }).click(); await page.getByRole("button", { name: "Next page", exact: true }).click();
   await expect(page.getByRole("button", { name: "Previous page", exact: true })).toBeEnabled();
   await page.getByRole("button", { name: "Previous page", exact: true }).click(); await page.getByRole("button", { name: "Next page", exact: true }).click();
