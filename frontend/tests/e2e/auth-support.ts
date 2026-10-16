@@ -132,7 +132,7 @@ export async function provider(context: BrowserContext, who: Actor = actor, orig
 }
 
 export async function mockMe(context: BrowserContext, auth: Awaited<ReturnType<typeof provider>>, who: Actor = actor) {
-  const controls = { calls: 0, bearerCorrect: true, forbiddenTokens: new Set<string>(), cookies: 0, status: 200, code: "identity_provider_unavailable", gate: undefined as ReturnType<typeof gate> | undefined, gatedCalls: undefined as Set<number> | undefined, who };
+  const controls = { calls: 0, bearerCorrect: true, forbiddenTokens: new Set<string>(), cookies: 0, status: 200, code: "identity_provider_unavailable", gate: undefined as ReturnType<typeof gate> | undefined, gatedCalls: undefined as Set<number> | undefined, gatedPage: undefined as Page | undefined, gateReached: false, who };
   await context.route("**/api/v1/me", async (route: Route) => {
     controls.calls += 1;
     const bearer = route.request().headers().authorization ?? "";
@@ -140,7 +140,11 @@ export async function mockMe(context: BrowserContext, auth: Awaited<ReturnType<t
     if (route.request().headers().cookie) controls.cookies += 1;
     const currentWho = controls.who;
     const status = controls.status;
-    if (!controls.gatedCalls || controls.gatedCalls.has(controls.calls)) await controls.gate?.waiting;
+    const gated = controls.gatedPage ? route.request().frame().page() === controls.gatedPage : !controls.gatedCalls || controls.gatedCalls.has(controls.calls);
+    if (gated && controls.gate) {
+      controls.gateReached = true;
+      await controls.gate.waiting;
+    }
     await route.fulfill({ status, headers: { "cache-control": "no-store", "retry-after": "1" }, json: status === 200 ? me(currentWho) : { error: { code: controls.code, message: "backend-private-error-sentinel", details: {} } } });
   });
   return controls;

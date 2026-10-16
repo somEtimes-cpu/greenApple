@@ -250,12 +250,14 @@ for (const status of [503, 409]) test(`stable backend recovery requires explicit
 
 test("native SDK two-tab login/logout discards a deferred other-tab bootstrap", async ({ page, context }) => {
   const auth = await provider(context); const backend = await mockMe(context, auth);
-  const stale = gate(); backend.gate = stale; backend.gatedCalls = new Set([1]);
+  const stale = gate(); backend.gate = stale; backend.gatedPage = page;
   const other = await context.newPage();
   try {
     await page.goto("/login"); await other.goto("/login"); await login(page);
+    await expect.poll(() => backend.gateReached).toBe(true);
     await expect.poll(() => backend.calls).toBe(2);
     await expect(other.getByRole("list", { name: "Ledgers" })).toBeVisible();
+    expect(await page.getByRole("list", { name: "Ledgers" }).count()).toBe(0);
     await other.getByRole("button", { name: "Sign out" }).click();
     await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeEnabled();
     stale.open();
