@@ -138,7 +138,8 @@ function delayedRequests() {
 }
 
 async function mountController(request?: ReturnType<typeof delayedRequests>["request"]) {
-  const { createMonthlyReportController } = await import(/* @vite-ignore */ "../../features/reports/controller");
+  const controllerPath = "../../features/reports/controller";
+  const { createMonthlyReportController } = await import(/* @vite-ignore */ controllerPath) as typeof import("../../features/reports/controller");
   const { useWorkspaceScope } = await import("../../features/transactions/workspace");
   let scope!: ReturnType<typeof useWorkspaceScope>;
   let renderObserver: (() => void) | undefined;
@@ -160,8 +161,10 @@ async function mountController(request?: ReturnType<typeof delayedRequests>["req
 }
 
 async function mountReportProvider(showView = false) {
-  const { MonthlyReportProvider, useMonthlyReport } = await import(/* @vite-ignore */ "../../features/reports/provider");
-  const view = showView ? await import(/* @vite-ignore */ "../../features/reports/monthly-report") : null;
+  const providerPath = "../../features/reports/provider";
+  const viewPath = "../../features/reports/monthly-report";
+  const { MonthlyReportProvider, useMonthlyReport } = await import(/* @vite-ignore */ providerPath) as typeof import("../../features/reports/provider");
+  const view = showView ? await import(/* @vite-ignore */ viewPath) as typeof import("../../features/reports/monthly-report") : null;
   const View = view?.MonthlyReportView;
   let report!: ReturnType<typeof useMonthlyReport>;
   function ReportProbe() {
