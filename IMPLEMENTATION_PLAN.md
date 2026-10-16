@@ -303,6 +303,9 @@ Acceptance:
 
 ## PEI-027 Monthly basic report
 
+Direction approved; [written design](docs/superpowers/specs/2026-10-16-pei-027-monthly-report-design.md)
+pending human review. Implementation is not authorized by this design checkpoint.
+
 Return/display:
 - inflows;
 - outflows;
