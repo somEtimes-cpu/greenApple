@@ -47,6 +47,21 @@ test.each(["", "a".repeat(1025), "a&direction=inflow", "a=", "a\n"])("rejects ar
   await expect(listTransactions(request, id, undefined, cursor)).rejects.toMatchObject({ kind: "contract" });
   expect(request).not.toHaveBeenCalled();
 });
+test("history list sends applied date, direction and category filters with its page cursor", async () => {
+  const request = vi.fn().mockResolvedValue({ transactions: [], next_cursor: null });
+  const signal = new AbortController().signal;
+  await listTransactions(request, id, signal, "opaque_-ABC", {
+    date_from: "2024-02-29", date_to: "2024-03-01", direction: "outflow", category_id: id,
+  });
+  const options = request.mock.calls[0][0];
+  expect(options.path.split("?")[0]).toBe(`/api/v1/ledgers/${id}/transactions`);
+  expect(Object.fromEntries(new URLSearchParams(options.path.split("?")[1]))).toEqual({
+    status: "all", limit: "50", cursor: "opaque_-ABC",
+    date_from: "2024-02-29", date_to: "2024-03-01", direction: "outflow", category_id: id,
+  });
+  expect(options.signal).toBe(signal);
+  expect(options.cache).toBe("no-store");
+});
 test("mutations reject malformed success via the installed transport", async () => {
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json(summary)));
   const credential = { accessToken: "synthetic", principal: "synthetic", revision: 1, expiresAt: Date.now() + 10000 };
