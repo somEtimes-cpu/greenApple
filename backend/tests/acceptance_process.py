@@ -54,7 +54,7 @@ def _owned_pids(marker: str) -> list[int]:
     # this test-only marker, including independently detached process groups.
     # Never print the process table: it contains other processes' environments.
     result = subprocess.run(
-        ["ps", "eww", "axo", "pid=,command="],
+        ["ps", "ewwaxo", "pid=,command="],
         capture_output=True,
         text=True,
         errors="replace",
