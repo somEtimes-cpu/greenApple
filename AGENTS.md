@@ -26,6 +26,34 @@ Do not rewrite product decisions merely because another implementation is easier
 
 If instructions conflict, do not silently resolve the conflict. Add or propose an ADR.
 
+## Engineering quality
+
+Apply these standards to new and touched code. Existing financial, domain,
+security, privacy, testing and accessibility requirements take precedence.
+
+- Organize code into cohesive domain/feature modules with explicit responsibilities
+  and small typed interfaces that hide implementation details. Reuse existing
+  patterns and keep changes local; avoid circular dependencies and imports of
+  another module's private internals.
+- Separate deterministic financial/domain rules from UI/HTTP coordination and
+  external IO at useful interfaces. Accept replaceable dependencies when testing
+  or real variation needs them; preserve authorization contexts and
+  backend-authoritative money logic. Each layer should hide meaningful complexity.
+- Use meaningful domain names, explicit control/data flow and small cohesive
+  functions. Prefer readable code and comments explaining non-obvious reasons.
+  Choose function/module size by responsibility and locality; avoid dense
+  one-line blocks, arbitrary length quotas and fragmentation.
+- Bound queries/context and paginate growing datasets; avoid N+1 queries and
+  repeated full-history reads. Use existing asynchronous job patterns for long
+  work. Address concurrency, cancellation, retries and idempotency where the flow
+  requires them. Support performance/capacity claims with representative measurements.
+- Evolve within the existing portable architecture. New caches, infrastructure or
+  abstractions require a concrete requirement or measured bottleneck; avoid
+  speculative adapter frameworks and pass-through layering.
+- Each ticket's independent review checks modularity, readability, resource bounds
+  and affected callers/tests, and records real tradeoffs/deviations. Applying these
+  standards does not claim a whole-repository audit or weaken existing checks.
+
 ## Financial correctness
 
 - Use `Decimal`/PostgreSQL `NUMERIC`, never binary floating point, for money.
