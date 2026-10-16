@@ -4,6 +4,16 @@ This guide covers the Transactions history, Detail, New transaction and Edit
 transaction routes. Acceptance status and actual results are recorded separately
 in [PEI-025 validation](../validation/pei-025.md).
 
+**Current review policy — 2026-10-16:** follow
+[development coordination](../../CODEX_START_HERE.md#development-coordination)
+and [ADR-0010](../adr/0010-pei-025-coordination-and-review-policy.md).
+Standalone mandatory human keyboard-only/VoiceOver sign-offs are retired; the
+optional observation guide below is not an acceptance gate. Labels, keyboard
+operation, focus, announcements and automated accessibility regressions remain
+required. **Human functional acceptance: NOT RUN.** No accessibility certification
+or ticket acceptance is asserted. This guide does not authorize fixtures,
+runtime or cleanup; Mac R2.1 remains **CLOSED BLOCKED**.
+
 ## Running locally
 
 Use the installed locked Python, pnpm and Playwright dependencies. Follow
@@ -140,10 +150,11 @@ ledger draft requires deliberate discard. Logout cannot roll back already
 authorized server work. The existing SDK credential-storage exception remains
 governed by ADR 0004; it does not authorize financial draft storage.
 
-## Live accessibility review
+## Optional manual accessibility observations
 
-Use disposable synthetic records in an owned browser without saving authenticated
-captures. Complete the journey with keyboard input: create, validation recovery,
+For a separately authorized observation, use disposable synthetic records in an
+owned browser without saving authenticated captures. Observe the journey with
+keyboard input: create, validation recovery,
 category/split editing, save, edit, save, void, and retained History. Check named
 Cancel-first dialogs, Tab containment, Escape and trigger/heading focus; row
 addition/removal; linked error-summary focus; route/save heading focus; and
@@ -153,8 +164,9 @@ With VoiceOver or an equivalent actual screen reader, verify spoken landmarks
 and labels, precision errors and summary, selected categories, split add/remove,
 blur/action balance announcements, Detail/History and void dialog/status/focus.
 An accessibility tree, hover-only naming or generic role announcement does not
-replace correct keyboard announcements. Record unobserved or incorrect speech
-as an open gate. Apple's [cursor navigation commands](https://support.apple.com/guide/voiceover/navigation-commands-cpvokys04/mac)
+replace correct keyboard announcements. Record unobserved speech as Not run or
+Unable, and incorrect speech as an observed issue; no mandatory sign-off is
+created. Apple's [cursor navigation commands](https://support.apple.com/guide/voiceover/navigation-commands-cpvokys04/mac)
 can help distinguish keyboard focus from the VoiceOver cursor; changing system
 settings is not a substitute for recording the actual result.
 
@@ -167,7 +179,8 @@ Pass requires the expected behavior to be observed; Unable means the screen,
 focus, speech or input could not be reliably observed. Word order and role
 phrasing may vary, but a control's meaningful name must be present.
 
-Have the maintainer prepare one disposable headed Chromium session using the
+If separately authorized, have the maintainer prepare one disposable headed
+Chromium session using the
 existing `provider`, `mockMe` and `financialResources` fixtures in
 `frontend/tests/e2e/auth-support.ts` and `transaction-support.ts`, with the
 ordinary synthetic settings above. Setup may authenticate and select the
@@ -224,7 +237,8 @@ macOS/VoiceOver versions if known. Do not include screenshots, recordings, raw
 trees, transaction/ledger IDs, URLs with IDs, credentials or personal financial
 values. The maintainer must stop the owned fixture, scan/remove its temporary
 artifacts and verify local listeners close. Human reports must be added as a
-separate dated result; generating this checklist closes no acceptance gate.
+separate dated result; generating this checklist establishes neither an observed
+result nor human functional acceptance.
 
 Inspect 320/360px phone, 768px tablet and 1000/1440/1536px desktop layouts, 200% browser
 zoom/reflow, long names/notes, exact amounts and reduced motion. Confirm only one
@@ -236,4 +250,4 @@ The neutral/pastel refresh uses cards below 1000px and a seven-column table at
 1000px and above. Notes remain visible while More details is closed; alternate
 counterparty and exact time are inside the disclosure. Discard draft retains its
 explicit name and existing confirmation. These presentation changes do not
-complete the outstanding human spoken-feedback review.
+establish human functional acceptance or accessibility certification.

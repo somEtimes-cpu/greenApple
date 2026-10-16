@@ -1,5 +1,20 @@
 # PEI-025 Manual Entry UI Implementation Plan
 
+**Current disposition — 2026-10-16:** current assignments come from the sole lead
+named in [development coordination](../../../CODEX_START_HERE.md#development-coordination).
+[ADR-0010](../../adr/0010-pei-025-coordination-and-review-policy.md) supersedes
+CONTROL authorization/handoffs and the mandatory human keyboard-only/VoiceOver
+sign-off conditions in Tasks 14/18 and the coverage table. Keep actual labels,
+keyboard operation, focus, announcements and automated accessibility regressions.
+**Human functional acceptance: NOT RUN**; retiring manual sign-offs does not
+complete a task, certify accessibility or accept PEI-025. Mac R2.1 remains
+**CLOSED BLOCKED**. The [October 16 visual direction](../../design/2026-10-16-approved-visual-direction.md)
+governs appearance where it differs from earlier design language.
+
+The original plan status, preflight hashes, checkout observations and commands
+below are historical reference, not a fresh execution assignment. Existing
+financial, authorization, privacy and automated-validation contracts remain.
+
 **Status: plan for review; implementation is not authorized by this document.**
 PEI CONTROL approved all sixteen decisions in the
 [design](../specs/2026-10-08-pei-025-manual-entry-ui-design.md). That approval

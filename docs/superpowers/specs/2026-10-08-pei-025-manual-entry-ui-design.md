@@ -1,5 +1,19 @@
 # PEI-025 — Manual Entry UI Design
 
+**Current disposition — 2026-10-16:** follow the sole lead and Dell worker roles
+in [development coordination](../../../CODEX_START_HERE.md#development-coordination)
+and [ADR-0010](../../adr/0010-pei-025-coordination-and-review-policy.md).
+Historical CONTROL approvals/handoffs and mandatory human keyboard-only/VoiceOver
+sign-offs below are superseded. Labels, keyboard operation, focus, announcements,
+automated accessibility regressions and financial/security requirements remain
+required. **Human functional acceptance: NOT RUN**; no accessibility certification
+or ticket acceptance is asserted. The [approved October 16 visual direction](../../design/2026-10-16-approved-visual-direction.md)
+supersedes Folio and the earlier exclusion of visual branding wherever they differ.
+Mac R2.1 remains **CLOSED BLOCKED**.
+
+The dated design, checkout observations and approval history below are retained
+as historical evidence; they do not assign current work or authorize runtime.
+
 Date: 2026-10-08. Author: PEI DESIGN. Status: **Revised for CONTROL rulings;
 architecture and primary UX conditionally approved; awaiting final design approval.**
 

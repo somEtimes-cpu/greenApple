@@ -19,6 +19,23 @@ If two documents conflict, do not silently choose one. Preserve the safer/produc
 
 ## Development coordination
 
+**Current disposition — 2026-10-16:** sole lead chat
+`01a13e4a-fc89-71e0-baa8-2a068e0a84ff` owns design, orchestration and worker
+assignments. Chat `01a1430f-f327-7223-8f64-a2395123f552` is the Dell implementation
+worker. CONTROL/controller no longer assigns work or approves it. Historical
+references to CONTROL, the primary session or deferred PEI-025 work below and in
+the PEI-025 design/plan do not override current lead assignments.
+
+Mandatory human keyboard-only and VoiceOver sign-offs are retired. Labels,
+keyboard operation, focus, announcements and automated accessibility regressions
+remain required. **Human functional acceptance: NOT RUN.** Automated results and
+retirement of a sign-off do not establish accessibility certification or ticket
+acceptance. Mac R2.1 remains **CLOSED BLOCKED**; do not start Mac runtime work.
+Merge, push, deployment and deletion require separate human approval. See
+[ADR-0010](docs/adr/0010-pei-025-coordination-and-review-policy.md).
+
+**Historical coordination note, superseded by the disposition above:**
+
 The primary Codex session owns both design and orchestration, per the user's
 2026-10-16 decision. A separate CONTROL/controller session is no longer part of
 the development process. Historical references to that role do not require a

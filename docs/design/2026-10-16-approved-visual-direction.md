@@ -3,6 +3,15 @@
 Date: 2026-10-16  
 Status: Visual direction approved by the user
 
+**Current disposition — 2026-10-16:** the sole lead and Dell worker are named in
+[development coordination](../../CODEX_START_HERE.md#development-coordination).
+[ADR-0010](../adr/0010-pei-025-coordination-and-review-policy.md) retires CONTROL
+approval/assignment and mandatory human keyboard-only/VoiceOver sign-offs while
+preserving labels, keyboard operation, focus, announcements and automated
+accessibility regressions. **Human functional acceptance: NOT RUN.** Appearance
+approval and recorded automated checks do not certify accessibility or accept
+PEI-025. Mac R2.1 remains **CLOSED BLOCKED**.
+
 The frontend should feel modern, clean, and calm, with mostly neutral surfaces
 and soft pastel accents. The user approved the desktop transaction history and
 mobile transaction entry concepts below. These establish the appearance for the
@@ -94,7 +103,7 @@ describes the subsequent code and its verification separately.
 Implemented against PEI-025 commit
 `4b5de7923255045aaa2dbb2531bbf931feded79e` on the local
 `codex/neutral-pastel-refresh` branch. This is a presentation follow-up to PEI-025,
-not completion of PEI-026 or the outstanding PEI-025 human accessibility gate.
+not completion of PEI-026 or human functional acceptance of PEI-025.
 
 The shared header, transaction history, new/edit form, detail and recovery states
 now use the approved direction. History resolves payment labels from the existing
@@ -133,9 +142,10 @@ control contrast and a hidden focus destination for a create body-size error.
 The latter has a regression that failed before the fix and passed afterward.
 Follow-up review found no remaining concrete issues.
 
-Validation: 391 unit tests pass across 25 files; frontend ESLint, strict
-TypeScript checking, production build and `git diff --check` pass. All 94
-Playwright checks pass across desktop Chromium and Pixel 7 emulation, including
+Recorded validation before this documentation reconciliation: 391 unit tests
+passed across 25 files; frontend ESLint, strict TypeScript checking, production
+build and `git diff --check` passed. All 94 Playwright checks passed across
+desktop Chromium and Pixel 7 emulation, including
 responsive history at 320, 360, 768, 1000, 1440 and 1536px with a 255-character
 merchant name and the maximum exact amount. Initial responsive assertions were
 updated for the new labels/date presentation and table breakpoint. One initial
