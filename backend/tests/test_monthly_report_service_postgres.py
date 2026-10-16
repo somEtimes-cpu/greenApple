@@ -302,9 +302,7 @@ def test_report_kind_status_membership(
     )
     body = report(setup)
     if not included:
-        ensure(
-            body == {"month": "2026-09", "transaction_count": "0", "currencies": []}
-        )
+        ensure(body == {"month": "2026-09", "transaction_count": "0", "currencies": []})
         return
     ensure(body["transaction_count"] == "1" and len(body["currencies"]) == 1)
     currency = body["currencies"][0]
@@ -378,11 +376,12 @@ def test_incompatible_protected_fallback_fails_whole_report(
     contracts = import_module("app.report_contracts")
     fallback = setup.categories["a"][3]
     seed(setup, amount=Decimal("1"), allocations=((fallback, "1"),))
-    changes: dict[str, Any] = {
+    changes_by_case: dict[str, dict[str, str | bool]] = {
         "name": {"name": "Changed protected label"},
         "scope": {"direction_scope": "outflow"},
         "inactive": {"is_active": False},
-    }[case]
+    }
+    changes = changes_by_case[case]
     with setup.engine.begin() as connection:
         connection.execute(
             update(Category)
@@ -587,9 +586,7 @@ def test_report_scoped_sql_and_constant_query_count(
         )
         scoped.append(access.ledger_id in values)
         for table in ("transactions", "transaction_allocations", "categories"):
-            for source in re.finditer(
-                rf"\b(?:from|join) {table}\b(?: as (\w+))?", sql
-            ):
+            for source in re.finditer(rf"\b(?:from|join) {table}\b(?: as (\w+))?", sql):
                 qualifier = source.group(1) or table
                 scoped.append(
                     bool(

@@ -99,9 +99,7 @@ def _parents(*, ledger_id: UUID, first: date, last: date) -> CTE:
     )
 
 
-def _validate_parents(
-    *, connection: Connection, parents: CTE, ledger_id: UUID
-) -> None:
+def _validate_parents(*, connection: Connection, parents: CTE, ledger_id: UUID) -> None:
     child = TransactionAllocation.__table__.c
     category = Category.__table__.c
     parent = parents.c

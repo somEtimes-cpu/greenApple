@@ -526,7 +526,9 @@ def test_report_failure_privacy(
     elif case == "integrity":
         error = IntegrityError("private_report_sql", {"key": secret}, Exception(secret))
     elif case == "programming":
-        error = ProgrammingError("private_report_sql", {"key": secret}, Exception(secret))
+        error = ProgrammingError(
+            "private_report_sql", {"key": secret}, Exception(secret)
+        )
     elif case == "pool_during_query":
         error = TimeoutError(secret)
     else:

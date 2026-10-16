@@ -88,9 +88,12 @@ def _currency(value: str) -> str:
 
 
 def _category_id(value: str) -> str:
-    if re.fullmatch(
-        r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", value
-    ) is None:
+    if (
+        re.fullmatch(
+            r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", value
+        )
+        is None
+    ):
         raise ValueError("Invalid report category identifier")
     return value
 
