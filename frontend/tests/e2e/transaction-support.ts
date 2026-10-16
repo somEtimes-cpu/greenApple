@@ -33,6 +33,7 @@ export async function financialResources(context: BrowserContext, auth: Awaited<
     writeGate: undefined as ReturnType<typeof gate> | undefined,
     readGate: undefined as ReturnType<typeof gate> | undefined,
     reads: { history: 0, detail: 0, finished: 0 }, historyPaths: [] as string[],
+    historyMatchCount: 0, readDeliveryFailure: 0 as 0 | 1 | 2,
     readFailure: undefined as { status: number; code: string } | undefined,
   };
   await context.route("**/api/v1/ledgers/**", async (route) => {
@@ -52,7 +53,16 @@ export async function financialResources(context: BrowserContext, auth: Awaited<
     if (request.method() === "GET") {
       if (!id) controls.reads.history += 1; else controls.reads.detail += 1;
       const failure = controls.readFailure; controls.readFailure = undefined;
-      if (failure) { try { await controls.readGate?.waiting; await error(failure.status, failure.code); } finally { controls.reads.finished += 1; } return; }
+      const readGate = controls.readGate;
+      async function deliverRead(deliver: () => Promise<void>) {
+        try { await readGate?.waiting; await deliver(); }
+        catch {
+          controls.readDeliveryFailure = request.failure()?.errorText === "net::ERR_ABORTED" ? 1 : 2;
+          // Preserve route failure without retaining its raw error text.
+          throw new Error(`Expected: 4096\nReceived: ${controls.readDeliveryFailure}`);
+        } finally { controls.reads.finished += 1; }
+      }
+      if (failure) { await deliverRead(() => error(failure.status, failure.code)); return; }
       if (!id) {
         controls.historyPaths.push(url.pathname + url.search);
         controls.fixedList &&= url.searchParams.get("status") === "all" && url.searchParams.get("limit") === "50" && [...url.searchParams.keys()].every((key) => ["status", "limit", "cursor", "date_from", "date_to", "direction", "category_id"].includes(key));
@@ -63,14 +73,15 @@ export async function financialResources(context: BrowserContext, auth: Awaited<
         if (cursor && (!anchor || anchor.query !== query)) { await error(400, "invalid_request"); return; }
         const matches = records.filter((row) => (!from || row.occurred_on >= from) && (!to || row.occurred_on <= to) && (!direction || row.direction === direction) && (!category || row.allocations.some((allocation) => allocation.category_id.toLowerCase() === category.toLowerCase())) && (!anchor || row.occurred_on < anchor.occurred_on || (row.occurred_on === anchor.occurred_on && row.id < anchor.id)))
           .sort((a, b) => b.occurred_on.localeCompare(a.occurred_on) || b.id.localeCompare(a.id));
+        controls.historyMatchCount = Math.min(matches.length, 51);
         const next = matches.length > 50 ? `page_50_${cursors.size}` : null;
         if (next) cursors.set(next, { query, occurred_on: matches[49].occurred_on, id: matches[49].id });
         const result = { transactions: matches.slice(0, 50).map(summary), next_cursor: next };
-        try { await controls.readGate?.waiting; await route.fulfill({ headers, json: result }); } finally { controls.reads.finished += 1; }
+        await deliverRead(() => route.fulfill({ headers, json: result }));
       } else {
         const detail = records.find((row) => row.id === id);
         const result = detail && structuredClone(detail);
-        try { await controls.readGate?.waiting; if (!result) await error(404, "not_found"); else await route.fulfill({ headers, json: result }); } finally { controls.reads.finished += 1; }
+        await deliverRead(() => result ? route.fulfill({ headers, json: result }) : error(404, "not_found"));
       }
       return;
     }
