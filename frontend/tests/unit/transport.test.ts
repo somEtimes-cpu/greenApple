@@ -37,5 +37,5 @@ test("production nonce policy is fresh, restricted and supplied to rendering", a
   expect(policy).toContain("object-src 'none'"); expect(policy).toContain("base-uri 'none'"); expect(policy).toContain("frame-ancestors 'none'");
   expect(first.headers.get("x-middleware-request-content-security-policy")).toBe(policy);
   expect(second.headers.get("Content-Security-Policy") === policy).toBe(false);
-  expect(config.matcher).toEqual(["/", "/login", "/transactions/:path*"]);
+  expect(config.matcher).toEqual(["/", "/login", "/transactions/:path*", "/reports/:path*"]);
 });
