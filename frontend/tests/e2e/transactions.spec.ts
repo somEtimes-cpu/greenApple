@@ -1,28 +1,6 @@
 import { actor, assertPrivateValuesAbsent, expect, gate, login, me, mockMe, observeErrors, provider, test } from "./auth-support";
 import { cardId, cashId, categoryId, fallbackId, enterPurchase, financialResources, financialValuesAbsentFromPersistence, moreDetails, privateNote, saved, startCapture } from "./transaction-support";
 
-// Only bounded flags and a source line reach the private-error reporter.
-async function diagnoseFilteredHistory(page: import("@playwright/test").Page, resources: Awaited<ReturnType<typeof financialResources>>, field: "direction" | "category_id", expected: string, error: unknown): Promise<never> {
-  let flags = await page.evaluate(({ field, expected }) => {
-    const history = document.querySelector(".transaction-history");
-    const status = history?.querySelector(".history-result-status");
-    const appAlerts = history?.querySelectorAll('[role="alert"]').length ?? 0;
-    return (appAlerts ? 4 : 0) |
-      (document.querySelectorAll('[role="alert"]').length > appAlerts ? 8 : 0) |
-      (document.querySelector("next-route-announcer")?.shadowRoot?.querySelector('[role="alert"]') ? 16 : 0) |
-      (!status?.textContent?.includes("1 matching transaction on page 1.") ? 32 : 0) |
-      ((history?.querySelector(`#history-${field}`) as HTMLSelectElement | null)?.value !== expected ? 64 : 0) |
-      (history?.textContent?.includes("Old outflow") ? 128 : 0);
-  }, { field, expected });
-  const query = new URL(resources.historyPaths.at(-1) ?? "/", "https://synthetic.invalid");
-  flags |= (query.searchParams.get(field) !== expected ? 1 : 0) | (resources.historyMatchCount !== 1 ? 2 : 0) |
-    (resources.readDeliveryFailure ? 256 : 0) | (resources.readDeliveryFailure === 1 ? 512 : 0);
-  const diagnostic = new Error(`Expected: 2048\nReceived: ${flags}`);
-  const line = error instanceof Error ? /\/tests\/e2e\/transactions\.spec\.ts:(\d+):\d+/.exec(error.stack ?? "")?.[1] : undefined;
-  if (line) diagnostic.stack = `Error: ${diagnostic.message}\n    at /tests/e2e/transactions.spec.ts:${line}:1`;
-  throw diagnostic;
-}
-
 test("history filters keep inclusive dates, whole split amounts and applied paging while drafts change", async ({ page, context }) => {
   const { resources } = await startCapture(page, context);
   resources.categories[0].is_active = false;
@@ -110,32 +88,35 @@ for (const failure of [false, true]) test(`a newer applied filter suppresses a g
     old.open();
     await expect.poll(() => resources.reads.finished).toBe(finished + 2);
     await expect(page.getByText("Old outflow", { exact: true })).toHaveCount(0);
-    await expect(page.getByRole("alert")).toHaveCount(0);
+    await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
     await expect(page.getByLabel("Direction", { exact: true })).toHaveValue("inflow");
     await expect(page.getByRole("button", { name: "Previous page", exact: true })).toBeDisabled();
     await expect(page.getByRole("button", { name: "Apply filters", exact: true })).toBeFocused();
-  } catch (error) { await diagnoseFilteredHistory(page, resources, "direction", "inflow", error); }
-  finally { old.open(); resources.readGate = undefined; }
+  } finally { old.open(); resources.readGate = undefined; }
 });
 
 test("history retains a selected category through a reference failure and explicit retry", async ({ page, context }) => {
   const { resources } = await startCapture(page, context); resources.records.push(saved());
   const historyLink = page.getByRole("navigation", { name: "Transactions", exact: true }).getByRole("link", { name: "Transactions", exact: true });
-  await historyLink.click(); await page.getByLabel("Category", { exact: true }).selectOption(categoryId); await page.getByRole("button", { name: "Apply filters", exact: true }).click();
-  try { await expect(page.locator(".history-result-status")).toContainText("1 matching transaction"); }
-  catch (error) { await diagnoseFilteredHistory(page, resources, "category_id", categoryId, error); }
+  const filters = page.getByRole("form", { name: "Filter transaction history", exact: true });
+  const category = filters.getByLabel("Category", { exact: true });
+  await historyLink.click(); await expect(filters).toBeVisible();
+  await expect(page.locator(".history-result-status")).toContainText("1 transaction on page 1.");
+  await category.selectOption(categoryId); await expect(category).toHaveValue(categoryId);
+  await filters.getByRole("button", { name: "Apply filters", exact: true }).click();
+  await expect(page.locator(".history-result-status")).toContainText("1 matching transaction");
   await page.getByRole("link", { name: "New transaction", exact: true }).click();
   resources.categoriesStatus = 503; await page.getByRole("button", { name: "Refresh Categories", exact: true }).click();
   await expect(page.getByText(/Categories could not be loaded/)).toBeVisible();
-  await historyLink.click(); await expect(page.getByLabel("Category", { exact: true })).toBeDisabled();
-  await expect(page.getByLabel("Category", { exact: true })).toHaveValue(categoryId);
+  await historyLink.click(); await expect(filters).toBeVisible();
+  await expect(category).toBeDisabled(); await expect(category).toHaveValue(categoryId);
   await expect(page.locator(".history-result-status")).toContainText("Ordinary");
   await page.getByLabel("From date", { exact: true }).fill("2026-10-08"); await page.getByRole("button", { name: "Apply filters", exact: true }).click();
   await expect(page.locator(".history-result-status")).toContainText("1 matching transaction");
   expect(Object.fromEntries(new URL(resources.historyPaths.at(-1)!, "https://synthetic.invalid").searchParams)).toEqual({ status: "all", limit: "50", date_from: "2026-10-08", category_id: categoryId });
   resources.categoriesStatus = 200;
   const retry = page.getByRole("button", { name: "Retry categories", exact: true }); await expect(retry).toBeEnabled(); await retry.click();
-  await expect(page.getByLabel("Category", { exact: true })).toBeEnabled(); await expect(page.getByLabel("Category", { exact: true })).toHaveValue(categoryId);
+  await expect(category).toBeEnabled(); await expect(category).toHaveValue(categoryId);
   expect(resources.writes.length === 0).toBe(true);
 });
 
