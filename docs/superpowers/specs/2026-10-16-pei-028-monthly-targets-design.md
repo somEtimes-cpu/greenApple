@@ -1,13 +1,15 @@
 # PEI-028 — Monthly Reference Targets Design
 
-Date: 2026-10-16. Status: **Written design approved for planning; not implemented.**
+Date: 2026-10-16. Status: **Written design and implementation plan approved; execution beginning with T1 independent-test preparation; not implemented or validated.**
 
 Independent Sol/high review of `d90e59a..cee1024` found no actionable findings.
 After reviewing the linked design and discussing later reimbursement limitations,
 the human said “Ok this may be a future problem. Let’s keep going and discuss it
 when problem aroses”. This approves the target-only design for planning. The
-[written implementation plan](../plans/2026-10-16-pei-028-monthly-targets.md) still
-awaits HUMAN review and explicit approval before execution. Partial/advance and
+[written implementation plan](../plans/2026-10-16-pei-028-monthly-targets.md) was
+subsequently explicitly “Approved” by the human at
+`74a660b451eedaf12c2c6df1ee13b2ccf161f117`. Execution begins with T1 independent-test
+preparation; no task or validation is complete. Partial/advance and
 multi-month reimbursement rules must be designed before future comparisons;
 they are not guessed or implemented here.
 
@@ -16,10 +18,11 @@ they are not guessed or implemented here.
 Save an optional monthly reference target for an authorized ledger and currency.
 The human chose to wait before comparisons, then explicitly authorized continuing
 the design after hearing that adjusted personal spending reflects linked refunds
-and reimbursements. That authorizes this written proposal, not its technical
+and reimbursements. That initially authorized this written proposal, not its technical
 defaults, an implementation plan, code, a migration or ticket acceptance. That
-initial drafting boundary is historical; the later written-design approval above
-permits planning only, not execution or functional acceptance.
+initial drafting boundary is historical; written-design approval permitted
+planning only. Subsequent written-plan approval above begins execution, not
+functional acceptance.
 
 No target-versus-actual, difference, remaining amount, percentage, scoring,
 progress bar or comparison placeholder is included. Gross cash outflows are not
@@ -36,7 +39,7 @@ Source inspected: `d90e59ab5b9d84f772d9d54bcc12d0ddb5e87fa5`. Authorities:
 [SECURITY](../../../SECURITY.md), including §20;
 [PEI-028](../../../IMPLEMENTATION_PLAN.md#pei-028-monthly-targets).
 The [approved neutral/pastel direction](../../design/2026-10-16-approved-visual-direction.md)
-applies. The contracts below are the written design accepted for planning; no
+applies. The contracts below are the approved written design; no
 implementation or runtime guarantee is established by that approval.
 
 ## 2. User experience and alternatives
@@ -331,7 +334,8 @@ compromised host/provider or universal DLP.
 ## 7. Future validation and success criteria — NOT RUN
 
 Written spec/ADR review by a fresh reviewer and human approval preceded the
-linked implementation plan, which still awaits HUMAN approval before execution.
+linked implementation plan. The human has now explicitly approved that plan;
+execution begins with T1 preparation, with independent tests and runtime not yet run.
 That plan assigns fresh independent unit and security
 authors, then real RED/GREEN implementation and independent quality/security
 review. Source work stays on Mac, runtime on authorized Dell with retained tools,

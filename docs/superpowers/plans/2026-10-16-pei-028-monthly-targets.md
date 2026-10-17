@@ -8,7 +8,7 @@
 
 **Tech Stack:** Existing Python 3.12/FastAPI/Pydantic v2/SQLAlchemy 2/psycopg/PostgreSQL/Alembic; Next.js App Router/React/strict TypeScript/Zod; pytest/Vitest/Playwright. No new dependencies.
 
-**Spec:** [Written target-only design](../specs/2026-10-16-pei-028-monthly-targets-design.md) and [ADR-0011](../../adr/0011-pei-028-target-only-staging.md), accepted for planning after independent Sol/high design review at `cee1024fedcdb97eacd04a8087d308b362ddd106`. Read both with this plan. **This written plan awaits HUMAN review and explicit approval before execution.** Chosen execution method remains delegated Mac source workers, fresh independent test/security seats and separately authorized Dell runtime; do not ask for the method again. No checklist item below is executed by writing this plan.
+**Spec:** [Written target-only design](../specs/2026-10-16-pei-028-monthly-targets-design.md) and [ADR-0011](../../adr/0011-pei-028-target-only-staging.md), accepted for planning after independent Sol/high design review at `cee1024fedcdb97eacd04a8087d308b362ddd106`. Read both with this plan. **The human explicitly said “Approved” to this written plan at `74a660b451eedaf12c2c6df1ee13b2ccf161f117`. Execution is beginning with T1 independent-test preparation; no task is complete, implemented or validated.** Chosen execution method remains delegated Mac source workers, fresh independent test/security seats and separately authorized Dell runtime; do not ask for the method again. Approval/bootstrap does not execute any checklist item below.
 
 ## Global Constraints
 
@@ -407,7 +407,7 @@ target fixture/browser faults must fail honestly, not be hidden by sanitizer.
 - [ ] **3. Write validation after facts exist.** State implementation/automated checks only when actual gates and source reviews close; human functional acceptance remains NOT RUN, monitor PAUSED/Mac hold. No ticket acceptance, full-V1 or future comparisons claim. One docs-only commit `docs: record PEI-028 automated validation`; fresh Sol/high scoped docs review of exact source..docs delta proves source equivalence and correct evidence attribution without claiming tests on docs SHA. Corrections remain scoped, explicit and reviewed.
 - [ ] **4. Publish/verify/release.** Explicitly stage only owned docs; source/privacy/link/whitespace checks, private codex028 FF push, separate exact remote-SHA/tracked-clean verification, preserved history/worktrees/artifacts. Lead presents the result and remaining human acceptance; no automatic next-ticket, merge/PR/deploy/exposure/delete/cleanup or monitor resume.
 
-## Planning self-review and human gate
+## Planning self-review and execution status
 
 Spec §§1–2→T4 reference-only shell/visual/navigation; §3→T1 exact schema/input/
 preservation; §§4–5→T1–2 DTO/auth/locks/audit/commit; §6→T3–4 ownership/privacy/
@@ -418,7 +418,9 @@ exact inventory callers are enumerated. No implementation bodies, duplicate
 checklist/task file, setup-only review gate or test-count promises. Five coherent
 deliverables; source decomposition is local, not a framework or whole-app refactor.
 
-**STOP: written plan awaiting HUMAN review and explicit approval before execution.**
-Preserve the already chosen delegated method. No tests/static checks/build/
-migration/browser/runtime were run for this planning document; no implementation
-or reimbursement comparison work is authorized yet.
+**Written plan approved by the human at `74a660b451eedaf12c2c6df1ee13b2ccf161f117`; execution is beginning with T1 independent-test preparation.**
+The earlier human-review gate is historical and fulfilled. Preserve the chosen
+delegated method and per-task release gates. Bootstrap is docs/ignored-ledger
+preparation only: no product/test implementation or tests/static checks/build/
+migration/browser/runtime have run. Human functional acceptance remains NOT RUN;
+Mac runtime hold, monitor PAUSED and deferred reimbursement comparisons remain.

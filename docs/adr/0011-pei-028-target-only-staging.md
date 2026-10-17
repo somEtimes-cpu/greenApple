@@ -1,7 +1,7 @@
 # ADR-0011 — PEI-028 target-only staging
 
-Status: ACCEPTED as written design for planning — not implemented or validated;
-written implementation plan awaiting HUMAN review/approval before execution
+Status: ACCEPTED written design and human-approved implementation plan;
+execution beginning with T1 independent-test preparation — not implemented or validated
 Date: 2026-10-16
 
 ## Context
@@ -13,9 +13,9 @@ target/difference with linked refund/reimbursement adjustments. PEI-027 implemen
 basic gross cash flow, not adjusted personal cost. Using its outflows as actual
 personal spending would misstate those requirements, especially across months.
 
-The human chose to wait before comparisons. After the lead explained that linked
+Historical drafting boundary: the human chose to wait before comparisons. After the lead explained that linked
 refunds/reimbursements determine personal cost, the human explicitly said
-“Okk sure continue”. This authorizes drafting the reference-only design for
+“Okk sure continue”. This authorized drafting the reference-only design for
 written review, not implementation, an implementation plan or acceptance of all
 technical contracts. Source inspected: d90e59ab5b9d84f772d9d54bcc12d0ddb5e87fa5.
 No monthly-target model/service/API currently exists.
@@ -25,8 +25,10 @@ After reviewing the written design and discussing late/multi-month reimbursement
 and the remaining partial/advance handling gaps, the human said “Ok this may be
 a future problem. Let’s keep going and discuss it when problem aroses”. This
 accepts the target-only written design for planning, not implementation or those
-future comparison rules. The [written plan](../superpowers/plans/2026-10-16-pei-028-monthly-targets.md)
-still awaits HUMAN review and explicit approval before execution. The original
+future comparison rules. The human subsequently explicitly said “Approved” to the
+[written plan](../superpowers/plans/2026-10-16-pei-028-monthly-targets.md) at
+`74a660b451eedaf12c2c6df1ee13b2ccf161f117`. Execution begins with T1 independent-test
+preparation; no task or validation is complete. The original
 draft-stage/proposed wording below is retained as decision history; partial and
 advance rules require their own future design before comparisons.
 
@@ -73,8 +75,9 @@ must be visible rather than disguised as optimistic conflict detection.
 Exact proposed contracts and later validation criteria are in the
 [written design](../superpowers/specs/2026-10-16-pei-028-monthly-targets-design.md).
 Fresh independent design review and human written approval preceded the linked
-plan; that plan still awaits HUMAN written review and explicit approval before
-execution. No migration/code/runtime is part of this decision task.
+plan; the human has now explicitly approved it and execution begins with T1
+independent-test preparation. This approval/bootstrap update runs no
+migration/code/test/runtime and does not establish functional acceptance.
 
 ## Consequences
 

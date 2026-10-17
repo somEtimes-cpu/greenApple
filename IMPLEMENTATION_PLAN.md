@@ -322,7 +322,9 @@ Acceptance:
 [Written design](docs/superpowers/specs/2026-10-16-pei-028-monthly-targets-design.md)
 and [staging ADR-0011](docs/adr/0011-pei-028-target-only-staging.md) accepted for planning.
 [Written implementation plan](docs/superpowers/plans/2026-10-16-pei-028-monthly-targets.md)
-awaits HUMAN review/explicit approval before execution; not implemented or validated.
+explicitly approved by the human (“Approved”) at
+`74a660b451eedaf12c2c6df1ee13b2ccf161f117`; execution beginning with T1 independent-test
+preparation; no task is complete, implemented or validated.
 Save optional ledger/month/currency reference targets with neutral wording.
 The human deferred target-versus-actual/difference until adjusted personal spending
 exists; those eventual requirements remain, not zero-valued placeholders.
