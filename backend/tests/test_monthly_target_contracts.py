@@ -71,13 +71,28 @@ def test_target_exact_amount_is_independent_of_decimal_context(
 def test_target_original_amount_input_is_never_coerced_or_rounded(case: str) -> None:
     api = contracts()
     value = {
-        "integer": 1, "float": 1.25, "bool": True, "null": None,
-        "decimal": Decimal("1"), "plus": "+1", "minus": "-1",
-        "negative_zero": "-0.0000", "exponent": "1e2", "space": " 1",
-        "newline": "1\n", "grouping": "1,000", "leading": "01",
-        "unicode": "١٢", "empty": "", "dot": "1.", "fraction": ".1",
-        "nan": "NaN", "infinity": "Infinity", "overflow": "1000000000000000",
-        "fifth_place": "1.23456", "trailing_fifth_place": "1.00000",
+        "integer": 1,
+        "float": 1.25,
+        "bool": True,
+        "null": None,
+        "decimal": Decimal("1"),
+        "plus": "+1",
+        "minus": "-1",
+        "negative_zero": "-0.0000",
+        "exponent": "1e2",
+        "space": " 1",
+        "newline": "1\n",
+        "grouping": "1,000",
+        "leading": "01",
+        "unicode": "١٢",
+        "empty": "",
+        "dot": "1.",
+        "fraction": ".1",
+        "nan": "NaN",
+        "infinity": "Infinity",
+        "overflow": "1000000000000000",
+        "fifth_place": "1.23456",
+        "trailing_fifth_place": "1.00000",
     }[case]
     with pytest.raises(api.InvalidMonthlyTargetRequest):
         api.parse_target_amount(value)
@@ -97,9 +112,14 @@ def test_target_month_has_exact_bounded_calendar_identity(month: str) -> None:
 def test_target_month_rejects_noncanonical_input(case: str) -> None:
     api = contracts()
     value = {
-        "zero": "0000-01", "short": "2026-9", "day": "2026-09-01",
-        "space": "2026-09 ", "unicode": "２０２６-09", "low": "2026-00",
-        "high": "2026-13", "type": 202609,
+        "zero": "0000-01",
+        "short": "2026-9",
+        "day": "2026-09-01",
+        "space": "2026-09 ",
+        "unicode": "２０２６-09",
+        "low": "2026-00",
+        "high": "2026-13",
+        "type": 202609,
     }[case]
     with pytest.raises(api.InvalidMonthlyTargetRequest):
         api.parse_target_month(value)
@@ -129,12 +149,15 @@ def test_target_currency_uses_the_authoritative_catalog(currency: str) -> None:
 def test_target_original_input_and_notes(case: str) -> None:
     api = contracts()
     values: dict[str, Any] = {
-        "month": "2026-09", "currency": "USD", "target_amount": "0"
+        "month": "2026-09",
+        "currency": "USD",
+        "target_amount": "0",
     }
     expected: str | None = None
     if case != "omitted":
         values["notes"], expected = {
-            "null": (None, None), "blank": (" \t\n ", None),
+            "null": (None, None),
+            "blank": (" \t\n ", None),
             "trim": (" \tFictional note\n ", "Fictional note"),
             "supplementary": ("𐐀" * 500, "𐐀" * 500),
             "literal": ("<b>Fictional</b>", "<b>Fictional</b>"),
@@ -174,8 +197,11 @@ def test_target_patch_distinguishes_omission_clear_and_zero() -> None:
         clear = api.MonthlyTargetPatch(notes=value)
         ensure(clear.model_fields_set == {"notes"} and clear.notes is None)
     for values in (
-        {}, {"target_amount": None}, {"month": "2026-09"},
-        {"currency": "USD"}, {"ledger_id": "forbidden"},
+        {},
+        {"target_amount": None},
+        {"month": "2026-09"},
+        {"currency": "USD"},
+        {"ledger_id": "forbidden"},
     ):
         with pytest.raises(ValidationError):
             api.MonthlyTargetPatch.model_validate(values)
@@ -186,8 +212,10 @@ def test_target_dtos_are_frozen_strict_private_and_extra_forbidden() -> None:
     api = contracts()
     private = "Fictional private note sentinel"
     values = {
-        "month": "2026-09", "currency": "USD",
-        "target_amount": "12.3", "notes": private,
+        "month": "2026-09",
+        "currency": "USD",
+        "target_amount": "12.3",
+        "notes": private,
     }
     dto = api.MonthlyTargetCreate.model_validate(values)
     ensure(private not in repr(dto) and private not in str(dto))
@@ -217,7 +245,9 @@ def test_target_response_requires_every_field_and_canonical_utc_wire() -> None:
     api = contracts()
     values = {
         "id": UUID("12345678-1234-4234-8234-123456789abc"),
-        "month": "2026-09", "currency": "USD", "target_amount": "0",
+        "month": "2026-09",
+        "currency": "USD",
+        "target_amount": "0",
         "notes": None,
         "created_at": datetime(2026, 9, 1, 1, 2, 3, 4, timezone(timedelta(hours=-5))),
         "updated_at": datetime(2026, 9, 1, 6, 2, 3, 4, UTC),
@@ -227,20 +257,24 @@ def test_target_response_requires_every_field_and_canonical_utc_wire() -> None:
     with pytest.raises(ValidationError):
         dto.notes = "changed"
     wire = json.loads(dto.model_dump_json())
-    ensure(wire == {
-        **values,
-        "id": "12345678-1234-4234-8234-123456789abc",
-        "target_amount": "0.0000",
-        "created_at": "2026-09-01T06:02:03.000004Z",
-        "updated_at": "2026-09-01T06:02:03.000004Z",
-    })
+    ensure(
+        wire
+        == {
+            **values,
+            "id": "12345678-1234-4234-8234-123456789abc",
+            "target_amount": "0.0000",
+            "created_at": "2026-09-01T06:02:03.000004Z",
+            "updated_at": "2026-09-01T06:02:03.000004Z",
+        }
+    )
     for field in values:
         with pytest.raises(ValidationError):
             api.MonthlyTargetResponse.model_validate(
                 {k: v for k, v in values.items() if k != field}
             )
     for changes in (
-        {"extra": "forbidden"}, {"created_at": datetime(2026, 9, 1)},
+        {"extra": "forbidden"},
+        {"created_at": datetime(2026, 9, 1)},
         {"target_amount": 0},
     ):
         with pytest.raises(ValidationError):
@@ -270,10 +304,13 @@ def test_target_response_requires_every_field_and_canonical_utc_wire() -> None:
 def test_target_invalid_stored_formatter_state_is_not_an_input_error(case: str) -> None:
     api = contracts()
     value = {
-        "float": 1.2, "integer": 1, "negative": Decimal("-1"),
+        "float": 1.2,
+        "integer": 1,
+        "negative": Decimal("-1"),
         "overprecision": Decimal("1.00001"),
         "overflow": Decimal("1000000000000000"),
-        "nan": Decimal("NaN"), "infinity": Decimal("Infinity"),
+        "nan": Decimal("NaN"),
+        "infinity": Decimal("Infinity"),
     }[case]
     with pytest.raises(api.MonthlyTargetStateConflict):
         api.format_target_money(value)
@@ -282,8 +319,10 @@ def test_target_invalid_stored_formatter_state_is_not_an_input_error(case: str) 
 def test_target_domain_errors_carry_no_payload() -> None:
     api = contracts()
     for name in (
-        "InvalidMonthlyTargetRequest", "MonthlyTargetNotFound",
-        "MonthlyTargetConflict", "MonthlyTargetStateConflict",
+        "InvalidMonthlyTargetRequest",
+        "MonthlyTargetNotFound",
+        "MonthlyTargetConflict",
+        "MonthlyTargetStateConflict",
         "MonthlyTargetUnavailable",
     ):
         error = getattr(api, name)()

@@ -30,18 +30,27 @@ def test_target_schema_registered_and_migrated(postgres_engine: Engine) -> None:
 
 def raw_target(connection: Connection, ledger_id: object, **changes: Any) -> Any:
     values = {
-        "id": uuid4(), "ledger_id": ledger_id, "month": date(2026, 9, 1),
-        "target_amount": Decimal("12.3400"), "currency": "USD", "notes": None,
+        "id": uuid4(),
+        "ledger_id": ledger_id,
+        "month": date(2026, 9, 1),
+        "target_amount": Decimal("12.3400"),
+        "currency": "USD",
+        "notes": None,
         **changes,
     }
-    return connection.execute(
-        text(
-            "INSERT INTO monthly_targets "
-            "(id, ledger_id, month, target_amount, currency, notes) "
-            "VALUES (:id, :ledger_id, :month, :target_amount, :currency, :notes) "
-            "RETURNING *"
-        ), values,
-    ).mappings().one()
+    return (
+        connection.execute(
+            text(
+                "INSERT INTO monthly_targets "
+                "(id, ledger_id, month, target_amount, currency, notes) "
+                "VALUES (:id, :ledger_id, :month, :target_amount, :currency, :notes) "
+                "RETURNING *"
+            ),
+            values,
+        )
+        .mappings()
+        .one()
+    )
 
 
 def rejected(connection: Connection, action: Callable[[], object], state: str) -> None:
@@ -60,8 +69,14 @@ def test_target_model_metadata_matches_migrated_columns(
 ) -> None:
     model = import_module("app.models").MonthlyTarget
     expected = {
-        "id", "ledger_id", "month", "target_amount", "currency", "notes",
-        "created_at", "updated_at",
+        "id",
+        "ledger_id",
+        "month",
+        "target_amount",
+        "currency",
+        "notes",
+        "created_at",
+        "updated_at",
     }
     ensure(set(model.__table__.c.keys()) == expected)
     ensure(
@@ -73,12 +88,14 @@ def test_target_model_metadata_matches_migrated_columns(
         )
         fields = inspect(connection).get_columns("monthly_targets")
         ensure({field["name"] for field in fields} == expected)
-        foreign = connection.execute(text(
-            "SELECT condeferrable, condeferred, confdeltype, confupdtype "
-            "FROM pg_constraint WHERE conrelid='monthly_targets'::regclass "
-            "AND contype='f'"
-        )).all()
-        ensure(foreign == [(False, False, "a", "a")])
+        foreign = connection.execute(
+            text(
+                "SELECT condeferrable, condeferred, confdeltype, confupdtype "
+                "FROM pg_constraint WHERE conrelid='monthly_targets'::regclass "
+                "AND contype='f'"
+            )
+        ).all()
+        ensure([tuple(row) for row in foreign] == [(False, False, "a", "a")])
 
 
 @pytest.mark.parametrize("mode", ["orm", "core"])
@@ -94,7 +111,10 @@ def test_target_model_constraints_and_exact_binding(
             context.traps[Inexact] = True
             context.traps[Rounded] = True
             for month, amount in (
-                (1, "0"), (2, "0.0001"), (3, "999999999999999.9999"), (4, "1.00000")
+                (1, "0"),
+                (2, "0.0001"),
+                (3, "999999999999999.9999"),
+                (4, "1.00000"),
             ):
                 values = {
                     "ledger_id": ledger_id,
@@ -121,8 +141,15 @@ def test_target_model_constraints_and_exact_binding(
 @pytest.mark.parametrize(
     "case",
     [
-        "integer", "bool", "float", "string", "negative", "overprecision",
-        "overflow", "nan", "infinity",
+        "integer",
+        "bool",
+        "float",
+        "string",
+        "negative",
+        "overprecision",
+        "overflow",
+        "nan",
+        "infinity",
     ],
 )
 @private_transaction_failures
@@ -131,18 +158,27 @@ def test_target_invalid_typed_money_never_reaches_driver(
 ) -> None:
     model = import_module("app.models").MonthlyTarget
     value = {
-        "integer": 1, "bool": True, "float": 1.2, "string": "1",
-        "negative": Decimal("-1"), "overprecision": Decimal("1.00001"),
+        "integer": 1,
+        "bool": True,
+        "float": 1.2,
+        "string": "1",
+        "negative": Decimal("-1"),
+        "overprecision": Decimal("1.00001"),
         "overflow": Decimal("1000000000000000"),
-        "nan": Decimal("NaN"), "infinity": Decimal("Infinity"),
+        "nan": Decimal("NaN"),
+        "infinity": Decimal("Infinity"),
     }[case]
     with Session(postgres_engine) as session, session.begin():
         _, ledger_id = owner(session)
         inserts = [0]
 
         def before(
-            connection: Any, cursor: Any, statement: str, parameters: Any,
-            context: Any, executemany: bool,
+            connection: Any,
+            cursor: Any,
+            statement: str,
+            parameters: Any,
+            context: Any,
+            executemany: bool,
         ) -> None:
             if statement.lstrip().upper().startswith("INSERT INTO MONTHLY_TARGETS"):
                 inserts[0] += 1
@@ -153,8 +189,10 @@ def test_target_invalid_typed_money_never_reaches_driver(
             with session.begin_nested():
                 try:
                     values = {
-                        "ledger_id": ledger_id, "month": date(2026, 9, 1),
-                        "currency": "USD", "target_amount": value,
+                        "ledger_id": ledger_id,
+                        "month": date(2026, 9, 1),
+                        "currency": "USD",
+                        "target_amount": value,
                     }
                     if mode == "orm":
                         session.add(model(**values))
@@ -180,8 +218,11 @@ def test_target_raw_numeric_rounding_is_distinct_from_typed_binding(
         _, ledger_id = owner(session)
         connection = session.connection()
         for amount, state in (
-            ("-1", "23514"), ("NaN", "23514"), ("Infinity", "22003"),
-            ("-Infinity", "22003"), ("1000000000000000", "22003"),
+            ("-1", "23514"),
+            ("NaN", "23514"),
+            ("Infinity", "22003"),
+            ("-Infinity", "22003"),
+            ("1000000000000000", "22003"),
         ):
             rejected(
                 connection,
@@ -191,10 +232,13 @@ def test_target_raw_numeric_rounding_is_distinct_from_typed_binding(
                 state,
             )
         for month, amount, expected in (
-            (1, "12.34561", "12.3456"), (2, "-0.00001", "0.0000")
+            (1, "12.34561", "12.3456"),
+            (2, "-0.00001", "0.0000"),
         ):
             row = raw_target(
-                connection, ledger_id, month=date(2026, month, 1),
+                connection,
+                ledger_id,
+                month=date(2026, month, 1),
                 target_amount=Decimal(amount),
             )
             ensure(row["target_amount"] == Decimal(expected))
@@ -204,16 +248,26 @@ def test_target_raw_numeric_rounding_is_distinct_from_typed_binding(
 @pytest.mark.parametrize(
     "case",
     [
-        "day", "early", "late", "short_currency", "lowercase", "unicode",
-        "long_currency", "blank_notes", "long_notes", "foreign_ledger",
-        "null_amount", "null_month", "null_currency",
+        "day",
+        "early",
+        "late",
+        "short_currency",
+        "lowercase",
+        "unicode",
+        "long_currency",
+        "blank_notes",
+        "long_notes",
+        "foreign_ledger",
+        "null_amount",
+        "null_month",
+        "null_currency",
     ],
 )
 @private_transaction_failures
 def test_target_database_structural_boundaries(
     postgres_engine: Engine, case: str
 ) -> None:
-    changes, state = {
+    cases: dict[str, tuple[dict[str, object], str]] = {
         "day": ({"month": date(2026, 9, 2)}, "23514"),
         "early": ({"month": "0001-01-01 BC"}, "23514"),
         "late": ({"month": "10000-01-01"}, "23514"),
@@ -227,7 +281,8 @@ def test_target_database_structural_boundaries(
         "null_amount": ({"target_amount": None}, "23502"),
         "null_month": ({"month": None}, "23502"),
         "null_currency": ({"currency": None}, "23502"),
-    }[case]
+    }
+    changes, state = cases[case]
     with Session(postgres_engine) as session, session.begin():
         _, ledger_id = owner(session)
         connection = session.connection()
@@ -286,13 +341,16 @@ def test_target_timestamps_use_database_statement_time(postgres_engine: Engine) 
     with Session(postgres_engine) as session, session.begin():
         _, ledger_id = owner(session)
         connection = session.connection()
-        row = connection.execute(text(
-            "INSERT INTO monthly_targets "
-            "(id,ledger_id,month,currency,target_amount) "
-            "VALUES (:id,:ledger,:month,'USD',0) "
-            "RETURNING created_at=statement_timestamp(), "
-            "updated_at=statement_timestamp()"
-        ), {"id": uuid4(), "ledger": ledger_id, "month": date(2026, 9, 1)}).one()
+        row = connection.execute(
+            text(
+                "INSERT INTO monthly_targets "
+                "(id,ledger_id,month,currency,target_amount) "
+                "VALUES (:id,:ledger,:month,'USD',0) "
+                "RETURNING created_at=statement_timestamp(), "
+                "updated_at=statement_timestamp()"
+            ),
+            {"id": uuid4(), "ledger": ledger_id, "month": date(2026, 9, 1)},
+        ).one()
         ensure(tuple(row) == (True, True))
         session.rollback()
 
@@ -309,9 +367,13 @@ def test_target_sqlite_metadata_portability_smoke() -> None:
     try:
         Base.metadata.create_all(engine)
         with engine.begin() as connection, pytest.raises(IntegrityError):
-            connection.execute(insert(model).values(
-                ledger_id=uuid4(), month=date(2026, 9, 1),
-                currency="USD", target_amount=Decimal("0"),
-            ))
+            connection.execute(
+                insert(model).values(
+                    ledger_id=uuid4(),
+                    month=date(2026, 9, 1),
+                    currency="USD",
+                    target_amount=Decimal("0"),
+                )
+            )
     finally:
         engine.dispose()
