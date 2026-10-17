@@ -319,10 +319,13 @@ Acceptance:
 
 ## PEI-028 Monthly targets
 
-Implement total monthly reference target.
-
-Acceptance:
-- neutral target/actual/difference wording.
+[Written design](docs/superpowers/specs/2026-10-16-pei-028-monthly-targets-design.md)
+and [proposed staging ADR-0011](docs/adr/0011-pei-028-target-only-staging.md):
+REVIEW PENDING; not implemented and no implementation plan authorized.
+Propose saving optional ledger/month/currency reference targets with neutral wording.
+The human deferred target-versus-actual/difference until adjusted personal spending
+exists; those eventual requirements remain, not zero-valued placeholders.
+Human written review must precede planning; human functional acceptance: NOT RUN.
 
 ---
 
