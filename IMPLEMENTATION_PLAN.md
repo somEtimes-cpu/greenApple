@@ -305,7 +305,8 @@ Acceptance:
 
 [Written design](docs/superpowers/specs/2026-10-16-pei-027-monthly-report-design.md) and
 [implementation plan](docs/superpowers/plans/2026-10-16-pei-027-monthly-report.md) human-approved.
-Execution bootstrapped; implementation and tests not yet started.
+Implemented and automated validation recorded in [PEI-027 validation](docs/validation/pei-027.md).
+Human functional acceptance: NOT RUN; automated validation does not establish ticket acceptance.
 
 Return/display:
 - inflows;
