@@ -33,7 +33,9 @@ from app.auth.ledger import InsufficientLedgerRole, LedgerAccess, LedgerNotFound
 from app.models import AuditEvent
 
 pytest_plugins = [
-    "transaction_support", "transaction_api_support", "monthly_target_support"
+    "transaction_support",
+    "transaction_api_support",
+    "monthly_target_support",
 ]
 
 _phase: ContextVar[str] = ContextVar("monthly_target_test_phase", default="observer")
@@ -51,8 +53,13 @@ def modules() -> tuple[Any, Any, Any]:
 def create_data(**changes: Any) -> Any:
     _, contracts, _ = modules()
     return contracts.MonthlyTargetCreate.model_validate(
-        {"month": "2026-09", "currency": "USD", "target_amount": "12.3456",
-         "notes": "Private target note", **changes}
+        {
+            "month": "2026-09",
+            "currency": "USD",
+            "target_amount": "12.3456",
+            "notes": "Private target note",
+            **changes,
+        }
     )
 
 
@@ -67,36 +74,48 @@ def mutate(
     service, contracts, _ = modules()
     authorized = access or setup.base.access()
     request = (
-        create_data(**(values or {})) if operation == "create"
-        else contracts.MonthlyTargetPatch.model_validate(values) if operation == "patch"
+        create_data(**(values or {}))
+        if operation == "create"
+        else contracts.MonthlyTargetPatch.model_validate(values)
+        if operation == "patch"
         else None
     )
     event_name: Literal[
         "monthly_target.created", "monthly_target.updated", "monthly_target.cleared"
     ] = (
-        "monthly_target.created" if operation == "create"
-        else "monthly_target.updated" if operation == "patch"
+        "monthly_target.created"
+        if operation == "create"
+        else "monthly_target.updated"
+        if operation == "patch"
         else "monthly_target.cleared"
     )
     witness = None
     try:
         with observe_mutation(
-            setup.base.engine, access=authorized, target_id=target_id,
+            setup.base.engine,
+            access=authorized,
+            target_id=target_id,
             event_type=event_name,
         ) as witness:
             with Session(setup.base.engine) as session:
                 if operation == "create":
                     body = service.create_monthly_target(
-                        access=authorized, session=session, data=request,
+                        access=authorized,
+                        session=session,
+                        data=request,
                     )
                 elif operation == "patch":
                     body = service.update_monthly_target(
-                        access=authorized, session=session,
-                        target_id=target_id, data=request,
+                        access=authorized,
+                        session=session,
+                        target_id=target_id,
+                        data=request,
                     )
                 else:
                     body = service.clear_monthly_target(
-                        access=authorized, session=session, target_id=target_id,
+                        access=authorized,
+                        session=session,
+                        target_id=target_id,
                     )
     finally:
         if witness is not None:
@@ -109,18 +128,29 @@ def read(setup: TargetSetup, *, access: LedgerAccess | None = None) -> dict[str,
     service, contracts, _ = modules()
     authorized = access or setup.base.access()
     with Session(setup.base.engine) as session:
-        return cast(dict[str, Any], json.loads(service.get_monthly_target(
-            access=authorized, session=session,
-            selection=contracts.TargetSelectionQuery(month="2026-09", currency="USD"),
-        )))
+        return cast(
+            dict[str, Any],
+            json.loads(
+                service.get_monthly_target(
+                    access=authorized,
+                    session=session,
+                    selection=contracts.TargetSelectionQuery(
+                        month="2026-09", currency="USD"
+                    ),
+                )
+            ),
+        )
 
 
 def events(setup: TargetSetup, key: UUID) -> list[Any]:
     with setup.base.engine.connect() as observer:
-        return list(observer.execute(
-            select(AuditEvent).where(AuditEvent.resource_id == key)
-            .order_by(AuditEvent.created_at, AuditEvent.id)
-        ).mappings())
+        return list(
+            observer.execute(
+                select(AuditEvent)
+                .where(AuditEvent.resource_id == key)
+                .order_by(AuditEvent.created_at, AuditEvent.id)
+            ).mappings()
+        )
 
 
 def blocked(engine: Engine, waiter: int, holder: int, future: Future[Any]) -> bool:
@@ -150,8 +180,12 @@ def cursor_gate(engine: Engine, *, table_name: str, phase: str) -> Any:
     pids: list[int] = []
 
     def after(
-        connection: Any, cursor: Any, statement: Any, parameters: Any,
-        context: Any, executemany: bool,
+        connection: Any,
+        cursor: Any,
+        statement: Any,
+        parameters: Any,
+        context: Any,
+        executemany: bool,
     ) -> None:
         if _phase.get() != phase or ready.is_set():
             return
@@ -202,12 +236,16 @@ def test_target_service_current_real_roles_and_foreign_child_scope(
                 )
             elif operation == "patch":
                 service.update_monthly_target(
-                    access=viewer, session=session, target_id=UUID(shared_row["id"]),
+                    access=viewer,
+                    session=session,
+                    target_id=UUID(shared_row["id"]),
                     data=contracts.MonthlyTargetPatch(notes="Denied private note"),
                 )
             else:
                 service.clear_monthly_target(
-                    access=viewer, session=session, target_id=UUID(shared_row["id"]),
+                    access=viewer,
+                    session=session,
+                    target_id=UUID(shared_row["id"]),
                 )
     for key in (UUID(foreign["id"]), uuid4()):
         with (
@@ -215,7 +253,9 @@ def test_target_service_current_real_roles_and_foreign_child_scope(
             pytest.raises(contracts.MonthlyTargetNotFound),
         ):
             service.update_monthly_target(
-                access=setup.base.access(), session=session, target_id=key,
+                access=setup.base.access(),
+                session=session,
+                target_id=key,
                 data=contracts.MonthlyTargetPatch(notes="Denied private note"),
             )
         with (
@@ -228,7 +268,9 @@ def test_target_service_current_real_roles_and_foreign_child_scope(
     ensure(snapshot_targets(setup.base.engine) == before)
     ensure(snapshot_aggregate_database(setup.base.engine) == predecessor)
     setup.base.scenario.commit_role_change(
-        user_id=setup.base.pair.a.user_id, ledger_id=shared, role="viewer",
+        user_id=setup.base.pair.a.user_id,
+        ledger_id=shared,
+        role="viewer",
     )
     downgraded = setup.base.access("a", ledger_id=shared)
     ensure(downgraded.role == "viewer")
@@ -265,8 +307,14 @@ def test_target_audit_and_materialization_failure_roll_back_all_owned_state(
     original_rollback = setup.base.engine.dialect.do_rollback
     attempted = 0
 
-    def audit_failure(connection: Any, cursor: Any, statement: Any, parameters: Any,
-                      context: Any, executemany: bool) -> tuple[Any, Any]:
+    def audit_failure(
+        connection: Any,
+        cursor: Any,
+        statement: Any,
+        parameters: Any,
+        context: Any,
+        executemany: bool,
+    ) -> tuple[Any, Any]:
         nonlocal attempted
         compiled = getattr(context, "compiled", None)
         table = getattr(getattr(compiled, "statement", None), "table", None)
@@ -289,7 +337,8 @@ def test_target_audit_and_materialization_failure_roll_back_all_owned_state(
             error = DBAPIError
         else:
             response_type = (
-                contracts.TargetCleared if operation == "clear"
+                contracts.TargetCleared
+                if operation == "clear"
                 else contracts.MonthlyTargetResponse
             )
             patch.setattr(response_type, "model_dump_json", fail_materialization)
@@ -297,7 +346,9 @@ def test_target_audit_and_materialization_failure_roll_back_all_owned_state(
         try:
             with pytest.raises(error):
                 mutate(
-                    setup, operation, target_id=key,
+                    setup,
+                    operation,
+                    target_id=key,
                     values={"target_amount": "77.7777"},
                 )
         finally:
@@ -326,12 +377,15 @@ def test_target_get_is_one_scoped_read_and_mutations_keep_scope_in_sql(
     settings: list[tuple[object, ...]] = []
     mode = "read"
 
-    def before(connection: Any, cursor: Any, statement: Any, parameters: Any,
-               context: Any, executemany: bool) -> None:
-        if (
-            _phase.get() != "resource"
-            or getattr(context, "compiled", None) is None
-        ):
+    def before(
+        connection: Any,
+        cursor: Any,
+        statement: Any,
+        parameters: Any,
+        context: Any,
+        executemany: bool,
+    ) -> None:
+        if _phase.get() != "resource" or getattr(context, "compiled", None) is None:
             return
         sql = str(context.compiled.statement)
         if "monthly_targets" not in sql:
@@ -349,15 +403,20 @@ def test_target_get_is_one_scoped_read_and_mutations_keep_scope_in_sql(
                     "monthly_targets.month" in where
                     and "monthly_targets.currency" in where
                 )
-                if mode == "read" else "monthly_targets.id" in where
+                if mode == "read"
+                else "monthly_targets.id" in where
             )
             and (mode == "read" or key in values or foreign in values)
         )
-        settings.append(tuple(connection.exec_driver_sql(
-            "SELECT current_setting('transaction_isolation'), "
-            "current_setting('transaction_read_only'), current_setting('TimeZone'), "
-            "current_setting('lock_timeout'), current_setting('statement_timeout')"
-        ).one()))
+        settings.append(
+            tuple(
+                connection.exec_driver_sql(
+                    "SELECT current_setting('transaction_isolation'), "
+                    "current_setting('transaction_read_only'), current_setting('TimeZone'), "
+                    "current_setting('lock_timeout'), current_setting('statement_timeout')"
+                ).one()
+            )
+        )
 
     predecessor = snapshot_aggregate_database(setup.base.engine)
     targets = snapshot_targets(setup.base.engine)
@@ -377,20 +436,28 @@ def test_target_get_is_one_scoped_read_and_mutations_keep_scope_in_sql(
             ):
                 if operation == "patch":
                     phased(
-                        "resource", service.update_monthly_target,
-                        access=access, session=session, target_id=foreign,
+                        "resource",
+                        service.update_monthly_target,
+                        access=access,
+                        session=session,
+                        target_id=foreign,
                         data=contracts.MonthlyTargetPatch(notes="Denied scoped note"),
                     )
                 else:
                     phased(
-                        "resource", service.clear_monthly_target,
-                        access=access, session=session, target_id=foreign
+                        "resource",
+                        service.clear_monthly_target,
+                        access=access,
+                        session=session,
+                        target_id=foreign,
                     )
         ensure(len(checks) == 2 and all(checks))
-        ensure(all(
-            item == ("read committed", "off", "UTC", "5s", "10s")
-            for item in settings
-        ))
+        ensure(
+            all(
+                item == ("read committed", "off", "UTC", "5s", "10s")
+                for item in settings
+            )
+        )
         ensure(snapshot_targets(setup.base.engine) == targets)
         ensure(snapshot_aggregate_database(setup.base.engine) == predecessor)
         operations: tuple[
@@ -401,12 +468,16 @@ def test_target_get_is_one_scoped_read_and_mutations_keep_scope_in_sql(
         )
         for operation, event_name in operations:
             with observe_mutation(
-                setup.base.engine, access=access, target_id=key,
+                setup.base.engine,
+                access=access,
+                target_id=key,
                 event_type=event_name,
             ) as witness:
                 with Session(setup.base.engine) as session:
                     arguments: dict[str, Any] = {
-                        "access": access, "session": session, "target_id": key
+                        "access": access,
+                        "session": session,
+                        "target_id": key,
                     }
                     if event_name == "monthly_target.updated":
                         arguments["data"] = contracts.MonthlyTargetPatch(
@@ -415,10 +486,12 @@ def test_target_get_is_one_scoped_read_and_mutations_keep_scope_in_sql(
                     phased("resource", operation, **arguments)
             setup.reconcile(witness)
         ensure(len(checks) == 6 and all(checks))
-        ensure(all(
-            item == ("read committed", "off", "UTC", "5s", "10s")
-            for item in settings
-        ))
+        ensure(
+            all(
+                item == ("read committed", "off", "UTC", "5s", "10s")
+                for item in settings
+            )
+        )
     finally:
         event.remove(setup.base.engine, "before_cursor_execute", before)
     ensure(read(setup, access=access)["target"] is None)
@@ -431,7 +504,8 @@ def test_target_get_is_one_scoped_read_and_mutations_keep_scope_in_sql(
 
 @private_transaction_failures
 def test_target_provisional_keys_grant_no_cleanup_rights(
-    monthly_target_setup: TargetSetup, monkeypatch: pytest.MonkeyPatch,
+    monthly_target_setup: TargetSetup,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     # Bug caught: adopting INSERT or audit keys before a real commit returns.
     setup = monthly_target_setup
@@ -509,7 +583,8 @@ def test_target_acknowledged_keys_do_not_follow_response_identifiers(
 @pytest.mark.parametrize("missing_right", ["target", "audit"])
 @private_transaction_failures
 def test_target_cleanup_refuses_unknown_keys_before_deleting_anything(
-    monthly_target_setup: TargetSetup, missing_right: str,
+    monthly_target_setup: TargetSetup,
+    missing_right: str,
 ) -> None:
     # Bug caught: cleanup deleting reachable rows without exact acknowledged keys.
     setup = monthly_target_setup
@@ -535,7 +610,8 @@ def test_target_cleanup_refuses_unknown_keys_before_deleting_anything(
 @pytest.mark.parametrize("phase", ["before_commit", "lost_ack"])
 @private_transaction_failures
 def test_target_lost_ack_preserves_uncertainty(
-    monthly_target_setup: TargetSetup, phase: str,
+    monthly_target_setup: TargetSetup,
+    phase: str,
 ) -> None:
     # Bug caught: retrying/adopting/deleting a write after lost acknowledgement.
     template = monthly_target_setup.base
@@ -600,8 +676,14 @@ def test_target_unique_create_and_scoped_locks(
     waiter_started = Event()
     waiter: list[int] = []
 
-    def before(connection: Any, cursor: Any, statement: Any, parameters: Any,
-               context: Any, executemany: bool) -> None:
+    def before(
+        connection: Any,
+        cursor: Any,
+        statement: Any,
+        parameters: Any,
+        context: Any,
+        executemany: bool,
+    ) -> None:
         if _phase.get() == "waiter" and context.isinsert:
             table = getattr(
                 getattr(context.compiled.statement, "table", None), "name", None
@@ -644,7 +726,8 @@ def test_target_unique_create_and_scoped_locks(
 @pytest.mark.parametrize("mode", ["same_field", "disjoint", "noop"])
 @private_transaction_failures
 def test_target_waiting_patch_uses_latest_locked_state(
-    monthly_target_setup: TargetSetup, mode: str,
+    monthly_target_setup: TargetSetup,
+    mode: str,
 ) -> None:
     # Bug caught: merging stale pre-lock PATCH data or auditing a normalized no-op.
     setup = monthly_target_setup
@@ -656,8 +739,14 @@ def test_target_waiting_patch_uses_latest_locked_state(
     ready, release, waiter_started = Event(), Event(), Event()
     pids: dict[str, int] = {}
 
-    def before(connection: Any, cursor: Any, statement: Any, parameters: Any,
-               context: Any, executemany: bool) -> None:
+    def before(
+        connection: Any,
+        cursor: Any,
+        statement: Any,
+        parameters: Any,
+        context: Any,
+        executemany: bool,
+    ) -> None:
         if _phase.get() != "waiter" or getattr(context, "compiled", None) is None:
             return
         sql = str(context.compiled.statement)
@@ -665,10 +754,17 @@ def test_target_waiting_patch_uses_latest_locked_state(
             pids["waiter"] = connection.connection.driver_connection.info.backend_pid
             waiter_started.set()
 
-    def after(connection: Any, cursor: Any, statement: Any, parameters: Any,
-              context: Any, executemany: bool) -> None:
+    def after(
+        connection: Any,
+        cursor: Any,
+        statement: Any,
+        parameters: Any,
+        context: Any,
+        executemany: bool,
+    ) -> None:
         if (
-            _phase.get() != "holder" or ready.is_set()
+            _phase.get() != "holder"
+            or ready.is_set()
             or getattr(context, "compiled", None) is None
         ):
             return
@@ -683,27 +779,48 @@ def test_target_waiting_patch_uses_latest_locked_state(
     event.listen(setup.base.engine, "after_cursor_execute", after)
     try:
         with ThreadPoolExecutor(max_workers=3) as pool:
-            first = pool.submit(phased, "holder", mutate, setup, "patch", access=access,
-                                target_id=key, values={"target_amount": "21.1234"})
+            first = pool.submit(
+                phased,
+                "holder",
+                mutate,
+                setup,
+                "patch",
+                access=access,
+                target_id=key,
+                values={"target_amount": "21.1234"},
+            )
             try:
                 ensure(ready.wait(3))
-                values = {"notes": "Latest private note"} if mode == "disjoint" else {
-                    "target_amount": "21.1234" if mode == "noop" else "34.5678"
-                }
+                values = (
+                    {"notes": "Latest private note"}
+                    if mode == "disjoint"
+                    else {"target_amount": "21.1234" if mode == "noop" else "34.5678"}
+                )
                 second = pool.submit(
-                    phased, "waiter", mutate, setup, "patch", access=access,
-                    target_id=key, values=values,
+                    phased,
+                    "waiter",
+                    mutate,
+                    setup,
+                    "patch",
+                    access=access,
+                    target_id=key,
+                    values=values,
                 )
                 ensure(waiter_started.wait(3))
-                ensure(blocked(
-                    setup.base.engine, pids["waiter"], pids["holder"], second
-                ))
+                ensure(
+                    blocked(setup.base.engine, pids["waiter"], pids["holder"], second)
+                )
                 # NOWAIT proves neither another ledger nor another pair is locked.
                 with setup.base.engine.begin() as observer:
                     for other in (foreign, other_pair):
-                        ensure(observer.scalar(select(target.id).where(
-                            target.id == UUID(other["id"])
-                        ).with_for_update(nowait=True)) == UUID(other["id"]))
+                        ensure(
+                            observer.scalar(
+                                select(target.id)
+                                .where(target.id == UUID(other["id"]))
+                                .with_for_update(nowait=True)
+                            )
+                            == UUID(other["id"])
+                        )
             finally:
                 release.set()
             first_body = first.result(timeout=12)
@@ -714,8 +831,7 @@ def test_target_waiting_patch_uses_latest_locked_state(
     current = read(setup)["target"]
     ensure(current == second_body)
     ensure(
-        current["target_amount"]
-        == ("34.5678" if mode == "same_field" else "21.1234")
+        current["target_amount"] == ("34.5678" if mode == "same_field" else "21.1234")
     )
     ensure(
         current["notes"]
@@ -729,7 +845,8 @@ def test_target_waiting_patch_uses_latest_locked_state(
 @pytest.mark.parametrize("first_operation", ["patch", "clear"])
 @private_transaction_failures
 def test_target_clear_recreate_rejects_old_uuid(
-    monthly_target_setup: TargetSetup, first_operation: str,
+    monthly_target_setup: TargetSetup,
+    first_operation: str,
 ) -> None:
     # Bug caught: an old UUID mutating a replacement or resurrecting a cleared row.
     setup = monthly_target_setup
@@ -740,8 +857,14 @@ def test_target_clear_recreate_rejects_old_uuid(
     waiter_started = Event()
     waiter: list[int] = []
 
-    def before(connection: Any, cursor: Any, statement: Any, parameters: Any,
-               context: Any, executemany: bool) -> None:
+    def before(
+        connection: Any,
+        cursor: Any,
+        statement: Any,
+        parameters: Any,
+        context: Any,
+        executemany: bool,
+    ) -> None:
         if _phase.get() == "waiter" and "FOR UPDATE" in str(statement):
             waiter.append(connection.connection.driver_connection.info.backend_pid)
             waiter_started.set()
@@ -754,14 +877,25 @@ def test_target_clear_recreate_rejects_old_uuid(
             ready, release, holders = gate
             with ThreadPoolExecutor(max_workers=2) as pool:
                 first = pool.submit(
-                    phased, "holder", mutate, setup, first_operation, access=access,
-                    target_id=key, values={"target_amount": "23.4567"},
+                    phased,
+                    "holder",
+                    mutate,
+                    setup,
+                    first_operation,
+                    access=access,
+                    target_id=key,
+                    values={"target_amount": "23.4567"},
                 )
                 try:
                     ensure(ready.wait(3))
                     second = pool.submit(
-                        phased, "waiter", mutate, setup, second_operation,
-                        access=access, target_id=key,
+                        phased,
+                        "waiter",
+                        mutate,
+                        setup,
+                        second_operation,
+                        access=access,
+                        target_id=key,
                         values={"notes": "Later private note"},
                     )
                     ensure(waiter_started.wait(3))
@@ -779,15 +913,17 @@ def test_target_clear_recreate_rejects_old_uuid(
     ensure(read(setup)["target"] is None)
     replacement = mutate(setup, "create")
     ensure(replacement["id"] != str(key))
-    before = snapshot_targets(setup.base.engine)
+    targets_before = snapshot_targets(setup.base.engine)
     predecessor = snapshot_aggregate_database(setup.base.engine)
     for operation in ("patch", "clear"):
         with pytest.raises(contracts.MonthlyTargetNotFound):
             mutate(
-                setup, cast(Literal["patch", "clear"], operation),
-                target_id=key, values={"target_amount": "99"},
+                setup,
+                operation,
+                target_id=key,
+                values={"target_amount": "99"},
             )
-    ensure(snapshot_targets(setup.base.engine) == before)
+    ensure(snapshot_targets(setup.base.engine) == targets_before)
     ensure(snapshot_aggregate_database(setup.base.engine) == predecessor)
     ensure(read(setup)["target"] == replacement)
 
@@ -807,8 +943,14 @@ def test_target_real_lock_timeout_rolls_back_without_audit(
     attempts = 0
     timed_out: list[bool] = []
 
-    def before_lock(connection: Any, cursor: Any, statement: Any, parameters: Any,
-                    context: Any, executemany: bool) -> None:
+    def before_lock(
+        connection: Any,
+        cursor: Any,
+        statement: Any,
+        parameters: Any,
+        context: Any,
+        executemany: bool,
+    ) -> None:
         nonlocal attempts
         if _phase.get() == "waiter" and "FOR UPDATE" in str(statement):
             attempts += 1
@@ -828,7 +970,9 @@ def test_target_real_lock_timeout_rolls_back_without_audit(
     def write() -> None:
         with Session(setup.base.engine) as session:
             service.update_monthly_target(
-                access=access, session=session, target_id=key,
+                access=access,
+                session=session,
+                target_id=key,
                 data=contracts.MonthlyTargetPatch(target_amount="98.7654"),
             )
 

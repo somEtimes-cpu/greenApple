@@ -85,14 +85,11 @@ class TargetSetup:
 
     def reconcile(self, witness: TargetMutationWitness) -> None:
         client_engine = cast(FastAPI, self.base.client.app).state.provisioning_engine
-        if (
-            witness._invalid
-            or (
-                witness._engine_id != id(self.base.engine)
-                and (
-                    witness._engine_id != id(client_engine)
-                    or client_engine.url != self.base.engine.url
-                )
+        if witness._invalid or (
+            witness._engine_id != id(self.base.engine)
+            and (
+                witness._engine_id != id(client_engine)
+                or client_engine.url != self.base.engine.url
             )
         ):
             raise ValueError("Unverified monthly target operation.")
@@ -104,10 +101,10 @@ class TargetSetup:
             raise ValueError("Unverified monthly target operation.")
         pair = self.base.pair
         ledgers = {pair.a.ledger_id, pair.b.ledger_id, pair.shared_ledger_id}
-        if (
-            witness._access.ledger_id not in ledgers
-            or witness._access.user_id not in {pair.a.user_id, pair.b.user_id}
-        ):
+        if witness._access.ledger_id not in ledgers or witness._access.user_id not in {
+            pair.a.user_id,
+            pair.b.user_id,
+        }:
             raise ValueError("Unverified monthly target operation.")
         key = witness._target
         if not witness._inserted and not witness._audits and not witness._deleted:
@@ -180,12 +177,13 @@ class TargetSetup:
             ledgers.add(pair.shared_ledger_id)
         with self.base.engine.begin() as connection:
             unknown_target = connection.scalar(
-                select(target.id).where(
-                    target.ledger_id.in_(ledgers), target.id.not_in(self.targets)
-                ).limit(1)
+                select(target.id)
+                .where(target.ledger_id.in_(ledgers), target.id.not_in(self.targets))
+                .limit(1)
             )
             unknown_audit = connection.scalar(
-                select(AuditEvent.id).where(
+                select(AuditEvent.id)
+                .where(
                     AuditEvent.resource_type == "monthly_target",
                     or_(
                         AuditEvent.resource_id.in_(self.targets),
@@ -193,7 +191,8 @@ class TargetSetup:
                         AuditEvent.user_id.in_({pair.a.user_id, pair.b.user_id}),
                     ),
                     AuditEvent.id.not_in(self.audits),
-                ).limit(1)
+                )
+                .limit(1)
             )
             if unknown_target is not None or unknown_audit is not None:
                 raise ValueError("Monthly target cleanup refuses unowned references")
@@ -248,8 +247,12 @@ def observe_mutation(
     witness = TargetMutationWitness(access, target_id, event_type, id(engine))
 
     def before(
-        connection: Any, cursor: Any, statement: Any, parameters: Any,
-        context: Any, executemany: bool,
+        connection: Any,
+        cursor: Any,
+        statement: Any,
+        parameters: Any,
+        context: Any,
+        executemany: bool,
     ) -> None:
         current = _operation.get()
         if current is None or id(connection.engine) != current._engine_id:
@@ -258,15 +261,16 @@ def observe_mutation(
         if compiled is None:
             return
         table = getattr(getattr(compiled.statement, "table", None), "name", None)
-        if (
-            table not in {"monthly_targets", "audit_events"}
-            and "monthly_targets" not in str(compiled.statement)
-        ):
+        if table not in {
+            "monthly_targets",
+            "audit_events",
+        } and "monthly_targets" not in str(compiled.statement):
             return
         # Real HTTP authorization has its own earlier root; only resource SQL
         # binds this witness, never membership lookup or transaction settings.
         identity = (
-            id(connection), id(connection.get_transaction()),
+            id(connection),
+            id(connection.get_transaction()),
             id(connection.connection.driver_connection),
         )
         if current._identity is None:
@@ -276,15 +280,20 @@ def observe_mutation(
             current._invalid = True
 
     def after(
-        connection: Any, cursor: Any, statement: Any, parameters: Any,
-        context: Any, executemany: bool,
+        connection: Any,
+        cursor: Any,
+        statement: Any,
+        parameters: Any,
+        context: Any,
+        executemany: bool,
     ) -> None:
         current = _operation.get()
         if current is None or id(connection.engine) != current._engine_id:
             return
         table = getattr(
             getattr(getattr(context.compiled, "statement", None), "table", None),
-            "name", None,
+            "name",
+            None,
         )
         if table not in {"monthly_targets", "audit_events"}:
             return
@@ -295,7 +304,8 @@ def observe_mutation(
             return
         if context.isdelete:
             if (
-                table != "monthly_targets" or current._target is None
+                table != "monthly_targets"
+                or current._target is None
                 or current._target not in parameters.values()
                 or current._access.ledger_id not in parameters.values()
                 or cursor.rowcount != 1
@@ -306,7 +316,8 @@ def observe_mutation(
             return
         key = parameters.get("id")
         if (
-            not isinstance(key, UUID) or key not in current._generated
+            not isinstance(key, UUID)
+            or key not in current._generated
             or parameters.get("ledger_id") != current._access.ledger_id
         ):
             current._invalid = True
@@ -342,15 +353,20 @@ def observe_mutation(
         _allocator_users += 1
         if engine not in _drivers:
             state = _TargetDriverObservation(
-                engine.dialect.do_commit, engine.dialect.do_rollback,
-                (("before_cursor_execute", before), ("after_cursor_execute", after),
-                 ("commit", committing)),
+                engine.dialect.do_commit,
+                engine.dialect.do_rollback,
+                (
+                    ("before_cursor_execute", before),
+                    ("after_cursor_execute", after),
+                    ("commit", committing),
+                ),
             )
             _drivers[engine] = state
 
             def matches(driver: Any, current: TargetMutationWitness | None) -> bool:
                 return (
-                    current is not None and current._identity is not None
+                    current is not None
+                    and current._identity is not None
                     and id(getattr(driver, "driver_connection", driver))
                     == current._identity[2]
                 )
@@ -372,7 +388,8 @@ def observe_mutation(
                 current = _operation.get()
                 state.rollback(driver)
                 if (
-                    matches(driver, current) and current is not None
+                    matches(driver, current)
+                    and current is not None
                     and current._commits == 0
                 ):
                     current._outcome = "rolled_back"
