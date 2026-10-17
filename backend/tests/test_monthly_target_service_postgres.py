@@ -607,7 +607,8 @@ def test_target_service_owns_one_root_with_local_postgres_settings(
                         "SELECT current_setting('transaction_isolation'), "
                         "current_setting('transaction_read_only'), "
                         "current_setting('TimeZone'), "
-                        "current_setting('lock_timeout'), current_setting('statement_timeout')"
+                        "current_setting('lock_timeout'), "
+                        "current_setting('statement_timeout')"
                     ).one()
                 )
             )
