@@ -682,9 +682,10 @@ def test_probes_are_absent_from_production_routes_and_openapi(
     }
     assert set(paths["/api/v1/ledgers/{ledger_id}/categories"]) == {"get", "post"}
     assert set(paths["/api/v1/ledgers/{ledger_id}/monthly-targets"]) == {"get", "post"}
-    assert set(
-        paths["/api/v1/ledgers/{ledger_id}/monthly-targets/{target_id}"]
-    ) == {"patch", "delete"}
+    assert set(paths["/api/v1/ledgers/{ledger_id}/monthly-targets/{target_id}"]) == {
+        "patch",
+        "delete",
+    }
     assert set(paths["/api/v1/ledgers/{ledger_id}/payment-methods"]) == {"get", "post"}
     assert set(
         paths["/api/v1/ledgers/{ledger_id}/payment-methods/{payment_method_id}"]
