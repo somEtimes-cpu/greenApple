@@ -320,12 +320,14 @@ Acceptance:
 ## PEI-028 Monthly targets
 
 [Written design](docs/superpowers/specs/2026-10-16-pei-028-monthly-targets-design.md)
-and [proposed staging ADR-0011](docs/adr/0011-pei-028-target-only-staging.md):
-REVIEW PENDING; not implemented and no implementation plan authorized.
-Propose saving optional ledger/month/currency reference targets with neutral wording.
+and [staging ADR-0011](docs/adr/0011-pei-028-target-only-staging.md) accepted for planning.
+[Written implementation plan](docs/superpowers/plans/2026-10-16-pei-028-monthly-targets.md)
+awaits HUMAN review/explicit approval before execution; not implemented or validated.
+Save optional ledger/month/currency reference targets with neutral wording.
 The human deferred target-versus-actual/difference until adjusted personal spending
 exists; those eventual requirements remain, not zero-valued placeholders.
-Human written review must precede planning; human functional acceptance: NOT RUN.
+Future partial/advance reimbursement rules need design before comparisons.
+Human functional acceptance: NOT RUN; design approval is not ticket acceptance.
 
 ---
 
