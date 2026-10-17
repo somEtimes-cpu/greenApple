@@ -25,6 +25,11 @@ from app.category_http import (
 from app.category_http import (
     router as category_router,
 )
+from app.monthly_target_http import (
+    MonthlyTargetHTTPError,
+    monthly_target_error_response,
+)
+from app.monthly_target_http import router as monthly_target_router
 from app.payment_method_http import (
     PaymentMethodHTTPError,
     payment_method_error_response,
@@ -115,6 +120,10 @@ def create_app(
     application.include_router(transaction_router)
     application.add_exception_handler(ReportHTTPError, report_error_response)
     application.include_router(report_router)
+    application.add_exception_handler(
+        MonthlyTargetHTTPError, monthly_target_error_response
+    )
+    application.include_router(monthly_target_router)
     application.add_api_route("/health/live", live, response_model=LivenessResponse)
     return application
 
