@@ -89,11 +89,14 @@ def request_target(
     headers = kwargs.pop(
         "headers", auth_headers(token or setup.base.token_for(subject=tenant.subject))
     )
-    return setup.base.client.request(
-        method,
-        target_path(ledger_id or tenant.ledger_id, key),
-        headers=headers,
-        **kwargs,
+    return cast(
+        httpx.Response,
+        setup.base.client.request(
+            method,
+            target_path(ledger_id or tenant.ledger_id, key),
+            headers=headers,
+            **kwargs,
+        ),
     )
 
 
@@ -186,8 +189,7 @@ def fixed_error(
 ) -> None:
     ensure(response.status_code == status)
     ensure(
-        response.json()
-        == {"error": {"code": code, "message": message, "details": {}}}
+        response.json() == {"error": {"code": code, "message": message, "details": {}}}
     )
     ensure(response.headers.get("Cache-Control") == "no-store")
     ensure(response.headers.get("Content-Type") == "application/json")
@@ -215,22 +217,37 @@ def test_target_real_roles_and_revocation(monthly_target_setup: TargetSetup) -> 
         )
         for method in ("GET", "POST", "PATCH", "DELETE"):
             before = snapshot(setup)
-            denied = request_target(
-                setup,
-                method,
-                actor=actor,
-                ledger_id=other.ledger_id,
-                key=key if method in {"PATCH", "DELETE"} else None,
-                **(
-                    {"params": {"month": "2026-09", "currency": "USD"}}
-                    if method == "GET"
-                    else {"json": data()}
-                    if method == "POST"
-                    else {"json": {"notes": "Fictional denied note"}}
-                    if method == "PATCH"
-                    else {}
-                ),
-            )
+            if method == "GET":
+                denied = request_target(
+                    setup,
+                    method,
+                    actor=actor,
+                    ledger_id=other.ledger_id,
+                    key=None,
+                    params={"month": "2026-09", "currency": "USD"},
+                )
+            elif method == "POST":
+                denied = request_target(
+                    setup,
+                    method,
+                    actor=actor,
+                    ledger_id=other.ledger_id,
+                    key=None,
+                    json=data(),
+                )
+            elif method == "PATCH":
+                denied = request_target(
+                    setup,
+                    method,
+                    actor=actor,
+                    ledger_id=other.ledger_id,
+                    key=key,
+                    json={"notes": "Fictional denied note"},
+                )
+            else:
+                denied = request_target(
+                    setup, method, actor=actor, ledger_id=other.ledger_id, key=key
+                )
             fixed_error(denied, 404, "not_found", "Not found.")
             missing = request_target(
                 setup,
@@ -363,12 +380,10 @@ def test_target_foreign_and_missing_item_are_equal(
                     method,
                     actor=actor,
                     key=key,
-                    **(
-                        {"json": {"notes": "Fictional forbidden"}}
-                        if method == "PATCH"
-                        else {}
-                    ),
+                    json={"notes": "Fictional forbidden"},
                 )
+                if method == "PATCH"
+                else request_target(setup, method, actor=actor, key=key)
                 for key in (foreign, uuid4(), "malformed", foreign.hex, foreign.urn)
             ]
             for response in responses:
@@ -549,8 +564,7 @@ def test_target_http_zero_notes_and_noop(monthly_target_setup: TargetSetup) -> N
     )
     successful(selected)
     ensure(
-        selected.json()
-        == {"month": "2026-09", "currency": "USD", "target": created}
+        selected.json() == {"month": "2026-09", "currency": "USD", "target": created}
     )
     noop = target_payload(
         mutate(setup, "PATCH", key=key, json={"target_amount": "0.0000"}),
@@ -616,9 +630,7 @@ def test_target_selected_pairs_and_optional_notes(
         ensure(
             selected.json() == {"month": month, "currency": currency, "target": target}
         )
-    empty = request_target(
-        setup, "GET", params={"month": "2026-10", "currency": "EUR"}
-    )
+    empty = request_target(setup, "GET", params={"month": "2026-10", "currency": "EUR"})
     successful(empty)
     ensure(empty.json() == {"month": "2026-10", "currency": "EUR", "target": None})
     ensure(snapshot(setup) == before)
@@ -1139,18 +1151,17 @@ def test_target_commit_and_audit_failure_has_no_success(
             patch.setattr(transport, "app", application)
             if case.startswith("commit"):
                 patch.setattr(engine.dialect, "do_commit", commit)
-            response = request_target(
-                setup,
-                method,
-                key=key,
-                **(
-                    {"json": data()}
-                    if method == "POST"
-                    else {"json": {"notes": "Fictional rolled-back note"}}
-                    if method == "PATCH"
-                    else {}
-                ),
-            )
+            if method == "POST":
+                response = request_target(setup, method, key=key, json=data())
+            elif method == "PATCH":
+                response = request_target(
+                    setup,
+                    method,
+                    key=key,
+                    json={"notes": "Fictional rolled-back note"},
+                )
+            else:
+                response = request_target(setup, method, key=key)
     finally:
         event.remove(engine, "after_cursor_execute", after)
         event.remove(engine, "before_cursor_execute", audit_fault)
@@ -1189,18 +1200,17 @@ def test_target_named_conflict_and_stored_state(
         )
     before = snapshot(setup)
     for method in ("GET", "PATCH", "DELETE"):
-        response = request_target(
-            setup,
-            method,
-            key=None if method == "GET" else key,
-            **(
-                {"params": {"month": "2026-09", "currency": "USD"}}
-                if method == "GET"
-                else {"json": {"notes": None}}
-                if method == "PATCH"
-                else {}
-            ),
-        )
+        if method == "GET":
+            response = request_target(
+                setup,
+                method,
+                key=None,
+                params={"month": "2026-09", "currency": "USD"},
+            )
+        elif method == "PATCH":
+            response = request_target(setup, method, key=key, json={"notes": None})
+        else:
+            response = request_target(setup, method, key=key)
         fixed_error(
             response,
             409,
@@ -1263,21 +1273,26 @@ def test_target_success_waits_for_driver_commit_return(
         with monkeypatch.context() as patch, ThreadPoolExecutor(max_workers=1) as pool:
             patch.setattr(engine.dialect, "do_commit", commit)
             patch.setattr(transport, "app", application)
-            future = pool.submit(
-                request_target if method == "GET" else mutate,
-                setup,
-                method,
-                key=key,
-                **(
-                    {"params": {"month": "2026-09", "currency": "USD"}}
-                    if method == "GET"
-                    else {"json": data()}
-                    if method == "POST"
-                    else {"json": {"notes": "Fictional committed note"}}
-                    if method == "PATCH"
-                    else {}
-                ),
-            )
+            if method == "GET":
+                future = pool.submit(
+                    request_target,
+                    setup,
+                    method,
+                    key=key,
+                    params={"month": "2026-09", "currency": "USD"},
+                )
+            elif method == "POST":
+                future = pool.submit(mutate, setup, method, key=key, json=data())
+            elif method == "PATCH":
+                future = pool.submit(
+                    mutate,
+                    setup,
+                    method,
+                    key=key,
+                    json={"notes": "Fictional committed note"},
+                )
+            else:
+                future = pool.submit(mutate, setup, method, key=key)
             try:
                 ensure(
                     entered.wait(4)
