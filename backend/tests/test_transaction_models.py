@@ -85,6 +85,7 @@ def test_exact_metadata_and_route_inventory() -> None:
         "transactions",
         "transaction_allocations",
         "audit_events",
+        "monthly_targets",
     }
     paths = create_app().openapi()["paths"]
     assert {path: set(methods) for path, methods in paths.items()} == {
