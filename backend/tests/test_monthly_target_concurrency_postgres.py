@@ -412,8 +412,10 @@ def test_target_get_is_one_scoped_read_and_mutations_keep_scope_in_sql(
             tuple(
                 connection.exec_driver_sql(
                     "SELECT current_setting('transaction_isolation'), "
-                    "current_setting('transaction_read_only'), current_setting('TimeZone'), "
-                    "current_setting('lock_timeout'), current_setting('statement_timeout')"
+                    "current_setting('transaction_read_only'), "
+                    "current_setting('TimeZone'), "
+                    "current_setting('lock_timeout'), "
+                    "current_setting('statement_timeout')"
                 ).one()
             )
         )
