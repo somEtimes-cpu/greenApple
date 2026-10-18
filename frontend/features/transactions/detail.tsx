@@ -5,13 +5,15 @@ import { useEffect, useState } from "react";
 import { useReadCooldown, useTransactionWorkspace } from "./workspace";
 import { ConfirmDialog } from "./confirm-dialog";
 import { TransactionHeading } from "./page-heading";
-import { TransactionStatus } from "./history";
+import { Tag } from "../../components/ui/tag";
+import { Button } from "../../components/ui/button";
+import { ListRow } from "../../components/ui/list-row";
 import { paymentLabel } from "./references";
 import { allocationBalance } from "./money";
-export function TransactionDetailView({ transactionId }: { transactionId: string }) {
+export function TransactionDetailView({ transactionId, onBack }: { transactionId: string; onBack?: () => void }) {
   const { state, loadDetail, voidDetail } = useTransactionWorkspace();
   const [confirm, setConfirm] = useState(false);
-  const [trigger, setTrigger] = useState<HTMLElement | null>(null);
+  const [trigger, setTrigger] = useState<{ button: HTMLElement; heading: HTMLElement | null } | null>(null);
   const ledgerId = state.ledger?.id;
   const cooling = useReadCooldown(state.detail.tag === "failed" ? state.detail.retryAt : 0);
   useEffect(() => { if (state.tag === "ready" && ledgerId) void loadDetail(transactionId); }, [state.tag, ledgerId, transactionId, loadDetail]);
@@ -21,39 +23,41 @@ export function TransactionDetailView({ transactionId }: { transactionId: string
   if (resource.tag !== "ready") return <p role="status">Loading transaction…</p>;
   const detail = resource.data;
   if (detail.id !== transactionId) return <p role="status">Loading transaction…</p>;
+  const kindLabel = detail.transaction_kind.charAt(0).toUpperCase() + detail.transaction_kind.slice(1);
   const method = state.refs.methods.tag === "ready" && state.refs.methods.data.find((row) => row.id === detail.payment_method_id);
   const balance = allocationBalance(detail.amount, detail.allocations.map((row) => row.amount));
   const attempt: typeof state.voidAttempt = state.voidAttempt.transactionId === transactionId ? state.voidAttempt : { tag: "idle" };
   return <section className="transaction-detail" aria-labelledby="detail-heading">
     <TransactionHeading id="detail-heading">Transaction</TransactionHeading>
-    <TransactionStatus status={detail.status} />
+    <div className="detail-hero"><Money amount={detail.amount} currency={detail.currency} direction={detail.transaction_kind === "transfer" ? "neutral" : detail.direction} />
+      <p className="detail-counterparty">{(detail.direction === "outflow" ? detail.merchant_display_name : detail.source_name) ?? detail.transaction_kind}</p>
+      <time dateTime={detail.occurred_on}>{new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }).format(new Date(`${detail.occurred_on}T12:00:00Z`))}</time>
+      <div className="transaction-tags">{detail.transaction_kind !== "purchase" && <Tag>{kindLabel}</Tag>}{detail.status !== "confirmed" && <Tag>Voided</Tag>}</div>
+    </div>
     <dl>
-      <dt>Amount</dt><dd><Money amount={detail.amount} currency={detail.currency} direction={detail.transaction_kind === "transfer" ? "neutral" : detail.direction} /></dd>
       <dt>Direction</dt><dd>{detail.direction === "outflow" ? "Money out" : "Money in"}</dd>
-      <dt>Kind</dt><dd>{detail.transaction_kind}</dd>
-      <dt>Business date</dt><dd>{detail.occurred_on}</dd>
-      <dt>Exact time (UTC)</dt><dd>{detail.occurred_at ?? "Not recorded"}</dd>
+      <dt>Kind</dt><dd>{kindLabel}</dd>
+      {detail.occurred_at && <><dt>Local time</dt><dd><time dateTime={detail.occurred_at}>{new Intl.DateTimeFormat("en-US", { timeZone: state.ledger.timezone, year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short" }).format(new Date(detail.occurred_at))}</time></dd></>}
       <dt>Merchant</dt><dd>{detail.merchant_display_name ?? "Not recorded"}</dd>
       <dt>Source</dt><dd>{detail.source_name ?? "Not recorded"}</dd>
-      <dt>Payment method (current label)</dt><dd>{detail.payment_method_id === null ? "No payment method recorded" : method ? paymentLabel(method) : "Payment method unavailable"}</dd>
+      <dt>Payment method</dt><dd>{detail.payment_method_id === null ? "No payment method recorded" : method ? paymentLabel(method) : "Payment method unavailable"}</dd>
       <dt>Notes</dt><dd className="transaction-notes">{detail.notes ?? "Not recorded"}</dd>
     </dl>
-    <h2>Recorded allocations</h2>
-    <p>Category and payment method names are current labels, not historical snapshots.</p>
-    {detail.allocations.length === 0 ? <p>No recorded allocations.</p> : <ul>{detail.allocations.map((row, index) => {
+    <h2>Allocations</h2>
+    {detail.allocations.length === 0 ? <p>No recorded allocations.</p> : <ul className="allocation-list">{detail.allocations.map((row, index) => {
       const category = state.refs.categories.tag === "ready" && state.refs.categories.data.find((item) => item.id === row.category_id);
-      return <li key={`${row.category_id}-${index}`}><span>{category ? `${category.name}${category.is_active ? "" : " — Inactive"}` : "Category unavailable"}</span> · <Money amount={row.amount} currency={detail.currency} /></li>;
+      return <li key={`${row.category_id}-${index}`}><ListRow title={<span className={category && category.name === "Unclassified" ? "unclassified" : undefined}>{category ? `${category.name}${category.is_active ? "" : " — Inactive"}` : "Category unavailable"}</span>} trailing={<Money amount={row.amount} currency={detail.currency} />} /></li>;
     })}</ul>}
     {balance.tag !== "balanced" && <p>Recorded allocations do not match the total. This saved history needs attention before editing.</p>}
     {detail.status === "voided" && <p>This transaction remains in history. It cannot be restored or edited through this app.</p>}
-    {!state.readOnly && detail.status === "confirmed" && <div className="detail-actions">
-      <Link className="button button-primary" href={`/transactions/${detail.id}/edit`}>Edit transaction</Link>
-      <button type="button" disabled={attempt.tag === "submitting" || attempt.tag === "uncertain"} onClick={(event) => { setTrigger(event.currentTarget); setConfirm(true); }}>Void transaction</button>
-    </div>}
     {attempt.error && <p role="alert">{attempt.error}</p>}
     {attempt.tag === "uncertain" && <p role="alert">The void outcome is unknown. Read the latest saved version before deciding on another attempt.</p>}
     <button className="text-button" type="button" disabled={attempt.tag === "submitting"} onClick={() => { void loadDetail(transactionId); }}>Review latest saved version</button>
-    <ConfirmDialog open={confirm} intent="void" returnFocus={trigger} onCancel={() => setConfirm(false)} onConfirm={async () => { await voidDetail(transactionId, detail); setConfirm(false); }} />
-    <Link href="/transactions">Back to history</Link>
+    <ConfirmDialog open={confirm} intent="void" returnFocus={trigger?.button} fallbackFocus={trigger?.heading} onCancel={() => setConfirm(false)} onConfirm={async () => { await voidDetail(transactionId, detail); setConfirm(false); }} />
+    {!state.readOnly && detail.status === "confirmed" && <div className="detail-actions">
+      <Link className="ui-button ui-button-secondary" href={`/transactions/${detail.id}/edit`}>Edit transaction</Link>
+      <Button variant="quiet" className="danger-quiet" disabled={attempt.tag === "submitting" || attempt.tag === "uncertain"} onClick={(event) => { setTrigger({ button: event.currentTarget, heading: event.currentTarget.closest("section")?.querySelector<HTMLElement>("h1") ?? null }); setConfirm(true); }}>Void transaction</Button>
+    </div>}
+    <Link href="/transactions" onClick={onBack ? (event) => { event.preventDefault(); onBack(); } : undefined}>Back to history</Link>
   </section>;
 }

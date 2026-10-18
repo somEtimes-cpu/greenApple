@@ -1,18 +1,18 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { useLayoutEffect } from "react";
 import { TransactionWorkspaceProvider, useTransactionWorkspace } from "../../features/transactions/workspace";
 import { TransactionHistory } from "../../features/transactions/history";
 import { ApiFailure, type ApiRequest } from "../../lib/api";
-const control = vi.hoisted(() => ({ request: vi.fn(), viewer: false }));
+const control = vi.hoisted(() => ({ request: vi.fn(), viewer: false, timezone: "UTC" }));
 const id = "00000000-0000-4000-8000-000000000001"; const time = "2026-10-08T00:00:00.123456Z";
 vi.mock("../../app/auth-provider", () => ({ useAuth: () => {
-  const state = { tag: "authenticated", pending: false, me: { user: { id, email: null, display_name: null }, ledgers: [{ id, name: "Ledger", role: control.viewer ? "viewer" : "owner", base_currency: "USD", timezone: "UTC" }] } };
+  const state = { tag: "authenticated", pending: false, me: { user: { id, email: null, display_name: null }, ledgers: [{ id, name: "Ledger", role: control.viewer ? "viewer" : "owner", base_currency: "USD", timezone: control.timezone }] } };
   return { getSnapshot: () => state, observeState: (observer: (s: unknown) => void) => { observer(state); return () => {}; }, request: control.request, signOut: async () => {} };
 } }));
 const row = { id, direction: "outflow", transaction_kind: "transfer", amount: "999999999999999.0001", currency: "USD", occurred_on: "2026-10-08", occurred_at: null, merchant_display_name: "<script>synthetic</script>", source_name: null, payment_method_id: null, status: "voided", created_at: time, updated_at: time };
 const rows = Array.from({ length: 50 }, (_, index) => ({ ...row, id: `00000000-0000-4000-8000-${String(index).padStart(12, "0")}` }));
-beforeEach(() => { control.viewer = false; control.request.mockReset(); control.request.mockImplementation(async (options: ApiRequest<unknown>) => options.path.includes("categories?") ? { categories: [] } : options.path.includes("payment-methods?") ? { payment_methods: [] } : { transactions: [row], next_cursor: null }); });
+beforeEach(() => { control.viewer = false; control.timezone = "UTC"; control.request.mockReset(); control.request.mockImplementation(async (options: ApiRequest<unknown>) => options.path.includes("categories?") ? { categories: [] } : options.path.includes("payment-methods?") ? { payment_methods: [] } : { transactions: [row], next_cursor: null }); });
 afterEach(cleanup);
 let workspace!: ReturnType<typeof useTransactionWorkspace>;
 function Probe() { const current = useTransactionWorkspace(); useLayoutEffect(() => { workspace = current; }); return null; }
@@ -21,16 +21,20 @@ function paths() { return control.request.mock.calls.filter(([options]) => optio
 test("actual Summary money, void and transfer are readable without fabricated allocation or HTML", async () => {
   mount(); await screen.findAllByText("$999,999,999,999,999.0001");
   expect(screen.getAllByText("Voided").length > 0 && screen.getAllByText("Transfer").length > 0 && document.querySelector("script") === null && screen.queryByText("Balanced") === null).toBe(true);
-  expect(paths()[0].endsWith("status=all&limit=50") && screen.getByRole("region", { name: "Transactions" }) !== null).toBe(true);
+  expect(paths()[0].endsWith("status=all&limit=50") && screen.getByRole("region", { name: "History" }) !== null).toBe(true);
 });
-test("cursor next, previous and refresh replace one page and reset position", async () => {
-  control.request.mockImplementation(async (options: ApiRequest<unknown>) => options.path.includes("categories?") ? { categories: [] } : options.path.includes("payment-methods?") ? { payment_methods: [] } : options.path.includes("cursor=") ? { transactions: [{ ...row, merchant_display_name: "Page two" }], next_cursor: null } : { transactions: rows, next_cursor: "opaque_next" });
-  mount(); await screen.findByRole("button", { name: "Next page" }); await act(async () => {});
-  fireEvent.click(screen.getByRole("button", { name: "Next page" })); await screen.findAllByText("Page two");
-  expect(paths()[1].endsWith("cursor=opaque_next") && screen.queryByText("<script>synthetic</script>") === null && (screen.getByRole("button", { name: "Next page" }) as HTMLButtonElement).disabled).toBe(true);
-  fireEvent.click(screen.getByRole("button", { name: "Previous page" })); await screen.findAllByText("<script>synthetic</script>");
-  fireEvent.click(screen.getByRole("button", { name: "Refresh history" })); await act(async () => {});
-  expect(!paths().at(-1)!.includes("cursor=") && (screen.getByRole("button", { name: "Previous page" }) as HTMLButtonElement).disabled).toBe(true);
+test("Load more appends the cursor page and refresh resets position", async () => {
+  control.request.mockImplementation(async (options: ApiRequest<unknown>) => options.path.includes("categories?") ? { categories: [] } : options.path.includes("payment-methods?") ? { payment_methods: [] } : options.path.includes("cursor=") ? { transactions: [{ ...row, id: "00000000-0000-4000-8000-000000000099", merchant_display_name: "Page two" }], next_cursor: null } : { transactions: rows, next_cursor: "opaque_next" });
+  mount(); await screen.findByRole("button", { name: "Load more" }); await act(async () => {});
+  fireEvent.click(screen.getByRole("button", { name: "Load more" })); await screen.findByText("Page two");
+  expect(paths()[1].endsWith("cursor=opaque_next")).toBe(true);
+  expect(screen.getAllByText("<script>synthetic</script>")).toHaveLength(50);
+  expect(screen.getAllByText("$999,999,999,999,999.0001")).toHaveLength(51);
+  expect(screen.getByRole("button", { name: "Load more" }).getAttribute("aria-disabled")).toBe("true");
+  await act(async () => { await workspace.loadHistory(); });
+  expect(!paths().at(-1)!.includes("cursor=") && workspace.state.historyPage === 0).toBe(true);
+  expect(screen.queryByText("Page two")).toBeNull();
+  expect(screen.getAllByText("$999,999,999,999,999.0001")).toHaveLength(50);
 });
 test("read failure shows fixed copy and explicit start-over; empty and viewer states are honest", async () => {
   control.viewer = true;
@@ -38,7 +42,7 @@ test("read failure shows fixed copy and explicit start-over; empty and viewer st
   mount(); await screen.findByRole("button", { name: "Start over at newest" });
   expect(document.body.textContent?.includes("private-sentinel") === false && screen.queryByRole("link", { name: "New transaction" }) === null).toBe(true);
   control.request.mockResolvedValueOnce({ transactions: [], next_cursor: null });
-  fireEvent.click(screen.getByRole("button", { name: "Start over at newest" })); await screen.findByText("No transactions recorded.");
+  fireEvent.click(screen.getByRole("button", { name: "Start over at newest" })); await screen.findByText("No transactions yet");
 });
 
 test.each([true, false])("history resolves current payment labels including inactive methods (active=%s)", async (active) => {
@@ -46,7 +50,7 @@ test.each([true, false])("history resolves current payment labels including inac
   control.request.mockImplementation(async (options: ApiRequest<unknown>) => options.path.includes("categories?") ? { categories: [] } : options.path.includes("payment-methods?") ? { payment_methods: [method] } : { transactions: [{ ...row, payment_method_id: id }], next_cursor: null });
   mount();
   await screen.findAllByText(active ? "Cash" : "Cash — Inactive — retained");
-  expect(screen.getByRole("columnheader", { name: "Payment" })).toBeTruthy();
+  expect(screen.getByText(active ? "Cash" : "Cash — Inactive — retained", { selector: ".ui-list-leading span" })).toBeTruthy();
 });
 
 test("history distinguishes a missing payment reference from an unrecorded method", async () => {
@@ -67,11 +71,13 @@ test("invalid dates focus an associated error and preserve the current history w
   expect(end.getAttribute("aria-invalid")).toBe("true");
   expect(end.getAttribute("aria-describedby")).toContain("history-date_to-error");
   expect(screen.getByRole("alert").textContent).toContain("have not changed");
-  fireEvent.change(screen.getByLabelText("From date"), { target: { value: "2023-02-29" } });
+  expect(screen.getByLabelText("From date").getAttribute("type")).toBe("date");
+  // Native date controls reject impossible text; exercise the retained application guard too.
+  act(() => workspace.updateHistoryFilterDraft({ ...workspace.state.historyFilterDraft, date_from: "2023-02-29" }));
   fireEvent.click(screen.getByRole("button", { name: "Apply filters" })); await act(async () => {});
   expect(document.activeElement).toBe(screen.getByLabelText("From date"));
   expect(paths()).toHaveLength(before);
-  expect(screen.getAllByText("$999,999,999,999,999.0001")).toHaveLength(2);
+  expect(screen.getAllByText("$999,999,999,999,999.0001")).toHaveLength(1);
 });
 
 test("category reference failure retains its applied UUID and label while date and direction remain usable", async () => {
@@ -109,7 +115,7 @@ test("a new query hides previous rows through failure and Apply and Clear retain
   const clear = screen.getByRole("button", { name: "Clear filters" }); clear.focus();
   fireEvent.click(clear); await act(async () => {});
   expect(document.activeElement).toBe(clear);
-  expect(screen.getAllByText("$999,999,999,999,999.0001")).toHaveLength(2);
+  expect(screen.getAllByText("$999,999,999,999,999.0001")).toHaveLength(1);
 });
 
 test("Apply and Clear announce the read cooldown without losing focus or discarding editable filters", async () => {
@@ -146,5 +152,117 @@ test("Apply and Clear announce the read cooldown without losing focus or discard
     expect(paths()).toHaveLength(before + 1);
     expect(Object.fromEntries(new URLSearchParams(paths().at(-1)!.split("?")[1]))).toEqual({ status: "all", limit: "50", date_from: "2026-10-01" });
     expect(workspace.state.historyPage).toBe(0);
+  } finally { vi.useRealTimers(); }
+});
+
+test("days use ledger-local Today/Yesterday and default tags and letter avatars are absent", async () => {
+  vi.useFakeTimers(); vi.setSystemTime(new Date("2026-10-10T01:00:00Z"));
+  control.timezone = "America/Chicago";
+  try {
+    control.request.mockImplementation(async (options: ApiRequest<unknown>) => options.path.includes("categories?") ? { categories: [] } : options.path.includes("payment-methods?") ? { payment_methods: [] } : { transactions: [
+      { ...row, id, occurred_on: "2026-10-09", transaction_kind: "purchase", status: "confirmed", merchant_display_name: "Today shop" },
+      { ...row, id: "00000000-0000-4000-8000-000000000002", occurred_on: "2026-10-08" },
+      { ...row, id: "00000000-0000-4000-8000-000000000003", occurred_on: "2026-10-07", merchant_display_name: null },
+    ], next_cursor: null });
+    mount(); await act(async () => {});
+    expect(screen.getByRole("region", { name: "Today" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Yesterday" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Wed, Oct 7" })).toBeTruthy();
+    expect(screen.queryByText("Purchase")).toBeNull(); expect(screen.queryByText("Confirmed")).toBeNull();
+    expect(document.querySelector(".merchant-mark")).toBeNull();
+    expect(screen.getByRole("link", { name: "Transfer" })).toBeTruthy();
+  } finally { vi.useRealTimers(); }
+});
+
+test("removing a filter chip reapplies the remaining filters and resets the cursor", async () => {
+  mount(); await act(async () => {});
+  fireEvent.change(screen.getByLabelText("From date"), { target: { value: "2026-10-01" } });
+  fireEvent.change(screen.getByLabelText("Direction"), { target: { value: "outflow" } });
+  fireEvent.click(screen.getByRole("button", { name: "Apply filters" })); await act(async () => {});
+  fireEvent.click(screen.getByRole("button", { name: "Remove Money out filter" })); await act(async () => {});
+  expect(workspace.state.historyFilters).toEqual({ date_from: "2026-10-01" });
+  expect(Object.fromEntries(new URLSearchParams(paths().at(-1)!.split("?")[1]))).toEqual({ status: "all", limit: "50", date_from: "2026-10-01" });
+  expect(screen.queryByRole("button", { name: "Remove Money out filter" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Remove From 2026-10-01 filter" })).toBeTruthy();
+});
+
+test("a stale filter completion cannot close a reopened mobile sheet", async () => {
+  Object.defineProperty(HTMLDialogElement.prototype, "showModal", { configurable: true, value: function (this: HTMLDialogElement) { this.open = true; } });
+  Object.defineProperty(HTMLDialogElement.prototype, "close", { configurable: true, value: function (this: HTMLDialogElement) { this.open = false; } });
+  mount(); await act(async () => {});
+  fireEvent.click(screen.getByRole("button", { name: "Filter" }));
+  let resolve!: (result: unknown) => void;
+  control.request.mockReturnValueOnce(new Promise((yes) => { resolve = yes; }));
+  fireEvent.change(screen.getByLabelText("Direction"), { target: { value: "inflow" } });
+  fireEvent.click(screen.getByRole("button", { name: "Apply filters" }));
+  expect(screen.queryByRole("dialog", { name: "Filter history" })).toBeNull();
+  const trigger = screen.getByRole("button", { name: "Filter" }); trigger.focus(); fireEvent.click(trigger);
+  await act(async () => { resolve({ transactions: [row], next_cursor: null }); });
+  expect(screen.getByRole("dialog", { name: "Filter history" })).toBeTruthy();
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Close dialog" }));
+});
+
+test("desktop detail reuses a Sheet; void and closing restore focus within the correct surface", async () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: true }));
+  Object.defineProperty(HTMLDialogElement.prototype, "showModal", { configurable: true, value: function (this: HTMLDialogElement) { this.open = true; } });
+  Object.defineProperty(HTMLDialogElement.prototype, "close", { configurable: true, value: function (this: HTMLDialogElement) { this.open = false; } });
+  const detail = { ...row, status: "confirmed", transaction_kind: "purchase", merchant_display_name: "Market", notes: null, allocations: [] };
+  let voided = false;
+  control.request.mockImplementation(async (options: ApiRequest<unknown>) => {
+    if (options.path.includes("categories?")) return { categories: [] };
+    if (options.path.includes("payment-methods?")) return { payment_methods: [] };
+    if (options.method === "POST") voided = true;
+    const saved = { ...detail, status: voided ? "voided" : "confirmed" };
+    return options.path.includes("transactions?") ? { transactions: [saved], next_cursor: null } : saved;
+  });
+  try {
+    mount(); const opener = await screen.findByRole("link", { name: "Market" }); opener.focus();
+    fireEvent.click(opener, { button: 0 });
+    const panel = await screen.findByRole("dialog", { name: "Transaction detail" });
+    await within(panel).findByRole("button", { name: "Void transaction" });
+    expect(screen.getByRole("heading", { name: "History" })).toBeTruthy();
+    fireEvent.click(within(panel).getByRole("button", { name: "Void transaction" }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Void this transaction?" })).getByRole("button", { name: "Void transaction" }));
+    await within(panel).findByText("Voided"); await act(async () => {});
+    expect(document.activeElement).toBe(within(panel).getByRole("heading", { name: "Transaction" }));
+    fireEvent.click(within(panel).getByRole("button", { name: "Close dialog" }));
+    expect(screen.queryByRole("dialog", { name: "Transaction detail" })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "History" }));
+  } finally { vi.unstubAllGlobals(); }
+});
+
+test("deferred Load more preserves rows, scroll surface and focus through failure, cooldown and retry", async () => {
+  vi.useFakeTimers();
+  try {
+    control.request.mockImplementation(async (options: ApiRequest<unknown>) => options.path.includes("categories?") ? { categories: [] } : options.path.includes("payment-methods?") ? { payment_methods: [] } : { transactions: [row], next_cursor: "next_page" });
+    mount(); await act(async () => {});
+    const first = screen.getByRole("link", { name: "<script>synthetic</script>" });
+    const more = screen.getByRole("button", { name: "Load more" }); more.focus();
+    let reject!: (error: unknown) => void;
+    control.request.mockReturnValueOnce(new Promise((_yes, no) => { reject = no; }));
+    const before = paths().length;
+    fireEvent.click(more); fireEvent.click(more); await act(async () => {});
+    expect(paths()).toHaveLength(before + 1);
+    expect(first.isConnected).toBe(true); expect(document.activeElement).toBe(more);
+    expect(more.getAttribute("aria-busy")).toBe("true");
+    expect(screen.getByText("$999,999,999,999,999.0001")).toBeTruthy();
+    await act(async () => { reject(new ApiFailure("unavailable", 503, "transaction_unavailable", 30)); });
+    expect(first.isConnected).toBe(true); expect(document.activeElement).toBe(more);
+    expect(screen.getByRole("alert").textContent).toContain("Wait briefly");
+    expect(more.getAttribute("aria-disabled")).toBe("true");
+    for (const name of ["Apply filters", "Clear filters"]) {
+      expect(screen.getByRole("button", { name }).getAttribute("aria-disabled")).toBe("true");
+      fireEvent.click(screen.getByRole("button", { name }));
+    }
+    await act(async () => { await workspace.loadHistory(); });
+    fireEvent.click(more); await act(async () => {}); expect(paths()).toHaveLength(before + 1);
+    await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+    control.request.mockResolvedValueOnce({ transactions: [{ ...row, id: "00000000-0000-4000-8000-000000000002", merchant_display_name: "Second" }], next_cursor: null });
+    fireEvent.click(more); await act(async () => {});
+    expect(paths()).toHaveLength(before + 2);
+    expect(first.isConnected).toBe(true); expect(document.activeElement).toBe(more);
+    expect(screen.getAllByText("$999,999,999,999,999.0001")).toHaveLength(2);
+    expect(more.getAttribute("aria-disabled")).toBe("true");
+    expect(screen.queryByRole("alert")).toBeNull();
   } finally { vi.useRealTimers(); }
 });

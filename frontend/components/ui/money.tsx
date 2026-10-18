@@ -12,6 +12,5 @@ type MoneyProps = Omit<ComponentPropsWithoutRef<"span">, "children"> & {
 };
 
 export function Money({ amount, currency, locale, direction = "neutral", signed = false, className = "", ...props }: MoneyProps) {
-  const sign = (direction === "inflow" || signed) && !amount.startsWith("-") ? "+" : "";
-  return <span {...props} className={`money money-${direction} ${className}`}>{sign}{formatMoney(amount, currency, locale)}</span>;
+  return <span {...props} className={`money money-${direction} ${className}`}>{formatMoney(amount, currency, locale, direction === "inflow" || signed)}</span>;
 }

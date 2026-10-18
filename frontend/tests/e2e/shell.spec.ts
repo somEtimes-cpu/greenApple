@@ -13,8 +13,8 @@ test("production shell loads with responsive Tailwind styles", async ({ page }) 
     name: "Personal Expense Intelligence", level: 1,
   })).toBeVisible();
   await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
-  // Computed styles prove that PostCSS/Tailwind is wired into the production build.
-  await expect(main).toHaveCSS("padding-top", page.viewportSize()!.width < 640 ? "48px" : "80px");
+  // Computed styles prove that the production stylesheet is loaded.
+  await expect(main).toHaveCSS("padding-top", "24px");
   expect(await page.evaluate(() =>
     document.documentElement.scrollWidth <= window.innerWidth,
   )).toBe(true);
@@ -37,7 +37,7 @@ test("responsive shell exposes navigation and account actions in both themes", a
   await page.goto("/login"); await login(page);
   await page.getByRole("button", { name: `Open ledger: ${actor.ledgerName}`, exact: true }).click();
   const navigation = page.getByRole("navigation", { name: "Transactions", exact: true });
-  await expect(page.getByRole("heading", { name: "Transactions", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "History", exact: true })).toBeVisible();
   await expect(page.getByText(actor.displayName, { exact: true })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Personal Expense Intelligence", exact: true })).toHaveCount(0);
   for (const colorScheme of ["light", "dark"] as const) {
@@ -48,6 +48,20 @@ test("responsive shell exposes navigation and account actions in both themes", a
       await expect(navigation.getByRole("link", { name: "History", exact: true })).toBeVisible();
       await expect(navigation.getByRole("link", { name: "New transaction", exact: true })).toBeVisible();
       await expect(page.locator(width < 1024 ? ".tab-bar" : ".side-nav")).toBeVisible();
+      const skip = page.getByRole("link", { name: "Skip to content", exact: true });
+      await expect(skip).toHaveCSS("clip-path", "inset(50%)");
+      await skip.focus(); await expect(skip).toHaveCSS("clip-path", "none");
+      await expect(skip).toHaveCSS("top", "8px");
+      await navigation.getByRole("link", { name: "History", exact: true }).focus();
+      await expect(skip).toHaveCSS("clip-path", "inset(50%)");
+      if (width < 1024) {
+        const slots = await page.locator(".tab-bar > a").evaluateAll((elements) => elements.map((element) => element.getBoundingClientRect().x + element.getBoundingClientRect().width / 2));
+        const gaps = slots.slice(1).map((center, index) => center - slots[index]);
+        expect(Math.max(...gaps) - Math.min(...gaps)).toBeLessThan(1);
+      } else {
+        await expect(page.locator(".side-nav")).toHaveCSS("position", "sticky");
+        expect(await page.locator(".side-nav").evaluate((element) => element.getBoundingClientRect().height)).toBe(900);
+      }
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     }
   }

@@ -12,7 +12,7 @@ export default function TargetsLayout({ children }: { children: ReactNode }) {
   useLayoutEffect(() => { setNavigation(pathname); }, [pathname, setNavigation]);
   return <AuthView route="app" ledgerActions signOutAction={signOut} workspaceLocked={state.tag === "locked"} ledgerDestination="/targets" ledgerName={state.ledger?.name} readOnly={state.readOnly} activePath={pathname}>
     {state.ledger ? <div className="target-workspace">
-      {state.draft && <p className="draft-notice">{state.save.tag === "uncertain" ? "A save outcome is unknown. Your draft is kept in memory." : "Your draft is kept in memory."} <Link href={state.draft.baseline ? `/transactions/${state.draft.baseline.id}/edit` : "/transactions/new"}>Resume draft</Link></p>}
+      {state.draft && <p className="draft-notice">{state.save.tag === "uncertain" ? "A save outcome is unknown." : ""} <Link href={state.draft.baseline ? `/transactions/${state.draft.baseline.id}/edit` : "/transactions/new"}>Resume draft</Link></p>}
       {children}
     </div> : undefined}
   </AuthView>;

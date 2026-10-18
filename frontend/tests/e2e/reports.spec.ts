@@ -10,7 +10,7 @@ async function startReport(page: Page, context: BrowserContext) {
   const errors = observeErrors(page, () => ["0.8001", "report-private-server-sentinel"]);
   await page.getByRole("link", { name: "Reports", exact: true }).click();
   const view = page.getByRole("region", { name: "Cash flow report", exact: true });
-  await expect(view.getByRole("status")).toContainText("Report loaded");
+  await expect(view.getByRole("status")).toContainText("Report ready");
   return { ...financial, reports, errors, view, form: view.getByRole("form", { name: "Report controls" }) };
 }
 
@@ -28,11 +28,10 @@ test("two currencies retain exact split/Unclassified totals and accessible respo
   await expect(usdNet).toBeVisible();
   await expect(eurNet).toHaveText("-€2.00");
   await expect(eurNet).toBeVisible();
-  await expect(view.getByText("Currencies are shown separately; no currency conversion", { exact: true })).toBeVisible();
-  const mobile = (page.viewportSize()?.width ?? 0) < 1024;
-  const categories = mobile ? usd.getByRole("list", { name: "USD category cash flow" }) : usd.getByRole("table", { name: "USD category cash flow" });
+  await expect(view.getByText("Currencies are shown separately.", { exact: true })).toBeVisible();
+  const categories = usd.getByRole("list", { name: "USD category cash flow" });
   await expect(categories).toBeVisible();
-  const fallback = mobile ? categories.getByRole("listitem").filter({ hasText: "Unclassified" }) : categories.getByRole("row").filter({ hasText: "Unclassified" });
+  const fallback = categories.getByRole("listitem").filter({ hasText: "Unclassified" });
   await expect(fallback.getByText("$0.1501", { exact: true })).toBeVisible();
   await expect(categories.getByText("Inactive", { exact: true })).toBeVisible();
   await expect(categories.getByText("$0.05", { exact: true })).toBeVisible();
@@ -49,10 +48,10 @@ test("month draft applies explicitly, invalid month focuses its error and refres
   await expect(view.getByText("+$0.8001", { exact: true })).toBeVisible(); expect(reports.calls).toBe(count);
   await month.fill("2026-10"); expect(reports.calls).toBe(count);
   const apply = form.getByRole("button", { name: "Apply month", exact: true }); await apply.click();
-  await expect(view.getByRole("status")).toContainText("Applied month: 2026-10"); await expect(view.getByRole("status")).toContainText("Report loaded"); await expect(apply).toBeFocused();
+  await expect(view.getByRole("status")).toContainText("Applied month: 2026-10"); await expect(view.getByRole("status")).toContainText("Report ready"); await expect(apply).toBeFocused();
   await month.fill("2026-11");
   const refresh = form.getByRole("button", { name: "Refresh report", exact: true }); await refresh.click();
-  await expect(view.getByRole("status")).toContainText("Report loaded"); await expect(refresh).toBeFocused();
+  await expect(view.getByRole("status")).toContainText("Report ready"); await expect(refresh).toBeFocused();
   await expect(month).toHaveValue("2026-11"); expect(reports.months.at(-1) === "2026-10").toBe(true);
 });
 
@@ -62,7 +61,7 @@ test("empty, genuine zero and 409 are distinct, sanitized and explicitly recover
   await form.getByRole("button", { name: "Refresh report" }).click();
   await expect(view.getByText("No contributing transactions in this month.", { exact: true })).toBeVisible();
   reports.queue.push({ body: reportZero("2026-09") }); await form.getByRole("button", { name: "Refresh report" }).click();
-  await expect(view.locator("dd.report-net")).toHaveText("+$0.00");
+  await expect(view.locator("dd.report-net")).toHaveText("$0.00");
   await expect(view.getByText("No category allocations in this currency.", { exact: true })).toBeVisible();
   reports.queue.push({ status: 409, code: "report_state_conflict" }); await form.getByRole("button", { name: "Refresh report" }).click();
   const failure = view.getByRole("alert"); await expect(failure).toContainText("Stored transaction state requires correction.");
@@ -88,7 +87,7 @@ test("cooldown guards all actions, retains focus and waits for one explicit retr
   await page.getByRole("link", { name: "Reports", exact: true }).click();
   await expect(view.getByRole("button", { name: "Retry", exact: true })).toHaveAttribute("aria-disabled", "true"); expect(reports.calls).toBe(count);
   await page.clock.fastForward(2000); expect(reports.calls).toBe(count);
-  await view.getByRole("button", { name: "Retry", exact: true }).click(); await expect(view.getByRole("status")).toContainText("Report loaded");
+  await view.getByRole("button", { name: "Retry", exact: true }).click(); await expect(view.getByRole("status")).toContainText("Report ready");
   expect(reports.calls).toBe(count + 1); await expect(form.getByLabel("Month", { exact: true })).toHaveValue("2026-10");
 });
 
@@ -100,7 +99,7 @@ test("superseded and navigation-aborted gated report responses cannot publish st
   await expect(view.getByText("+$0.8001", { exact: true })).toHaveCount(0);
   await expect.poll(() => reports.calls).toBe(2);
   await form.getByLabel("Month", { exact: true }).fill("2026-11"); await form.getByRole("button", { name: "Apply month" }).click();
-  await expect(view.getByRole("status")).toContainText("Report loaded");
+  await expect(view.getByRole("status")).toContainText("Report ready");
   stale.open(); await expect.poll(() => reports.finished).toBe(3);
   await expect(view.getByRole("status")).toContainText("Applied month: 2026-11");
   const navigation = gate(); const obsolete = reportZero("2026-11");
@@ -108,8 +107,8 @@ test("superseded and navigation-aborted gated report responses cannot publish st
   await form.getByRole("button", { name: "Refresh report" }).click(); await expect(view.getByRole("status")).toContainText("Loading report"); await expect.poll(() => reports.calls).toBe(4);
   await page.getByRole("link", { name: "History", exact: true }).click(); navigation.open();
   await page.getByRole("link", { name: "Reports", exact: true }).click();
-  await expect(view.getByRole("status")).toContainText("Report loaded");
-  await expect(view.locator("dd.report-net").filter({ hasText: "+$0.00" })).toHaveCount(0);
+  await expect(view.getByRole("status")).toContainText("Report ready");
+  await expect(view.locator("dd.report-net").filter({ hasText: "$0.00" })).toHaveCount(0);
   await expect(view.getByText("+$0.8001", { exact: true })).toBeVisible();
 });
 
@@ -123,7 +122,7 @@ test("Reports navigation preserves a financial draft and scope loss removes priv
   await page.getByRole("link", { name: "Resume draft", exact: true }).click();
   const draft = page.getByRole("form", { name: "Manual transaction", exact: true });
   await expect(draft.getByLabel("Amount (required)", { exact: true })).toHaveValue("1.0000"); expect(financial.resources.writes.length).toBe(0);
-  await page.getByRole("link", { name: "Reports", exact: true }).click(); await expect(view.getByRole("status")).toContainText("Report loaded");
+  await page.getByRole("link", { name: "Reports", exact: true }).click(); await expect(view.getByRole("status")).toContainText("Report ready");
   reports.queue.push({ status: 404, code: "not_found" }); await view.getByRole("button", { name: "Refresh report", exact: true }).click();
   await expect(page.getByRole("main").getByRole("button", { name: "Sign out", exact: true })).toBeVisible();
   expect(await page.evaluate(() => {
@@ -139,7 +138,7 @@ test("long exact report values fit narrow and desktop widths without page overfl
   for (const width of [320, 360, 768, 1000, 1440]) {
     const finished = reports.finished;
     await page.setViewportSize({ width, height: 900 }); reports.queue.push({ body: large });
-    await form.getByRole("button", { name: "Refresh report" }).click(); await expect.poll(() => reports.finished).toBe(finished + 1); await expect(view.getByRole("status")).toContainText("Report loaded");
+    await form.getByRole("button", { name: "Refresh report" }).click(); await expect.poll(() => reports.finished).toBe(finished + 1); await expect(view.getByRole("status")).toContainText("Report ready");
     await expect(view.getByText("-$9,999,999,999,999,999,999,999,999,999,999,999.9999", { exact: true })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   }

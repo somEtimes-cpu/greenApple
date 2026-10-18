@@ -31,9 +31,10 @@ test.each(failures)("unknown create survives inspection, editing and Cancel-firs
   await mount(); change("Amount (required)", "1"); change("Category", id); change("Notes (optional)", "Submitted private text");
   control.request.mockRejectedValueOnce(failure); submit(); await screen.findByText(/Saving may have succeeded/); await act(async () => {});
   const original = workspace.state.draft; const submitted = workspace.state.save.submitted;
-  fireEvent.click(screen.getByRole("button", { name: "history" })); await screen.findByRole("button", { name: "Refresh history" }); await act(async () => {});
-  for (const label of ["Next page", "Previous page", "Next page", "Newest page", "Refresh history"]) { fireEvent.click(screen.getByRole("button", { name: label })); await act(async () => {}); }
-  fireEvent.click(screen.getByRole("button", { name: "detail" })); await screen.findByText(time);
+  fireEvent.click(screen.getByRole("button", { name: "history" })); await screen.findByRole("heading", { name: "History" }); await act(async () => {});
+  fireEvent.click(screen.getByRole("button", { name: "Load more" })); await act(async () => {});
+  await act(async () => { await workspace.loadHistory(); });
+  fireEvent.click(screen.getByRole("button", { name: "detail" })); await screen.findByText(/Oct 8, 2026, 12:00 AM UTC/);
   fireEvent.click(screen.getByRole("button", { name: "form" })); await screen.findByRole("form");
   expect(workspace.state.draft === original && workspace.state.save.tag === "uncertain" && writes() === 1).toBe(true);
   change("Notes (optional)", "Edited after attempt"); expect(workspace.state.save.submitted === submitted).toBe(true);

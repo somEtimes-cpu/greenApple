@@ -1,31 +1,36 @@
 "use client";
 import Link from "next/link";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useReadCooldown, useTransactionWorkspace } from "./workspace";
 import type { TransactionSummary } from "./contracts";
 import type { HistoryFilterDraft } from "./history-filters";
 import { TransactionHeading } from "./page-heading";
 import { paymentLabel } from "./references";
-import { Icon } from "../../components/icon";
+import { Button } from "../../components/ui/button";
+import { EmptyState } from "../../components/ui/empty-state";
+import { ListRow } from "../../components/ui/list-row";
+import { Tag } from "../../components/ui/tag";
+import { Sheet } from "../../components/ui/dialog";
+import { TransactionDetailView } from "./detail";
 import { Money } from "../../components/ui/money";
 
 const kinds = { purchase: "Purchase", income: "Income", refund: "Refund", reimbursement: "Reimbursement", transfer: "Transfer", adjustment: "Adjustment" };
-const businessDate = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
-function counterparty(row: TransactionSummary) { return (row.direction === "outflow" ? row.merchant_display_name : row.source_name) ?? "Not recorded"; }
-function DateLabel({ value }: { value: string }) { return <time dateTime={value}>{businessDate.format(new Date(`${value}T00:00:00Z`))}</time>; }
-function MerchantMark({ row }: { row: TransactionSummary }) {
-  const name = counterparty(row);
-  const tone = row.direction === "inflow" ? "sage" : (name.codePointAt(0) ?? 0) % 2 ? "lavender" : "blue";
-  return <span className={`merchant-mark merchant-mark-${tone}`} aria-hidden="true">{name.trim().slice(0, 1).toUpperCase() || "—"}</span>;
-}
-export function TransactionStatus({ status }: { status: TransactionSummary["status"] }) {
-  return <span className={`status-badge status-${status}`}>{status === "voided" ? "Voided" : "Confirmed"}</span>;
+const businessDate = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
+function counterparty(row: TransactionSummary) { return (row.direction === "outflow" ? row.merchant_display_name : row.source_name) ?? kinds[row.transaction_kind]; }
+function dayLabel(value: string, timezone: string) {
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+  const yesterday = new Date(`${today}T12:00:00Z`);
+  yesterday.setUTCDate(yesterday.getUTCDate() - 1);
+  return value === today ? "Today" : value === yesterday.toISOString().slice(0, 10) ? "Yesterday" : businessDate.format(new Date(`${value}T12:00:00Z`));
 }
 
 export function TransactionHistory() {
-  const { state, getSnapshot, loadHistory, nextHistory, previousHistory, updateHistoryFilterDraft, applyHistoryFilters, clearHistoryFilters, refreshCategories, refreshMethods } = useTransactionWorkspace();
+  const { state, getSnapshot, loadHistory, loadMoreHistory, updateHistoryFilterDraft, applyHistoryFilters, clearHistoryFilters, refreshCategories, refreshMethods, closeDetail } = useTransactionWorkspace();
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [selected, setSelected] = useState<{ id: string; ledgerId: string } | null>(null);
   const ledgerId = state.ledger?.id;
-  const cooling = useReadCooldown(state.history.tag === "failed" ? state.history.retryAt : 0);
+  const cooling = useReadCooldown(state.history.tag === "failed" ? state.history.retryAt : state.historyMore.tag === "failed" ? state.historyMore.retryAt : 0);
+
   const methodsCooling = useReadCooldown(state.refs.methods.tag === "failed" ? state.refs.methods.retryAt : 0);
   const categoriesCooling = useReadCooldown(state.refs.categories.tag === "failed" ? state.refs.categories.retryAt : 0);
   useEffect(() => { if (state.tag === "ready" && ledgerId && state.history.tag === "idle") void loadHistory(); }, [state.tag, state.history.tag, ledgerId, loadHistory]);
@@ -37,35 +42,40 @@ export function TransactionHistory() {
   const filtered = Object.values(filters).some((value) => value !== undefined);
   const categories = state.refs.categories.tag === "ready" ? state.refs.categories.data : [];
   const categoryLabel = (id: string) => state.historyCategoryLabels[id.toLowerCase()] ?? "Selected category unavailable";
-  const appliedDescription = [filters.date_from ? `From ${filters.date_from}` : "Any start date", filters.date_to ? `through ${filters.date_to}` : "any end date", filters.direction === "inflow" ? "Money in" : filters.direction === "outflow" ? "Money out" : "All directions", filters.category_id ? categoryLabel(filters.category_id) : "All categories"].join(" · ");
   const methods = new Map(state.refs.methods.tag === "ready" ? state.refs.methods.data.map((method) => [method.id.toLowerCase(), method]) : []);
   function payment(row: TransactionSummary) {
     if (row.payment_method_id === null) return "Not recorded";
     const method = methods.get(row.payment_method_id.toLowerCase());
     return method ? paymentLabel(method) : state.refs.methods.tag === "loading" ? "Loading payment method…" : "Payment method unavailable";
   }
-  return <section className="transaction-history" aria-labelledby="history-heading">
-    <div className="page-toolbar">
-      <TransactionHeading id="history-heading">Transactions</TransactionHeading>
-      <div className="page-actions">
-        <button className="button" type="button" aria-label="Refresh history" aria-disabled={cooling} onClick={() => { if (!cooling) void loadHistory(); }}><Icon name="refresh" />Refresh</button>
-      </div>
-    </div>
-    <form className="history-filters" aria-label="Filter transaction history" autoComplete="off" noValidate onSubmit={async (event) => {
+  const groups = new Map<string, TransactionSummary[]>();
+  if (history.tag === "ready") for (const row of history.data.transactions) {
+    const group = groups.get(row.occurred_on);
+    if (group) group.push(row);
+    else groups.set(row.occurred_on, [row]);
+  }
+  async function removeFilter(field: keyof HistoryFilterDraft) {
+    if (cooling) return;
+    updateHistoryFilterDraft({ date_from: filters.date_from ?? "", date_to: filters.date_to ?? "", direction: filters.direction ?? "", category_id: filters.category_id ?? "", [field]: "" });
+    await applyHistoryFilters();
+  }
+  function closePanel() { closeDetail(); setSelected(null); }
+  const filterForm = <form className="history-filters" aria-label="Filter transaction history" autoComplete="off" noValidate onSubmit={async (event) => {
       event.preventDefault();
       if (cooling) return;
-      if (!await applyHistoryFilters()) {
-        const currentErrors = getSnapshot().historyFilterErrors;
-        const first = (["date_from", "date_to", "direction", "category_id"] as const).find((field) => currentErrors[field]);
-        if (first) document.getElementById(`history-${first}`)?.focus();
-      }
+      const read = applyHistoryFilters();
+      const currentErrors = getSnapshot().historyFilterErrors;
+      const first = (["date_from", "date_to", "direction", "category_id"] as const).find((field) => currentErrors[field]);
+      if (first) document.getElementById(`history-${first}`)?.focus();
+      else setFiltersOpen(false);
+      await read;
     }}>
       <fieldset>
         <legend>Filter history</legend>
         <div className="history-filter-fields">
           {(["date_from", "date_to"] as const).map((field) => <div className="form-field" key={field}>
             <label htmlFor={`history-${field}`}>{field === "date_from" ? "From date" : "To date"}</label>
-            <input id={`history-${field}`} type="text" placeholder="YYYY-MM-DD" value={draft[field]} aria-invalid={!!errors[field]} aria-describedby={`history-date-help${errors[field] ? ` history-${field}-error` : ""}`} onChange={(event) => updateHistoryFilterDraft({ ...draft, [field]: event.target.value })} />
+            <input id={`history-${field}`} type="date" min="0001-01-01" max="9999-12-31" value={draft[field]} aria-invalid={!!errors[field]} aria-describedby={errors[field] ? `history-${field}-error` : undefined} onChange={(event) => updateHistoryFilterDraft({ ...draft, [field]: event.target.value })} />
             {errors[field] && <p className="field-help" id={`history-${field}-error`}>{errors[field]}</p>}
           </div>)}
           <div className="form-field">
@@ -77,7 +87,7 @@ export function TransactionHistory() {
           </div>
           <div className="form-field">
             <label htmlFor="history-category_id">Category</label>
-            <select id="history-category_id" value={draft.category_id} disabled={state.refs.categories.tag !== "ready"} aria-invalid={!!errors.category_id} aria-describedby={`history-category-help${errors.category_id ? " history-category_id-error" : ""}`} onChange={(event) => updateHistoryFilterDraft({ ...draft, category_id: event.target.value })}>
+            <select id="history-category_id" value={draft.category_id} disabled={state.refs.categories.tag !== "ready"} aria-invalid={!!errors.category_id} aria-describedby={errors.category_id ? "history-category_id-error" : undefined} onChange={(event) => updateHistoryFilterDraft({ ...draft, category_id: event.target.value })}>
               <option value="">All categories</option>
               {draft.category_id && !categories.some((category) => category.id.toLowerCase() === draft.category_id.toLowerCase()) && <option value={draft.category_id}>{categoryLabel(draft.category_id)}</option>}
               {categories.map((category) => <option key={category.id} value={category.id}>{categoryLabel(category.id)}</option>)}
@@ -86,40 +96,35 @@ export function TransactionHistory() {
           </div>
         </div>
       </fieldset>
-      <p className="field-help" id="history-date-help">Dates use YYYY-MM-DD and include both endpoints. Either date can be left blank.</p>
-      <p className="field-help" id="history-category-help">Category matches any recorded allocation; the full transaction amount is shown.</p>
       {state.refs.categories.tag !== "ready" && <p className="field-help" role="status">{state.refs.categories.tag === "loading" ? "Loading categories…" : <>Categories could not be loaded. Category selections are kept; date and direction filters remain available. <button className="text-button" type="button" disabled={categoriesCooling} onClick={refreshCategories}>Retry categories</button></>}</p>}
       {Object.keys(errors).length > 0 && <p role="alert">Review the filter fields. The applied filters and results have not changed.</p>}
       <div className="history-filter-actions"><button className="button-primary" type="submit" aria-disabled={cooling}>Apply filters</button><button type="button" aria-disabled={cooling} onClick={() => { if (!cooling) void clearHistoryFilters(); }}>Clear filters</button></div>
-    </form>
-    <p className="field-help history-result-status" role="status" aria-atomic="true">Applied: {appliedDescription}. {history.tag === "ready" ? `${history.data.transactions.length} ${filtered ? "matching " : ""}transaction${history.data.transactions.length === 1 ? "" : "s"} on page ${state.historyPage + 1}.` : history.tag === "failed" ? "History could not be loaded." : "Loading transactions…"}</p>
+    </form>;
+  return <section className="transaction-history" aria-labelledby="history-heading">
+    <div className="page-toolbar"><TransactionHeading id="history-heading">History</TransactionHeading><Button className="mobile-filter-trigger" onClick={() => setFiltersOpen(true)}>Filter</Button></div>
+    <div className="history-filter-bar">{!filtersOpen && filterForm}</div>
+    {filtersOpen && <Sheet open title="Filter history" onClose={() => setFiltersOpen(false)}>{filterForm}</Sheet>}
+    {filtered && <ul className="filter-chips" aria-label="Applied filters">{(Object.keys(filters) as (keyof HistoryFilterDraft)[]).map((field) => {
+      const value = filters[field];
+      const label = field === "category_id" ? categoryLabel(value!) : field === "direction" ? value === "inflow" ? "Money in" : "Money out" : `${field === "date_from" ? "From" : "To"} ${value}`;
+      return <li key={field}><Button variant="quiet" aria-label={`Remove ${label} filter`} aria-disabled={cooling} onClick={() => { void removeFilter(field); }}>{label}<span aria-hidden="true"> ×</span></Button></li>;
+    })}</ul>}
+    <p className="field-help history-result-status" role="status" aria-atomic="true">{history.tag === "ready" ? `${history.data.transactions.length} ${filtered ? "matching " : ""}transaction${history.data.transactions.length === 1 ? "" : "s"}.${state.historyMore.tag === "loading" ? " Loading more…" : ""}` : history.tag === "failed" ? "History could not be loaded." : "Loading transactions…"}</p>
     {(history.tag === "loading" || history.tag === "idle") && <p className="empty-state">Loading transactions…</p>}
-    {history.tag === "failed" && <div role="alert"><p>{history.error}</p>{cooling && <p>Wait briefly before retrying this read.</p>}<button type="button" disabled={cooling} onClick={() => { void loadHistory(); }}>Start over at newest</button></div>}
+    {history.tag === "failed" && <div role="alert"><p>{history.error}</p>{cooling && <p>Wait briefly before retrying this read.</p>}<Button disabled={cooling} onClick={() => { void loadHistory(); }}>Start over at newest</Button></div>}
     {history.tag === "ready" && <>
-      {history.data.transactions.length === 0 ? <p className="empty-state">{filtered ? "No transactions match these filters." : "No transactions recorded."}</p> : <>
-        <div className="history-mobile"><ul>{history.data.transactions.map((row) => <li key={row.id}>
-          <div className="history-card-heading"><MerchantMark row={row} /><div><Link href={`/transactions/${row.id}`}>{counterparty(row)}</Link><p><DateLabel value={row.occurred_on} /></p></div><TransactionStatus status={row.status} /></div>
-          <p><Money amount={row.amount} currency={row.currency} direction={row.transaction_kind === "transfer" ? "neutral" : row.direction} /></p>
-          <div className="history-card-meta"><p>{row.direction === "outflow" ? "Money out" : "Money in"} · {kinds[row.transaction_kind]}</p><p>{payment(row)}</p></div>
-        </li>)}</ul></div>
-        <div className="history-desktop"><table><caption className="sr-only">Transaction history</caption>
-          <colgroup><col className="date-column" /><col className="merchant-column" /><col className="amount-column" /><col /><col /><col className="payment-column" /><col /></colgroup>
-          <thead><tr><th scope="col">Date</th><th scope="col">Merchant / Source</th><th scope="col" className="money">Amount</th><th scope="col">Direction</th><th scope="col">Kind</th><th scope="col">Payment</th><th scope="col">Status</th></tr></thead>
-          <tbody>{history.data.transactions.map((row) => <tr key={row.id}>
-            <td><Link className="date-link" href={`/transactions/${row.id}`}><DateLabel value={row.occurred_on} /></Link></td>
-            <td><span className="merchant-cell"><MerchantMark row={row} /><span>{counterparty(row)}</span></span></td>
-            <td><Money amount={row.amount} currency={row.currency} direction={row.transaction_kind === "transfer" ? "neutral" : row.direction} /></td>
-            <td>{row.direction === "outflow" ? "Money out" : "Money in"}</td><td>{kinds[row.transaction_kind]}</td><td>{payment(row)}</td><td><TransactionStatus status={row.status} /></td>
-          </tr>)}</tbody>
-        </table></div>
-      </>}
-      <div className="history-footer"><nav aria-label="History pages">
-        <button type="button" aria-label="Newest page" disabled={state.historyPage === 0} onClick={() => { void loadHistory(); }}>Newest</button>
-        <button type="button" aria-label="Previous page" disabled={state.historyPage === 0} onClick={() => { void previousHistory(); }}>Previous</button>
-        <button type="button" aria-label="Next page" disabled={!history.data.next_cursor} onClick={() => { void nextHistory(); }}>Next</button>
-        <span className="page-number">Page {state.historyPage + 1}</span>
-      </nav><details className="history-help"><summary>About this history</summary><p>Pages can change when transactions are added or edited. Refresh to return to the newest page. Payment method names are current labels, not historical snapshots.</p></details></div>
+      {history.data.transactions.length === 0 ? <EmptyState action={filtered ? <Button variant="quiet" aria-label="Show all transactions" aria-disabled={cooling} onClick={() => { if (!cooling) void clearHistoryFilters(); }}>Clear filters</Button> : !state.readOnly ? <Link className="ui-button ui-button-primary" href="/transactions/new">New transaction</Link> : null}>{filtered ? "No transactions match these filters." : "No transactions yet"}</EmptyState> : <div className="history-days">{Array.from(groups, ([day, rows]) => <section className="history-day" key={day} aria-label={dayLabel(day, state.ledger!.timezone)}>
+        <h2><time dateTime={day}>{dayLabel(day, state.ledger!.timezone)}</time></h2>
+        <ul>{rows.map((row) => <li key={row.id}><ListRow title={<Link href={`/transactions/${row.id}`} onClick={(event) => {
+          if (event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey && window.matchMedia("(min-width: 1024px)").matches) {
+            event.preventDefault(); setSelected({ id: row.id, ledgerId: state.ledger!.id });
+          }
+        }}>{counterparty(row)}</Link>} meta={<><span>{filters.category_id ? `${categoryLabel(filters.category_id)} · ` : ""}{payment(row)}</span><span className="transaction-tags">{row.transaction_kind !== "purchase" && <Tag>{kinds[row.transaction_kind]}</Tag>}{row.status !== "confirmed" && <Tag>Voided</Tag>}</span></>} trailing={<Money amount={row.amount} currency={row.currency} direction={row.transaction_kind === "transfer" ? "neutral" : row.direction} />} /></li>)}</ul>
+      </section>)}</div>}
+      {state.historyMore.tag === "failed" && <div role="alert"><p>{state.historyMore.error}</p>{cooling && <p>Wait briefly before loading more.</p>}</div>}
+      {(history.data.next_cursor || state.historyPage > 0) && <div className="history-footer"><Button aria-busy={state.historyMore.tag === "loading"} aria-disabled={!history.data.next_cursor || state.historyMore.tag === "loading" || cooling} onClick={() => { void loadMoreHistory(); }}>Load more</Button></div>}
     </>}
     {state.refs.methods.tag === "failed" && <p className="field-help">Payment methods could not be loaded. <button className="text-button" type="button" disabled={methodsCooling} onClick={refreshMethods}>Retry payment methods</button></p>}
+    {selected && selected.ledgerId === ledgerId && <Sheet open title="Transaction detail" onClose={closePanel} fallbackFocus={document.getElementById("history-heading")}><TransactionDetailView transactionId={selected.id} onBack={closePanel} /></Sheet>}
   </section>;
 }

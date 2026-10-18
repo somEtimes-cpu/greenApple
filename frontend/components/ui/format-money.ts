@@ -1,5 +1,5 @@
 /** Format exact Decimal text without converting its magnitude to a JS number. */
-export function formatMoney(amount: string, currency: string, locale = "en-US"): string {
+export function formatMoney(amount: string, currency: string, locale = "en-US", signed = false): string {
   const match = /^(-?)(\d+)(?:\.(\d+))?$/.exec(amount);
   if (!match || !/^[A-Z]{3}$/.test(currency)) throw new RangeError("Invalid money display value");
 
@@ -12,6 +12,7 @@ export function formatMoney(amount: string, currency: string, locale = "en-US"):
   const localizedFraction = fraction.replace(/\d/g, (digit) => digits.format(BigInt(digit)));
   const number = integer + (fraction ? decimal + localizedFraction : "");
   // A signed template also preserves the sign of negative values smaller than one.
-  const template = new Intl.NumberFormat(locale, { style: "currency", currency, minimumFractionDigits: 0, maximumFractionDigits: 0 });
-  return template.formatToParts(match[1] ? BigInt(-1) : BigInt(1)).map((part) => part.type === "integer" ? number : part.value).join("");
+  const zero = !/[1-9]/.test(amount);
+  const template = new Intl.NumberFormat(locale, { style: "currency", currency, minimumFractionDigits: 0, maximumFractionDigits: 0, signDisplay: signed && !zero ? "always" : "auto" });
+  return template.formatToParts(match[1] && !zero ? BigInt(-1) : BigInt(1)).map((part) => part.type === "integer" ? number : part.value).join("");
 }

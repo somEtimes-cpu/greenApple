@@ -25,13 +25,14 @@ type SaveState = { tag: "editing" | "submitting" | "succeeded" | "rejected" | "u
 export type WorkspaceState = {
   tag: "neutral" | "locked" | "ready"; memberships: Ledger[]; ledger: Ledger | null;
   refs: ReferenceState; history: Resource<TransactionList>; detail: Resource<TransactionDetail>;
+  historyMore: { tag: "idle" | "loading" } | { tag: "failed"; error: string; retryAt: number };
   draft: Draft | null; save: SaveState; readOnly: boolean; historyPage: number;
   historyFilterDraft: HistoryFilterDraft; historyFilters: HistoryFilters; historyFilterErrors: HistoryFilterErrors;
   historyCategoryLabels: Record<string, string>;
   voidAttempt: { tag: "idle" | "submitting" | "rejected" | "uncertain"; transactionId?: string; error?: string };
 };
 function empty(tag: WorkspaceState["tag"] = "neutral"): WorkspaceState {
-  return { tag, memberships: [], ledger: null, refs: { categories: { tag: "loading" }, methods: { tag: "loading" } }, history: { tag: "idle" }, detail: { tag: "idle" }, draft: null, save: { tag: "editing" }, readOnly: true, historyPage: 0, historyFilterDraft: { date_from: "", date_to: "", direction: "", category_id: "" }, historyFilters: Object.freeze({}), historyFilterErrors: {}, historyCategoryLabels: {}, voidAttempt: { tag: "idle" } };
+  return { tag, memberships: [], ledger: null, refs: { categories: { tag: "loading" }, methods: { tag: "loading" } }, history: { tag: "idle" }, historyMore: { tag: "idle" }, detail: { tag: "idle" }, draft: null, save: { tag: "editing" }, readOnly: true, historyPage: 0, historyFilterDraft: { date_from: "", date_to: "", direction: "", category_id: "" }, historyFilters: Object.freeze({}), historyFilterErrors: {}, historyCategoryLabels: {}, voidAttempt: { tag: "idle" } };
 }
 const serverState = empty();
 type Channel = "categories" | "methods" | "history" | "detail" | "save" | "void";
@@ -72,7 +73,7 @@ function createWorkspace(auth: Pick<ReturnType<typeof useAuth>, "getSnapshot" | 
   }
   function resetHistory() {
     operations.get("history")?.controller.abort(); operations.delete("history");
-    pageStarts = [undefined]; data.historyPage = 0; data.history = { tag: "idle" };
+    pageStarts = [undefined]; data.historyPage = 0; data.history = { tag: "idle" }; data.historyMore = { tag: "idle" };
   }
   function purge() {
     active = false; user = null; invalidate(); draftRevision += 1;
@@ -214,23 +215,35 @@ function createWorkspace(auth: Pick<ReturnType<typeof useAuth>, "getSnapshot" | 
       resetHistory(); data.detail = { tag: "idle" }; publish();
     }
   }
-  async function readHistory(starts: (string | undefined)[], filters = data.historyFilters) {
-    if (data.history.tag === "failed" && Date.now() < data.history.retryAt) return;
+  function historyCooling() {
+    return (data.history.tag === "failed" && Date.now() < data.history.retryAt) ||
+      (data.historyMore.tag === "failed" && Date.now() < data.historyMore.retryAt);
+  }
+  async function readHistory(starts: (string | undefined)[], filters = data.historyFilters, append = false) {
+    if (historyCooling()) return;
+    if (append && data.historyMore.tag === "loading") return;
     const owner = begin("history"); if (!owner) return;
-    data.history = { tag: "loading" }; publish();
+    const prior = append && data.history.tag === "ready" ? data.history.data.transactions : [];
+    data.historyMore = { tag: append ? "loading" : "idle" };
+    if (!append) data.history = { tag: "loading" };
+    publish();
     try {
       const result = await listTransactions(auth.request, owner.ledgerId, owner.controller.signal, starts.at(-1), filters);
       if (!current(owner, "history") || filters !== data.historyFilters) return;
       pageStarts = starts; data.historyPage = starts.length - 1;
-      data.history = { tag: "ready", data: result };
+      const incoming = new Set(result.transactions.map((row) => row.id));
+      data.history = { tag: "ready", data: { ...result, transactions: [...prior.filter((row) => !incoming.has(row.id)), ...result.transactions] } };
+      data.historyMore = { tag: "idle" };
     } catch (error) {
       if (!current(owner, "history") || filters !== data.historyFilters || resourceFailure(error, true)) return;
-      data.history = { tag: "failed", error: transactionError(error), retryAt: retryAt(error) };
+      const failure = { tag: "failed" as const, error: transactionError(error), retryAt: retryAt(error) };
+      if (append) data.historyMore = failure;
+      else data.history = failure;
     }
     publish();
   }
   function loadHistory(cursor?: string) {
-    if (!authorized() || (data.history.tag === "failed" && Date.now() < data.history.retryAt)) return Promise.resolve();
+    if (!authorized() || historyCooling()) return Promise.resolve();
     resetHistory(); return readHistory([cursor]);
   }
   function updateHistoryFilterDraft(draft: HistoryFilterDraft) {
@@ -238,14 +251,14 @@ function createWorkspace(auth: Pick<ReturnType<typeof useAuth>, "getSnapshot" | 
     data.historyFilterDraft = { ...draft }; data.historyFilterErrors = {}; publish();
   }
   async function applyHistoryFilters(): Promise<boolean> {
-    if (!authorized() || (data.history.tag === "failed" && Date.now() < data.history.retryAt)) return false;
+    if (!authorized() || historyCooling()) return false;
     const result = validateHistoryFilters(data.historyFilterDraft);
     if (result.tag === "invalid") { data.historyFilterErrors = result.errors; publish(); return false; }
     data.historyFilters = result.filters; data.historyFilterErrors = {};
     resetHistory(); await readHistory([undefined]); return true;
   }
   async function clearHistoryFilters(): Promise<void> {
-    if (!authorized() || (data.history.tag === "failed" && Date.now() < data.history.retryAt)) return;
+    if (!authorized() || historyCooling()) return;
     const cleared = empty();
     data.historyFilterDraft = cleared.historyFilterDraft; data.historyFilters = cleared.historyFilters; data.historyFilterErrors = {};
     resetHistory(); await readHistory([undefined]);
@@ -253,8 +266,17 @@ function createWorkspace(auth: Pick<ReturnType<typeof useAuth>, "getSnapshot" | 
   function nextHistory() {
     if (data.history.tag === "ready" && data.history.data.next_cursor) return readHistory([...pageStarts, data.history.data.next_cursor]);
   }
+  function loadMoreHistory() {
+    if (data.history.tag === "ready" && data.history.data.next_cursor) return readHistory([...pageStarts, data.history.data.next_cursor], data.historyFilters, true);
+  }
   function previousHistory() {
     if (data.history.tag === "ready" && pageStarts.length > 1) return readHistory(pageStarts.slice(0, -1));
+  }
+  function closeDetail() {
+    navigationRevision += 1;
+    for (const channel of ["detail", "void"] as const) { operations.get(channel)?.controller.abort(); operations.delete(channel); }
+    if (data.voidAttempt.tag === "submitting") data.voidAttempt = { ...data.voidAttempt, tag: "uncertain" };
+    data.detail = { tag: "idle" }; publish();
   }
   async function loadDetail(id: string) {
     if (data.detail.tag === "failed" && Date.now() < data.detail.retryAt) return;
@@ -280,8 +302,9 @@ function createWorkspace(auth: Pick<ReturnType<typeof useAuth>, "getSnapshot" | 
     data.voidAttempt = { tag: "submitting", transactionId: id }; publish();
     try {
       const result = await voidTransaction(auth.request, owner.ledgerId, id, owner.controller.signal);
-      if (!current(owner, "void") || intent !== navigationRevision || data.detail.tag !== "ready" || data.detail.data.id !== id) return;
-      data.detail = { tag: "ready", data: result }; data.voidAttempt = { tag: "idle" };
+      if (!current(owner, "void") || intent !== navigationRevision) return;
+      if (data.detail.tag === "ready" && data.detail.data.id === id) data.detail = { tag: "ready", data: result };
+      data.voidAttempt = { tag: "idle" };
       resetHistory();
     } catch (error) {
       if (!current(owner, "void") || intent !== navigationRevision) return;
@@ -342,7 +365,7 @@ function createWorkspace(auth: Pick<ReturnType<typeof useAuth>, "getSnapshot" | 
       window.addEventListener("beforeunload", warn);
       return () => { window.removeEventListener("beforeunload", warn); off(); purge(); alive = false; };
     },
-    actions: { selectLedger, beginCreate, beginEdit, updateDraft, discardDraft, setNavigation, saveDraft, loadHistory, nextHistory, previousHistory, updateHistoryFilterDraft, applyHistoryFilters, clearHistoryFilters, loadDetail, voidDetail, refreshCategories, refreshMethods,
+    actions: { selectLedger, beginCreate, beginEdit, updateDraft, discardDraft, setNavigation, saveDraft, loadHistory, loadMoreHistory, nextHistory, previousHistory, updateHistoryFilterDraft, applyHistoryFilters, clearHistoryFilters, loadDetail, closeDetail, voidDetail, refreshCategories, refreshMethods,
       signOut: async () => { purge(); await auth.signOut(); },
     },
   };

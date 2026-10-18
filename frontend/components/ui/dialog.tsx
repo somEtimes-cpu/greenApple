@@ -3,8 +3,8 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { Button } from "./button";
 
-export function Dialog({ open, title, children, onClose, presentation = "dialog" }: {
-  open: boolean; title: string; children: ReactNode; onClose: () => void; presentation?: "dialog" | "sheet";
+export function Dialog({ open, title, children, onClose, fallbackFocus, presentation = "dialog" }: {
+  open: boolean; title: string; children: ReactNode; onClose: () => void; fallbackFocus?: HTMLElement | null; presentation?: "dialog" | "sheet";
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
@@ -15,8 +15,8 @@ export function Dialog({ open, title, children, onClose, presentation = "dialog"
     const origin = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     dialog.showModal();
     closeButton.current?.focus();
-    return () => { if (dialog.open) dialog.close(); if (origin?.isConnected) origin.focus(); };
-  }, [open]);
+    return () => { if (dialog.open) dialog.close(); (origin?.isConnected ? origin : fallbackFocus)?.focus(); };
+  }, [open, fallbackFocus]);
   return <dialog ref={ref} className={`ui-dialog ui-${presentation}`} aria-labelledby={titleId} onCancel={(event) => { event.preventDefault(); onClose(); }}>
     <div className="ui-dialog-heading"><h2 id={titleId}>{title}</h2><Button ref={closeButton} variant="quiet" aria-label="Close dialog" onClick={onClose}>Close</Button></div>
     {children}

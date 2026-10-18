@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { useLayoutEffect } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { MonthlyReportProvider, useMonthlyReport } from "../../features/reports/provider";
-import { MonthlyReportView } from "../../features/reports/monthly-report";
+import { categoryBarValue, MonthlyReportView } from "../../features/reports/monthly-report";
 import { TransactionWorkspaceProvider } from "../../features/transactions/workspace";
 import { ApiFailure, type ApiRequest } from "../../lib/api";
 import { config } from "../../proxy";
@@ -40,19 +40,19 @@ test("reports inherit the existing nonce CSP route boundary", () => {
 test("report renders separate currencies, exact split totals and current inactive/Unclassified labels accessibly", async () => {
   mount(); await act(async () => {});
   expect(screen.getByRole("heading", { name: "Monthly cash flow" })).toBeTruthy();
-  expect(screen.getByText("Currencies are shown separately; no currency conversion")).toBeTruthy();
+  expect(screen.getByText("Currencies are shown separately.")).toBeTruthy();
   const usd = screen.getByRole("region", { name: "USD cash flow" });
   const eur = screen.getByRole("region", { name: "EUR cash flow" });
-  expect(within(usd).getByRole("table", { name: "USD category cash flow" })).toBeTruthy();
-  expect(within(eur).getByRole("table", { name: "EUR category cash flow" })).toBeTruthy();
+  expect(within(usd).getByRole("list", { name: "USD category cash flow" })).toBeTruthy();
+  expect(within(eur).getByRole("list", { name: "EUR category cash flow" })).toBeTruthy();
   expect(within(usd).getByText("+$0.8001")).toBeTruthy();
   expect(within(usd).getAllByText("$0.1501").length).toBeGreaterThan(0);
   expect(within(usd).getAllByText("Unclassified").length).toBeGreaterThan(0);
   expect(within(usd).getAllByText("Inactive").length).toBeGreaterThan(0);
   expect(within(usd).getAllByText("Renamed shared category").length).toBeGreaterThan(0);
-  expect(screen.getByText(/current category labels/i)).toBeTruthy();
+  expect(screen.queryByText(/current category labels/i)).toBeNull();
   expect(screen.getByRole("status").textContent).toContain("Applied month: 2026-09");
-  expect(within(usd).getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual(["Category", "Inflows", "Outflows", "Net cash flow"]);
+  expect(within(usd.querySelector(".report-summary")! as HTMLElement).getAllByRole("term").map((cell) => cell.textContent)).toEqual(["In", "Out", "Net"]);
 });
 
 test("invalid month focuses its described error and preserves applied totals without another request", async () => {
@@ -93,14 +93,14 @@ test("empty month differs from zero transactions and fixed state conflict allows
   control.request.mockImplementationOnce(async (options: ApiRequest<unknown>) => options.schema.parse(reportZero("2026-09")));
   fireEvent.click(screen.getByRole("button", { name: "Refresh report" })); await act(async () => {});
   expect(screen.queryByText("No contributing transactions in this month.")).toBeNull();
-  expect(screen.getByText("+$0.00", { selector: "dd.report-net .money" })).toBeTruthy();
+  expect(screen.getByText("$0.00", { selector: "dd.report-net .money" })).toBeTruthy();
   expect(screen.getByText("No category allocations in this currency.")).toBeTruthy();
   control.request.mockRejectedValueOnce(Object.assign(new ApiFailure("http", 409, "report_state_conflict"), { message: "Private backend copy" }));
   fireEvent.click(screen.getByRole("button", { name: "Refresh report" })); await act(async () => {});
   const error = screen.getByRole("alert");
   expect(error.textContent).toContain("Stored transaction state requires correction.");
   expect(document.body.textContent).not.toContain("Private backend copy");
-  expect(screen.queryByText("+$0.00", { selector: "dd.report-net .money" })).toBeNull();
+  expect(screen.queryByText("$0.00", { selector: "dd.report-net .money" })).toBeNull();
   control.request.mockImplementationOnce(async (options: ApiRequest<unknown>) => options.schema.parse(reportGold("2026-09")));
   fireEvent.click(within(error).getByRole("button", { name: "Retry" })); await act(async () => {});
   expect(screen.getByText("+$0.8001")).toBeTruthy();
@@ -115,4 +115,13 @@ test("view preserves signed 34-digit strings and escapes category text", async (
   expect(screen.getByText("-$9,999,999,999,999,999,999,999,999,999,999,999.9999")).toBeTruthy();
   expect(screen.getAllByText("<img src=x onerror=alert(1)>").length).toBeGreaterThan(0);
   expect(document.querySelector("img")).toBeNull();
+});
+
+
+test("bar scaling is bounded and exact for zero, tiny and 34-digit aggregates", () => {
+  expect(categoryBarValue("0.0000", BigInt(0))).toBe(0);
+  expect(categoryBarValue("0.0001", BigInt(2))).toBe(5000);
+  const maximum = BigInt("99999999999999999999999999999999999999");
+  expect(categoryBarValue("9999999999999999999999999999999999.9999", maximum)).toBe(10000);
+  expect(categoryBarValue("0.0001", maximum)).toBe(0);
 });

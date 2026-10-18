@@ -4,10 +4,11 @@ import Link from "next/link";
 import { useRef, type ReactNode } from "react";
 import { Tag } from "./tag";
 
-export function TopBar({ ledgerName, readOnly, accountAction }: { ledgerName?: string; readOnly?: boolean; accountAction: ReactNode }) {
+export function TopBar({ ledgerName, readOnly, accountAction, action }: { ledgerName?: string; readOnly?: boolean; accountAction: ReactNode; action?: ReactNode }) {
   const menu = useRef<HTMLDetailsElement>(null);
   return <header className="top-bar">
     <div className="top-bar-title"><span>{ledgerName ?? "Choose ledger"}</span>{readOnly && ledgerName && <Tag>Read-only</Tag>}</div>
+    {action}
     <details ref={menu} className="account-menu" onBlur={(event) => {
       if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
     }} onKeyDown={(event) => {

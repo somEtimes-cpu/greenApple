@@ -109,11 +109,11 @@ test("reference absence, required summary focus, zero, edit and clear confirmati
   await mount(); expect(screen.getAllByText("No reference set").length).toBeGreaterThan(0);
   fireEvent.submit(screen.getByRole("form", { name: "Reference editor" })); await flush();
   expect(document.activeElement).toBe(screen.getByRole("alert", { name: "Review reference" })); expect(writes()).toHaveLength(0);
-  fireEvent.change(screen.getByLabelText("Reference amount"), { target: { value: "0" } });
+  fireEvent.change(screen.getByLabelText("Amount"), { target: { value: "0" } });
   fireEvent.submit(screen.getByRole("form", { name: "Reference editor" })); await flush();
   expect(screen.getByText("$0.00")).toBeTruthy(); expect(screen.queryByText("No reference set")).toBeNull();
-  fireEvent.change(screen.getByLabelText("Reference amount"), { target: { value: "999999999999999.9999" } });
-  fireEvent.change(screen.getByLabelText("Note (optional)"), { target: { value: "<script>fictional</script>" } });
+  fireEvent.change(screen.getByLabelText("Amount"), { target: { value: "999999999999999.9999" } });
+  fireEvent.change(screen.getByLabelText("Notes"), { target: { value: "<script>fictional</script>" } });
   fireEvent.submit(screen.getByRole("form", { name: "Reference editor" })); await flush();
   expect(screen.getByText("$999,999,999,999,999.9999")).toBeTruthy(); expect(document.querySelector("script")).toBeNull();
   const clear = screen.getByRole("button", { name: "Clear reference" }); clear.focus(); fireEvent.click(clear); await flush();
@@ -125,7 +125,7 @@ test("reference absence, required summary focus, zero, edit and clear confirmati
   expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1 }));
 });
 test("dirty selection Keep/Discard preserves the applied pair until explicit consent", async () => {
-  await mount(); fireEvent.change(screen.getByLabelText("Reference amount"), { target: { value: "4" } });
+  await mount(); fireEvent.change(screen.getByLabelText("Amount"), { target: { value: "4" } });
   const before = target.getSnapshot().draft;
   fireEvent.change(screen.getByLabelText("Month"), { target: { value: "2026-10" } });
   fireEvent.submit(screen.getByRole("form", { name: "Target selection" })); await flush();
@@ -136,15 +136,15 @@ test("dirty selection Keep/Discard preserves the applied pair until explicit con
 });
 test("uncertain writes render readback separately and require reviewed identity before a new save", async () => {
   await mount(); outcomes.push(new Error("synthetic transport loss"));
-  fireEvent.change(screen.getByLabelText("Reference amount"), { target: { value: "1" } });
+  fireEvent.change(screen.getByLabelText("Amount"), { target: { value: "1" } });
   fireEvent.submit(screen.getByRole("form", { name: "Reference editor" })); await flush();
-  expect(target.getSnapshot().mutation.tag).toBe("uncertain"); expect((screen.getByLabelText("Reference amount") as HTMLInputElement).disabled).toBe(true);
+  expect(target.getSnapshot().mutation.tag).toBe("uncertain"); expect((screen.getByLabelText("Amount") as HTMLInputElement).disabled).toBe(true);
   expect((screen.getByRole("button", { name: "Review and resume target draft" }) as HTMLButtonElement).disabled).toBe(true);
   stored = record; fireEvent.click(screen.getByRole("button", { name: "Check saved reference" })); await flush();
   expect(screen.getByRole("region", { name: "Saved reference" }).textContent).toContain("$0.00"); expect(writes()).toHaveLength(1);
   fireEvent.click(screen.getByRole("button", { name: "Review and resume target draft" })); await flush();
   fireEvent.click(screen.getByRole("button", { name: "Use reviewed reference" })); await flush();
-  expect(writes()).toHaveLength(1); expect((screen.getByLabelText("Reference amount") as HTMLInputElement).value).toBe("1");
+  expect(writes()).toHaveLength(1); expect((screen.getByLabelText("Amount") as HTMLInputElement).value).toBe("1");
   fireEvent.submit(screen.getByRole("form", { name: "Reference editor" })); await flush();
   expect(writes()).toHaveLength(2); expect(writes()[1][1]?.method).toBe("PATCH");
 });
@@ -157,13 +157,13 @@ test("viewer can read a genuine zero and cannot render or dispatch mutation cont
 test("an absent readback offers no clear action and reviewed editing becomes an explicit create", async () => {
   stored = record; await mount();
   outcomes.push(new Error("Synthetic lost acknowledgement"));
-  fireEvent.change(screen.getByLabelText("Reference amount"), { target: { value: "1" } });
+  fireEvent.change(screen.getByLabelText("Amount"), { target: { value: "1" } });
   fireEvent.submit(screen.getByRole("form", { name: "Reference editor" })); await flush();
   stored = null; fireEvent.click(screen.getByRole("button", { name: "Check saved reference" })); await flush();
   expect(screen.queryByRole("button", { name: "Clear reference" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Review and resume target draft" })); await flush();
   fireEvent.click(screen.getByRole("button", { name: "Use reviewed reference" })); await flush();
-  expect(screen.getByRole("button", { name: "Set reference" })).toBeTruthy(); expect(writes()).toHaveLength(1);
+  expect(screen.getByRole("button", { name: "Set target" })).toBeTruthy(); expect(writes()).toHaveLength(1);
 });
 test("target navigation preserves the actual financial draft and target draft across same-scope routes", async () => {
   navigation.pathname = "/transactions/new"; const root = await mount();
@@ -171,7 +171,7 @@ test("target navigation preserves the actual financial draft and target draft ac
   expect(screen.getAllByRole("link", { name: "Targets" }).map((link) => link.getAttribute("href"))).toEqual(["/targets", "/targets"]);
   act(() => { navigation.pathname = "/targets"; root.rerender(tree()); }); await flush();
   expect(workspace.getSnapshot().draft).toBe(financial);
-  fireEvent.change(screen.getByLabelText("Note (optional)"), { target: { value: "Synthetic retained target" } }); const draft = target.getSnapshot().draft;
+  fireEvent.change(screen.getByLabelText("Notes"), { target: { value: "Synthetic retained target" } }); const draft = target.getSnapshot().draft;
   act(() => { navigation.pathname = "/transactions/new"; root.rerender(tree()); }); await flush();
   expect(target.getSnapshot().resource.tag).toBe("idle"); expect(target.getSnapshot().draft).toBe(draft);
   act(() => { navigation.pathname = "/targets"; root.rerender(tree()); }); await flush();

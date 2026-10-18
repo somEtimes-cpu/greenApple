@@ -156,3 +156,72 @@ test.each([false, true])("late void success/error cannot replace a different rou
   await act(async () => { if (failed) pending.reject(new ApiFailure("unavailable")); else pending.resolve({ ...detail, status: "voided" }); await attempt; });
   expect(workspace.state.draft === draft && workspace.state.detail.tag === "ready" && workspace.state.voidAttempt.tag === "uncertain").toBe(true);
 });
+
+test.each([false, true])("closing a panel suppresses its pending void outcome without blocking another transaction (%s)", async (failed) => {
+  mount(); await ready();
+  await act(async () => { await workspace.loadDetail(id); });
+  const pending = gate<unknown>(); control.request.mockReturnValueOnce(pending.promise);
+  let attempt!: Promise<void>;
+  act(() => { attempt = workspace.voidDetail(id); workspace.closeDetail(); });
+  control.request.mockResolvedValueOnce({ ...detail, id: other });
+  await act(async () => { await workspace.loadDetail(other); });
+  await act(async () => { if (failed) pending.reject(new ApiFailure("http", 401, "invalid_token")); else pending.resolve({ ...detail, status: "voided" }); await attempt; });
+  expect(workspace.state.tag).toBe("ready");
+  expect(workspace.state.detail).toMatchObject({ tag: "ready", data: { id: other, status: "confirmed" } });
+  expect(workspace.state.voidAttempt).toMatchObject({ tag: "uncertain", transactionId: id });
+  control.request.mockResolvedValueOnce({ ...detail, id: other, status: "voided" });
+  await act(async () => { await workspace.voidDetail(other); });
+  expect(workspace.state.detail).toMatchObject({ tag: "ready", data: { id: other, status: "voided" } });
+});
+
+test("closed panel ignores late detail denial while keeping the history and draft", async () => {
+  mount(); await ready(); fill(); const draft = workspace.state.draft;
+  const pending = gate<unknown>(); control.request.mockReturnValueOnce(pending.promise);
+  let read!: Promise<void>;
+  act(() => { read = workspace.loadDetail(id); workspace.closeDetail(); });
+  await act(async () => { pending.reject(new ApiFailure("http", 401, "invalid_token")); await read; });
+  expect(workspace.state.tag).toBe("ready");
+  expect(workspace.state.detail.tag).toBe("idle");
+  expect(workspace.state.draft).toBe(draft);
+});
+
+test("appending history deduplicates page overlap and cannot publish across a newer filter or scope", async () => {
+  mount(); await ready();
+  control.request.mockResolvedValueOnce({ transactions: [detail], next_cursor: "second" }).mockResolvedValueOnce({ transactions: [{ ...detail, merchant_display_name: "Updated" }, { ...detail, id: other }], next_cursor: "third" });
+  await act(async () => { await workspace.loadHistory(); await workspace.loadMoreHistory(); });
+  expect(workspace.state.history).toMatchObject({ tag: "ready", data: { transactions: [{ id, merchant_display_name: "Updated" }, { id: other }] } });
+  const pending = gate<unknown>(); control.request.mockReturnValueOnce(pending.promise);
+  let read: Promise<void> | undefined;
+  act(() => { read = workspace.loadMoreHistory(); workspace.updateHistoryFilterDraft({ date_from: "", date_to: "", direction: "inflow", category_id: "" }); });
+  await act(async () => { await workspace.applyHistoryFilters(); });
+  await act(async () => { pending.resolve({ transactions: [detail], next_cursor: null }); await read; });
+  expect(workspace.state.history).toMatchObject({ tag: "ready", data: { transactions: [] } });
+  expect(workspace.state.historyPage).toBe(0);
+  control.request.mockResolvedValueOnce({ transactions: [detail], next_cursor: "second" });
+  await act(async () => { await workspace.loadHistory(); });
+  const foreign = gate<unknown>(); control.request.mockReturnValueOnce(foreign.promise);
+  act(() => { read = workspace.loadMoreHistory(); });
+  emit({ tag: "unauthenticated", pending: false });
+  await act(async () => { foreign.reject(new ApiFailure("http", 403, "insufficient_ledger_role")); await read; });
+  expect(workspace.state.history.tag).toBe("idle");
+  expect(workspace.state.ledger).toBeNull();
+});
+
+test("an uncertain create never inserts a draft into History; only a confirmed GET row can appear", async () => {
+  mount(); await ready(); fill();
+  control.request.mockResolvedValueOnce({ transactions: [{ ...detail, id: other }], next_cursor: "second" });
+  await act(async () => { await workspace.loadHistory(); });
+  const history = workspace.state.history;
+  const draft = workspace.state.draft;
+  control.request.mockRejectedValueOnce(new ApiFailure("unavailable"));
+  await act(async () => { await workspace.saveDraft(); });
+  expect(workspace.state.history).toBe(history);
+  expect(workspace.state.detail.tag).toBe("idle");
+  expect(workspace.state.save).toMatchObject({ tag: "uncertain", submitted: draft });
+  expect(workspace.state.draft).toBe(draft);
+  control.request.mockResolvedValueOnce({ transactions: [detail], next_cursor: null });
+  await act(async () => { await workspace.loadMoreHistory(); });
+  expect(workspace.state.history).toMatchObject({ tag: "ready", data: { transactions: [{ id: other }, { id, status: "confirmed", amount: "1.0000" }] } });
+  expect(workspace.state.save).toMatchObject({ tag: "uncertain", submitted: draft });
+  expect(workspace.state.draft).toBe(draft);
+});

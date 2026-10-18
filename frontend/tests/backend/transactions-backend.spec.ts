@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import type { APIRequestContext, BrowserContext, Page, TestInfo } from "@playwright/test";
 import { signOutFromAccount, assertPrivateValuesAbsent, expect, gate, login, observeErrors, provider, test, type Actor } from "../e2e/auth-support";
-import { moreDetails, financialValuesAbsentFromPersistence } from "../e2e/transaction-support";
+import { closeDetailPanel, moreDetails, financialValuesAbsentFromPersistence } from "../e2e/transaction-support";
 
 type Project = { actors: Actor[]; categories: Record<string, Record<string, string>>; methods: Record<string, string>; records: Record<string, string>; shared: string };
 type Fixture = { provider: string; clock: number; control: string; projects: Record<string, Project> };
@@ -40,7 +40,10 @@ async function denied(request: APIRequestContext, data: Fixture, info: TestInfo,
   expect(response.status() === status).toBe(true); expect((await control(request, data, info, "unchanged")).unchanged).toBe(true);
   return response;
 }
-async function historyReady(page: Page, number = 1) { await expect(page.getByRole("navigation", { name: "History pages", exact: true }).getByText(`Page ${number}`, { exact: true })).toBeVisible(); }
+async function historyReady(page: Page, appended = false) {
+  await expect(page.locator(".history-result-status")).toHaveText(/^\d+ (?:matching )?transactions?\.$/);
+  if (appended) await expect.poll(() => page.locator(".history-day li").count()).toBeGreaterThan(50);
+}
 
 test("real purchase, minimal and split PATCH, provenance and deliberate void persist with audit", async ({ page, context, request }, info) => {
   const { data, project } = fixture(info); const errors = observeErrors(page, () => project.actors.map(a => a.accessToken!));
@@ -64,10 +67,14 @@ test("real purchase, minimal and split PATCH, provenance and deliberate void per
   await page.getByRole("link", { name: "Edit transaction", exact: true }).click(); await page.getByLabel("Amount (required)", { exact: true }).fill("0.4000"); await page.getByRole("button", { name: "Assign remainder to Unclassified", exact: true }).click(); await save(page);
   expect((await control(request, data, info, "retained-pair")).preserved).toBe(true);
   await page.getByRole("button", { name: "Void transaction", exact: true }).click(); const dialog = page.getByRole("dialog"); await expect(dialog.getByRole("button", { name: "Cancel", exact: true })).toBeFocused(); await page.keyboard.press("Escape"); await expect(page.getByRole("button", { name: "Void transaction", exact: true })).toBeFocused();
-  await page.getByRole("button", { name: "Void transaction", exact: true }).click(); await dialog.getByRole("button", { name: "Void transaction", exact: true }).click(); await expect(page.getByText("Voided", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Void transaction", exact: true }).click(); await dialog.getByRole("button", { name: "Void transaction", exact: true }).click(); await expect(page.locator(".transaction-detail").getByText("Voided", { exact: true })).toBeVisible();
   expect((await control(request, data, info, "journey")).valid).toBe(true);
-  await page.getByRole("link", { name: "Back to history", exact: true }).click(); await page.getByRole("button", { name: "Next page", exact: true }).click(); await expect(page.getByText("Page 2", { exact: true })).toBeVisible(); await page.getByRole("button", { name: "Previous page", exact: true }).click(); await page.getByRole("button", { name: "Next page", exact: true }).click(); await page.getByRole("button", { name: "Newest page", exact: true }).click();
-  await expect(page.getByRole("navigation", { name: "History pages", exact: true }).getByText("Page 1", { exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "Back to history", exact: true }).click();
+  await historyReady(page);
+  await expect(page.locator(".history-day li")).toHaveCount(50);
+  await page.getByRole("button", { name: "Load more", exact: true }).click(); await historyReady(page, true);
+  await page.getByRole("button", { name: "Refresh", exact: true }).click(); await historyReady(page);
+  await expect(page.locator(".history-day li")).toHaveCount(50);
   expect(noStore && metadataOnly && bodylessVoid && ["categories", "methods", "create", "history", "detail", "patch", "void"].every(value => seen.has(value))).toBe(true);
   expect(errors.page + errors.csp === 0 && !errors.sensitive && cursors.length > 0).toBe(true); await financialValuesAbsentFromPersistence(page, ["Reviewed note", ...cursors]);
 });
@@ -116,7 +123,7 @@ test("inactive pairs, deficient history and more than one hundred allocations re
   expect((await api(request, a, "PATCH", path(a.ledgerId, p.records.inactive), { allocations: [{ category_id: p.categories.a.historical, amount: "1.0000" }] })).status() === 200).toBe(true);
   await denied(request, data, info, a, "PATCH", path(a.ledgerId, p.records.inactive), 422, { amount: "2.0000", allocations: [{ category_id: p.categories.a.historical, amount: "2.0000" }] });
   await page.getByRole("link", { name: "Back to history", exact: true }).click(); await historyReady(page);
-  await page.locator(`.history-mobile:visible a[href='/transactions/${p.records.many}'], .history-desktop:visible a[href='/transactions/${p.records.many}']`).click();
+  await page.locator(`.history-day .ui-list-leading a[href='/transactions/${p.records.many}']`).click();
   await expect(page.getByRole("list").filter({ hasText: "Legacy category 000" }).getByRole("listitem")).toHaveCount(101);
   let minimalLegacyPatch = false;
   await page.route(`**${path(a.ledgerId, p.records.many)}`, async route => {
@@ -125,10 +132,10 @@ test("inactive pairs, deficient history and more than one hundred allocations re
   });
   await page.getByRole("link", { name: "Edit transaction", exact: true }).click(); await page.getByLabel("Merchant (optional)", { exact: true }).fill("Legacy metadata"); await save(page);
   const legacy = await (await api(request, a, "GET", path(a.ledgerId, p.records.many))).json(); expect(legacy.allocations.length === 101 && legacy.notes === "legacy-note-".repeat(7000) && minimalLegacyPatch).toBe(true); expect((await control(request, data, info, "legacy-provenance")).preserved).toBe(true);
-  await page.getByRole("link", { name: "Back to history", exact: true }).click(); await historyReady(page); await page.locator(`.history-mobile:visible a[href='/transactions/${p.records.deficient}'], .history-desktop:visible a[href='/transactions/${p.records.deficient}']`).click();
+  await page.getByRole("link", { name: "Back to history", exact: true }).click(); await historyReady(page); await page.locator(`.history-day .ui-list-leading a[href='/transactions/${p.records.deficient}']`).click();
   await expect(page.getByText("No recorded allocations.", { exact: true })).toBeVisible(); await page.getByRole("link", { name: "Edit transaction", exact: true }).click(); await page.getByRole("button", { name: "Use Unclassified", exact: true }).click(); await save(page);
   const repaired = await (await api(request, a, "GET", path(a.ledgerId, p.records.deficient))).json(); expect(repaired.allocations.length === 1 && repaired.allocations[0].category_id === p.categories.a.fallback && repaired.allocations[0].amount === "2.0000").toBe(true);
-  await page.getByRole("button", { name: "Void transaction", exact: true }).click(); await page.getByRole("dialog").getByRole("button", { name: "Void transaction", exact: true }).click(); await expect(page.getByText("Voided", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Void transaction", exact: true }).click(); await page.getByRole("dialog", { name: "Void this transaction?", exact: true }).getByRole("button", { name: "Void transaction", exact: true }).click(); await expect(page.locator(".transaction-detail").getByText("Voided", { exact: true })).toBeVisible();
   await signOutFromAccount(page); await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeEnabled();
   await context.unroute(`${data.provider}/**`); await provider(context, p.actors[1], data.provider); await login(page, p.actors[1]); await expect(page).toHaveURL("/"); await page.goto("/transactions/new"); await page.getByRole("button", { name: `Open ledger: ${p.actors[1].ledgerName}`, exact: true }).click();
   await expect(page.getByText("No saved payment methods. You can save without one.", { exact: true })).toBeVisible(); await purchase(page, p, "1.0000", p.categories.b.ordinary); await save(page);
@@ -137,7 +144,7 @@ test("inactive pairs, deficient history and more than one hundred allocations re
 test("actual viewer presentation is read-only and server HTML and RSC contain no private financial content", async ({ page, context, request }, info) => {
   const { data, project: p } = fixture(info); await open(page, context, data, p, "/transactions", p.actors[1], "Team ledger"); await historyReady(page);
   expect(await page.getByRole("link", { name: "New transaction", exact: true }).count() === 0).toBe(true);
-  const item = page.locator(".history-mobile:visible a, .history-desktop:visible tbody a").first(); await item.click(); await expect(page.getByRole("heading", { name: "Transaction", exact: true })).toBeVisible();
+  const item = page.locator(".history-day .ui-list-leading a").first(); await item.click(); await expect(page.getByRole("heading", { name: "Transaction", exact: true })).toBeVisible();
   expect(await page.getByRole("link", { name: "Edit transaction", exact: true }).count() === 0 && await page.getByRole("button", { name: "Void transaction", exact: true }).count() === 0).toBe(true);
   for (const url of ["/transactions", "/transactions/new", `/transactions/${p.records.inactive}`, `/transactions/${p.records.inactive}/edit`]) {
     for (const headers of [{}, { RSC: "1" }] as Record<string, string>[]) { const response = await request.get(url, { headers }); const body = await response.text(); expect(response.status() === 200 && ["Historical metadata", "Reviewed note", "Team ledger", p.actors[0].accessToken!].every(value => !body.includes(value))).toBe(true); }
@@ -148,8 +155,11 @@ test("an acknowledged create with a lost response remains uncertain through insp
   const { data, project: p } = fixture(info); const baseline = (await control(request, data, info, "observe")).created as number; let posts = 0; let candidate = "";
   await page.route(/\/transactions$/, async route => { if (route.request().method() !== "POST") return route.continue(); posts += 1; const actual = await route.fetch({ maxRedirects: 0 }); expect(actual.status() === 201).toBe(true); candidate = (await actual.json()).id; expect((await control(request, data, info, "observe")).created).toBe(baseline + posts); if (posts === 1) await route.abort("failed"); else await route.fulfill({ response: actual }); });
   await open(page, context, data, p); await purchase(page, p, "2.0001"); await moreDetails(page); await page.getByLabel("Notes (optional)", { exact: true }).fill("Uncertain private note"); await page.getByRole("button", { name: "Save transaction", exact: true }).click(); await expect(page.getByText(/Saving may have succeeded/)).toBeVisible();
-  await page.getByRole("link", { name: "View history", exact: true }).click(); await historyReady(page); await page.getByRole("button", { name: "Next page", exact: true }).click(); await historyReady(page, 2); await page.getByRole("button", { name: "Previous page", exact: true }).click(); await historyReady(page); await page.getByRole("button", { name: "Next page", exact: true }).click(); await historyReady(page, 2); await page.getByRole("button", { name: "Newest page", exact: true }).click(); await historyReady(page); await page.getByRole("button", { name: "Refresh history", exact: true }).click(); await historyReady(page);
-  await page.locator(`.history-mobile:visible a[href='/transactions/${candidate}'], .history-desktop:visible a[href='/transactions/${candidate}']`).click(); await expect(page.getByRole("heading", { name: "Transaction", exact: true })).toBeVisible(); await page.getByRole("link", { name: "Resume draft", exact: true }).click(); await moreDetails(page);
+  await page.getByRole("link", { name: "View history", exact: true }).click(); await historyReady(page);
+  await page.getByRole("button", { name: "Load more", exact: true }).click(); await historyReady(page, true);
+  await page.getByRole("button", { name: "Refresh", exact: true }).click(); await historyReady(page);
+  await expect(page.locator(".history-day li")).toHaveCount(50);
+  await page.locator(`.history-day .ui-list-leading a[href='/transactions/${candidate}']`).click(); await expect(page.getByRole("heading", { name: "Transaction", exact: true })).toBeVisible(); await closeDetailPanel(page); await page.getByRole("link", { name: "Resume draft", exact: true }).click(); await moreDetails(page);
   await expect(page.getByLabel("Amount (required)", { exact: true })).toHaveValue("2.0001"); await expect(page.getByLabel("Notes (optional)", { exact: true })).toHaveValue("Uncertain private note"); await expect(page.getByRole("button", { name: "Save transaction", exact: true })).toBeDisabled(); expect(posts === 1).toBe(true);
   await financialValuesAbsentFromPersistence(page, ["Uncertain private note", "cursor="]);
   await page.getByRole("button", { name: "Save as another transaction", exact: true }).click(); await expect(page.getByRole("dialog").getByRole("button", { name: "Cancel", exact: true })).toBeFocused(); await page.keyboard.press("Escape"); expect(posts === 1).toBe(true);
@@ -189,7 +199,7 @@ test("stale actual history cannot replace a newer page or its retained draft", a
   try {
     await page.getByRole("navigation", { name: "Transactions", exact: true }).getByRole("link", { name: "History", exact: true }).click(); await fetched.waiting;
     await page.getByRole("link", { name: "Resume draft", exact: true }).click(); const fresh = await api(request, a, "POST", path(a.ledgerId), payload(p.categories.a.ordinary, { occurred_on: "2099-01-01", merchant_display_name: "Latest page marker" })); expect(fresh.status() === 201).toBe(true); const freshId = (await fresh.json()).id;
-    await page.getByRole("navigation", { name: "Transactions", exact: true }).getByRole("link", { name: "History", exact: true }).click(); await historyReady(page); const first = page.locator(".history-mobile:visible a, .history-desktop:visible tbody a").first(); await expect(first).toHaveAttribute("href", `/transactions/${freshId}`); pending.open(); await delivered.waiting; await expect(first).toHaveAttribute("href", `/transactions/${freshId}`);
+    await page.getByRole("navigation", { name: "Transactions", exact: true }).getByRole("link", { name: "History", exact: true }).click(); await historyReady(page); const first = page.locator(".history-day .ui-list-leading a").first(); await expect(first).toHaveAttribute("href", `/transactions/${freshId}`); pending.open(); await delivered.waiting; await expect(first).toHaveAttribute("href", `/transactions/${freshId}`);
     await page.getByRole("link", { name: "Resume draft", exact: true }).click(); await moreDetails(page); await expect(page.getByLabel("Notes (optional)", { exact: true })).toHaveValue("Retained stale read draft"); expect(queriesSafe).toBe(true); await financialValuesAbsentFromPersistence(page, ["Retained stale read draft", "cursor="]);
   } finally { pending.open(); }
 });
@@ -199,7 +209,7 @@ test("a concurrent real void rejects stale financial PATCH without deleting allo
   await page.getByRole("link", { name: "Edit transaction", exact: true }).click(); await page.getByLabel("Amount (required)", { exact: true }).fill("0.5000");
   expect((await api(request, p.actors[0], "POST", path(p.actors[0].ledgerId, id) + "/void")).status() === 200).toBe(true); await control(request, data, info, "snapshot");
   await page.getByRole("button", { name: "Save transaction", exact: true }).click(); await expect(page.getByText("This transaction is voided. Load its current read-only detail.", { exact: true })).toBeVisible(); await expect(page.getByLabel("Amount (required)", { exact: true })).toHaveValue("0.5000"); await expect(page.getByRole("button", { name: "Save transaction", exact: true })).toBeDisabled(); expect((await control(request, data, info, "unchanged")).unchanged).toBe(true);
-  await page.getByRole("link", { name: "View current read-only detail", exact: true }).click(); await expect(page.getByText("Voided", { exact: true })).toBeVisible(); const actual = await (await api(request, p.actors[0], "GET", path(p.actors[0].ledgerId, id))).json(); expect(actual.amount === "0.3000" && actual.allocations.length === 1 && actual.allocations[0].amount === "0.3000").toBe(true);
+  await page.getByRole("link", { name: "View current read-only detail", exact: true }).click(); await expect(page.locator(".transaction-detail").getByText("Voided", { exact: true })).toBeVisible(); const actual = await (await api(request, p.actors[0], "GET", path(p.actors[0].ledgerId, id))).json(); expect(actual.amount === "0.3000" && actual.allocations.length === 1 && actual.allocations[0].amount === "0.3000").toBe(true);
 });
 
 test("tampered displayed role cannot override the actual viewer or revoked membership", async ({ page, context, request }, info) => {

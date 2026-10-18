@@ -6,6 +6,7 @@ import { useForm } from "react-hook-form";
 import { useAuth } from "./auth-provider";
 import { useTransactionWorkspace } from "../features/transactions/workspace";
 import { ConfirmDialog } from "../features/transactions/confirm-dialog";
+import { Card } from "../components/ui/card";
 import { AppShell } from "../components/app-shell";
 
 const control = "ui-input";
@@ -22,7 +23,7 @@ function LoginForm() {
     try { await handleSubmit(async ({ email, password }) => { await signIn(email, password); })(event); }
     finally { resetField("password", { defaultValue: "" }); submitting.current = false; }
   };
-  return <form aria-label="Sign in" aria-busy={pending} onSubmit={submit} className="max-w-sm space-y-4">
+  return <form aria-label="Sign in" aria-busy={pending} onSubmit={submit} className="login-form space-y-4">
     {state.tag === "unauthenticated" && state.reason === "invalid_credentials" && <p role="alert">Unable to sign in. Check your details.</p>}
     {state.tag === "unauthenticated" && state.reason === "cleanup_failed" && <><p role="alert">You are signed out here. Provider cleanup could not be confirmed. Close other tabs and retry sign-out or sign in explicitly.</p><SignOut /></>}
     {storageFailed && <p role="alert">You are signed out here, but persistent cleanup could not be recorded. Close other tabs and reload after browser storage is available.</p>}
@@ -52,13 +53,13 @@ function OpenLedger({ id, name, destination }: { id: string; name: string; desti
   const router = useRouter();
   const [confirm, setConfirm] = useState(false);
   const [trigger, setTrigger] = useState<HTMLElement | null>(null);
-  return <><button type="button" onClick={(event) => {
+  return <><button className="ui-button ui-button-primary" type="button" onClick={(event) => {
     if (workspace.selectLedger(id)) router.push(destination);
     else { setTrigger(event.currentTarget); setConfirm(true); }
   }}>Open ledger: {name}</button><ConfirmDialog open={confirm} intent="discard" returnFocus={trigger} onCancel={() => setConfirm(false)} onConfirm={() => { if (workspace.selectLedger(id, true)) router.push(destination); setConfirm(false); }} /></>;
 }
 
-export function AuthView({ route, children, ledgerName, readOnly, activePath = "/transactions", ledgerActions = false, signOutAction, workspaceLocked = false, ledgerDestination = "/transactions" }: { route: "login" | "app"; children?: ReactNode; ledgerName?: string; readOnly?: boolean; activePath?: string; ledgerActions?: boolean; signOutAction?: () => Promise<void>; workspaceLocked?: boolean; ledgerDestination?: string }) {
+export function AuthView({ route, children, ledgerName, readOnly, activePath = "/transactions", ledgerActions = false, signOutAction, workspaceLocked = false, topBarAction, ledgerDestination = "/transactions" }: { route: "login" | "app"; children?: ReactNode; ledgerName?: string; readOnly?: boolean; activePath?: string; ledgerActions?: boolean; signOutAction?: () => Promise<void>; workspaceLocked?: boolean; topBarAction?: ReactNode; ledgerDestination?: string }) {
   const { state, getSnapshot } = useAuth();
   const router = useRouter();
   const replaced = useRef<string | null>(null);
@@ -77,11 +78,11 @@ export function AuthView({ route, children, ledgerName, readOnly, activePath = "
   if (route === "login" && (state.tag === "unauthenticated" || state.tag === "authenticating")) content = <LoginForm />;
   else if (route === "app" && state.tag === "authenticated" && workspaceLocked) content = <><p role="alert">Session verification is required or ledger access changed. Protected results are hidden. Signing out clears this tab’s draft. Sign in again to continue.</p><SignOut action={signOutAction} /></>;
   else if (route === "app" && state.tag === "authenticated") content = <>
-    {children ?? <ul aria-label="Ledgers" className="space-y-3">
-      {state.me.ledgers.map((ledger) => <li key={ledger.id} className="ui-card">
+    {children ?? <ul aria-label="Ledgers" className="ledger-list">
+      {state.me.ledgers.map((ledger) => <li key={ledger.id}><Card>
         <h2 className="font-semibold">{ledger.name}</h2><p>{ledger.role} · {ledger.base_currency} · {ledger.timezone}</p>
         {ledgerActions && <OpenLedger id={ledger.id} name={ledger.name} destination={ledgerDestination} />}
-      </li>)}
+      </Card></li>)}
     </ul>}
   </>;
   else if (state.tag === "temporarily_unavailable") content = <>
@@ -98,12 +99,12 @@ export function AuthView({ route, children, ledgerName, readOnly, activePath = "
       {terminal ? <button className={control} onClick={() => window.location.reload()}>Reload</button> : <div className="flex gap-3"><RetryButton /><SignOut /></div>}
     </>;
   } else content = <p role="status">Connecting securely…</p>;
-  if (route === "app" && state.tag === "authenticated" && !workspaceLocked) return <AppShell ledgerName={ledgerName} readOnly={readOnly} activePath={activePath} accountAction={<SignOut action={signOutAction} />}>
-    {!children && <h1>Choose ledger</h1>}
-    <div ref={status} tabIndex={-1} className="outline-none">{content}</div>
+  if (route === "app" && state.tag === "authenticated" && !workspaceLocked) return <AppShell ledgerName={ledgerName} readOnly={readOnly} activePath={activePath} accountAction={<SignOut action={signOutAction} />} topBarAction={topBarAction}>
+    <div className={!children ? "ledger-select" : undefined}>{!children && <h1>Choose ledger</h1>}
+    <div ref={status} tabIndex={-1} className="outline-none">{content}</div></div>
   </AppShell>;
-  return <main className="auth-content mx-auto max-w-3xl space-y-4 px-6 py-12 font-sans sm:py-20">
+  return <main className="auth-content"><Card>
     <h1 className="font-semibold tracking-tight">Personal Expense Intelligence</h1>
     <div ref={status} tabIndex={-1} className="space-y-4 outline-none">{content}</div>
-  </main>;
+  </Card></main>;
 }

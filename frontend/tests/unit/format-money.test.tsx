@@ -43,3 +43,9 @@ test("net cash flow keeps its stored sign", () => {
   expect(screen.getByText("+$0.8001")).toBeTruthy();
   expect(screen.getByText("-$0.1501")).toBeTruthy();
 });
+
+test.each(["0", "0.0000", "-0.0000"])("zero %s is unsigned, including signed Net and inflows", (amount) => {
+  expect(formatMoney(amount, "USD", "en-US", true)).toBe("$0.00");
+  render(<><Money amount={amount} currency="USD" signed /><Money amount={amount} currency="USD" direction="inflow" /></>);
+  expect(screen.getAllByText("$0.00")).toHaveLength(2);
+});

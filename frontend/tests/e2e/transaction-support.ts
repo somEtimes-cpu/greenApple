@@ -95,8 +95,8 @@ export async function startCapture(page: Page, context: BrowserContext, expiresA
   const auth = await provider(context, { ...actor, ...(expiresAt === undefined ? {} : { expiresAt }) }); const backend = await mockMe(context, auth); const resources = await financialResources(context, auth);
   await page.goto("/login"); await login(page); await expect(page.getByRole("list", { name: "Ledgers" })).toBeVisible();
   await page.getByRole("button", { name: `Open ledger: ${actor.ledgerName}`, exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Transactions", exact: true })).toBeVisible();
-  await page.getByRole("link", { name: "New transaction", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "History", exact: true })).toBeVisible();
+  await page.getByRole("navigation", { name: "Transactions", exact: true }).getByRole("link", { name: "New transaction", exact: true }).click();
   await expect(page.getByRole("form", { name: "Manual transaction" })).toBeVisible();
   return { auth, backend, resources };
 }
@@ -111,4 +111,22 @@ export async function financialValuesAbsentFromPersistence(page: Page, values: s
     return needles.every((needle) => !persisted.includes(needle));
   }, values);
   expect(absent).toBe(true);
+}
+
+
+export async function openHistoryFilters(page: Page) {
+  if (page.viewportSize()!.width < 1024) {
+    const sheet = page.getByRole("dialog", { name: "Filter history", exact: true });
+    if (!await sheet.isVisible()) await page.getByRole("button", { name: "Filter", exact: true }).click();
+    await expect(sheet).toBeVisible();
+  }
+  await expect(page.getByRole("form", { name: "Filter transaction history", exact: true })).toBeVisible();
+}
+export async function closeHistoryFilters(page: Page) {
+  const sheet = page.getByRole("dialog", { name: "Filter history", exact: true });
+  if (await sheet.isVisible()) await sheet.getByRole("button", { name: "Close dialog", exact: true }).click();
+}
+export async function closeDetailPanel(page: Page) {
+  const panel = page.getByRole("dialog", { name: "Transaction detail", exact: true });
+  if (await panel.isVisible()) await panel.getByRole("button", { name: "Close dialog", exact: true }).click();
 }
