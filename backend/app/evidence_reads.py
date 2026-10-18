@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.auth.ledger import LedgerAccess, require_minimum_role
 from app.evidence_service import EvidenceNotFound, get_evidence_bundle_for_ledger
-from app.models import EvidenceBundle, EvidenceFile
+from app.models import EvidenceBundle, EvidenceBundleStatus, EvidenceFile
 from app.storage import EvidenceVariant, evidence_key
 
 
@@ -39,6 +39,7 @@ class EvidenceBundlePage(BaseModel):
 
 class EvidenceBundleView(BaseModel):
     id: UUID
+    status: EvidenceBundleStatus
     title: str | None
     created_at: datetime
     files: list[EvidenceFileView]
@@ -159,6 +160,7 @@ def get_evidence_bundle_view_for_ledger(
     )
     return EvidenceBundleView(
         id=bundle.id,
+        status=bundle.status,
         title=bundle.title,
         created_at=bundle.created_at,
         files=[file_view(row) for row in rows[:100]],

@@ -1,6 +1,6 @@
 import { ApiFailure, type ApiRequest } from "../../lib/api";
 import { UUIDSchema } from "../transactions/contracts";
-import { EvidenceBundleSchema, EvidenceImageSchema, EvidenceListSchema, EvidenceUploadSchema, type EvidenceVariant } from "./contracts";
+import { EvidenceBundleSchema, EvidenceImageSchema, EvidenceListSchema, EvidenceReorderSchema, EvidenceUploadSchema, type EvidenceVariant } from "./contracts";
 
 export type EvidenceRequest = <T>(options: ApiRequest<T>) => Promise<T>;
 function root(ledgerId: string) {
@@ -23,6 +23,22 @@ export async function getEvidenceBundle(request: EvidenceRequest, ledgerId: stri
 export function getEvidenceImage(request: EvidenceRequest, ledgerId: string, fileId: string, variant: EvidenceVariant, signal: AbortSignal) {
   if (variant !== "thumbnail" && variant !== "archival") throw new ApiFailure("contract");
   return request({ path: `${root(ledgerId)}/files/${id(fileId)}/download?variant=${variant}`, responseType: "image", schema: EvidenceImageSchema, signal, cache: "no-store" });
+}
+export async function reorderEvidence(request: EvidenceRequest, ledgerId: string, bundleId: string, fileIds: string[], signal: AbortSignal) {
+  const body = EvidenceReorderSchema.safeParse({ file_ids: fileIds });
+  if (!body.success) throw new ApiFailure("contract");
+  const bundle = await request({ path: `${root(ledgerId)}/bundles/${id(bundleId)}/order`, method: "PUT", json: body.data, schema: EvidenceBundleSchema, signal, cache: "no-store" });
+  if (bundle.id !== bundleId) throw new ApiFailure("contract");
+  let next = bundle.next_file_order;
+  while (next !== null) {
+    if (bundle.files.length >= fileIds.length) throw new ApiFailure("contract");
+    const page = await getEvidenceBundle(request, ledgerId, bundleId, signal, next);
+    if (page.files.length === 0) throw new ApiFailure("contract");
+    bundle.files.push(...page.files); next = page.next_file_order;
+  }
+  bundle.next_file_order = null;
+  if (bundle.files.length !== fileIds.length || bundle.files.some((file, index) => file.id !== fileIds[index] || file.file_order !== index)) throw new ApiFailure("contract");
+  return bundle;
 }
 export function uploadEvidence(request: EvidenceRequest, ledgerId: string, files: readonly File[], signal: AbortSignal) {
   const multipart = new FormData();

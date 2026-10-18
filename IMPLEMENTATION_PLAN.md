@@ -414,6 +414,11 @@ Acceptance:
 
 ## PEI-035 Multi-image reorder
 
+Status: done (2026-10-18); editor+ atomic scoped reorder and accessible thumbnail
+moves implemented. Backend/frontend gates and independent security review passed;
+supervisor desktop/mobile Playwright execution remains per HANDOFF sandbox policy.
+See [PEI-035 validation](docs/validation/pei-035.md) for results and limits.
+
 Allow reorder before processing.
 
 Acceptance:

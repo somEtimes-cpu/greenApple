@@ -29,7 +29,7 @@ test("bundle grid shows count/date, ordered files, PDF/unprocessed fallbacks and
   expect(input.multiple).toBe(true); expect(input.getAttribute("capture")).toBe("environment"); expect(input.accept).toContain("application/pdf");
   fireEvent.click(screen.getByRole("button", { name: "Open Synthetic evidence" })); await act(flush);
   const files = screen.getByRole("list", { name: "Evidence files" });
-  expect(within(files).getAllByRole("button").map((button) => button.getAttribute("aria-label"))).toEqual(["Open file 1", "Open file 2", "Open file 3", "Open file 4"]);
+  expect(within(files).getAllByRole("button", { name: /^Open file/ }).map((button) => button.getAttribute("aria-label"))).toEqual(["Open file 1", "Open file 2", "Open file 3", "Open file 4"]);
   expect(within(files).getByText("PDF document")).toBeTruthy(); expect(within(files).getByText("Preview unavailable")).toBeTruthy();
   const trigger = within(files).getByRole("button", { name: "Open file 1" }); trigger.focus(); fireEvent.click(trigger); await act(flush);
   const dialog = screen.getByRole("dialog", { name: "Evidence image" });
@@ -43,6 +43,41 @@ test("bundle grid shows count/date, ordered files, PDF/unprocessed fallbacks and
   fireEvent.keyDown(close, { key: "ArrowLeft" }); await act(flush); expect(within(dialog).getByText("File 1 of 4")).toBeTruthy();
   fireEvent(dialog, new Event("cancel", { cancelable: true, bubbles: true })); await act(flush);
   expect(screen.queryByRole("dialog")).toBeNull(); expect(document.activeElement).toBe(trigger); expect(URL.revokeObjectURL).toHaveBeenCalled();
+});
+
+test("moves disable ends and pending actions, preserve focus at a new end, announce position and retain order on failure", async () => {
+  await mount(); fireEvent.click(screen.getByRole("button", { name: "Open Synthetic evidence" })); await act(flush);
+  const earlier = screen.getByRole("button", { name: "Move file 1 earlier" });
+  expect(earlier.getAttribute("aria-disabled")).toBe("true");
+  expect(screen.getByRole("button", { name: "Move file 4 later" }).getAttribute("aria-disabled")).toBe("true");
+  const move = screen.getByRole("button", { name: "Move file 2 earlier" }); move.focus();
+  const delayed = deferred<unknown>(); control.env.request.mockImplementationOnce(() => delayed.promise);
+  fireEvent.click(move); await act(flush);
+  for (const button of screen.getAllByRole("button", { name: /^Move file/ })) expect(button.getAttribute("aria-disabled")).toBe("true");
+  const reordered = { ...bundle, files: [bundle.files[1], bundle.files[0], ...bundle.files.slice(2)].map((file, file_order) => ({ ...file, file_order })) };
+  await act(async () => { delayed.resolve(reordered); await flush(); });
+  expect(screen.getByRole("button", { name: "Move file 1 earlier" })).toBe(move);
+  expect(document.activeElement).toBe(move); expect(move.getAttribute("aria-disabled")).toBe("true");
+  expect(screen.getByText("Moved to position 1 of 4").getAttribute("aria-live")).toBe("polite");
+  const count = control.env.request.mock.calls.length;
+  fireEvent.click(move); await act(flush); expect(control.env.request).toHaveBeenCalledTimes(count);
+  control.env.request.mockRejectedValueOnce(new Error("private sentinel"));
+  fireEvent.click(screen.getByRole("button", { name: "Move file 1 later" })); await act(flush);
+  expect(screen.getByRole("alert").textContent).toContain("could not be saved");
+  expect(screen.getByRole("button", { name: "Move file 1 earlier" })).toBe(move);
+  expect(document.body.textContent).not.toContain("private sentinel");
+});
+
+test.each(["viewer", "extracting", "interpreting", "review_required", "ready", "saved", "failed"])("reorder controls are hidden for %s", async (reason) => {
+  if (reason === "viewer") control.env = evidenceEnvironment("viewer");
+  const original = control.env.request.getMockImplementation()!;
+  control.env.request.mockImplementation(async (options) => {
+    if (options.path.includes("after_file_order")) return options.schema.parse({ ...bundle, status: reason === "viewer" ? "uploaded" : reason });
+    return original(options);
+  });
+  await mount(); fireEvent.click(screen.getByRole("button", { name: "Open Synthetic evidence" })); await act(flush);
+  expect(screen.getByRole("list", { name: "Evidence files" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /^Move file/ })).toBeNull();
 });
 
 test("failed thumbnail bytes and decoded image failures show the same private fallback", async () => {

@@ -102,3 +102,40 @@ test("releasing an offscreen thumbnail cancels bytes and fences late completion 
   delayed.resolve(new Blob(["synthetic bytes"])); await pending; expect(URL.createObjectURL).not.toHaveBeenCalled();
   await controller.loadImage(bundle.files[0], "thumbnail"); expect(URL.createObjectURL).toHaveBeenCalledOnce();
 });
+
+test("move sends a complete permutation, keeps old order while pending, applies server order and rejects ends", async () => {
+  const { controller, request } = await mount(); await controller.openBundle(bundle.id);
+  const count = request.mock.calls.length;
+  await controller.moveFile(bundle.files[0].id, -1);
+  await controller.moveFile(bundle.files.at(-1)!.id, 1);
+  expect(request).toHaveBeenCalledTimes(count);
+  const delayed = deferred<unknown>(); request.mockImplementationOnce(() => delayed.promise);
+  const pending = controller.moveFile(bundle.files[2].id, -1);
+  expect(controller.getSnapshot().reorder.pending).toBe(true);
+  expect(controller.getSnapshot().bundle).toEqual({ tag: "ready", data: bundle });
+  await controller.moveFile(bundle.files[1].id, 1);
+  const ids = [bundle.files[0].id, bundle.files[2].id, bundle.files[1].id, bundle.files[3].id];
+  expect(request.mock.calls.at(-1)![0]).toMatchObject({ method: "PUT", json: { file_ids: ids } });
+  const result = { ...bundle, files: ids.map((id, file_order) => ({ ...bundle.files.find((file) => file.id === id)!, file_order })) };
+  delayed.resolve(result); await pending;
+  expect(controller.getSnapshot().bundle).toEqual({ tag: "ready", data: result });
+  expect(controller.getSnapshot().reorder).toMatchObject({ pending: false, announcement: "Moved to position 2 of 4" });
+});
+
+test("move failure retains previous order with safe error copy; read-only and late scope completions cannot write state", async () => {
+  const viewer = await mount("viewer"); await viewer.controller.openBundle(bundle.id);
+  await viewer.controller.moveFile(bundle.files[1].id, -1);
+  expect(viewer.request.mock.calls.some(([options]) => options.method === "PUT")).toBe(false);
+  const { controller, request, change } = await mount(); await controller.openBundle(bundle.id);
+  request.mockRejectedValueOnce(new Error("private sentinel"));
+  await controller.moveFile(bundle.files[1].id, -1);
+  expect(controller.getSnapshot().bundle).toEqual({ tag: "ready", data: bundle });
+  expect(controller.getSnapshot().reorder.pending).toBe(false);
+  expect(controller.getSnapshot().error).toContain("could not be saved");
+  expect(JSON.stringify(controller.getSnapshot())).not.toContain("private sentinel");
+  const delayed = deferred<unknown>(); request.mockImplementationOnce(() => delayed.promise);
+  const pending = controller.moveFile(bundle.files[1].id, -1);
+  const signal = request.mock.calls.at(-1)![0].signal;
+  change({ tag: "closed" }); expect(signal?.aborted).toBe(true);
+  delayed.resolve(bundle); await pending; expect(controller.getSnapshot()).toBe(closedEvidence);
+});

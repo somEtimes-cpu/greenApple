@@ -15,7 +15,8 @@ export const EvidenceListSchema = z.strictObject({
 }).refine((page) => new Set(page.items.map((item) => item.id)).size === page.items.length &&
   (page.next_cursor === null || page.items.at(-1)?.id === page.next_cursor));
 export const EvidenceBundleSchema = z.strictObject({
-  ...metadata, files: z.array(EvidenceFileSchema).max(100), next_file_order: order.nullable(),
+  ...metadata, status: z.enum(["uploaded", "queued", "preprocessing", "extracting", "interpreting", "review_required", "ready", "saved", "failed"]),
+  files: z.array(EvidenceFileSchema).max(100), next_file_order: order.nullable(),
 }).refine((bundle) => new Set(bundle.files.map((file) => file.id)).size === bundle.files.length &&
   bundle.files.every((file, index) => index === 0 || file.file_order > bundle.files[index - 1].file_order) &&
   (bundle.next_file_order === null || bundle.files.at(-1)?.file_order === bundle.next_file_order));
@@ -25,7 +26,12 @@ export const EvidenceUploadSchema = z.strictObject({
   })).min(1).max(20),
 });
 export const EvidenceImageSchema = z.custom<Blob>((value) => value instanceof Blob);
+export const EvidenceReorderSchema = z.strictObject({ file_ids: z.array(UUIDSchema).min(1) })
+  .refine((body) => new Set(body.file_ids).size === body.file_ids.length);
 export type EvidenceFile = z.infer<typeof EvidenceFileSchema>;
 export type EvidenceList = z.infer<typeof EvidenceListSchema>;
 export type EvidenceBundle = z.infer<typeof EvidenceBundleSchema>;
 export type EvidenceVariant = "thumbnail" | "archival";
+export function isReorderable(bundle: EvidenceBundle) {
+  return bundle.status === "uploaded" || bundle.status === "queued" || bundle.status === "preprocessing";
+}

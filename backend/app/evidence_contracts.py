@@ -20,6 +20,17 @@ class EvidenceCommitUnknown(Exception):
     """Commit may have succeeded; retain originals for reconciliation."""
 
 
+class EvidenceReorderError(Exception):
+    def __init__(self, code: str) -> None:
+        self.code = code
+
+
+class EvidenceReorder(BaseModel):
+    model_config = ConfigDict(frozen=True, strict=True, extra="forbid")
+
+    file_ids: list[UUID] = Field(min_length=1)
+
+
 class EvidenceUploadLimits(BaseModel):
     model_config = ConfigDict(frozen=True, strict=True, extra="forbid")
 

@@ -7,7 +7,7 @@ import type { EvidenceBundle, EvidenceList } from "../../features/evidence/contr
 export const ledger = { id: "00000000-0000-4000-8000-000000000002", name: "Synthetic ledger", role: "owner" as const, base_currency: "USD", timezone: "America/Chicago" };
 export const user = { id: "00000000-0000-4000-8000-000000000001", email: null, display_name: null };
 export const bundle: EvidenceBundle = {
-  id: "00000000-0000-4000-8000-000000000003", title: "Synthetic evidence", created_at: "2026-10-18T12:00:00Z", next_file_order: null,
+  id: "00000000-0000-4000-8000-000000000003", status: "uploaded", title: "Synthetic evidence", created_at: "2026-10-18T12:00:00Z", next_file_order: null,
   files: [0, 1, 2, 3].map((order) => ({ id: `00000000-0000-4000-8000-00000000001${order}`, file_order: order,
     media_type: order === 2 ? "application/pdf" : "image/png", state: order === 2 ? "document" : order === 3 ? "not_processed" : "processed" })),
 };

@@ -1,7 +1,7 @@
 "use client";
 /* eslint-disable @next/next/no-img-element -- Private authenticated bytes use temporary blob URLs, without an image proxy. */
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "../../components/ui/button";
 import { Card } from "../../components/ui/card";
 import { Dialog } from "../../components/ui/dialog";
@@ -9,7 +9,7 @@ import { EmptyState } from "../../components/ui/empty-state";
 import { Field, Input } from "../../components/ui/field";
 import { InlineNotice } from "../../components/ui/inline-notice";
 import { imageKey } from "./controller";
-import type { EvidenceFile, EvidenceVariant } from "./contracts";
+import { isReorderable, type EvidenceFile, type EvidenceVariant } from "./contracts";
 import { useEvidence } from "./provider";
 
 function EvidenceImage({ file, variant = "thumbnail", eager = false }: { file: EvidenceFile; variant?: EvidenceVariant; eager?: boolean }) {
@@ -45,7 +45,7 @@ function UploadCard() {
   if (state.readOnly) return null;
   return <Card className="evidence-upload">
     <Field label="Add evidence" hint="JPEG, PNG, WEBP or PDF · Up to 20 files">
-      <Input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" multiple capture="environment" disabled={pending} onChange={(event) => {
+      <Input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" multiple capture="environment" disabled={pending || state.reorder.pending} onChange={(event) => {
         const files = Array.from(event.currentTarget.files ?? []); event.currentTarget.value = "";
         if (files.length) void upload(files);
       }} />
@@ -54,6 +54,26 @@ function UploadCard() {
     {state.upload.error && <InlineNotice tone={state.upload.tag === "uncertain" ? "warn" : "error"}>{state.upload.error}</InlineNotice>}
     {state.upload.tag === "succeeded" && <InlineNotice>Evidence uploaded.</InlineNotice>}
   </Card>;
+}
+function ReorderControls({ file, index, count }: { file: EvidenceFile; index: number; count: number }) {
+  const { state, moveFile } = useEvidence();
+  const restore = useRef<HTMLButtonElement | null>(null);
+  const pending = state.reorder.pending;
+  useLayoutEffect(() => {
+    const button = restore.current;
+    if (pending || !button) return;
+    if (button.isConnected && (document.activeElement === button || document.activeElement === document.body)) button.focus();
+    restore.current = null;
+  }, [pending]);
+  const blocked = pending || state.more || state.upload.tag === "pending" || (state.bundle.tag === "ready" && state.bundle.data.next_file_order !== null);
+  return <div className="evidence-reorder-controls">{([-1, 1] as const).map((direction) => {
+    const disabled = blocked || (direction === -1 ? index === 0 : index === count - 1);
+    return <Button key={direction} variant="quiet" aria-label={`Move file ${index + 1} ${direction === -1 ? "earlier" : "later"}`} aria-disabled={disabled} onClick={(event) => {
+      if (disabled) return;
+      if (document.activeElement === event.currentTarget) restore.current = event.currentTarget;
+      void moveFile(file.id, direction);
+    }}>Move {direction === -1 ? "earlier" : "later"}</Button>;
+  })}</div>;
 }
 function ImageViewer() {
   const { state, select } = useEvidence();
@@ -80,20 +100,24 @@ export function EvidenceView() {
   const { state, refresh, openBundle, closeBundle, select } = useEvidence();
   if (state.tag !== "ready") return <p role="status">Select an available ledger to view evidence.</p>;
   const showingBundle = state.bundle.tag !== "idle";
+  const bundle = state.bundle.tag === "ready" ? state.bundle.data : null;
   return <div className="evidence-workspace">
-    <div className="section-heading"><h1>Evidence</h1><Button variant="quiet" disabled={state.upload.tag === "pending" || state.list.tag === "loading" || state.more} onClick={() => { void refresh(); }}>Refresh evidence</Button></div>
+    <div className="section-heading"><h1>Evidence</h1><Button variant="quiet" disabled={state.upload.tag === "pending" || state.reorder.pending || state.list.tag === "loading" || state.more} onClick={() => { void refresh(); }}>Refresh evidence</Button></div>
     <UploadCard />
     {state.error && <InlineNotice tone="error">{state.error}</InlineNotice>}
+    <p className="sr-only" aria-live="polite" aria-atomic="true">{state.reorder.announcement}</p>
     {showingBundle ? <section aria-label="Evidence bundle" className="evidence-section">
       <Button variant="quiet" onClick={closeBundle}>Back to evidence</Button>
       {state.bundle.tag === "loading" && <p role="status">Loading files…</p>}
       {state.bundle.tag === "failed" && <InlineNotice tone="error">{state.bundle.error}</InlineNotice>}
-      {state.bundle.tag === "ready" && <>
-        <div className="section-heading"><h2>{state.bundle.data.title || "Evidence bundle"}</h2><DateLabel value={state.bundle.data.created_at} /></div>
-        {state.bundle.data.files.length === 0 ? <p>No files in this bundle.</p> : <ol className="evidence-grid" aria-label="Evidence files">{state.bundle.data.files.map((file, index) => <li key={file.id}>
-          <Card><button className="evidence-tile" aria-label={`Open file ${index + 1}`} onClick={() => select(index)}><EvidenceImage file={file} /><span className="evidence-tile-meta">File {index + 1}</span></button></Card>
+      {bundle && <>
+        <div className="section-heading"><h2>{bundle.title || "Evidence bundle"}</h2><DateLabel value={bundle.created_at} /></div>
+        {bundle.files.length === 0 ? <p>No files in this bundle.</p> : <ol className="evidence-grid" aria-label="Evidence files">{bundle.files.map((file, index) => <li key={file.id}>
+          <Card><button className="evidence-tile" aria-label={`Open file ${index + 1}`} onClick={() => select(index)}><EvidenceImage file={file} /><span className="evidence-tile-meta">File {index + 1}</span></button>
+            {!state.readOnly && isReorderable(bundle) && <ReorderControls file={file} index={index} count={bundle.files.length} />}
+          </Card>
         </li>)}</ol>}
-        {state.bundle.data.next_file_order !== null && <Button disabled={state.more} onClick={() => { if (state.bundle.tag === "ready") void openBundle(state.bundle.data.id, true); }}>{state.more ? "Loading…" : "Load more files"}</Button>}
+        {bundle.next_file_order !== null && <Button disabled={state.more} onClick={() => { if (state.bundle.tag === "ready") void openBundle(bundle.id, true); }}>{state.more ? "Loading…" : "Load more files"}</Button>}
       </>}
     </section> : <section className="evidence-section" aria-label="Evidence library">
       {state.list.tag === "loading" && <p role="status">Loading evidence…</p>}

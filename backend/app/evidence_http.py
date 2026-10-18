@@ -9,6 +9,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from fastapi.routing import APIRoute
+from pydantic import ValidationError
 from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 from starlette.formparsers import MultiPartException
@@ -16,7 +17,12 @@ from starlette.requests import ClientDisconnect
 
 from app.auth.ledger import InsufficientLedgerRole, LedgerAccess, LedgerNotFound
 from app.auth.ledger_http import require_ledger_role
-from app.evidence_contracts import EvidenceUploadError, UploadedEvidenceBundle
+from app.evidence_contracts import (
+    EvidenceReorder,
+    EvidenceReorderError,
+    EvidenceUploadError,
+    UploadedEvidenceBundle,
+)
 from app.evidence_multipart import (
     EvidenceMultipartParser,
     check_multipart_headers,
@@ -31,6 +37,7 @@ from app.evidence_reads import (
     get_evidence_content_for_ledger,
     list_evidence_bundles_for_ledger,
 )
+from app.evidence_reorder import reorder_evidence_files_for_ledger
 from app.evidence_service import EvidenceNotFound
 from app.evidence_upload import upload_evidence_bundle
 from app.storage import MAX_OBJECT_BYTES, EvidenceObjectNotFound, EvidenceStorage
@@ -49,6 +56,7 @@ _ERRORS = {
     "duplicate_evidence_file": (409, "Duplicate evidence file in bundle."),
     "evidence_upload_unavailable": (503, "Evidence upload unavailable."),
     "evidence_unavailable": (503, "Evidence unavailable."),
+    "evidence_bundle_not_reorderable": (409, "Evidence can no longer be reordered."),
     "not_found": (404, "Not found."),
     "insufficient_ledger_role": (403, "Insufficient ledger permission."),
     "internal_error": (500, "Internal error."),
@@ -77,10 +85,12 @@ class _EvidenceRoute(APIRoute):
                 return await original(request)
             except (HTTPException, ClientDisconnect):
                 raise
-            except EvidenceUploadError as error:
+            except (EvidenceUploadError, EvidenceReorderError) as error:
                 raise _failure(error.code) from None
-            except (EvidenceNotFound, EvidenceObjectNotFound):
+            except (EvidenceNotFound, EvidenceObjectNotFound, LedgerNotFound):
                 raise _failure("not_found") from None
+            except InsufficientLedgerRole:
+                raise _failure("insufficient_ledger_role") from None
             except Exception:
                 raise _failure("internal_error") from None
 
@@ -256,6 +266,52 @@ def get_bundle(
             bundle_id=_uuid(bundle_id),
             after_file_order=after,
         )
+    response.headers["Cache-Control"] = "no-store"
+    return result
+
+
+@router.put(
+    "/bundles/{bundle_id}/order",
+    response_model=EvidenceBundleView,
+    openapi_extra={
+        "requestBody": {
+            "required": True,
+            "content": {
+                "application/json": {"schema": EvidenceReorder.model_json_schema()}
+            },
+        }
+    },
+)
+async def reorder_bundle(
+    request: Request,
+    response: Response,
+    bundle_id: str,
+    access: Annotated[LedgerAccess, Depends(require_ledger_role("editor"))],
+) -> EvidenceBundleView:
+    _query(request, set())
+    target = _uuid(bundle_id)
+    if (
+        request.headers.get("content-type", "").split(";")[0].strip().lower()
+        != "application/json"
+    ):
+        raise _failure("validation_error")
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(chunk) > 65536 - len(body):
+            raise _failure("request_body_too_large")
+        body.extend(chunk)
+    try:
+        data = EvidenceReorder.model_validate_json(body)
+    except ValidationError:
+        raise _failure("validation_error") from None
+
+    def write() -> EvidenceBundleView:
+        with Session(request.app.state.provisioning_engine) as session:
+            return reorder_evidence_files_for_ledger(
+                session=session, access=access, bundle_id=target, data=data
+            )
+
+    result = await asyncio.to_thread(write)
     response.headers["Cache-Control"] = "no-store"
     return result
 

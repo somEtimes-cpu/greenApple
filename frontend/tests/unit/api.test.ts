@@ -128,6 +128,7 @@ test.each([
   [422, "validation_error"], [422, "allocation_total_mismatch"], [422, "allocation_category_ineligible"],
   [422, "payment_method_ineligible"], [503, "category_unavailable"], [503, "payment_method_unavailable"],
   [503, "authorization_unavailable"], [503, "transaction_unavailable"],
+  [409, "evidence_bundle_not_reorderable"],
 ] as const)("resource error classification stays fixed (case %#)", async (status, code) => {
   vi.mocked(fetch).mockResolvedValueOnce(Response.json({ error: { code, message: "private-sentinel", details: { unsafe: "private-sentinel" } } }, { status }));
   const result = await requestApi(options, wiring).catch((error: unknown) => error);
