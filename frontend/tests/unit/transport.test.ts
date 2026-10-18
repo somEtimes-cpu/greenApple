@@ -25,6 +25,12 @@ test("missing public config fails before build", async () => {
   await expect(import("../../next.config")).rejects.toThrow("auth_configuration_invalid");
 });
 
+test("upstream transport allows the bounded evidence body and inline preprocessing duration", async () => {
+  const { default: config } = await import("../../next.config");
+  expect(config.experimental?.proxyTimeout).toBe(30 * 60_000);
+  expect(config.experimental?.proxyClientMaxBodySize).toBe(100 * 1024 * 1024 + 64 * 1024);
+});
+
 test("production nonce policy is fresh, restricted and supplied to rendering", async () => {
   vi.stubEnv("NODE_ENV", "production");
   const { proxy, config } = await import("../../proxy");
@@ -34,8 +40,10 @@ test("production nonce policy is fresh, restricted and supplied to rendering", a
   expect(policy).toContain("'strict-dynamic'"); expect(policy).toContain("'nonce-");
   expect(policy).not.toContain("unsafe-inline"); expect(policy).not.toContain("unsafe-eval");
   expect(policy).toContain("connect-src 'self' https://synthetic.supabase.co");
+  expect(policy).toContain("img-src 'self' data: blob:");
+  expect(policy.split(";").filter((directive) => directive.includes("blob:")).length).toBe(1);
   expect(policy).toContain("object-src 'none'"); expect(policy).toContain("base-uri 'none'"); expect(policy).toContain("frame-ancestors 'none'");
   expect(first.headers.get("x-middleware-request-content-security-policy")).toBe(policy);
   expect(second.headers.get("Content-Security-Policy") === policy).toBe(false);
-  expect(config.matcher).toEqual(["/", "/login", "/transactions/:path*", "/reports/:path*", "/targets/:path*"]);
+  expect(config.matcher).toEqual(["/", "/login", "/transactions/:path*", "/reports/:path*", "/targets/:path*", "/evidence/:path*"]);
 });

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Icon } from "../icon";
 
 type NavigationProps = { activePath: string; readOnly?: boolean; ledgerName?: string };
-const destinations = [{ href: "/transactions", label: "History" }, { href: "/reports", label: "Reports" }, { href: "/targets", label: "Targets" }];
+const destinations = [{ href: "/transactions", label: "History" }, { href: "/reports", label: "Reports" }, { href: "/evidence", label: "Evidence" }, { href: "/targets", label: "Targets" }];
 
 function Destination({ destination, activePath }: { destination: typeof destinations[number]; activePath: string }) {
   return <Link href={destination.href} aria-current={activePath.startsWith(destination.href) && activePath !== "/transactions/new" ? "page" : undefined}>{destination.label}</Link>;
@@ -22,6 +22,6 @@ export function TabBar({ activePath, readOnly }: NavigationProps) {
   return <div className={`tab-bar${readOnly ? " tab-bar-readonly" : ""}`}>
     {destinations.slice(0, 2).map((destination) => <Destination key={destination.href} destination={destination} activePath={activePath} />)}
     {!readOnly && <Link className="tab-add" href="/transactions/new" aria-label="New transaction"><Icon name="plus" /></Link>}
-    <Destination destination={destinations[2]} activePath={activePath} />
+    {destinations.slice(2).map((destination) => <Destination key={destination.href} destination={destination} activePath={activePath} />)}
   </div>;
 }

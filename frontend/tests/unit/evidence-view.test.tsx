@@ -1,0 +1,115 @@
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { EvidenceView } from "../../features/evidence/evidence-view";
+import { EvidenceProvider } from "../../features/evidence/provider";
+import { AppShell } from "../../components/app-shell";
+import { bundle, deferred, evidenceEnvironment, flush } from "./evidence-support";
+import { ApiFailure } from "../../lib/api";
+
+const control = vi.hoisted(() => ({ env: null as unknown as ReturnType<typeof evidenceEnvironment> }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/evidence" }));
+vi.mock("../../app/auth-provider", () => ({ useAuth: () => control.env.auth }));
+vi.mock("../../features/transactions/workspace", () => ({ useWorkspaceScope: () => control.env.scope }));
+beforeEach(() => {
+  control.env = evidenceEnvironment();
+  Object.defineProperty(HTMLDialogElement.prototype, "showModal", { configurable: true, value: function (this: HTMLDialogElement) { this.open = true; } });
+  Object.defineProperty(HTMLDialogElement.prototype, "close", { configurable: true, value: function (this: HTMLDialogElement) { this.open = false; } });
+  let next = 0;
+  vi.stubGlobal("URL", class extends URL { static createObjectURL = vi.fn(() => `blob:synthetic-${++next}`); static revokeObjectURL = vi.fn(); });
+});
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+async function mount() { const root = render(<EvidenceProvider><EvidenceView /></EvidenceProvider>); await act(flush); return root; }
+
+test("bundle grid shows count/date, ordered files, PDF/unprocessed fallbacks and a keyboard dialog restoring focus", async () => {
+  await mount();
+  expect(screen.getByRole("heading", { name: "Evidence" })).toBeTruthy();
+  expect(screen.getByText(/4 files/)).toBeTruthy();
+  expect(document.querySelector("time")?.dateTime).toBe(bundle.created_at);
+  const input = screen.getByLabelText("Add evidence") as HTMLInputElement;
+  expect(input.multiple).toBe(true); expect(input.getAttribute("capture")).toBe("environment"); expect(input.accept).toContain("application/pdf");
+  fireEvent.click(screen.getByRole("button", { name: "Open Synthetic evidence" })); await act(flush);
+  const files = screen.getByRole("list", { name: "Evidence files" });
+  expect(within(files).getAllByRole("button").map((button) => button.getAttribute("aria-label"))).toEqual(["Open file 1", "Open file 2", "Open file 3", "Open file 4"]);
+  expect(within(files).getByText("PDF document")).toBeTruthy(); expect(within(files).getByText("Preview unavailable")).toBeTruthy();
+  const trigger = within(files).getByRole("button", { name: "Open file 1" }); trigger.focus(); fireEvent.click(trigger); await act(flush);
+  const dialog = screen.getByRole("dialog", { name: "Evidence image" });
+  const close = within(dialog).getByRole("button", { name: "Close dialog" }); expect(document.activeElement).toBe(close);
+  const previous = within(dialog).getByRole("button", { name: "Previous image" }) as HTMLButtonElement;
+  expect(previous.getAttribute("aria-disabled")).toBe("true"); expect(previous.disabled).toBe(false);
+  expect(within(dialog).getByRole("img").getAttribute("src")?.startsWith("blob:")).toBe(true);
+  fireEvent.keyDown(close, { key: "ArrowRight" }); await act(flush); expect(within(dialog).getByText("File 2 of 4")).toBeTruthy();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Previous image" })); await act(flush); expect(within(dialog).getByText("File 1 of 4")).toBeTruthy();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Next image" })); await act(flush);
+  fireEvent.keyDown(close, { key: "ArrowLeft" }); await act(flush); expect(within(dialog).getByText("File 1 of 4")).toBeTruthy();
+  fireEvent(dialog, new Event("cancel", { cancelable: true, bubbles: true })); await act(flush);
+  expect(screen.queryByRole("dialog")).toBeNull(); expect(document.activeElement).toBe(trigger); expect(URL.revokeObjectURL).toHaveBeenCalled();
+});
+
+test("failed thumbnail bytes and decoded image failures show the same private fallback", async () => {
+  control.env.request.mockImplementationOnce(async (options) => options.schema.parse({ items: [{ id: bundle.id, title: null, created_at: bundle.created_at, file_count: 1, first_file: bundle.files[0] }], next_cursor: null }));
+  control.env.request.mockRejectedValueOnce(Object.assign(new ApiFailure("unavailable", 503, "evidence_unavailable"), { message: "private failure" }));
+  await mount(); expect(screen.getByText("Preview unavailable")).toBeTruthy(); expect(document.body.textContent).not.toContain("private failure");
+  fireEvent.click(screen.getByRole("button", { name: "Refresh evidence" })); await act(flush);
+  fireEvent.error(document.querySelector(".evidence-image img")!); expect(screen.getByText("Preview unavailable")).toBeTruthy();
+});
+
+test("upload has pending, known rejection and unknown-outcome states without exposing file names", async () => {
+  await mount(); const file = new File(["synthetic"], "private-receipt-name.png", { type: "image/png" });
+  const input = screen.getByLabelText("Add evidence") as HTMLInputElement;
+  const delayed = deferred<never>(); control.env.request.mockImplementationOnce(() => delayed.promise);
+  fireEvent.change(input, { target: { files: [file] } }); await act(flush);
+  expect(screen.getByRole("progressbar", { name: "Uploading and preparing evidence" })).toBeTruthy(); expect(input.disabled).toBe(true);
+  expect(document.body.textContent).not.toContain(file.name); expect(input.value).toBe("");
+  await act(async () => { delayed.reject(new ApiFailure("unavailable")); await flush(); });
+  expect(screen.getByText(/Upload outcome is unknown/)).toBeTruthy(); expect(input.disabled).toBe(false);
+  control.env.request.mockRejectedValueOnce(new ApiFailure("http", 422, "invalid_evidence_file"));
+  fireEvent.change(input, { target: { files: [file] } }); await act(flush);
+  expect(screen.getByRole("alert").textContent).toContain("could not be read");
+});
+
+test("read-only has four destinations and no upload; writable navigation has five balanced slots", async () => {
+  control.env = evidenceEnvironment("viewer"); const root = await mount(); expect(screen.queryByLabelText("Add evidence")).toBeNull(); root.unmount();
+  const shell = (readOnly: boolean) => <AppShell readOnly={readOnly} activePath="/evidence" accountAction={null}><h1>Evidence</h1></AppShell>;
+  const mounted = render(shell(false));
+  expect(Array.from(document.querySelectorAll(".tab-bar > a")).map((link) => link.textContent)).toEqual(["History", "Reports", "", "Evidence", "Targets"]);
+  expect(screen.getAllByRole("link", { name: "Evidence" }).every((link) => link.getAttribute("aria-current") === "page")).toBe(true);
+  mounted.rerender(shell(true)); expect(document.querySelectorAll(".tab-bar > a")).toHaveLength(4); expect(screen.queryByRole("link", { name: "New transaction" })).toBeNull();
+});
+
+test("scope loss removes a visible image and modal and revokes its URLs before a stale download completes", async () => {
+  await mount(); fireEvent.click(screen.getByRole("button", { name: "Open Synthetic evidence" })); await act(flush);
+  const delayed = deferred<Blob>(); control.env.request.mockImplementationOnce(() => delayed.promise as never);
+  fireEvent.click(screen.getByRole("button", { name: "Open file 1" })); await act(flush);
+  act(() => control.env.change({ tag: "closed" }));
+  expect(screen.queryByRole("dialog")).toBeNull(); expect(document.querySelector("img")).toBeNull(); expect(URL.revokeObjectURL).toHaveBeenCalled();
+  await act(async () => { delayed.resolve(new Blob(["private"])); await flush(); });
+  expect(document.querySelector("img")).toBeNull(); expect(screen.queryByText("Synthetic evidence")).toBeNull();
+});
+
+test("scrolling through multiple pages releases offscreen thumbnails and reloads them on return", async () => {
+  const observers = new Map<Element, IntersectionObserverCallback>();
+  vi.stubGlobal("IntersectionObserver", class {
+    constructor(private readonly callback: IntersectionObserverCallback) {}
+    observe(element: Element) { observers.set(element, this.callback); }
+    disconnect() { for (const [element, callback] of observers) if (callback === this.callback) observers.delete(element); }
+  });
+  const first = { id: bundle.id, title: "First bundle", created_at: bundle.created_at, file_count: 1, first_file: bundle.files[0] };
+  control.env.request.mockImplementationOnce(async (options) => options.schema.parse({ items: [first], next_cursor: first.id }));
+  await mount();
+  const visible = async (element: Element, isIntersecting: boolean) => {
+    await act(async () => { observers.get(element)!([{ target: element, isIntersecting } as IntersectionObserverEntry], {} as IntersectionObserver); await flush(); });
+  };
+  const firstImage = document.querySelector(".evidence-image")!; const firstObserver = observers.get(firstImage)!; await visible(firstImage, true);
+  expect(URL.createObjectURL).toHaveBeenCalledOnce();
+  await visible(firstImage, false); expect(URL.revokeObjectURL).toHaveBeenCalledOnce(); expect(document.querySelector("img")).toBeNull();
+  control.env.request.mockImplementationOnce(async (options) => options.schema.parse({ items: [{ ...first, id: "00000000-0000-4000-8000-000000000099", title: "Second bundle", first_file: bundle.files[1] }], next_cursor: null }));
+  fireEvent.click(screen.getByRole("button", { name: "Load more evidence" })); await act(flush);
+  const secondImage = screen.getByRole("button", { name: "Open Second bundle" }).querySelector(".evidence-image")!;
+  await visible(secondImage, true); expect(URL.createObjectURL).toHaveBeenCalledTimes(2); expect(document.querySelectorAll("img")).toHaveLength(1);
+  await visible(secondImage, false); await visible(firstImage, true);
+  expect(URL.revokeObjectURL).toHaveBeenCalledTimes(2); expect(URL.createObjectURL).toHaveBeenCalledTimes(3); expect(document.querySelectorAll("img")).toHaveLength(1);
+  fireEvent.click(screen.getByRole("button", { name: "Open First bundle" })); await act(flush);
+  const calls = control.env.request.mock.calls.length;
+  await act(async () => { firstObserver([{ target: firstImage, isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver); await flush(); });
+  expect(control.env.request).toHaveBeenCalledTimes(calls);
+});

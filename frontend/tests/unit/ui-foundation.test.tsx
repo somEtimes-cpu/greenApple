@@ -6,9 +6,9 @@ import { Button } from "../../components/ui/button";
 import { Field, Input, Select, Textarea } from "../../components/ui/field";
 import { MoneyInput } from "../../components/ui/money-input";
 import { SegmentedControl } from "../../components/ui/segmented-control";
-import { Sheet } from "../../components/ui/dialog";
+import { Dialog, Sheet } from "../../components/ui/dialog";
 
-afterEach(cleanup);
+afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 test("fields associate labels, required state, hints and errors without losing native refs", () => {
   const input = createRef<HTMLInputElement>();
@@ -101,4 +101,36 @@ test("sheet uses a native modal, named close action, Escape callback and restore
   root.rerender(<Sheet open={false} title="Filters" onClose={onClose}><Input aria-label="From date" /></Sheet>);
   expect(close).toHaveBeenCalledOnce(); expect(document.activeElement).toBe(trigger);
   trigger.remove();
+});
+
+test.each(["dialog", "sheet"] as const)("%s wraps Tab and Shift+Tab within rendered, enabled controls", (presentation) => {
+  Object.defineProperty(HTMLDialogElement.prototype, "showModal", { configurable: true, value: function (this: HTMLDialogElement) { this.open = true; } });
+  Object.defineProperty(HTMLDialogElement.prototype, "close", { configurable: true, value: function (this: HTMLDialogElement) { this.open = false; } });
+  // jsdom has no layout; supply rendered rectangles while testing focus and key events.
+  vi.spyOn(HTMLElement.prototype, "getClientRects").mockReturnValue({ length: 1 } as DOMRectList);
+  const Component = presentation === "dialog" ? Dialog : Sheet;
+  const onKeyDown = vi.fn();
+  render(<Component open title="Keyboard controls" onClose={() => {}} onKeyDown={onKeyDown}>
+    <Input aria-label="Middle control" />
+    <Button aria-disabled>Last control</Button>
+    <Button disabled>Disabled control</Button>
+    <Button tabIndex={-1}>Programmatic control</Button>
+    <div hidden><Button>Hidden control</Button></div>
+  </Component>);
+  const first = screen.getByRole("button", { name: "Close dialog" });
+  const last = screen.getByRole("button", { name: "Last control" });
+  last.focus();
+  const forward = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
+  fireEvent(last, forward);
+  expect(forward.defaultPrevented).toBe(true);
+  expect(document.activeElement).toBe(first);
+  const backward = new KeyboardEvent("keydown", { key: "Tab", shiftKey: true, bubbles: true, cancelable: true });
+  fireEvent(first, backward);
+  expect(backward.defaultPrevented).toBe(true);
+  expect(document.activeElement).toBe(last);
+  expect(onKeyDown).toHaveBeenCalledTimes(2);
+  const middle = screen.getByLabelText("Middle control"); middle.focus();
+  const interior = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
+  fireEvent(middle, interior);
+  expect(interior.defaultPrevented).toBe(false);
 });

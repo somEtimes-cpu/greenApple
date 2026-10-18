@@ -35,6 +35,8 @@ user-data/
 uploads/
 evidence/
 local-evidence/
+!/frontend/features/evidence/
+!/frontend/app/evidence/
 
 # Private AI/evaluation fixtures
 evals/private/

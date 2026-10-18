@@ -134,3 +134,62 @@ test.each([
   expect(result instanceof ApiFailure && result.code === code && result.status === status).toBe(true);
   expect(String(result).includes("private-sentinel")).toBe(false);
 });
+
+test("multipart keeps the browser boundary, current credential and fixed 30-minute deadline without replay", async () => {
+  vi.useFakeTimers(); const multipart = new FormData(); multipart.append("files", new File(["synthetic"], "receipt.png", { type: "image/png" }));
+  const delayed = gate<Response>(); vi.mocked(fetch).mockReturnValueOnce(delayed.promise);
+  let settled = false;
+  const pending = requestApi({ ...options, method: "POST", multipart, cache: "no-store" }, wiring).catch((error: unknown) => { settled = true; return error; });
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(settled).toBe(false);
+  const init = vi.mocked(fetch).mock.calls[0][1]!;
+  expect(init.body).toBe(multipart); expect(new Headers(init.headers).get("Content-Type")).toBeNull();
+  expect(init.cache).toBe("no-store");
+  await vi.advanceTimersByTimeAsync(30 * 60_000 - 20_000);
+  expect(await pending).toMatchObject({ kind: "unavailable" }); expect(fetch).toHaveBeenCalledTimes(1);
+  delayed.resolve(Response.json({ ok: true })); await vi.advanceTimersByTimeAsync(0);
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+test("multipart and JSON cannot be mixed", async () => {
+  await expect(requestApi({ ...options, method: "POST", json: {}, multipart: new FormData() }, wiring)).rejects.toMatchObject({ kind: "contract" });
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+const pngSignature = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
+const imageOptions = { path: "/api/v1/ledgers/synthetic/evidence/files/synthetic/download?variant=archival", schema: z.custom<Blob>((value) => value instanceof Blob), responseType: "image" as const, cache: "no-store" as const };
+test("authenticated bounded image bytes use the same credential reconciliation and no-store policy", async () => {
+  vi.mocked(fetch).mockResolvedValueOnce(new Response(pngSignature, { headers: { "Content-Type": "image/png", "Content-Length": "8" } }));
+  const blob = await requestApi(imageOptions, wiring);
+  expect(blob.size).toBe(8); expect(blob.type).toBe("image/png");
+  const init = vi.mocked(fetch).mock.calls[0][1]!;
+  expect(new Headers(init.headers).get("Accept")).toBe("image/webp, image/png");
+  expect(init).toMatchObject({ cache: "no-store", credentials: "omit", redirect: "error", referrerPolicy: "no-referrer" });
+  readCredential.mockResolvedValueOnce(credential).mockImplementationOnce(async () => { revision = 2; return { ...credential, revision }; });
+  vi.mocked(fetch).mockResolvedValueOnce(new Response(pngSignature, { headers: { "Content-Type": "image/png" } }));
+  await expect(requestApi(imageOptions, wiring)).rejects.toMatchObject({ kind: "cancelled" });
+});
+
+test.each(["mime", "signature", "empty", "declared_size", "streamed_size", "length_mismatch"])("image content rejects invalid %s before exposing a blob", async (scenario) => {
+  const headers: Record<string, string> = { "Content-Type": scenario === "mime" ? "image/svg+xml" : "image/png" };
+  let body: Uint8Array<ArrayBuffer> = pngSignature;
+  if (scenario === "signature") body = new Uint8Array([60, 115, 118, 103, 62]);
+  if (scenario === "empty") body = new Uint8Array();
+  if (scenario === "declared_size") headers["Content-Length"] = String(20 * 1024 * 1024 + 1);
+  if (scenario === "streamed_size") body = new Uint8Array(20 * 1024 * 1024 + 1);
+  if (scenario === "length_mismatch") headers["Content-Length"] = "9";
+  vi.mocked(fetch).mockResolvedValueOnce(new Response(body, { headers }));
+  await expect(requestApi(imageOptions, wiring)).rejects.toMatchObject({ kind: "contract" });
+});
+
+test("cancelled image reads cannot deliver bytes and binary errors keep only allowlisted codes", async () => {
+  const stream = new TransformStream<Uint8Array, Uint8Array>();
+  const writer = stream.writable.getWriter();
+  vi.mocked(fetch).mockResolvedValueOnce(new Response(stream.readable, { headers: { "Content-Type": "image/png" } }));
+  const controller = new AbortController(); const pending = requestApi({ ...imageOptions, signal: controller.signal }, wiring).catch((error: unknown) => error);
+  await writer.write(pngSignature); controller.abort(); expect(await pending).toMatchObject({ kind: "cancelled" });
+  await writer.close();
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json({ error: { code: "evidence_unavailable", message: "private storage key", details: {} } }, { status: 503 }));
+  const failure = await requestApi(imageOptions, wiring).catch((error: unknown) => error);
+  expect(failure).toMatchObject({ kind: "unavailable", code: "evidence_unavailable" }); expect(String(failure)).not.toContain("private");
+});

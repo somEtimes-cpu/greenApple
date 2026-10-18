@@ -1,12 +1,16 @@
 """Post-authorization upload transport with fixed, payload-free error envelopes."""
 
+import asyncio
+import logging
 from collections.abc import Callable, Coroutine
-from typing import Annotated, Any, cast
+from typing import Annotated, Any, Literal, cast
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 from fastapi.routing import APIRoute
 from sqlalchemy import Engine
+from sqlalchemy.orm import Session
 from starlette.formparsers import MultiPartException
 from starlette.requests import ClientDisconnect
 
@@ -18,8 +22,20 @@ from app.evidence_multipart import (
     check_multipart_headers,
     prepare_evidence_form,
 )
+from app.evidence_preprocessing_service import preprocess_evidence_file
+from app.evidence_reads import (
+    EvidenceBundlePage,
+    EvidenceBundleView,
+    EvidenceContent,
+    get_evidence_bundle_view_for_ledger,
+    get_evidence_content_for_ledger,
+    list_evidence_bundles_for_ledger,
+)
+from app.evidence_service import EvidenceNotFound
 from app.evidence_upload import upload_evidence_bundle
-from app.storage import EvidenceStorage
+from app.storage import MAX_OBJECT_BYTES, EvidenceObjectNotFound, EvidenceStorage
+
+logger = logging.getLogger(__name__)
 
 _ERRORS = {
     "validation_error": (422, "Invalid evidence upload request."),
@@ -32,6 +48,7 @@ _ERRORS = {
     "invalid_evidence_file": (422, "Evidence file cannot be validated."),
     "duplicate_evidence_file": (409, "Duplicate evidence file in bundle."),
     "evidence_upload_unavailable": (503, "Evidence upload unavailable."),
+    "evidence_unavailable": (503, "Evidence unavailable."),
     "not_found": (404, "Not found."),
     "insufficient_ledger_role": (403, "Insufficient ledger permission."),
     "internal_error": (500, "Internal error."),
@@ -62,6 +79,8 @@ class _EvidenceRoute(APIRoute):
                 raise
             except EvidenceUploadError as error:
                 raise _failure(error.code) from None
+            except (EvidenceNotFound, EvidenceObjectNotFound):
+                raise _failure("not_found") from None
             except Exception:
                 raise _failure("internal_error") from None
 
@@ -69,7 +88,7 @@ class _EvidenceRoute(APIRoute):
 
 
 router = APIRouter(
-    prefix="/api/v1/ledgers/{ledger_id}/evidence/bundles",
+    prefix="/api/v1/ledgers/{ledger_id}/evidence",
     tags=["evidence"],
     route_class=_EvidenceRoute,
 )
@@ -85,7 +104,7 @@ async def evidence_error_response(request: Request, exc: Exception) -> JSONRespo
 
 
 @router.post(
-    "",
+    "/bundles",
     status_code=201,
     response_model=UploadedEvidenceBundle,
     responses={
@@ -148,6 +167,19 @@ async def post_evidence_bundle(
             raise EvidenceUploadError("insufficient_ledger_role") from None
         except Exception:
             raise EvidenceUploadError("evidence_upload_unavailable") from None
+        # shortcut: inline until PEI-040 queues this stage; upload is already durable.
+        for file in UploadedEvidenceBundle.model_validate_json(body).files:
+            if file.media_type == "application/pdf":
+                continue
+            try:
+                await preprocess_evidence_file(
+                    engine=cast(Engine, request.app.state.provisioning_engine),
+                    storage=storage,
+                    access=access,
+                    file_id=file.id,
+                )
+            except Exception:
+                logger.warning("evidence_preview_unavailable file_id=%s", file.id)
     finally:
         parser.close_spools()
     return Response(
@@ -155,4 +187,119 @@ async def post_evidence_bundle(
         status_code=201,
         media_type="application/json",
         headers={"Cache-Control": "no-store"},
+    )
+
+
+def _query(request: Request, allowed: set[str]) -> dict[str, str]:
+    pairs = list(request.query_params.multi_items())
+    values = dict(pairs)
+    if len(pairs) != len(values) or values.keys() - allowed:
+        raise EvidenceUploadError("validation_error")
+    return values
+
+
+def _uuid(value: str) -> UUID:
+    try:
+        if len(value) != 36:
+            raise ValueError
+        return UUID(value)
+    except ValueError:
+        raise EvidenceNotFound from None
+
+
+@router.get("/bundles", response_model=EvidenceBundlePage)
+def get_bundles(
+    request: Request,
+    response: Response,
+    access: Annotated[LedgerAccess, Depends(require_ledger_role("viewer"))],
+) -> EvidenceBundlePage:
+    values = _query(request, {"limit", "cursor"})
+    try:
+        raw = values.get("limit", "20")
+        if len(raw) > 2 or not raw.isascii() or not raw.isdigit():
+            raise ValueError
+        limit = int(raw)
+        cursor = UUID(values["cursor"]) if "cursor" in values else None
+        if not 1 <= limit <= 50 or ("cursor" in values and len(values["cursor"]) != 36):
+            raise ValueError
+    except ValueError:
+        raise EvidenceUploadError("validation_error") from None
+    with Session(request.app.state.provisioning_engine) as session:
+        result = list_evidence_bundles_for_ledger(
+            session=session, access=access, limit=limit, cursor=cursor
+        )
+    response.headers["Cache-Control"] = "no-store"
+    return result
+
+
+@router.get("/bundles/{bundle_id}", response_model=EvidenceBundleView)
+def get_bundle(
+    request: Request,
+    response: Response,
+    bundle_id: str,
+    access: Annotated[LedgerAccess, Depends(require_ledger_role("viewer"))],
+) -> EvidenceBundleView:
+    values = _query(request, {"after_file_order"})
+    raw = values.get("after_file_order", "-1")
+    try:
+        if raw != "-1" and (len(raw) > 10 or not raw.isascii() or not raw.isdigit()):
+            raise ValueError
+        after = int(raw)
+        if not -1 <= after <= 2147483647:
+            raise ValueError
+    except ValueError:
+        raise EvidenceUploadError("validation_error") from None
+    with Session(request.app.state.provisioning_engine) as session:
+        result = get_evidence_bundle_view_for_ledger(
+            session=session,
+            access=access,
+            bundle_id=_uuid(bundle_id),
+            after_file_order=after,
+        )
+    response.headers["Cache-Control"] = "no-store"
+    return result
+
+
+@router.get("/files/{file_id}/download")
+async def download_file(
+    request: Request,
+    file_id: str,
+    access: Annotated[LedgerAccess, Depends(require_ledger_role("viewer"))],
+) -> StreamingResponse:
+    values = _query(request, {"variant"})
+    variant = values.get("variant", "archival")
+    if variant not in {"thumbnail", "processing", "archival"}:
+        raise EvidenceUploadError("validation_error")
+    target = _uuid(file_id)
+
+    def read_content() -> EvidenceContent:
+        with Session(request.app.state.provisioning_engine) as session:
+            return get_evidence_content_for_ledger(
+                session=session,
+                access=access,
+                file_id=target,
+                variant=cast(Literal["thumbnail", "processing", "archival"], variant),
+            )
+
+    content = await asyncio.to_thread(read_content)
+    storage = cast(EvidenceStorage | None, request.app.state.evidence_storage)
+    if storage is None:
+        raise _failure("evidence_unavailable")
+    try:
+        data = await storage.get(access=access, key=content.key)
+        if not data or len(data) > MAX_OBJECT_BYTES:
+            raise ValueError
+    except EvidenceObjectNotFound:
+        raise
+    except Exception:
+        raise _failure("evidence_unavailable") from None
+    return StreamingResponse(
+        (data[offset : offset + 65536] for offset in range(0, len(data), 65536)),
+        media_type=content.media_type,
+        headers={
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+            "Content-Disposition": "inline",
+            "Content-Length": str(len(data)),
+        },
     )

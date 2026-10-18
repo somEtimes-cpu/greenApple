@@ -1,0 +1,104 @@
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { ApiFailure } from "../../lib/api";
+import { closedEvidence, createEvidenceController, imageKey } from "../../features/evidence/controller";
+import { bundle, deferred, evidenceEnvironment, flush, ledger, list } from "./evidence-support";
+
+let disconnects: (() => void)[] = [];
+beforeEach(() => {
+  vi.stubGlobal("URL", class extends URL { static createObjectURL = vi.fn(() => "blob:synthetic-private-image"); static revokeObjectURL = vi.fn(); });
+});
+afterEach(() => { disconnects.forEach((disconnect) => disconnect()); disconnects = []; vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+async function mount(role: "owner" | "viewer" = "owner") {
+  const env = evidenceEnvironment(role); const controller = createEvidenceController(env.auth, env.scope);
+  disconnects.push(controller.connect()); controller.setNavigation("/evidence"); await flush();
+  return { ...env, controller };
+}
+
+test("list, ordered bundle and image bytes remain private and all URLs are revoked synchronously on scope closure", async () => {
+  const { controller, change, request } = await mount();
+  expect(controller.getSnapshot().list).toEqual({ tag: "ready", data: list });
+  await controller.openBundle(bundle.id); await controller.loadImage(bundle.files[0], "thumbnail"); controller.select(0); await controller.loadImage(bundle.files[0], "archival");
+  expect(Object.keys(controller.getSnapshot().images)).toHaveLength(2);
+  const pending = deferred<Blob>(); request.mockImplementationOnce(async () => pending.promise as never);
+  const download = controller.loadImage(bundle.files[1], "thumbnail"); await flush();
+  const signal = request.mock.calls.at(-1)![0].signal;
+  let observed = false;
+  const off = controller.subscribe(() => { if (controller.getSnapshot() === closedEvidence) { observed = true; expect(URL.revokeObjectURL).toHaveBeenCalledTimes(2); } });
+  change({ tag: "closed" }); off();
+  expect(observed).toBe(true); expect(signal?.aborted).toBe(true); expect(controller.getSnapshot()).toBe(closedEvidence);
+  pending.resolve(new Blob(["private"])); await download;
+  expect(URL.createObjectURL).toHaveBeenCalledTimes(2); expect(controller.getSnapshot()).toBe(closedEvidence);
+});
+
+test.each([401, 403, 404])("stale denied response cannot close a newer ledger scope (%i)", async (status) => {
+  const { controller, request, change, scope } = await mount();
+  const delayed = deferred<never>(); request.mockImplementationOnce(() => delayed.promise);
+  const pending = controller.openBundle(bundle.id); const previousSignal = request.mock.calls.at(-1)![0].signal;
+  change({ tag: "ready", epoch: 2, userId: "00000000-0000-4000-8000-000000000001", ledgerId: ledger.id, ledger });
+  await flush(); const state = controller.getSnapshot();
+  delayed.reject(new ApiFailure("http", status)); await pending;
+  expect(previousSignal?.aborted).toBe(true); expect(scope.reject).not.toHaveBeenCalled(); expect(controller.getSnapshot()).toBe(state);
+});
+
+test.each([401, 403, 404])("current collection denial closes the scope (%i)", async (status) => {
+  const { controller, request, scope } = await mount();
+  request.mockRejectedValueOnce(new ApiFailure("http", status)); await controller.refresh();
+  expect(scope.reject).toHaveBeenCalledOnce(); expect(controller.getSnapshot()).toBe(closedEvidence);
+});
+
+test("missing variants, PDFs and unprocessed files have a fallback without exposing server errors", async () => {
+  const { controller, request, scope } = await mount(); await controller.openBundle(bundle.id);
+  const count = request.mock.calls.length;
+  await controller.loadImage(bundle.files[2], "thumbnail"); await controller.loadImage(bundle.files[3], "thumbnail");
+  expect(request).toHaveBeenCalledTimes(count);
+  request.mockRejectedValueOnce(Object.assign(new ApiFailure("http", 404), { message: "private storage key" }));
+  await controller.loadImage(bundle.files[0], "archival");
+  expect(controller.getSnapshot().images[imageKey(bundle.files[0].id, "archival")]).toEqual({ tag: "failed" });
+  expect(scope.reject).not.toHaveBeenCalled(); expect(JSON.stringify(controller.getSnapshot())).not.toContain("private storage key");
+});
+
+test("navigation, unmount and viewer changes abort or revoke content without history storage or logs", async () => {
+  const { controller, request } = await mount(); await controller.openBundle(bundle.id);
+  const storage = vi.spyOn(Storage.prototype, "setItem"); const history = vi.spyOn(window.history, "pushState");
+  const diagnostics = [vi.spyOn(console, "log"), vi.spyOn(console, "warn"), vi.spyOn(console, "error")];
+  controller.select(0); await controller.loadImage(bundle.files[0], "archival"); controller.select(1);
+  expect(URL.revokeObjectURL).toHaveBeenCalledOnce();
+  const delayed = deferred<Blob>(); request.mockImplementationOnce(() => delayed.promise as never);
+  const pending = controller.loadImage(bundle.files[1], "archival"); const signal = request.mock.calls.at(-1)![0].signal;
+  controller.setNavigation("/transactions"); expect(signal?.aborted).toBe(true); expect(controller.getSnapshot()).toBe(closedEvidence);
+  delayed.resolve(new Blob(["private bytes"])); await pending;
+  expect(URL.createObjectURL).toHaveBeenCalledOnce();
+  controller.setNavigation("/evidence"); await flush();
+  disconnects.pop()!(); expect(controller.getSnapshot()).toBe(closedEvidence);
+  expect(storage).not.toHaveBeenCalled(); expect(history).not.toHaveBeenCalled(); diagnostics.forEach((log) => expect(log).not.toHaveBeenCalled());
+});
+
+test("upload is role-gated, rejects known errors and never replays an uncertain request", async () => {
+  const file = new File(["synthetic"], "receipt.png", { type: "image/png" });
+  const viewer = await mount("viewer"); await viewer.controller.upload([file]); expect(viewer.request.mock.calls.some(([options]) => options.method === "POST")).toBe(false);
+  const { controller, request } = await mount();
+  request.mockRejectedValueOnce(new ApiFailure("http", 409, "duplicate_evidence_file")); await controller.upload([file]);
+  expect(controller.getSnapshot().upload).toEqual({ tag: "rejected", error: "The same file was selected more than once." });
+  request.mockRejectedValueOnce(new ApiFailure("unavailable", 503, "evidence_upload_unavailable")); await controller.upload([file]);
+  expect(controller.getSnapshot().upload.tag).toBe("uncertain"); expect(controller.getSnapshot().upload.error).toContain("outcome is unknown");
+  await flush(); expect(request.mock.calls.filter(([options]) => options.method === "POST")).toHaveLength(2);
+  await controller.upload([file]); expect(controller.getSnapshot().upload.tag).toBe("succeeded"); expect(controller.getSnapshot().bundle).toEqual({ tag: "ready", data: bundle });
+});
+
+test("bounded continuation appends ordered files and rejects repeated file identities", async () => {
+  const { controller, request } = await mount();
+  request.mockImplementationOnce(async (options) => options.schema.parse({ ...bundle, files: bundle.files.slice(0, 2), next_file_order: 1 }));
+  await controller.openBundle(bundle.id);
+  request.mockImplementationOnce(async (options) => options.schema.parse({ ...bundle, files: bundle.files.slice(2) }));
+  await controller.openBundle(bundle.id, true);
+  expect(request.mock.calls.at(-1)![0].path.endsWith("after_file_order=1")).toBe(true); expect(controller.getSnapshot().bundle).toEqual({ tag: "ready", data: bundle });
+});
+
+test("releasing an offscreen thumbnail cancels bytes and fences late completion before a later reload", async () => {
+  const { controller, request } = await mount();
+  const delayed = deferred<Blob>(); request.mockImplementationOnce(() => delayed.promise);
+  const pending = controller.loadImage(bundle.files[0], "thumbnail"); const signal = request.mock.calls.at(-1)![0].signal;
+  controller.releaseImage(bundle.files[0].id, "thumbnail"); expect(signal?.aborted).toBe(true);
+  delayed.resolve(new Blob(["synthetic bytes"])); await pending; expect(URL.createObjectURL).not.toHaveBeenCalled();
+  await controller.loadImage(bundle.files[0], "thumbnail"); expect(URL.createObjectURL).toHaveBeenCalledOnce();
+});

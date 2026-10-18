@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 from starlette.types import Message
 from test_categories_postgres import owner
 
+from app import evidence_http
 from app.auth.ledger import LedgerAccess
 from app.evidence_contracts import EvidenceUploadLimits
 from app.models import (
@@ -95,7 +96,13 @@ def upload_setup(
     postgres_engine: Engine,
     tenant_client: Callable[..., AbstractContextManager[TestClient]],
     token_for: Callable[..., str],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> Iterator[UploadSetup]:
+    async def defer_preprocessing(**kwargs: Any) -> None:
+        # Keep upload/stage failure-injection tests at their own boundary.
+        pass
+
+    monkeypatch.setattr(evidence_http, "preprocess_evidence_file", defer_preprocessing)
     with Session(postgres_engine) as session, session.begin():
         a, ledger = owner(session)
         b, other = owner(session)

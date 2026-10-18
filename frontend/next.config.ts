@@ -18,6 +18,8 @@ try {
 } catch { throw new Error("backend_configuration_invalid"); }
 
 const config: NextConfig = {
+  // Inline evidence preprocessing and the default 100 MiB bundle plus bounded multipart framing.
+  experimental: { proxyTimeout: 30 * 60_000, proxyClientMaxBodySize: 100 * 1024 * 1024 + 64 * 1024 },
   async rewrites() { return [{ source: "/api/v1/:path*", destination: `${origin}/api/v1/:path*` }]; },
 };
 export default config;

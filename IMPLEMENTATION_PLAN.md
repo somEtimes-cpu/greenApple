@@ -400,6 +400,12 @@ Acceptance:
 
 ## PEI-034 Evidence viewer
 
+Status: done (2026-10-18); scoped metadata and authorized image streams, interim
+inline preprocessing and minimal Evidence upload/view UI implemented. Backend
+and frontend automated gates and independent security review passed; supervisor
+desktop/mobile Playwright execution remains per HANDOFF sandbox policy.
+See [PEI-034 validation](docs/validation/pei-034.md) and [ADR-0013](docs/adr/0013-pei-034-interim-inline-preprocessing-and-evidence-screen.md).
+
 Show thumbnails/full authorized image.
 
 Acceptance:

@@ -368,6 +368,16 @@ Requirements:
 
 Receipt processing is asynchronous, so proxy timeouts should not need to accommodate model execution.
 
+Interim PEI-034 exception ([ADR-0013](docs/adr/0013-pei-034-interim-inline-preprocessing-and-evidence-screen.md)):
+bounded image preprocessing runs inside upload requests until PEI-040 adds the
+queue. The existing Next rewrite allows 100 MiB + 64 KiB multipart bodies and a
+30-minute upload response window; browser JSON/image calls still stop at 20s.
+Any outer proxy used for this interim flow must allow the same upload body/window.
+The backend still enforces per-file, bundle, MIME and decoder limits. PEI-040
+should restore short upload timeouts; no model execution belongs in a request.
+Next's rewrite clone can retain about 100 MiB per concurrent upload before
+backend authorization completes; budget Node memory for that interim bound.
+
 ---
 
 # 15. Object storage migration

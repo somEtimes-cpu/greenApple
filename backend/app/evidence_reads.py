@@ -1,0 +1,207 @@
+"""Bounded viewer projections and exact private-object selection for a ledger."""
+
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Literal
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict
+from sqlalchemy import func, select, tuple_
+from sqlalchemy.orm import Session
+
+from app.auth.ledger import LedgerAccess, require_minimum_role
+from app.evidence_service import EvidenceNotFound, get_evidence_bundle_for_ledger
+from app.models import EvidenceBundle, EvidenceFile
+from app.storage import EvidenceVariant, evidence_key
+
+
+class EvidenceFileView(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    id: UUID
+    file_order: int
+    media_type: str
+    state: Literal["processed", "not_processed", "document"]
+
+
+class EvidenceBundleSummary(BaseModel):
+    id: UUID
+    title: str | None
+    created_at: datetime
+    file_count: int
+    first_file: EvidenceFileView | None
+
+
+class EvidenceBundlePage(BaseModel):
+    items: list[EvidenceBundleSummary]
+    next_cursor: UUID | None
+
+
+class EvidenceBundleView(BaseModel):
+    id: UUID
+    title: str | None
+    created_at: datetime
+    files: list[EvidenceFileView]
+    next_file_order: int | None
+
+
+def file_view(row: EvidenceFile) -> EvidenceFileView:
+    if row.media_type == "application/pdf":
+        state: Literal["processed", "not_processed", "document"] = "document"
+    elif row.original_storage_key is None and all(
+        (
+            row.archival_storage_key,
+            row.processing_storage_key,
+            row.thumbnail_storage_key,
+        )
+    ):
+        state = "processed"
+    else:
+        state = "not_processed"
+    return EvidenceFileView(
+        id=row.id, file_order=row.file_order, media_type=row.media_type, state=state
+    )
+
+
+def list_evidence_bundles_for_ledger(
+    *,
+    session: Session,
+    access: LedgerAccess,
+    limit: int = 20,
+    cursor: UUID | None = None,
+) -> EvidenceBundlePage:
+    require_minimum_role(access=access, minimum_role="viewer")
+    if type(limit) is not int or not 1 <= limit <= 50:
+        raise ValueError("Invalid evidence page size")
+    query = select(EvidenceBundle).where(EvidenceBundle.ledger_id == access.ledger_id)
+    if cursor is not None:
+        boundary = get_evidence_bundle_for_ledger(
+            session=session, access=access, bundle_id=cursor
+        )
+        query = query.where(
+            tuple_(EvidenceBundle.created_at, EvidenceBundle.id)
+            < (boundary.created_at, boundary.id)
+        )
+    rows = list(
+        session.scalars(
+            query.order_by(
+                EvidenceBundle.created_at.desc(), EvidenceBundle.id.desc()
+            ).limit(limit + 1)
+        )
+    )
+    bundles = rows[:limit]
+    first_files: dict[UUID, EvidenceFileView] = {}
+    counts: dict[UUID, int] = {}
+    if bundles:
+        totals = (
+            select(
+                EvidenceFile.evidence_bundle_id.label("bundle_id"),
+                func.count().label("file_count"),
+                func.min(EvidenceFile.file_order).label("first_order"),
+            )
+            .where(
+                EvidenceFile.ledger_id == access.ledger_id,
+                EvidenceFile.evidence_bundle_id.in_([row.id for row in bundles]),
+            )
+            .group_by(EvidenceFile.evidence_bundle_id)
+            .subquery()
+        )
+        first = session.execute(
+            select(EvidenceFile, totals.c.file_count)
+            .join(
+                totals,
+                (EvidenceFile.evidence_bundle_id == totals.c.bundle_id)
+                & (EvidenceFile.file_order == totals.c.first_order),
+            )
+            .where(EvidenceFile.ledger_id == access.ledger_id)
+        )
+        for file, count in first:
+            first_files[file.evidence_bundle_id] = file_view(file)
+            counts[file.evidence_bundle_id] = count
+    return EvidenceBundlePage(
+        items=[
+            EvidenceBundleSummary(
+                id=row.id,
+                title=row.title,
+                created_at=row.created_at,
+                file_count=counts.get(row.id, 0),
+                first_file=first_files.get(row.id),
+            )
+            for row in bundles
+        ],
+        next_cursor=bundles[-1].id if len(rows) > limit else None,
+    )
+
+
+def get_evidence_bundle_view_for_ledger(
+    *,
+    session: Session,
+    access: LedgerAccess,
+    bundle_id: UUID,
+    after_file_order: int = -1,
+) -> EvidenceBundleView:
+    if type(after_file_order) is not int or not -1 <= after_file_order <= 2147483647:
+        raise ValueError("Invalid evidence file position")
+    bundle = get_evidence_bundle_for_ledger(
+        session=session, access=access, bundle_id=bundle_id
+    )
+    rows = list(
+        session.scalars(
+            select(EvidenceFile)
+            .where(
+                EvidenceFile.ledger_id == access.ledger_id,
+                EvidenceFile.evidence_bundle_id == bundle_id,
+                EvidenceFile.file_order > after_file_order,
+            )
+            .order_by(EvidenceFile.file_order)
+            .limit(101)
+        )
+    )
+    return EvidenceBundleView(
+        id=bundle.id,
+        title=bundle.title,
+        created_at=bundle.created_at,
+        files=[file_view(row) for row in rows[:100]],
+        next_file_order=rows[99].file_order if len(rows) > 100 else None,
+    )
+
+
+@dataclass(frozen=True)
+class EvidenceContent:
+    key: str
+    media_type: Literal["image/png", "image/webp"]
+
+
+def get_evidence_content_for_ledger(
+    *,
+    session: Session,
+    access: LedgerAccess,
+    file_id: UUID,
+    variant: Literal["thumbnail", "processing", "archival"],
+) -> EvidenceContent:
+    require_minimum_role(access=access, minimum_role="viewer")
+    row = session.scalar(
+        select(EvidenceFile).where(
+            EvidenceFile.ledger_id == access.ledger_id, EvidenceFile.id == file_id
+        )
+    )
+    if row is None or file_view(row).state != "processed":
+        raise EvidenceNotFound
+    fields: dict[str, tuple[str, EvidenceVariant]] = {
+        "thumbnail": ("thumbnail_storage_key", "thumb"),
+        "processing": ("processing_storage_key", "processing"),
+        "archival": ("archival_storage_key", "archival"),
+    }
+    field, stored_variant = fields[variant]
+    expected = evidence_key(
+        access=access,
+        bundle_id=row.evidence_bundle_id,
+        file_id=file_id,
+        variant=stored_variant,
+    )
+    if getattr(row, field) != expected:
+        raise EvidenceNotFound
+    return EvidenceContent(
+        key=expected,
+        media_type="image/png" if variant == "processing" else "image/webp",
+    )

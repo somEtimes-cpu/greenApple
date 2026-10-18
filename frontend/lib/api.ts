@@ -5,6 +5,8 @@ export type ApiRequest<T> = Readonly<{
   path: string;
   method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   json?: unknown;
+  multipart?: FormData;
+  responseType?: "image";
   schema: z.ZodType<T>;
   signal?: AbortSignal;
   cache?: RequestCache;
@@ -27,7 +29,7 @@ const errorCodes: Record<number, readonly string[]> = {
   409: ["provisioning_state_conflict", "transaction_voided", "transaction_state_conflict", "allocation_state_conflict", "report_state_conflict", "monthly_target_conflict", "monthly_target_state_conflict", "duplicate_evidence_file"],
   413: ["request_body_too_large", "evidence_file_too_large", "evidence_bundle_too_large", "evidence_file_count_exceeded"], 415: ["unsupported_media_type", "unsupported_evidence_type"],
   422: ["validation_error", "allocation_total_mismatch", "allocation_category_ineligible", "payment_method_ineligible", "invalid_evidence_file"],
-  500: ["internal_error"], 503: ["identity_provider_unavailable", "provisioning_unavailable", "category_unavailable", "payment_method_unavailable", "authorization_unavailable", "transaction_unavailable", "report_unavailable", "monthly_target_unavailable", "evidence_upload_unavailable"],
+  500: ["internal_error"], 503: ["identity_provider_unavailable", "provisioning_unavailable", "category_unavailable", "payment_method_unavailable", "authorization_unavailable", "transaction_unavailable", "report_unavailable", "monthly_target_unavailable", "evidence_upload_unavailable", "evidence_unavailable"],
 };
 
 export async function requestApi<T>(request: ApiRequest<T>, wiring: Wiring): Promise<T> {
@@ -47,7 +49,8 @@ export async function requestApi<T>(request: ApiRequest<T>, wiring: Wiring): Pro
     finished = true;
     controller.abort();
     rejectStop(new ApiFailure("unavailable"));
-  }, 20_000);
+  // PEI-034 preprocesses up to 20 files inline; never replay an uncertain upload.
+  }, request.multipart ? 30 * 60_000 : 20_000);
   const signals = [request.signal, wiring.signal].filter((signal): signal is AbortSignal => !!signal);
   for (const signal of signals) {
     signal.addEventListener("abort", cancel, { once: true });
@@ -65,8 +68,9 @@ export async function requestApi<T>(request: ApiRequest<T>, wiring: Wiring): Pro
     if (!credential) throw new ApiFailure("unauthenticated");
     boundRevision = credential.revision;
     check();
-    const headers: Record<string, string> = { Authorization: `Bearer ${credential.accessToken}`, Accept: "application/json" };
-    let body: string | undefined;
+    if (request.multipart && request.json !== undefined) throw new ApiFailure("contract");
+    const headers: Record<string, string> = { Authorization: `Bearer ${credential.accessToken}`, Accept: request.responseType === "image" ? "image/webp, image/png" : "application/json" };
+    let body: string | FormData | undefined = request.multipart;
     if (request.json !== undefined) {
       try { body = JSON.stringify(request.json); } catch { throw new ApiFailure("contract"); }
       headers["Content-Type"] = "application/json";
@@ -79,7 +83,7 @@ export async function requestApi<T>(request: ApiRequest<T>, wiring: Wiring): Pro
     check();
     if (response.redirected) throw new ApiFailure("contract");
     let payload: unknown;
-    try { payload = await response.json(); } catch { check(); throw new ApiFailure("contract"); }
+    try { payload = response.ok && request.responseType === "image" ? await readImage(response, check) : await response.json(); } catch { check(); throw new ApiFailure("contract"); }
     check();
     const latest = await wiring.readCredential();
     check();
@@ -114,4 +118,32 @@ export async function requestApi<T>(request: ApiRequest<T>, wiring: Wiring): Pro
     for (const signal of signals) signal.removeEventListener("abort", cancel);
     controller.abort();
   }
+}
+
+async function readImage(response: Response, check: () => void): Promise<Blob> {
+  const type = response.headers.get("Content-Type");
+  const length = response.headers.get("Content-Length");
+  const maximum = 20 * 1024 * 1024;
+  if ((type !== "image/webp" && type !== "image/png") || !response.body ||
+    (length !== null && (!/^[0-9]+$/.test(length) || !Number.isSafeInteger(Number(length)) || Number(length) > maximum))) throw new ApiFailure("contract");
+  const reader = response.body.getReader();
+  const chunks: Uint8Array<ArrayBuffer>[] = [];
+  const head = new Uint8Array(12);
+  let size = 0;
+  try {
+    while (true) {
+      const chunk = await reader.read(); check();
+      if (chunk.done) break;
+      if (size < head.length) head.set(chunk.value.subarray(0, head.length - size), size);
+      size += chunk.value.byteLength;
+      if (size > maximum) throw new ApiFailure("contract");
+      chunks.push(new Uint8Array(chunk.value));
+    }
+  } finally { void reader.cancel().catch(() => {}); }
+  if (size === 0 || (length !== null && size !== Number(length))) throw new ApiFailure("contract");
+  const blob = new Blob(chunks, { type });
+  const matches = type === "image/png" ? [137, 80, 78, 71, 13, 10, 26, 10].every((byte, index) => head[index] === byte) :
+    [82, 73, 70, 70].every((byte, index) => head[index] === byte) && [87, 69, 66, 80].every((byte, index) => head[index + 8] === byte);
+  if (!matches) throw new ApiFailure("contract");
+  return blob;
 }
