@@ -26,6 +26,9 @@ from app.category_http import (
 from app.category_http import (
     router as category_router,
 )
+from app.evidence_contracts import EvidenceUploadLimits
+from app.evidence_http import EvidenceHTTPError, evidence_error_response
+from app.evidence_http import router as evidence_router
 from app.monthly_target_http import (
     MonthlyTargetHTTPError,
     monthly_target_error_response,
@@ -77,10 +80,12 @@ def create_app(
             provisioning = (
                 provisioning_settings or ProvisioningSettings.from_environment()
             )
+            upload_limits = EvidenceUploadLimits.from_environment()
             engine = make_engine(provisioning)
         except ValueError:
             raise ValueError("Invalid provisioning configuration") from None
         application.state.provisioning_settings = provisioning
+        application.state.evidence_upload_limits = upload_limits
         application.state.provisioning_engine = engine
         application.state.trusted_issuer = settings.issuer
         # No HTTP wire/debug output: URLs and exception context can expose inputs.
@@ -135,6 +140,8 @@ def create_app(
     application.include_router(payment_method_router)
     application.add_exception_handler(TransactionHTTPError, transaction_error_response)
     application.include_router(transaction_router)
+    application.add_exception_handler(EvidenceHTTPError, evidence_error_response)
+    application.include_router(evidence_router)
     application.add_exception_handler(ReportHTTPError, report_error_response)
     application.include_router(report_router)
     application.add_exception_handler(

@@ -24,10 +24,10 @@ type Wiring = {
 const errorCodes: Record<number, readonly string[]> = {
   400: ["invalid_request"], 401: ["authentication_required", "invalid_token"],
   403: ["forbidden", "insufficient_ledger_role"], 404: ["not_found"],
-  409: ["provisioning_state_conflict", "transaction_voided", "transaction_state_conflict", "allocation_state_conflict", "report_state_conflict", "monthly_target_conflict", "monthly_target_state_conflict"],
-  413: ["request_body_too_large"], 415: ["unsupported_media_type"],
-  422: ["validation_error", "allocation_total_mismatch", "allocation_category_ineligible", "payment_method_ineligible"],
-  500: ["internal_error"], 503: ["identity_provider_unavailable", "provisioning_unavailable", "category_unavailable", "payment_method_unavailable", "authorization_unavailable", "transaction_unavailable", "report_unavailable", "monthly_target_unavailable"],
+  409: ["provisioning_state_conflict", "transaction_voided", "transaction_state_conflict", "allocation_state_conflict", "report_state_conflict", "monthly_target_conflict", "monthly_target_state_conflict", "duplicate_evidence_file"],
+  413: ["request_body_too_large", "evidence_file_too_large", "evidence_bundle_too_large", "evidence_file_count_exceeded"], 415: ["unsupported_media_type", "unsupported_evidence_type"],
+  422: ["validation_error", "allocation_total_mismatch", "allocation_category_ineligible", "payment_method_ineligible", "invalid_evidence_file"],
+  500: ["internal_error"], 503: ["identity_provider_unavailable", "provisioning_unavailable", "category_unavailable", "payment_method_unavailable", "authorization_unavailable", "transaction_unavailable", "report_unavailable", "monthly_target_unavailable", "evidence_upload_unavailable"],
 };
 
 export async function requestApi<T>(request: ApiRequest<T>, wiring: Wiring): Promise<T> {

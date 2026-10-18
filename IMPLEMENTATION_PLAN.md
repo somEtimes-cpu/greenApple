@@ -369,6 +369,11 @@ Acceptance:
 
 Implement multi-file multipart upload.
 
+Status: done (2026-10-18); bounded multipart upload, server MIME/decoder validation,
+private originals and atomic metadata/audit with failure compensation implemented.
+Focused PostgreSQL/MinIO checks and independent security review passed.
+See [PEI-032 validation](docs/validation/pei-032.md) for results and limits.
+
 Acceptance:
 - size/type/file-count limits;
 - MIME validation;
