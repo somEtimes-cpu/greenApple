@@ -1,11 +1,15 @@
 """Private bounded decoder subprocess; stdin is a completed, size-checked spool."""
 
+import json
 import resource
 import sys
 import warnings
-from typing import BinaryIO
+from hashlib import sha256
+from io import BytesIO
+from pathlib import Path
+from typing import BinaryIO, Literal
 
-from PIL import Image
+from PIL import Image, ImageCms, ImageOps
 from pypdf import PdfReader
 from pypdf.generic import ArrayObject, DictionaryObject, IndirectObject, NameObject
 
@@ -15,6 +19,13 @@ MAX_IMAGE_FRAMES = 20
 MAX_PDF_PAGES = 100
 MAX_PDF_OBJECTS = 50_000
 Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS
+
+ImageVariant = Literal["archival", "processing", "thumb"]
+IMAGE_DERIVATIVES: dict[ImageVariant, tuple[str, int, int]] = {
+    "archival": ("image/webp", 2200, 95),
+    "processing": ("image/png", 2200, 0),
+    "thumb": ("image/webp", 320, 85),
+}
 
 
 def _image(stream: BinaryIO, media_type: str) -> None:
@@ -77,17 +88,89 @@ def _pdf(stream: BinaryIO) -> None:
             pending.extend(value)
 
 
+def _preprocess(stream: BinaryIO, directory: Path) -> None:
+    stream.seek(0)
+    with Image.open(stream) as source:
+        # Flattening animation could silently remove a page or payment state.
+        if getattr(source, "n_frames", 1) != 1:
+            raise ValueError
+        oriented = ImageOps.exif_transpose(source)
+        profile_bytes = oriented.info.get("icc_profile")
+        if oriented.mode.startswith("I;16"):
+            # RGB conversion clamps 16-bit samples; scale their full range first.
+            oriented = (
+                oriented.convert("I")
+                .point(lambda value: (value + 128) / 257)
+                .convert("L")
+            )
+        elif oriented.mode in {"I", "F"}:
+            raise ValueError
+        mode = "RGBA" if oriented.has_transparency_data else "RGB"
+        if profile_bytes:
+            profile = ImageCms.ImageCmsProfile(BytesIO(profile_bytes))
+            if (
+                profile.profile.xcolor_space.strip() == "RGB"
+                and oriented.mode != "CMYK"
+            ):
+                canvas = oriented.convert(mode)
+            else:
+                target = ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB"))
+                converted = ImageCms.profileToProfile(
+                    oriented, profile, target, outputMode=mode
+                )
+                if converted is None:
+                    raise ValueError
+                canvas = converted
+                profile_bytes = target.tobytes()
+        else:
+            canvas = oriented.convert(mode)
+        # Only the explicit ICC profile survives; never copy source metadata.
+        canvas.info.clear()
+        manifest: dict[str, object] = {
+            "source_width": canvas.width,
+            "source_height": canvas.height,
+        }
+        for variant, (media_type, edge, quality) in IMAGE_DERIVATIVES.items():
+            output = canvas.copy()
+            output.thumbnail((edge, edge), Image.Resampling.LANCZOS)
+            path = directory / variant
+            if media_type == "image/png":
+                output.save(path, "PNG", icc_profile=profile_bytes)
+            else:
+                output.save(
+                    path,
+                    "WEBP",
+                    quality=quality,
+                    method=4,
+                    icc_profile=profile_bytes or b"",
+                )
+            with path.open("rb") as encoded:
+                _image(encoded, media_type)
+            with Image.open(path) as verified:
+                if verified.size != output.size or verified.getexif():
+                    raise ValueError
+            manifest[variant] = {
+                "width": output.width,
+                "height": output.height,
+                "sha256": sha256(path.read_bytes()).hexdigest(),
+            }
+        (directory / "manifest.json").write_text(json.dumps(manifest))
+
+
 def main() -> int:
     # Separate process bounds parser CPU and memory without changing API limits.
     resource.setrlimit(resource.RLIMIT_CPU, (5, 5))
     if sys.platform.startswith("linux"):
         resource.setrlimit(resource.RLIMIT_AS, (1024**3, 1024**3))
+    resource.setrlimit(resource.RLIMIT_FSIZE, (20 * 1024 * 1024, 20 * 1024 * 1024))
     try:
         stream = sys.stdin.buffer
         if sys.argv[1] == "application/pdf":
             _pdf(stream)
         else:
             _image(stream, sys.argv[1])
+            if len(sys.argv) == 3:
+                _preprocess(stream, Path(sys.argv[2]))
     except Exception:
         return 1
     return 0

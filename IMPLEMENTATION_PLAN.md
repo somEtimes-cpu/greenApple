@@ -381,6 +381,11 @@ Acceptance:
 
 ## PEI-033 Image preprocessing
 
+Status: done (2026-10-18); isolated, color-preserving derivatives and verified,
+audited original retirement implemented as a callable PEI-040 stage.
+305 focused tests passed with PostgreSQL/MinIO; independent security review
+findings fixed. See [PEI-033 validation](docs/validation/pei-033.md) for limits.
+
 Implement:
 - orientation;
 - safe crop;
