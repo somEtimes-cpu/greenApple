@@ -342,7 +342,7 @@ Human functional acceptance: NOT RUN; milestone acceptance remains separate.
 
 Implement tables/migrations.
 
-Status: implemented (2026-10-18); focused PostgreSQL validation and independent
+Status: done (2026-10-18); focused PostgreSQL validation and independent
 security/code review passed. Full-suite sandbox limitations are recorded in
 [PEI-030 validation](docs/validation/pei-030.md). See the
 [schema design](docs/superpowers/specs/2026-10-18-pei-030-evidence-schema-design.md).
@@ -354,6 +354,12 @@ Acceptance:
 ## PEI-031 Private storage adapter
 
 Implement S3-compatible `EvidenceStorage`.
+
+Status: done (2026-10-18); private S3 adapter, fake and settings implemented.
+Real Docker MinIO and security regression checks passed; independent review
+findings fixed. Backend results and sandbox exclusions are recorded in
+[PEI-031 validation](docs/validation/pei-031.md). See the
+[storage design/plan](docs/superpowers/specs/2026-10-18-pei-031-storage-adapter-design.md).
 
 Acceptance:
 - MinIO works locally;

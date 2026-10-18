@@ -1,6 +1,7 @@
 """Application entrypoint and dependency-free liveness probe."""
 
 import logging
+import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from http.cookiejar import CookieJar, DefaultCookiePolicy
@@ -44,6 +45,9 @@ from app.provisioning.http import (
 from app.provisioning.settings import ProvisioningSettings, make_engine
 from app.report_http import ReportHTTPError, report_error_response
 from app.report_http import router as report_router
+from app.storage import EvidenceStorage
+from app.storage.s3 import S3EvidenceStorage
+from app.storage.settings import EvidenceStorageSettings
 from app.transaction_http import TransactionHTTPError, transaction_error_response
 from app.transaction_http import router as transaction_router
 
@@ -61,6 +65,7 @@ def create_app(
     auth_settings: AuthSettings | None = None,
     auth_transport: httpx.AsyncBaseTransport | None = None,
     provisioning_settings: ProvisioningSettings | None = None,
+    storage_settings: EvidenceStorageSettings | None = None,
 ) -> FastAPI:
     @asynccontextmanager
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
@@ -82,6 +87,12 @@ def create_app(
         for name in ("httpx", "httpcore", "uvicorn.access"):
             logging.getLogger(name).setLevel(logging.WARNING)
         try:
+            storage: EvidenceStorage | None = None
+            if storage_settings is not None or os.environ.get("S3_ENDPOINT_URL"):
+                storage = await S3EvidenceStorage.open(
+                    storage_settings or EvidenceStorageSettings.from_environment()
+                )
+            application.state.evidence_storage = storage
             async with httpx.AsyncClient(
                 transport=auth_transport,
                 trust_env=False,
@@ -99,9 +110,15 @@ def create_app(
                 finally:
                     await cache.aclose()
         finally:
-            engine.dispose()
+            try:
+                if application.state.evidence_storage is not None:
+                    await application.state.evidence_storage.aclose()
+            finally:
+                application.state.evidence_storage = None
+                engine.dispose()
 
     application = FastAPI(title="Personal Expense Intelligence", lifespan=lifespan)
+    application.state.evidence_storage = None
     application.add_exception_handler(AuthHTTPError, me_auth_error_response)
     application.add_exception_handler(
         LedgerAuthorizationHTTPError, ledger_authorization_error_response
