@@ -50,22 +50,15 @@ def test_postgres_fixture_refuses_nonempty_schema(postgres_engine: Engine) -> No
 def test_postgres_fixture_refuses_pgdata_and_preserves_data(
     postgres_engine: Engine,
 ) -> None:
-    # Move only this fixture's tables; rollback restores them even on failure.
+    # The guarded session fixture owns all migrated tables; rollback restores them.
     with postgres_engine.connect() as connection:
         transaction = connection.begin()
         try:
-            connection.execute(text("CREATE SCHEMA pgdata"))
-            tables = (
-                "users",
-                "ledgers",
-                "ledger_memberships",
-                "categories",
-                "payment_methods",
-                "transactions",
-                "transaction_allocations",
-                "audit_events",
-                "alembic_version",
+            revision = connection.scalar(
+                text("SELECT version_num FROM alembic_version")
             )
+            connection.execute(text("CREATE SCHEMA pgdata"))
+            tables = tuple(inspect(connection).get_table_names(schema="public"))
             for table in tables:
                 connection.execute(
                     text(f"ALTER TABLE public.{table} SET SCHEMA pgdata")
@@ -102,7 +95,7 @@ def test_postgres_fixture_refuses_pgdata_and_preserves_data(
                 connection.execute(
                     text("SELECT version_num FROM alembic_version")
                 ).scalar_one()
-                == "20261007_0006"
+                == revision
             )
         finally:
             transaction.rollback()

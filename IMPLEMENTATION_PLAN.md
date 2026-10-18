@@ -342,6 +342,11 @@ Human functional acceptance: NOT RUN; milestone acceptance remains separate.
 
 Implement tables/migrations.
 
+Status: implemented (2026-10-18); focused PostgreSQL validation and independent
+security/code review passed. Full-suite sandbox limitations are recorded in
+[PEI-030 validation](docs/validation/pei-030.md). See the
+[schema design](docs/superpowers/specs/2026-10-18-pei-030-evidence-schema-design.md).
+
 Acceptance:
 - ledger scoped;
 - file order preserved.

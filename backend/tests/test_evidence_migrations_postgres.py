@@ -1,0 +1,131 @@
+from datetime import date
+from decimal import Decimal
+
+from alembic.autogenerate import compare_metadata
+from alembic.migration import MigrationContext
+from conftest import migration_config
+from sqlalchemy import Engine, inspect, select
+from sqlalchemy.orm import Session
+from test_categories_postgres import owner
+from test_payment_method_schema_postgres import inventory, owned_database
+
+from alembic import command
+from app.db.base import Base
+from app.models import (
+    AuditEvent,
+    Category,
+    EvidenceBundle,
+    EvidenceFile,
+    MonthlyTarget,
+    PaymentMethod,
+    Transaction,
+    TransactionAllocation,
+)
+
+
+def test_evidence_migration_preserves_populated_predecessor(
+    postgres_engine: Engine,
+) -> None:
+    with owned_database(postgres_engine) as engine:
+        config = migration_config(engine)
+        command.upgrade(config, "20261016_0007")
+        with Session(engine) as session, session.begin():
+            user_id, ledger_id = owner(session)
+            category = Category(
+                ledger_id=ledger_id, name="Fictional", direction_scope="both"
+            )
+            payment = PaymentMethod(ledger_id=ledger_id, type="cash")
+            session.add_all([category, payment])
+            session.flush()
+            transaction = Transaction(
+                ledger_id=ledger_id,
+                created_by_user_id=user_id,
+                direction="outflow",
+                transaction_kind="purchase",
+                amount=Decimal("12.3400"),
+                currency="USD",
+                occurred_on=date(2026, 10, 1),
+                payment_method_id=payment.id,
+            )
+            session.add(transaction)
+            session.flush()
+            session.add_all(
+                [
+                    TransactionAllocation(
+                        ledger_id=ledger_id,
+                        transaction_id=transaction.id,
+                        category_id=category.id,
+                        amount=Decimal("12.3400"),
+                        source="user",
+                    ),
+                    MonthlyTarget(
+                        ledger_id=ledger_id,
+                        month=date(2026, 10, 1),
+                        currency="USD",
+                        target_amount=Decimal("100.0000"),
+                    ),
+                    AuditEvent(
+                        ledger_id=ledger_id,
+                        user_id=user_id,
+                        event_type="transaction.created",
+                        resource_type="transaction",
+                        resource_id=transaction.id,
+                        request_id="fictional-evidence-migration",
+                    ),
+                ]
+            )
+        names = sorted(set(inspect(engine).get_table_names()) - {"alembic_version"})
+
+        def rows() -> list[list[object]]:
+            with engine.connect() as connection:
+                return [
+                    list(
+                        connection.execute(
+                            select(Base.metadata.tables[name]).order_by(
+                                *Base.metadata.tables[name].primary_key
+                            )
+                        )
+                    )
+                    for name in names
+                ]
+
+        before_rows, before_schema = rows(), inventory(engine)
+        assert len(before_rows) == 9 and all(before_rows)
+        command.upgrade(config, "20261018_0008")
+        assert rows() == before_rows
+        after_schema = inventory(engine)
+        assert all(item in after_schema for item in before_schema)
+        with engine.connect() as connection:
+            assert (
+                compare_metadata(MigrationContext.configure(connection), Base.metadata)
+                == []
+            )
+            assert list(connection.execute(select(EvidenceBundle))) == []
+            assert list(connection.execute(select(EvidenceFile))) == []
+        with Session(engine) as session, session.begin():
+            parent = EvidenceBundle(
+                ledger_id=ledger_id, created_by_user_id=user_id, source_type="pdf"
+            )
+            session.add(parent)
+            session.flush()
+            session.add(
+                EvidenceFile(
+                    ledger_id=ledger_id,
+                    evidence_bundle_id=parent.id,
+                    file_order=0,
+                    media_type="application/pdf",
+                    sha256="0" * 64,
+                    byte_size_original=50,
+                    original_storage_key="fictional/private/original.pdf",
+                )
+            )
+        command.downgrade(config, "20261016_0007")
+        assert rows() == before_rows and inventory(engine) == before_schema
+        command.upgrade(config, "20261018_0008")
+        command.upgrade(
+            config, "20261018_0008"
+        )  # Retrying an applied revision is a no-op.
+        assert rows() == before_rows and inventory(engine) == after_schema
+        with engine.connect() as connection:
+            assert list(connection.execute(select(EvidenceBundle))) == []
+            assert list(connection.execute(select(EvidenceFile))) == []
