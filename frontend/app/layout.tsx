@@ -6,6 +6,7 @@ import { headers } from "next/headers";
 import { AuthProvider } from "./auth-provider";
 import { TransactionWorkspaceProvider } from "../features/transactions/workspace";
 import { MonthlyReportProvider } from "../features/reports/provider";
+import { MonthlyTargetProvider } from "../features/targets/provider";
 
 export const dynamic = "force-dynamic";
 
@@ -19,5 +20,5 @@ const exactMoneyGuard = `if(typeof BigInt!=="function"){const show=()=>{if(!docu
 export default async function RootLayout({ children }: { children: ReactNode }) {
   const nonce = (await headers()).get("x-nonce") ?? "";
   // Zod also requires BigInt at import time, so this fixed fallback precedes hydration.
-  return <html lang="en"><body><script nonce={nonce} dangerouslySetInnerHTML={{ __html: exactMoneyGuard }} /><AuthProvider><TransactionWorkspaceProvider><MonthlyReportProvider>{children}</MonthlyReportProvider></TransactionWorkspaceProvider></AuthProvider></body></html>;
+  return <html lang="en"><body><script nonce={nonce} dangerouslySetInnerHTML={{ __html: exactMoneyGuard }} /><AuthProvider><TransactionWorkspaceProvider><MonthlyReportProvider><MonthlyTargetProvider>{children}</MonthlyTargetProvider></MonthlyReportProvider></TransactionWorkspaceProvider></AuthProvider></body></html>;
 }

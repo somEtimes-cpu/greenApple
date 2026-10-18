@@ -1,5 +1,17 @@
 @import "tailwindcss";
 
+.target-workspace, .monthly-targets { display: grid; gap: 24px; min-width: 0; overflow-wrap: anywhere; }
+.target-editor { max-width: 620px; }
+.target-editor input, .target-editor textarea { display: block; width: 100%; min-width: 0; min-height: 48px; padding: 10px 14px; border: 1px solid #828ca0; border-radius: 10px; background: var(--surface); color: var(--ink); }
+.target-editor textarea { min-height: 96px; }
+.target-actions { display: flex; flex-wrap: wrap; gap: 12px; }
+.target-value { font-size: 24px; font-weight: 600; }
+.target-home-link { margin: 0 auto 32px; max-width: 1600px; padding: 0 24px; }
+.target-home-link a { display: inline-flex; align-items: center; min-height: 44px; padding: 10px 16px; text-decoration: underline; }
+.target-home-link a:focus-visible { outline: 3px solid #7452b8; outline-offset: 3px; }
+.target-confirmation h2 { font-weight: 600; font-size: 22px; }
+.target-confirmation p { margin-block: 16px; }
+
 :root {
   color-scheme: light;
   --canvas: #f5f7fa;

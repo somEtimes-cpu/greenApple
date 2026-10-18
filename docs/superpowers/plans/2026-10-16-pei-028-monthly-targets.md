@@ -8,7 +8,16 @@
 
 **Tech Stack:** Existing Python 3.12/FastAPI/Pydantic v2/SQLAlchemy 2/psycopg/PostgreSQL/Alembic; Next.js App Router/React/strict TypeScript/Zod; pytest/Vitest/Playwright. No new dependencies.
 
-**Spec:** [Written target-only design](../specs/2026-10-16-pei-028-monthly-targets-design.md) and [ADR-0011](../../adr/0011-pei-028-target-only-staging.md), accepted for planning after independent Sol/high design review at `cee1024fedcdb97eacd04a8087d308b362ddd106`. Read both with this plan. **The human explicitly said “Approved” to this written plan at `74a660b451eedaf12c2c6df1ee13b2ccf161f117`. Execution is beginning with T1 independent-test preparation; no task is complete, implemented or validated.** Chosen execution method remains delegated Mac source workers, fresh independent test/security seats and separately authorized Dell runtime; do not ask for the method again. Approval/bootstrap does not execute any checklist item below.
+**Spec:** [Written target-only design](../specs/2026-10-16-pei-028-monthly-targets-design.md) and [ADR-0011](../../adr/0011-pei-028-target-only-staging.md), accepted for planning after independent Sol/high design review at `cee1024fedcdb97eacd04a8087d308b362ddd106`. The human approved this written plan at `74a660b451eedaf12c2c6df1ee13b2ccf161f117`.
+
+**Current execution — Task 06, 2026-10-18:** backend persistence and HTTP already
+exist at base `ad5a63f`; the remaining frontend workflow and tests are implemented.
+The current human assignment uses the light tier: one implementer, one independent
+review, local target backend/frontend checks, and supervisor-run Playwright.
+This supersedes the historical worker/runtime assignment below for Task 06 only;
+financial, privacy and lifecycle requirements remain. The detailed checklist
+retains the original design and gate definitions; actual execution and omissions
+are recorded in [PEI-028 validation](../../validation/pei-028.md).
 
 ## Global Constraints
 
@@ -36,10 +45,11 @@
 
 ## Source map, ownership and runtime handoff
 
-Planning BASE is exact `cee1024fedcdb97eacd04a8087d308b362ddd106` in isolated
-`pei028-monthly-targets`, branch `codex/pei-028-monthly-targets`. Existing
-Alembic head is `20261007_0006`; the six actual revision files end at
-`backend/alembic/versions/20261007_0006_audit_events.py`. No target module exists.
+Planning BASE was exact `cee1024fedcdb97eacd04a8087d308b362ddd106` in isolated
+`pei028-monthly-targets`, branch `codex/pei-028-monthly-targets`. At that planning
+revision, Alembic head was `20261007_0006` and no target module existed.
+Task 06 starts at `ad5a63f` with target backend modules and migration
+`20261016_0007` already present; these are unchanged by the frontend completion.
 The following is the sole checklist plan, not a second tasks/todo file.
 
 | Deliverable | Cohesive new source | Existing integration seams |
@@ -418,9 +428,11 @@ exact inventory callers are enumerated. No implementation bodies, duplicate
 checklist/task file, setup-only review gate or test-count promises. Five coherent
 deliverables; source decomposition is local, not a framework or whole-app refactor.
 
-**Written plan approved by the human at `74a660b451eedaf12c2c6df1ee13b2ccf161f117`; execution is beginning with T1 independent-test preparation.**
-The earlier human-review gate is historical and fulfilled. Preserve the chosen
-delegated method and per-task release gates. Bootstrap is docs/ignored-ledger
-preparation only: no product/test implementation or tests/static checks/build/
-migration/browser/runtime have run. Human functional acceptance remains NOT RUN;
-Mac runtime hold, monitor PAUSED and deferred reimbursement comparisons remain.
+**Written plan approval is fulfilled. Task 06 completes the remaining T3/T4
+frontend source and focused validation under the current light-tier assignment.**
+The target backend tests and frontend unit/lint/type checks ran locally; exact
+counts and production-build evidence are in [validation](../../validation/pei-028.md).
+The independent frontend review passed after corrections. The supervisor owns
+mobile/desktop Playwright execution; it has not run in this sandbox.
+Human functional acceptance remains NOT RUN and is batched per milestone;
+the monitor remains PAUSED and spending comparisons remain deferred.

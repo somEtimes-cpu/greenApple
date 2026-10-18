@@ -19,4 +19,4 @@ export function proxy(request: NextRequest) {
   response.headers.set("Content-Security-Policy", policy);
   return response;
 }
-export const config = { matcher: ["/", "/login", "/transactions/:path*", "/reports/:path*"] };
+export const config = { matcher: ["/", "/login", "/transactions/:path*", "/reports/:path*", "/targets/:path*"] };
