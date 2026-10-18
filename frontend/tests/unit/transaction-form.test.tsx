@@ -17,24 +17,52 @@ async function mount(transactionId?: string) { render(<TransactionWorkspaceProvi
 function change(label: string, value: string) { fireEvent.change(screen.getByLabelText(label), { target: { value } }); }
 function mutations() { return control.request.mock.calls.filter(([options]) => options.method === "POST" || options.method === "PATCH"); }
 test("defaults and controlled exact text produce complete create with one full Category", async () => {
-  await mount(); const amount = screen.getByLabelText("Amount (required)") as HTMLInputElement;
-  expect(amount.type === "text" && amount.inputMode === "decimal" && amount.value === "" && (screen.getByLabelText("Currency (required)") as HTMLInputElement).value === "USD").toBe(true);
-  expect((screen.getByLabelText("Money out") as HTMLInputElement).checked && (screen.getByLabelText("Transaction kind") as HTMLSelectElement).value === "purchase").toBe(true);
-  change("Amount (required)", "0.1"); change("Category", id); change("Amount (required)", "0.3");
+  await mount(); const amount = screen.getByLabelText("Amount") as HTMLInputElement;
+  expect(amount.type === "text" && amount.inputMode === "decimal" && amount.value === "" && (screen.getByLabelText("Currency") as HTMLInputElement).value === "USD").toBe(true);
+  expect((screen.getByLabelText("Out") as HTMLInputElement).checked && (screen.getByLabelText("Kind") as HTMLSelectElement).value === "purchase").toBe(true);
+  change("Amount", "0.1"); change("Category", id); change("Amount", "0.3");
   fireEvent.blur(amount); expect(amount.value === "0.3000").toBe(true);
   fireEvent.submit(screen.getByRole("form", { name: "Manual transaction" }));
   await vi.waitFor(() => expect(mutations().length === 1).toBe(true));
   const json = mutations()[0][0].json; expect(json.amount === "0.3000" && json.allocations[0].amount === "0.3000" && !Object.hasOwn(json, "status") && json.notes === null && json.occurred_at === null).toBe(true);
 });
+test("entry uses shared controls in reading order and keeps secondary fields in More", async () => {
+  control.state = { tag: "authenticated", pending: false, me: { ...me, ledgers: [{ ...me.ledgers[0], base_currency: "EUR" }] } };
+  await mount();
+  const form = screen.getByRole("form", { name: "Manual transaction" });
+  const more = screen.getByText("More").parentElement as HTMLDetailsElement;
+  expect(more.open).toBe(false);
+  const controls = [screen.getByRole("group", { name: "Direction" }), screen.getByLabelText("Amount"), screen.getByLabelText("Date"), screen.getByLabelText("Merchant"), screen.getByLabelText("Category"), screen.getByRole("button", { name: "Split" }), more];
+  for (let index = 1; index < controls.length; index++) expect(controls[index - 1].compareDocumentPosition(controls[index]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  for (const label of ["Kind", "Payment method", "Currency", "Notes", "Source", "Exact time"]) expect(more.contains(screen.getByLabelText(label))).toBe(true);
+  expect((screen.getByLabelText("Currency") as HTMLInputElement).value).toBe("EUR");
+  expect(screen.getByLabelText("Amount").classList.contains("ui-money-input")).toBe(true);
+  for (const label of ["Amount", "Date", "Currency"]) expect((screen.getByLabelText(label) as HTMLInputElement).required).toBe(true);
+  expect(form.textContent).not.toMatch(/Your draft stays only|Editing replaces|Every positive amount|Refund and reimbursement are separate|Business date uses/);
+  expect(form.querySelector(".category-control .category-refresh svg")).toBeTruthy();
+  expect(form.querySelector(".transaction-form-actions")?.textContent).toBe("SaveDiscard");
+});
+test.each(["Kind", "Currency", "Notes", "Source"])("hidden %s errors open More and retain linked focus", async (label) => {
+  await mount(); change("Amount", "0");
+  if (label === "Kind") fireEvent.click(screen.getByLabelText("In"));
+  else change(label, label === "Currency" ? "US" : "\u0000");
+  fireEvent.submit(screen.getByRole("form", { name: "Manual transaction" }));
+  const summary = await screen.findByRole("alert", { name: "Review transaction" });
+  expect(document.activeElement).toBe(summary);
+  expect((screen.getByText("More").parentElement as HTMLDetailsElement).open).toBe(true);
+  fireEvent.click(screen.getByRole("link", { name: new RegExp(`^${label}:`) }));
+  expect(document.activeElement).toBe(screen.getByLabelText(label));
+  expect(mutations()).toHaveLength(0);
+});
 test("failed submit focuses linked summary and preserves fields; advanced invalid instant expands", async () => {
-  await mount(); change("Merchant (optional)", "Retained"); change("Exact time (optional, with UTC offset)", "2026-10-08T00:00:00");
+  await mount(); change("Merchant", "Retained"); change("Exact time", "2026-10-08T00:00:00");
   fireEvent.submit(screen.getByRole("form", { name: "Manual transaction" }));
   const summary = await screen.findByRole("alert", { name: "Review transaction" });
   expect(document.activeElement === summary && summary.querySelector("a[href]") !== null && mutations().length === 0).toBe(true);
-  expect((screen.getByLabelText("Merchant (optional)") as HTMLInputElement).value === "Retained" && (screen.getByText("More details").parentElement as HTMLDetailsElement).open).toBe(true);
+  expect((screen.getByLabelText("Merchant") as HTMLInputElement).value === "Retained" && (screen.getByText("More").parentElement as HTMLDetailsElement).open).toBe(true);
 });
 test("create body errors link to a visible explanation and focusable target", async () => {
-  await mount(); change("Amount (required)", "0"); change("Notes (optional)", "x".repeat(70000));
+  await mount(); change("Amount", "0"); change("Notes", "x".repeat(70000));
   fireEvent.submit(screen.getByRole("form", { name: "Manual transaction" }));
   const summary = await screen.findByRole("alert", { name: "Review transaction" });
   const link = summary.querySelector<HTMLAnchorElement>('a[href$="-body"]')!;
@@ -42,27 +70,27 @@ test("create body errors link to a visible explanation and focusable target", as
   expect(target.textContent).toContain("Reduce the transaction text before saving.");
   fireEvent.click(link);
   expect(document.activeElement).toBe(target);
-  expect((screen.getByText("More details").parentElement as HTMLDetailsElement).open).toBe(false);
+  expect((screen.getByText("More").parentElement as HTMLDetailsElement).open).toBe(true);
   expect(mutations()).toHaveLength(0);
 });
 test("fresh edit metadata PATCH omits allocation set; equal save sends no request", async () => {
-  await mount(id); expect((screen.getByLabelText("Exact time (optional, with UTC offset)") as HTMLInputElement).value === time).toBe(true);
+  await mount(id); expect((screen.getByLabelText("Exact time") as HTMLInputElement).value === time).toBe(true);
   fireEvent.submit(screen.getByRole("form", { name: "Manual transaction" })); await act(async () => {}); expect(mutations().length === 0).toBe(true);
-  change("Notes (optional)", "Changed"); fireEvent.submit(screen.getByRole("form", { name: "Manual transaction" }));
+  change("Notes", "Changed"); fireEvent.submit(screen.getByRole("form", { name: "Manual transaction" }));
   await vi.waitFor(() => expect(mutations().length === 1).toBe(true)); expect(JSON.stringify(mutations()[0][0].json) === '{"notes":"Changed"}').toBe(true);
 });
 test("Category refresh failure keeps draft and blocks positive submit until recovery", async () => {
-  await mount(); change("Amount (required)", "1"); change("Category", id); change("Notes (optional)", "Kept");
+  await mount(); change("Amount", "1"); change("Category", id); change("Notes", "Kept");
   control.request.mockImplementationOnce(async () => { throw new Error("private-sentinel"); });
-  fireEvent.click(screen.getByRole("button", { name: "Refresh Categories" })); await act(async () => {});
-  fireEvent.submit(screen.getByRole("form", { name: "Manual transaction" })); expect(mutations().length === 0 && (screen.getByLabelText("Notes (optional)") as HTMLTextAreaElement).value === "Kept").toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "Refresh categories" })); await act(async () => {});
+  fireEvent.submit(screen.getByRole("form", { name: "Manual transaction" })); expect(mutations().length === 0 && (screen.getByLabelText("Notes") as HTMLTextAreaElement).value === "Kept").toBe(true);
   fireEvent.click(screen.getByRole("button", { name: "Retry Categories" })); await act(async () => {});
   fireEvent.submit(screen.getByRole("form", { name: "Manual transaction" })); await vi.waitFor(() => expect(mutations().length === 1).toBe(true));
 });
 test("direction change preserves both counterparty values and reports incompatible kind", async () => {
-  await mount(); change("Merchant (optional)", "Merchant kept"); change("Source (optional)", "Source kept"); fireEvent.click(screen.getByLabelText("Money in"));
+  await mount(); change("Merchant", "Merchant kept"); change("Source", "Source kept"); fireEvent.click(screen.getByLabelText("In"));
   fireEvent.submit(screen.getByRole("form", { name: "Manual transaction" }));
-  expect((screen.getByLabelText("Merchant (optional)") as HTMLInputElement).value === "Merchant kept" && (screen.getByLabelText("Source (optional)") as HTMLInputElement).value === "Source kept" && mutations().length === 0).toBe(true);
+  expect((screen.getByLabelText("Merchant") as HTMLInputElement).value === "Merchant kept" && (screen.getByLabelText("Source") as HTMLInputElement).value === "Source kept" && mutations().length === 0).toBe(true);
 });
 test("viewer cannot initialize a mutation form", async () => {
   control.state = { tag: "authenticated", pending: false, me: { ...me, ledgers: [{ ...me.ledgers[0], role: "viewer" }] } };
@@ -70,12 +98,12 @@ test("viewer cannot initialize a mutation form", async () => {
   expect(screen.queryByRole("form") === null && mutations().length === 0).toBe(true);
 });
 test("explicit latest load confirms dirty replacement and nullable clear sends null", async () => {
-  await mount(id); change("Notes (optional)", "Unsaved");
+  await mount(id); change("Notes", "Unsaved");
   fireEvent.click(screen.getByRole("button", { name: "Load latest saved version" }));
-  expect(screen.getByRole("dialog") !== null && (screen.getByLabelText("Notes (optional)") as HTMLTextAreaElement).value === "Unsaved").toBe(true);
+  expect(screen.getByRole("dialog") !== null && (screen.getByLabelText("Notes") as HTMLTextAreaElement).value === "Unsaved").toBe(true);
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-  expect((screen.getByLabelText("Notes (optional)") as HTMLTextAreaElement).value === "Unsaved").toBe(true);
-  change("Notes (optional)", ""); fireEvent.submit(screen.getByRole("form", { name: "Manual transaction" }));
+  expect((screen.getByLabelText("Notes") as HTMLTextAreaElement).value === "Unsaved").toBe(true);
+  change("Notes", ""); fireEvent.submit(screen.getByRole("form", { name: "Manual transaction" }));
   await vi.waitFor(() => expect(mutations().length === 1).toBe(true)); expect(mutations()[0][0].json.notes === null).toBe(true);
 });
 
@@ -86,11 +114,11 @@ test.each(["notes", "allocations", "ordinary"])("pre-submit metadata PATCH omits
   control.request.mockImplementation(async (options: ApiRequest<unknown>) => options.path.includes("categories?") ? { categories } : options.path.includes("payment-methods?") ? { payment_methods: [] } : loaded);
   await mount(id);
   if (legacy === "allocations") {
-    change("Currency (required)", "EUR"); fireEvent.submit(screen.getByRole("form", { name: "Manual transaction" })); await act(async () => {});
+    change("Currency", "EUR"); fireEvent.submit(screen.getByRole("form", { name: "Manual transaction" })); await act(async () => {});
     expect(mutations().length === 0 && screen.getByRole("alert", { name: "Review transaction" }).textContent?.includes("100 allocations")).toBe(true);
-    change("Currency (required)", "USD");
+    change("Currency", "USD");
   }
-  change("Merchant (optional)", "  Updated  ");
+  change("Merchant", "  Updated  ");
   fireEvent.submit(screen.getByRole("form", { name: "Manual transaction" })); await act(async () => {});
   expect(mutations().length === 1 && mutations()[0][0].method === "PATCH" && JSON.stringify(mutations()[0][0].json) === '{"merchant_display_name":"Updated"}').toBe(true);
   expect(JSON.stringify(loaded) === original).toBe(true);
@@ -104,7 +132,7 @@ test("pre-submit legacy no-op does not send a PATCH or revalidate unchanged note
 
 test("pre-submit still rejects unchanged deficient classification and changed over-limit text", async () => {
   control.request.mockImplementation(async (options: ApiRequest<unknown>) => options.path.includes("categories?") ? { categories: [category] } : options.path.includes("payment-methods?") ? { payment_methods: [] } : { ...detail, allocations: [{ category_id: id, amount: "0.5000" }] });
-  await mount(id); change("Merchant (optional)", "Updated"); change("Notes (optional)", "x".repeat(4001));
+  await mount(id); change("Merchant", "Updated"); change("Notes", "x".repeat(4001));
   fireEvent.submit(screen.getByRole("form", { name: "Manual transaction" })); await act(async () => {});
   const summary = screen.getByRole("alert", { name: "Review transaction" });
   expect(document.activeElement === summary && summary.textContent?.includes("Allocations") && summary.textContent?.includes("Notes") && mutations().length === 0).toBe(true);

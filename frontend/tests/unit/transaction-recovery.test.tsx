@@ -28,7 +28,7 @@ function submit() { fireEvent.submit(screen.getByRole("form", { name: "Manual tr
 function writes() { return control.request.mock.calls.filter(([options]) => options.method === "POST" || options.method === "PATCH").length; }
 const failures = [new ApiFailure("cancelled"), new ApiFailure("unavailable"), new ApiFailure("contract"), new ApiFailure("http", 500, "internal_error"), ...["identity_provider_unavailable", "provisioning_unavailable", "category_unavailable", "payment_method_unavailable", "authorization_unavailable", "transaction_unavailable"].map((code) => new ApiFailure("http", 503, code))];
 test.each(failures)("unknown create survives inspection, editing and Cancel-first resend (case %#)", async (failure) => {
-  await mount(); change("Amount (required)", "1"); change("Category", id); change("Notes (optional)", "Submitted private text");
+  await mount(); change("Amount", "1"); change("Category", id); change("Notes", "Submitted private text");
   control.request.mockRejectedValueOnce(failure); submit(); await screen.findByText(/Saving may have succeeded/); await act(async () => {});
   const original = workspace.state.draft; const submitted = workspace.state.save.submitted;
   fireEvent.click(screen.getByRole("button", { name: "history" })); await screen.findByRole("heading", { name: "History" }); await act(async () => {});
@@ -37,7 +37,7 @@ test.each(failures)("unknown create survives inspection, editing and Cancel-firs
   fireEvent.click(screen.getByRole("button", { name: "detail" })); await screen.findByText(/Oct 8, 2026, 12:00 AM UTC/);
   fireEvent.click(screen.getByRole("button", { name: "form" })); await screen.findByRole("form");
   expect(workspace.state.draft === original && workspace.state.save.tag === "uncertain" && writes() === 1).toBe(true);
-  change("Notes (optional)", "Edited after attempt"); expect(workspace.state.save.submitted === submitted).toBe(true);
+  change("Notes", "Edited after attempt"); expect(workspace.state.save.submitted === submitted).toBe(true);
   fireEvent.click(screen.getByRole("button", { name: "Save as another transaction" }));
   expect(document.activeElement === screen.getByRole("button", { name: "Cancel" })).toBe(true);
   fireEvent.click(screen.getByRole("button", { name: "Cancel" })); expect(writes() === 1 && workspace.state.save.tag === "uncertain").toBe(true);
@@ -45,13 +45,13 @@ test.each(failures)("unknown create survives inspection, editing and Cancel-firs
   fireEvent.click(screen.getByRole("dialog").querySelectorAll("button")[1]); await vi.waitFor(() => expect(writes() === 2).toBe(true));
 });
 test("beforeunload warns for dirty state, explicit discard cancels safely and sign-out purges first", async () => {
-  await mount(); change("Notes (optional)", "Dirty"); const event = new Event("beforeunload", { cancelable: true }); window.dispatchEvent(event); expect(event.defaultPrevented).toBe(true);
-  fireEvent.click(screen.getByRole("button", { name: "Discard draft" })); fireEvent.click(screen.getByRole("button", { name: "Cancel" })); expect(workspace.state.draft?.fields.notes === "Dirty").toBe(true);
+  await mount(); change("Notes", "Dirty"); const event = new Event("beforeunload", { cancelable: true }); window.dispatchEvent(event); expect(event.defaultPrevented).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "Discard" })); fireEvent.click(screen.getByRole("button", { name: "Cancel" })); expect(workspace.state.draft?.fields.notes === "Dirty").toBe(true);
   await act(async () => workspace.signOut()); expect(control.signOut).toHaveBeenCalledTimes(1);
   const clean = new Event("beforeunload", { cancelable: true }); window.dispatchEvent(clean); expect(!clean.defaultPrevented).toBe(true);
 });
 test("uncertain PATCH reviews latest separately and requires a new deliberate save without adopting matches", async () => {
-  await mount(true); change("Notes (optional)", "Changed"); control.request.mockRejectedValueOnce(new ApiFailure("unavailable")); submit(); await screen.findByText(/save outcome is unknown/i);
+  await mount(true); change("Notes", "Changed"); control.request.mockRejectedValueOnce(new ApiFailure("unavailable")); submit(); await screen.findByText(/save outcome is unknown/i);
   fireEvent.click(screen.getByRole("button", { name: "Review latest saved version" })); await act(async () => {});
   expect(workspace.state.draft?.fields.notes === "Changed" && workspace.state.save.tag === "uncertain" && writes() === 1).toBe(true);
   fireEvent.click(screen.getByRole("button", { name: "Save reviewed changes" })); fireEvent.click(screen.getByRole("dialog").querySelectorAll("button")[1]); await vi.waitFor(() => expect(writes() === 2).toBe(true));
@@ -64,31 +64,31 @@ test("GET503 cooldown prevents early retries and releases without a mutation", a
   await act(() => vi.advanceTimersByTimeAsync(1000)); expect(!(retry as HTMLButtonElement).disabled).toBe(true); fireEvent.click(retry); await act(async () => {}); expect(writes() === 0).toBe(true);
 });
 test("navigation and account change after save resolves invalidate its redirect permission", async () => {
-  await mount(); change("Amount (required)", "1"); change("Category", id);
+  await mount(); change("Amount", "1"); change("Category", id);
   let result!: Awaited<ReturnType<typeof workspace.saveDraft>>;
   await act(async () => { result = await workspace.saveDraft(); }); expect(result?.navigate === true).toBe(true);
   act(() => { workspace.setNavigation("history"); }); expect(result?.navigate === false).toBe(true);
   act(() => { control.state = { tag: "unauthenticated", pending: false }; for (const observer of control.observers) observer(control.state); }); expect(result?.navigate === false).toBe(true);
 });
 test.each(["allocation_total_mismatch", "allocation_category_ineligible", "payment_method_ineligible"])("known 422 associates a safe local error (case %#)", async (code) => {
-  await mount(); change("Amount (required)", "1"); change("Category", id);
+  await mount(); change("Amount", "1"); change("Category", id);
   control.request.mockRejectedValueOnce(new ApiFailure("http", 422, code)); submit(); const summary = await screen.findByRole("alert", { name: "Review transaction" });
   expect(document.activeElement === summary && workspace.state.save.tag === "rejected" && writes() === 1 && summary.querySelector("a[href]") !== null).toBe(true);
 });
 test("fresh observed voided detail blocks editing and another PATCH while preserving rejected text", async () => {
-  await mount(true); change("Notes (optional)", "Kept"); control.request.mockResolvedValueOnce({ ...detail, status: "voided" });
+  await mount(true); change("Notes", "Kept"); control.request.mockResolvedValueOnce({ ...detail, status: "voided" });
   await act(async () => { await workspace.loadDetail(id); });
-  expect((screen.getByRole("button", { name: "Save transaction" }) as HTMLButtonElement).disabled).toBe(true);
+  expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(true);
   await act(async () => { await workspace.saveDraft(); }); expect(writes() === 0 && workspace.state.draft?.fields.notes === "Kept").toBe(true);
 });
 test("stale form callback cannot save a replacement draft", async () => {
-  await mount(); change("Amount (required)", "1"); change("Category", id); const original = workspace.state.draft!;
+  await mount(); change("Amount", "1"); change("Category", id); const original = workspace.state.draft!;
   act(() => { workspace.discardDraft(); workspace.beginCreate(); });
-  change("Amount (required)", "2"); change("Category", id);
+  change("Amount", "2"); change("Category", id);
   await act(async () => { await workspace.saveDraft(false, original); }); expect(writes() === 0).toBe(true);
 });
 test("latest membership role is checked even before its React observation", async () => {
-  await mount(); change("Amount (required)", "1"); change("Category", id);
+  await mount(); change("Amount", "1"); change("Category", id);
   control.state = { tag: "authenticated", pending: false, me: { ...me, ledgers: [{ ...me.ledgers[0], role: "viewer" }] } };
   await act(async () => { await workspace.saveDraft(); }); expect(writes() === 0).toBe(true);
 });

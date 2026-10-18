@@ -121,7 +121,7 @@ test("Reports navigation preserves a financial draft and scope loss removes priv
   await expect(view.getByText("+$0.8001", { exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Resume draft", exact: true }).click();
   const draft = page.getByRole("form", { name: "Manual transaction", exact: true });
-  await expect(draft.getByLabel("Amount (required)", { exact: true })).toHaveValue("1.0000"); expect(financial.resources.writes.length).toBe(0);
+  await expect(draft.getByLabel("Amount", { exact: true })).toHaveValue("1.0000"); expect(financial.resources.writes.length).toBe(0);
   await page.getByRole("link", { name: "Reports", exact: true }).click(); await expect(view.getByRole("status")).toContainText("Report ready");
   reports.queue.push({ status: 404, code: "not_found" }); await view.getByRole("button", { name: "Refresh report", exact: true }).click();
   await expect(page.getByRole("main").getByRole("button", { name: "Sign out", exact: true })).toBeVisible();

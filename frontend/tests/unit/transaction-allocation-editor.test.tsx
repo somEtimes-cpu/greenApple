@@ -18,7 +18,7 @@ test("single explicit selection assigns full exact amount; Split preserves it an
   render(<Harness initial={draft()} />);
   fireEvent.change(screen.getByLabelText("Category"), { target: { value: id } });
   expect(last.rows.length === 1 && last.rows[0].amount === "1.0000").toBe(true);
-  fireEvent.click(screen.getByRole("button", { name: "Split across categories" })); expect(last.rows[0].amount === "1.0000").toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "Split" })); expect(last.rows[0].amount === "1.0000").toBe(true);
   fireEvent.click(screen.getByRole("button", { name: "Add split" }));
   expect(last.rows.length === 2 && document.activeElement === screen.getByLabelText("Category 2")).toBe(true);
   fireEvent.click(screen.getByRole("button", { name: "Remove allocation 2" }));
@@ -26,10 +26,31 @@ test("single explicit selection assigns full exact amount; Split preserves it an
 });
 test("fallback assignment is explicit, preserves ordinary rows and increases existing fallback exactly", () => {
   const initial = draft(); initial.mode = "split"; initial.rows = [{ key: "one", category_id: id, amount: "0.1" }, { key: "two", category_id: fallback, amount: "0.2" }];
-  render(<Harness initial={initial} />); expect(screen.getByText("Remaining USD 0.7000") !== null).toBe(true);
-  expect(screen.getByRole("status").textContent === "").toBe(true);
+  render(<Harness initial={initial} />);
+  expect(screen.getAllByRole("status")).toHaveLength(1);
+  expect(screen.getByRole("status").textContent).toBe("Allocated $0.30 of $1.00 · $0.70 left");
   fireEvent.click(screen.getByRole("button", { name: "Assign remainder to Unclassified" }));
   expect(last.rows.length === 2 && last.rows[0].amount === "0.1" && last.rows[1].amount === "0.9000" && screen.getByRole("status").textContent?.includes("Balanced")).toBe(true);
+});
+test("one live split balance updates exact amounts while typing, including sub-cent overages", () => {
+  const initial = draft("54.75"); initial.mode = "split"; initial.rows = [{ key: "one", category_id: id, amount: "40" }];
+  render(<Harness initial={initial} />);
+  const status = screen.getByRole("status");
+  expect(status.textContent).toBe("Allocated $40.00 of $54.75 · $14.75 left");
+  const amount = screen.getByLabelText("Allocation amount 1");
+  fireEvent.change(amount, { target: { value: "54.75" } });
+  expect(status.textContent).toBe("Balanced");
+  fireEvent.change(amount, { target: { value: "54.7501" } });
+  expect(status.textContent).toBe("Allocated $54.7501 of $54.75 · $0.0001 over");
+  fireEvent.change(amount, { target: { value: "." } });
+  expect(status.textContent).toBe("Complete the allocation amounts to calculate the balance.");
+  expect(screen.getAllByRole("status")).toHaveLength(1);
+});
+test("balance presentation preserves the maximum exact magnitude and tolerates an unfinished currency", () => {
+  const initial = draft("999999999999999.9999"); initial.rows = [{ key: "one", category_id: id, amount: "999999999999999.9998" }];
+  expect(describeBalance(initial)).toBe("Allocated $999,999,999,999,999.9998 of $999,999,999,999,999.9999 · $0.0001 left");
+  initial.fields.currency = "U";
+  expect(describeBalance(initial)).toBe("Allocated 999999999999999.9998 of 999999999999999.9999 · 0.0001 left");
 });
 test("split replacement and zero clearing require deliberate confirmation", async () => {
   const initial = draft("0"); initial.mode = "split"; initial.rows = [{ key: "one", category_id: id, amount: "0.1" }, { key: "two", category_id: fallback, amount: "0.2" }];

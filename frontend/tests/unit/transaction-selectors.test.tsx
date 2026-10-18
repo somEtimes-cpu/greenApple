@@ -18,7 +18,7 @@ test("inactive exact original Category is retained and independently identified"
 });
 test("payment options preserve distinct IDs, safe masked type and original inactive reference", () => {
   const change = vi.fn(); render(<PaymentMethodSelector value={id} originalId={id} load={{ tag: "ready", data: [{ ...method, active: false }, { ...method, id: other }] }} onChange={change} />);
-  const select = screen.getByLabelText("Payment method (optional)") as HTMLSelectElement;
+  const select = screen.getByLabelText("Payment method") as HTMLSelectElement;
   expect(select.options.length === 3 && select.textContent?.includes("Card") && select.textContent?.includes("••1234") && select.textContent?.includes("Inactive")).toBe(true);
   fireEvent.change(select, { target: { value: "" } }); expect(change.mock.calls[0][0] === "").toBe(true);
 });
@@ -26,5 +26,5 @@ test("failed and empty payment lookups differ and neither invents Cash", () => {
   const retry = vi.fn(); const root = render(<PaymentMethodSelector value="" originalId={null} load={{ tag: "failed" }} onChange={() => {}} onRetry={retry} />);
   expect(screen.getByText("Payment methods could not be loaded.") !== null).toBe(true); fireEvent.click(screen.getByRole("button", { name: "Retry payment methods" })); expect(retry.mock.calls.length === 1).toBe(true);
   root.rerender(<PaymentMethodSelector value="" originalId={null} load={{ tag: "ready", data: [] }} onChange={() => {}} />);
-  expect(screen.getByText("No saved payment methods. You can save without one.") !== null && (screen.getByLabelText("Payment method (optional)") as HTMLSelectElement).options.length === 1).toBe(true);
+  expect(screen.getByText("No saved payment methods. You can save without one.") !== null && (screen.getByLabelText("Payment method") as HTMLSelectElement).options.length === 1).toBe(true);
 });

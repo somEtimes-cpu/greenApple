@@ -31,8 +31,11 @@ test("fields associate labels, required state, hints and errors without losing n
 
 test("segmented direction uses a named native radio group and preserves disabled state", () => {
   const change = vi.fn();
-  const root = render(<SegmentedControl value="outflow" onChange={change} />);
+  const root = render(<SegmentedControl id="entry-direction" aria-invalid aria-describedby="direction-error" value="outflow" onChange={change} />);
   const group = screen.getByRole("group", { name: "Direction" });
+  expect(group.id).toBe("entry-direction");
+  expect(group.getAttribute("aria-invalid")).toBe("true");
+  expect(group.getAttribute("aria-describedby")).toBe("direction-error");
   expect((within(group).getByRole("radio", { name: "Out" }) as HTMLInputElement).checked).toBe(true);
   fireEvent.click(within(group).getByRole("radio", { name: "In" }));
   expect(change).toHaveBeenCalledWith("inflow");

@@ -101,10 +101,10 @@ export async function startCapture(page: Page, context: BrowserContext, expiresA
   return { auth, backend, resources };
 }
 export async function enterPurchase(page: Page, amount = "1.0000") {
-  await page.getByLabel("Amount (required)", { exact: true }).fill(amount);
+  await page.getByLabel("Amount", { exact: true }).fill(amount);
   await page.getByLabel("Category", { exact: true }).selectOption(categoryId);
 }
-export async function moreDetails(page: Page) { const details = page.locator("details").filter({ has: page.locator("summary", { hasText: /^More details$/ }) }); if (!await details.evaluate((element) => (element as HTMLDetailsElement).open)) await details.locator("summary").click(); }
+export async function moreDetails(page: Page) { const details = page.locator("details").filter({ has: page.locator("summary", { hasText: /^More$/ }) }); if (!await details.evaluate((element) => (element as HTMLDetailsElement).open)) await details.locator("summary").click(); }
 export async function financialValuesAbsentFromPersistence(page: Page, values: string[]) {
   const absent = await page.evaluate((needles) => {
     const persisted = [window.location.href, JSON.stringify(window.history.state), ...Object.values(window.localStorage), ...Object.values(window.sessionStorage)].join("\n");

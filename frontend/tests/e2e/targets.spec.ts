@@ -78,7 +78,7 @@ test("dirty selection and navigation retain only same-scope draft", async ({ pag
   await expect(view.getByRole("status")).toContainText("Selected: 2026-10 · USD.");
   await expect(view.getByLabel("Amount", { exact: true })).toHaveValue("");
   await page.getByRole("link", { name: "Resume draft", exact: true }).click();
-  await expect(page.getByLabel("Amount (required)", { exact: true })).toHaveValue("5.0000");
+  await expect(page.getByLabel("Amount", { exact: true })).toHaveValue("5.0000");
   expect(targets.writes).toHaveLength(0);
 });
 test("uncertain writes require explicit readback and reviewed new action", async ({ page, context }) => {
