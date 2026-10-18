@@ -231,7 +231,7 @@ test("test_reports_navigation_preserves_financial_draft", async () => {
   fillFinancialDraft();
   const draftBefore = workspace.getSnapshot().draft;
   expect(draftBefore).not.toBeNull();
-  expect(screen.getByRole("link", { name: "Reports" }).getAttribute("href")).toBe("/reports");
+  expect(screen.getAllByRole("link", { name: "Reports" }).map((link) => link.getAttribute("href"))).toEqual(["/reports", "/reports"]);
   expect(workspace.getSnapshot().draft).toBe(draftBefore);
   expect(writeRequests()).toEqual([]);
 });

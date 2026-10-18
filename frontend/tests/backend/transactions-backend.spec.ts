@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import type { APIRequestContext, BrowserContext, Page, TestInfo } from "@playwright/test";
-import { assertPrivateValuesAbsent, expect, gate, login, observeErrors, provider, test, type Actor } from "../e2e/auth-support";
+import { signOutFromAccount, assertPrivateValuesAbsent, expect, gate, login, observeErrors, provider, test, type Actor } from "../e2e/auth-support";
 import { moreDetails, financialValuesAbsentFromPersistence } from "../e2e/transaction-support";
 
 type Project = { actors: Actor[]; categories: Record<string, Record<string, string>>; methods: Record<string, string>; records: Record<string, string>; shared: string };
@@ -129,7 +129,7 @@ test("inactive pairs, deficient history and more than one hundred allocations re
   await expect(page.getByText("No recorded allocations.", { exact: true })).toBeVisible(); await page.getByRole("link", { name: "Edit transaction", exact: true }).click(); await page.getByRole("button", { name: "Use Unclassified", exact: true }).click(); await save(page);
   const repaired = await (await api(request, a, "GET", path(a.ledgerId, p.records.deficient))).json(); expect(repaired.allocations.length === 1 && repaired.allocations[0].category_id === p.categories.a.fallback && repaired.allocations[0].amount === "2.0000").toBe(true);
   await page.getByRole("button", { name: "Void transaction", exact: true }).click(); await page.getByRole("dialog").getByRole("button", { name: "Void transaction", exact: true }).click(); await expect(page.getByText("Voided", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Sign out", exact: true }).click(); await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeEnabled();
+  await signOutFromAccount(page); await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeEnabled();
   await context.unroute(`${data.provider}/**`); await provider(context, p.actors[1], data.provider); await login(page, p.actors[1]); await expect(page).toHaveURL("/"); await page.goto("/transactions/new"); await page.getByRole("button", { name: `Open ledger: ${p.actors[1].ledgerName}`, exact: true }).click();
   await expect(page.getByText("No saved payment methods. You can save without one.", { exact: true })).toBeVisible(); await purchase(page, p, "1.0000", p.categories.b.ordinary); await save(page);
 });
@@ -167,10 +167,10 @@ for (const outcome of ["navigation-success", "account-success", "account-error"]
   try {
     await page.getByRole("button", { name: "Save transaction", exact: true }).click(); await fetched.waiting;
     if (outcome === "navigation-success") {
-      await page.getByRole("navigation", { name: "Transactions", exact: true }).getByRole("link", { name: "Transactions", exact: true }).click(); await historyReady(page); pending.open(); await delivered.waiting;
+      await page.getByRole("navigation", { name: "Transactions", exact: true }).getByRole("link", { name: "History", exact: true }).click(); await historyReady(page); pending.open(); await delivered.waiting;
       await expect(page.getByRole("link", { name: "Resume draft", exact: true })).toHaveCount(0); await expect(page).toHaveURL("/transactions");
     } else {
-      await page.getByRole("button", { name: "Sign out", exact: true }).click(); await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeEnabled(); await assertPrivateValuesAbsent(page, ["Late old account note", p.actors[0].ledgerName]);
+      await signOutFromAccount(page); await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeEnabled(); await assertPrivateValuesAbsent(page, ["Late old account note", p.actors[0].ledgerName]);
       auth.who = p.actors[1]; await login(page, p.actors[1]); await expect(page).toHaveURL("/"); await page.getByRole("button", { name: `Open ledger: ${p.actors[1].ledgerName}`, exact: true }).click(); await historyReady(page); pending.open(); await delivered.waiting;
       await assertPrivateValuesAbsent(page, ["Late old account note", p.actors[0].ledgerName]); await expect(page.getByRole("link", { name: "Resume draft", exact: true })).toHaveCount(0);
     }
@@ -187,9 +187,9 @@ test("stale actual history cannot replace a newer page or its retained draft", a
     const actual = await route.fetch({ maxRedirects: 0 }); if (hold) { hold = false; fetched.open(); try { await pending.waiting; await route.fulfill({ response: actual }); } finally { delivered.open(); } } else await route.fulfill({ response: actual });
   });
   try {
-    await page.getByRole("navigation", { name: "Transactions", exact: true }).getByRole("link", { name: "Transactions", exact: true }).click(); await fetched.waiting;
+    await page.getByRole("navigation", { name: "Transactions", exact: true }).getByRole("link", { name: "History", exact: true }).click(); await fetched.waiting;
     await page.getByRole("link", { name: "Resume draft", exact: true }).click(); const fresh = await api(request, a, "POST", path(a.ledgerId), payload(p.categories.a.ordinary, { occurred_on: "2099-01-01", merchant_display_name: "Latest page marker" })); expect(fresh.status() === 201).toBe(true); const freshId = (await fresh.json()).id;
-    await page.getByRole("navigation", { name: "Transactions", exact: true }).getByRole("link", { name: "Transactions", exact: true }).click(); await historyReady(page); const first = page.locator(".history-mobile:visible a, .history-desktop:visible tbody a").first(); await expect(first).toHaveAttribute("href", `/transactions/${freshId}`); pending.open(); await delivered.waiting; await expect(first).toHaveAttribute("href", `/transactions/${freshId}`);
+    await page.getByRole("navigation", { name: "Transactions", exact: true }).getByRole("link", { name: "History", exact: true }).click(); await historyReady(page); const first = page.locator(".history-mobile:visible a, .history-desktop:visible tbody a").first(); await expect(first).toHaveAttribute("href", `/transactions/${freshId}`); pending.open(); await delivered.waiting; await expect(first).toHaveAttribute("href", `/transactions/${freshId}`);
     await page.getByRole("link", { name: "Resume draft", exact: true }).click(); await moreDetails(page); await expect(page.getByLabel("Notes (optional)", { exact: true })).toHaveValue("Retained stale read draft"); expect(queriesSafe).toBe(true); await financialValuesAbsentFromPersistence(page, ["Retained stale read draft", "cursor="]);
   } finally { pending.open(); }
 });
@@ -207,7 +207,7 @@ test("tampered displayed role cannot override the actual viewer or revoked membe
   await page.route("**/api/v1/me", async route => { const actual = await route.fetch({ maxRedirects: 0 }); const body = await actual.json(); for (const ledger of body.ledgers) if (ledger.id === p.shared) ledger.role = "owner"; await route.fulfill({ response: actual, json: body }); });
   await open(page, context, data, p, "/transactions/new", viewer, "Team ledger"); await purchase(page, p, "1.0000", p.categories.shared.ordinary); await moreDetails(page); await page.getByLabel("Notes (optional)", { exact: true }).fill("Disabled viewer draft"); await control(request, data, info, "snapshot");
   await page.getByRole("button", { name: "Save transaction", exact: true }).click(); await expect(page.getByText("This ledger is read-only. Your same-ledger draft is kept for review or deliberate discard.", { exact: true })).toBeVisible(); await expect(page.getByRole("button", { name: "Save transaction", exact: true })).toBeDisabled(); expect((await control(request, data, info, "unchanged")).unchanged).toBe(true);
-  await expect(page.getByLabel("Notes (optional)", { exact: true })).toHaveValue("Disabled viewer draft"); await page.getByRole("button", { name: "Sign out", exact: true }).click(); await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeEnabled(); await context.unroute(`${data.provider}/**`); await provider(context, p.actors[0], data.provider); await login(page, p.actors[0]); await expect(page).toHaveURL("/"); await page.goto("/transactions/new"); await page.getByRole("button", { name: "Open ledger: Team ledger", exact: true }).click(); await purchase(page, p, "1.0000", p.categories.shared.ordinary); await moreDetails(page); await page.getByLabel("Notes (optional)", { exact: true }).fill("Revoked private draft");
+  await expect(page.getByLabel("Notes (optional)", { exact: true })).toHaveValue("Disabled viewer draft"); await signOutFromAccount(page); await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeEnabled(); await context.unroute(`${data.provider}/**`); await provider(context, p.actors[0], data.provider); await login(page, p.actors[0]); await expect(page).toHaveURL("/"); await page.goto("/transactions/new"); await page.getByRole("button", { name: "Open ledger: Team ledger", exact: true }).click(); await purchase(page, p, "1.0000", p.categories.shared.ordinary); await moreDetails(page); await page.getByLabel("Notes (optional)", { exact: true }).fill("Revoked private draft");
   await control(request, data, info, "revoke"); await control(request, data, info, "snapshot"); await page.getByRole("button", { name: "Save transaction", exact: true }).click(); await expect(page.getByText("This transaction or a selected reference is unavailable, or access changed.", { exact: true })).toBeVisible(); expect((await control(request, data, info, "unchanged")).unchanged).toBe(true);
-  await page.getByRole("navigation", { name: "Transactions", exact: true }).getByRole("link", { name: "Transactions", exact: true }).click(); await expect(page.getByText(/Protected results are hidden/)).toBeVisible(); await assertPrivateValuesAbsent(page, ["Revoked private draft", "Team ledger"]); await denied(request, data, info, p.actors[0], "GET", path(p.shared), 404);
+  await page.getByRole("navigation", { name: "Transactions", exact: true }).getByRole("link", { name: "History", exact: true }).click(); await expect(page.getByText(/Protected results are hidden/)).toBeVisible(); await assertPrivateValuesAbsent(page, ["Revoked private draft", "Team ledger"]); await denied(request, data, info, p.actors[0], "GET", path(p.shared), 404);
 });

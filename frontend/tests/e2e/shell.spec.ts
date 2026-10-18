@@ -1,4 +1,5 @@
-import { expect, observeErrors, test } from "./auth-support";
+import { actor, expect, login, mockMe, observeErrors, provider, signOutFromAccount, test } from "./auth-support";
+import { financialResources } from "./transaction-support";
 
 test("production shell loads with responsive Tailwind styles", async ({ page }) => {
   const errors = observeErrors(page);
@@ -27,4 +28,37 @@ test("production shell loads with responsive Tailwind styles", async ({ page }) 
   const second = await page.request.get("/login");
   expect(second.headers()["content-security-policy"] !== policy).toBe(true);
   expect(errors.page + errors.csp).toBe(0); expect(errors.sensitive).toBe(false);
+});
+
+test("responsive shell exposes navigation and account actions in both themes", async ({ page, context }) => {
+  const auth = await provider(context);
+  await mockMe(context, auth);
+  await financialResources(context, auth);
+  await page.goto("/login"); await login(page);
+  await page.getByRole("button", { name: `Open ledger: ${actor.ledgerName}`, exact: true }).click();
+  const navigation = page.getByRole("navigation", { name: "Transactions", exact: true });
+  await expect(page.getByRole("heading", { name: "Transactions", exact: true })).toBeVisible();
+  await expect(page.getByText(actor.displayName, { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Personal Expense Intelligence", exact: true })).toHaveCount(0);
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    await expect(page.locator("body")).toHaveCSS("background-color", colorScheme === "light" ? "rgb(247, 245, 240)" : "rgb(20, 20, 19)");
+    for (const width of [320, 768, 1024, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect(navigation.getByRole("link", { name: "History", exact: true })).toBeVisible();
+      await expect(navigation.getByRole("link", { name: "New transaction", exact: true })).toBeVisible();
+      await expect(page.locator(width < 1024 ? ".tab-bar" : ".side-nav")).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    }
+  }
+  await page.locator("html").evaluate((element) => element.setAttribute("data-theme", "light"));
+  await expect(page.locator("body")).toHaveCSS("background-color", "rgb(247, 245, 240)");
+  await page.locator("html").evaluate((element) => element.setAttribute("data-theme", "dark"));
+  await expect(page.locator("body")).toHaveCSS("background-color", "rgb(20, 20, 19)");
+  await page.getByRole("button", { name: "Account", exact: true }).click();
+  await expect(page.locator(".account-menu").getByRole("link", { name: "Choose ledger", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Account", exact: true })).toBeFocused();
+  await signOutFromAccount(page);
+  await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeEnabled();
 });

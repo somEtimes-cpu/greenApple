@@ -7,6 +7,7 @@ import type { HistoryFilterDraft } from "./history-filters";
 import { TransactionHeading } from "./page-heading";
 import { paymentLabel } from "./references";
 import { Icon } from "../../components/icon";
+import { Money } from "../../components/ui/money";
 
 const kinds = { purchase: "Purchase", income: "Income", refund: "Refund", reimbursement: "Reimbursement", transfer: "Transfer", adjustment: "Adjustment" };
 const businessDate = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
@@ -48,7 +49,6 @@ export function TransactionHistory() {
       <TransactionHeading id="history-heading">Transactions</TransactionHeading>
       <div className="page-actions">
         <button className="button" type="button" aria-label="Refresh history" aria-disabled={cooling} onClick={() => { if (!cooling) void loadHistory(); }}><Icon name="refresh" />Refresh</button>
-        {!state.readOnly && <Link className="button button-primary" href="/transactions/new"><Icon name="plus" />New transaction</Link>}
       </div>
     </div>
     <form className="history-filters" aria-label="Filter transaction history" autoComplete="off" noValidate onSubmit={async (event) => {
@@ -99,7 +99,7 @@ export function TransactionHistory() {
       {history.data.transactions.length === 0 ? <p className="empty-state">{filtered ? "No transactions match these filters." : "No transactions recorded."}</p> : <>
         <div className="history-mobile"><ul>{history.data.transactions.map((row) => <li key={row.id}>
           <div className="history-card-heading"><MerchantMark row={row} /><div><Link href={`/transactions/${row.id}`}>{counterparty(row)}</Link><p><DateLabel value={row.occurred_on} /></p></div><TransactionStatus status={row.status} /></div>
-          <p className={`money money-${row.direction}`}>{row.currency} {row.amount}</p>
+          <p><Money amount={row.amount} currency={row.currency} direction={row.transaction_kind === "transfer" ? "neutral" : row.direction} /></p>
           <div className="history-card-meta"><p>{row.direction === "outflow" ? "Money out" : "Money in"} · {kinds[row.transaction_kind]}</p><p>{payment(row)}</p></div>
         </li>)}</ul></div>
         <div className="history-desktop"><table><caption className="sr-only">Transaction history</caption>
@@ -108,7 +108,7 @@ export function TransactionHistory() {
           <tbody>{history.data.transactions.map((row) => <tr key={row.id}>
             <td><Link className="date-link" href={`/transactions/${row.id}`}><DateLabel value={row.occurred_on} /></Link></td>
             <td><span className="merchant-cell"><MerchantMark row={row} /><span>{counterparty(row)}</span></span></td>
-            <td className={`money money-${row.direction}`}>{row.currency} {row.amount}</td>
+            <td><Money amount={row.amount} currency={row.currency} direction={row.transaction_kind === "transfer" ? "neutral" : row.direction} /></td>
             <td>{row.direction === "outflow" ? "Money out" : "Money in"}</td><td>{kinds[row.transaction_kind]}</td><td>{payment(row)}</td><td><TransactionStatus status={row.status} /></td>
           </tr>)}</tbody>
         </table></div>

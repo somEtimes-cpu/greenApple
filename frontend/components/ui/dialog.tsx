@@ -1,0 +1,28 @@
+"use client";
+
+import { useEffect, useId, useRef, type ReactNode } from "react";
+import { Button } from "./button";
+
+export function Dialog({ open, title, children, onClose, presentation = "dialog" }: {
+  open: boolean; title: string; children: ReactNode; onClose: () => void; presentation?: "dialog" | "sheet";
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
+  const titleId = useId();
+  useEffect(() => {
+    if (!open) return;
+    const dialog = ref.current!;
+    const origin = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    dialog.showModal();
+    closeButton.current?.focus();
+    return () => { if (dialog.open) dialog.close(); if (origin?.isConnected) origin.focus(); };
+  }, [open]);
+  return <dialog ref={ref} className={`ui-dialog ui-${presentation}`} aria-labelledby={titleId} onCancel={(event) => { event.preventDefault(); onClose(); }}>
+    <div className="ui-dialog-heading"><h2 id={titleId}>{title}</h2><Button ref={closeButton} variant="quiet" aria-label="Close dialog" onClick={onClose}>Close</Button></div>
+    {children}
+  </dialog>;
+}
+
+export function Sheet(props: Omit<Parameters<typeof Dialog>[0], "presentation">) {
+  return <Dialog {...props} presentation="sheet" />;
+}

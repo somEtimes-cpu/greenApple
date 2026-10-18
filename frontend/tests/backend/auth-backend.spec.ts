@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { assertPrivateValuesAbsent, expect, gate, login, observeErrors, PASSWORD, provider, test, type Actor } from "../e2e/auth-support";
+import { signOutFromAccount, assertPrivateValuesAbsent, expect, gate, login, observeErrors, PASSWORD, provider, test, type Actor } from "../e2e/auth-support";
 import { MeResponseSchema } from "../../lib/me";
 
 type Fixture = { provider: string; clock: number; projects: Record<string, { actors: Actor[]; roles: { token: string; editorToken: string; shared: string; owned: string; foreign: string } }> };
@@ -48,7 +48,7 @@ test("real bearer bootstrap provisions distinct subjects, restores IDs, and reje
     delay = gate();
     await page.reload(); await fetched.waiting;
     await expect(page.getByRole("status")).toHaveText("Connecting securely…");
-    await page.getByRole("button", { name: "Sign out" }).click();
+    await signOutFromAccount(page);
     await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeEnabled();
     auth.who = b; await login(page, b);
     delay.open(); delay = undefined;
@@ -81,7 +81,7 @@ test("real bearer bootstrap provisions distinct subjects, restores IDs, and reje
       expect(response.headers()["cache-control"] === "no-store" && !!response.headers()["www-authenticate"]).toBe(true);
     }
     await assertPrivateValuesAbsent(page, [PASSWORD, a.accessToken!, b.accessToken!, `synthetic-refresh-${a.id}-1`, `synthetic-refresh-${b.id}-2`]);
-    await page.getByRole("button", { name: "Sign out" }).click();
+    await signOutFromAccount(page);
     await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeEnabled();
     expect(await page.getByRole("list", { name: "Ledgers" }).count()).toBe(0);
     // "Personal" is also public product branding, not a unique private marker.

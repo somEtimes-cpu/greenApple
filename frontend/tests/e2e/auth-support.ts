@@ -177,3 +177,9 @@ export async function assertPrivateValuesAbsent(page: Page, values: string[]) {
   }, values);
   expect(absent).toBe(true);
 }
+
+export async function signOutFromAccount(page: Page) {
+  const signOut = page.getByRole("button", { name: "Sign out", exact: true });
+  if (!await signOut.isVisible()) await page.getByRole("button", { name: "Account", exact: true }).click();
+  await signOut.click();
+}

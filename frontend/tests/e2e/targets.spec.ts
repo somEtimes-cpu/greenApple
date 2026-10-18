@@ -1,5 +1,5 @@
 import type { BrowserContext, Page } from "@playwright/test";
-import { actor, expect, gate, login, me, mockMe, observeErrors, provider, test } from "./auth-support";
+import { signOutFromAccount, actor, expect, gate, login, me, mockMe, observeErrors, provider, test } from "./auth-support";
 import { enterPurchase, financialResources, financialValuesAbsentFromPersistence } from "./transaction-support";
 import { reportResources } from "./report-support";
 import { targetResources } from "./target-support";
@@ -33,12 +33,12 @@ test("reference set edit clear keeps zero and absence distinct", async ({ page, 
   await expect(saved.getByText("No reference set", { exact: true })).toBeVisible();
   await view.getByLabel("Reference amount", { exact: true }).fill("0");
   await view.getByRole("button", { name: "Set reference", exact: true }).click();
-  await expect(saved.getByText("USD 0.0000", { exact: true })).toBeVisible();
+  await expect(saved.getByText("$0.00", { exact: true })).toBeVisible();
   await expect(saved.getByText("No reference set", { exact: true })).toHaveCount(0);
   await view.getByLabel("Reference amount", { exact: true }).fill("400.1250");
   await view.getByLabel("Note (optional)", { exact: true }).fill("<b>Fictional reference note</b>");
   await view.getByRole("button", { name: "Save changes", exact: true }).click();
-  await expect(saved.getByText("USD 400.1250", { exact: true })).toBeVisible();
+  await expect(saved.getByText("$400.125", { exact: true })).toBeVisible();
   await expect(saved.getByText("<b>Fictional reference note</b>", { exact: true })).toBeVisible();
   expect(await saved.locator("b").count()).toBe(0);
   const clear = view.getByRole("button", { name: "Clear reference", exact: true });
@@ -58,7 +58,7 @@ test("reference set edit clear keeps zero and absence distinct", async ({ page, 
 });
 test("dirty selection and navigation retain only same-scope draft", async ({ page, context }) => {
   const { targets, view, selection } = await startTargets(page, context);
-  await page.getByRole("link", { name: "Transactions", exact: true }).click();
+  await page.getByRole("link", { name: "History", exact: true }).click();
   await page.getByRole("link", { name: "New transaction", exact: true }).click();
   await enterPurchase(page, "5.0000");
   await page.getByRole("link", { name: "Targets", exact: true }).click();
@@ -90,14 +90,14 @@ test("uncertain writes require explicit readback and reviewed new action", async
   await expect(view.getByLabel("Reference amount", { exact: true })).toBeDisabled();
   await expect(view.getByRole("button", { name: "Review and resume target draft", exact: true })).toBeDisabled();
   await view.getByRole("button", { name: "Check saved reference", exact: true }).click();
-  await expect(view.getByRole("region", { name: "Saved reference", exact: true })).toContainText("USD 1.0000");
+  await expect(view.getByRole("region", { name: "Saved reference", exact: true })).toContainText("$1.00");
   expect(targets.writes).toEqual(["POST"]);
   await view.getByRole("button", { name: "Review and resume target draft", exact: true }).click();
   await page.getByRole("button", { name: "Use reviewed reference", exact: true }).click();
   expect(targets.writes).toEqual(["POST"]);
   await view.getByLabel("Reference amount", { exact: true }).fill("2");
   await view.getByRole("button", { name: "Save changes", exact: true }).click();
-  await expect(view.getByRole("region", { name: "Saved reference", exact: true })).toContainText("USD 2.0000");
+  await expect(view.getByRole("region", { name: "Saved reference", exact: true })).toContainText("$2.00");
   expect(targets.writes).toEqual(["POST", "PATCH"]);
 });
 test("logout and late denial hide target data; viewer has no mutations", async ({ page, context }) => {
@@ -109,7 +109,7 @@ test("logout and late denial hide target data; viewer has no mutations", async (
   try {
     await view.getByRole("button", { name: "Refresh reference", exact: true }).click();
     await expect.poll(() => targets.reads).toBe(reads + 1);
-    await page.getByRole("button", { name: "Sign out", exact: true }).click();
+    await signOutFromAccount(page);
     await expect(page.getByLabel("Email", { exact: true })).toBeVisible();
     pending.open();
     await expect(view).toHaveCount(0); expect(targets.writes).toHaveLength(0);

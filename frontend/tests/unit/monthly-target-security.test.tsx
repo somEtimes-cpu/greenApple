@@ -111,11 +111,11 @@ test("reference absence, required summary focus, zero, edit and clear confirmati
   expect(document.activeElement).toBe(screen.getByRole("alert", { name: "Review reference" })); expect(writes()).toHaveLength(0);
   fireEvent.change(screen.getByLabelText("Reference amount"), { target: { value: "0" } });
   fireEvent.submit(screen.getByRole("form", { name: "Reference editor" })); await flush();
-  expect(screen.getByText("USD 0.0000")).toBeTruthy(); expect(screen.queryByText("No reference set")).toBeNull();
+  expect(screen.getByText("$0.00")).toBeTruthy(); expect(screen.queryByText("No reference set")).toBeNull();
   fireEvent.change(screen.getByLabelText("Reference amount"), { target: { value: "999999999999999.9999" } });
   fireEvent.change(screen.getByLabelText("Note (optional)"), { target: { value: "<script>fictional</script>" } });
   fireEvent.submit(screen.getByRole("form", { name: "Reference editor" })); await flush();
-  expect(screen.getByText("USD 999999999999999.9999")).toBeTruthy(); expect(document.querySelector("script")).toBeNull();
+  expect(screen.getByText("$999,999,999,999,999.9999")).toBeTruthy(); expect(document.querySelector("script")).toBeNull();
   const clear = screen.getByRole("button", { name: "Clear reference" }); clear.focus(); fireEvent.click(clear); await flush();
   const dialog = screen.getByRole("dialog"); expect(within(dialog).getByText(/transactions stay unchanged/)).toBeTruthy();
   expect(document.activeElement).toBe(within(dialog).getByRole("button", { name: "Cancel" }));
@@ -141,7 +141,7 @@ test("uncertain writes render readback separately and require reviewed identity 
   expect(target.getSnapshot().mutation.tag).toBe("uncertain"); expect((screen.getByLabelText("Reference amount") as HTMLInputElement).disabled).toBe(true);
   expect((screen.getByRole("button", { name: "Review and resume target draft" }) as HTMLButtonElement).disabled).toBe(true);
   stored = record; fireEvent.click(screen.getByRole("button", { name: "Check saved reference" })); await flush();
-  expect(screen.getByRole("region", { name: "Saved reference" }).textContent).toContain("0.0000"); expect(writes()).toHaveLength(1);
+  expect(screen.getByRole("region", { name: "Saved reference" }).textContent).toContain("$0.00"); expect(writes()).toHaveLength(1);
   fireEvent.click(screen.getByRole("button", { name: "Review and resume target draft" })); await flush();
   fireEvent.click(screen.getByRole("button", { name: "Use reviewed reference" })); await flush();
   expect(writes()).toHaveLength(1); expect((screen.getByLabelText("Reference amount") as HTMLInputElement).value).toBe("1");
@@ -150,7 +150,7 @@ test("uncertain writes render readback separately and require reviewed identity 
 });
 test("viewer can read a genuine zero and cannot render or dispatch mutation controls", async () => {
   profile = { ...me, ledgers: [{ ...ledger, role: "viewer" }] }; stored = record;
-  await mount(); expect(screen.getByText("USD 0.0000")).toBeTruthy(); expect(screen.getByText(/Read-only membership/)).toBeTruthy();
+  await mount(); expect(screen.getByText("$0.00")).toBeTruthy(); expect(screen.getByText(/Read-only membership/)).toBeTruthy();
   expect(screen.queryByRole("form", { name: "Reference editor" })).toBeNull();
   await act(async () => { target.updateDraft("amount", "10"); await target.save(); await target.clear(); }); expect(writes()).toHaveLength(0);
 });
@@ -168,7 +168,7 @@ test("an absent readback offers no clear action and reviewed editing becomes an 
 test("target navigation preserves the actual financial draft and target draft across same-scope routes", async () => {
   navigation.pathname = "/transactions/new"; const root = await mount();
   const financial = financialDraft(); expect(financial).not.toBeNull();
-  expect(screen.getByRole("link", { name: "Targets" }).getAttribute("href")).toBe("/targets");
+  expect(screen.getAllByRole("link", { name: "Targets" }).map((link) => link.getAttribute("href"))).toEqual(["/targets", "/targets"]);
   act(() => { navigation.pathname = "/targets"; root.rerender(tree()); }); await flush();
   expect(workspace.getSnapshot().draft).toBe(financial);
   fireEvent.change(screen.getByLabelText("Note (optional)"), { target: { value: "Synthetic retained target" } }); const draft = target.getSnapshot().draft;
@@ -233,9 +233,9 @@ test("beforeunload warns only for unsaved work; StrictMode SSR is neutral and te
   const dirty = new Event("beforeunload", { cancelable: true }); window.dispatchEvent(dirty); expect(dirty.defaultPrevented).toBe(true);
   root.unmount(); const gone = new Event("beforeunload", { cancelable: true }); window.dispatchEvent(gone); expect(gone.defaultPrevented).toBe(false);
 });
-test("Home exposes only a static authenticated Targets link and hides it again on sign-out", async () => {
+test("Home exposes responsive authenticated Targets links and hides it again on sign-out", async () => {
   const root = render(tree(true)); expect(screen.queryByRole("link", { name: "Targets" })).toBeNull(); await flush();
-  expect(screen.getByRole("link", { name: "Targets" }).getAttribute("href")).toBe("/targets");
+  expect(screen.getAllByRole("link", { name: "Targets" }).map((link) => link.getAttribute("href"))).toEqual(["/targets", "/targets"]);
   await act(async () => { await workspace.signOut(); });
   expect(screen.queryByRole("link", { name: "Targets" })).toBeNull(); root.unmount();
 });

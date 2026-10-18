@@ -19,9 +19,9 @@ function Probe() { const current = useTransactionWorkspace(); useLayoutEffect(()
 function mount() { render(<TransactionWorkspaceProvider><Probe /><TransactionHistory /></TransactionWorkspaceProvider>); }
 function paths() { return control.request.mock.calls.filter(([options]) => options.path.includes("transactions?")).map(([options]) => options.path); }
 test("actual Summary money, void and transfer are readable without fabricated allocation or HTML", async () => {
-  mount(); await screen.findAllByText("USD 999999999999999.0001");
+  mount(); await screen.findAllByText("$999,999,999,999,999.0001");
   expect(screen.getAllByText("Voided").length > 0 && screen.getAllByText("Transfer").length > 0 && document.querySelector("script") === null && screen.queryByText("Balanced") === null).toBe(true);
-  expect(paths()[0].endsWith("status=all&limit=50") && screen.getByRole("link", { name: "New transaction" }) !== null).toBe(true);
+  expect(paths()[0].endsWith("status=all&limit=50") && screen.getByRole("region", { name: "Transactions" }) !== null).toBe(true);
 });
 test("cursor next, previous and refresh replace one page and reset position", async () => {
   control.request.mockImplementation(async (options: ApiRequest<unknown>) => options.path.includes("categories?") ? { categories: [] } : options.path.includes("payment-methods?") ? { payment_methods: [] } : options.path.includes("cursor=") ? { transactions: [{ ...row, merchant_display_name: "Page two" }], next_cursor: null } : { transactions: rows, next_cursor: "opaque_next" });
@@ -57,7 +57,7 @@ test("history distinguishes a missing payment reference from an unrecorded metho
 });
 
 test("invalid dates focus an associated error and preserve the current history without a request", async () => {
-  mount(); await screen.findAllByText("USD 999999999999999.0001");
+  mount(); await screen.findAllByText("$999,999,999,999,999.0001");
   const before = paths().length;
   fireEvent.change(screen.getByLabelText("From date"), { target: { value: "2026-10-16" } });
   fireEvent.change(screen.getByLabelText("To date"), { target: { value: "2026-10-15" } });
@@ -71,7 +71,7 @@ test("invalid dates focus an associated error and preserve the current history w
   fireEvent.click(screen.getByRole("button", { name: "Apply filters" })); await act(async () => {});
   expect(document.activeElement).toBe(screen.getByLabelText("From date"));
   expect(paths()).toHaveLength(before);
-  expect(screen.getAllByText("USD 999999999999999.0001")).toHaveLength(2);
+  expect(screen.getAllByText("$999,999,999,999,999.0001")).toHaveLength(2);
 });
 
 test("category reference failure retains its applied UUID and label while date and direction remain usable", async () => {
@@ -94,7 +94,7 @@ test("category reference failure retains its applied UUID and label while date a
 });
 
 test("a new query hides previous rows through failure and Apply and Clear retain focus", async () => {
-  mount(); await screen.findAllByText("USD 999999999999999.0001");
+  mount(); await screen.findAllByText("$999,999,999,999,999.0001");
   let reject!: (error: unknown) => void;
   const pending = new Promise<unknown>((_resolve, no) => { reject = no; });
   control.request.mockReturnValueOnce(pending);
@@ -102,14 +102,14 @@ test("a new query hides previous rows through failure and Apply and Clear retain
   const apply = screen.getByRole("button", { name: "Apply filters" }); apply.focus();
   fireEvent.click(apply); await act(async () => {});
   expect(document.activeElement).toBe(apply);
-  expect(screen.queryAllByText("USD 999999999999999.0001")).toHaveLength(0);
+  expect(screen.queryAllByText("$999,999,999,999,999.0001")).toHaveLength(0);
   await act(async () => { reject(new Error("private read failure")); });
-  expect(screen.queryAllByText("USD 999999999999999.0001")).toHaveLength(0);
+  expect(screen.queryAllByText("$999,999,999,999,999.0001")).toHaveLength(0);
   expect(document.body.textContent).not.toContain("private read failure");
   const clear = screen.getByRole("button", { name: "Clear filters" }); clear.focus();
   fireEvent.click(clear); await act(async () => {});
   expect(document.activeElement).toBe(clear);
-  expect(screen.getAllByText("USD 999999999999999.0001")).toHaveLength(2);
+  expect(screen.getAllByText("$999,999,999,999,999.0001")).toHaveLength(2);
 });
 
 test("Apply and Clear announce the read cooldown without losing focus or discarding editable filters", async () => {

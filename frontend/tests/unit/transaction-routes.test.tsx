@@ -6,6 +6,7 @@ import Home from "../../app/page";
 import { config } from "../../proxy";
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn() }), usePathname: () => "/transactions" }));
 vi.mock("next/headers", () => ({ headers: async () => new Headers({ "x-nonce": "synthetic-nonce" }) }));
+vi.mock("next/font/google", () => ({ Geist: () => ({ variable: "synthetic-geist" }) }));
 afterEach(cleanup);
 test("private paths explicitly receive the existing nonce CSP", () => { expect(config.matcher.includes("/transactions/:path*")).toBe(true); });
 test("root server output stays neutral under one shared workspace", async () => {

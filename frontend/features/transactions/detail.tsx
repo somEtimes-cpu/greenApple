@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { Money } from "../../components/ui/money";
 import { useEffect, useState } from "react";
 import { useReadCooldown, useTransactionWorkspace } from "./workspace";
 import { ConfirmDialog } from "./confirm-dialog";
@@ -27,7 +28,7 @@ export function TransactionDetailView({ transactionId }: { transactionId: string
     <TransactionHeading id="detail-heading">Transaction</TransactionHeading>
     <TransactionStatus status={detail.status} />
     <dl>
-      <dt>Amount</dt><dd>{detail.currency} {detail.amount}</dd>
+      <dt>Amount</dt><dd><Money amount={detail.amount} currency={detail.currency} direction={detail.transaction_kind === "transfer" ? "neutral" : detail.direction} /></dd>
       <dt>Direction</dt><dd>{detail.direction === "outflow" ? "Money out" : "Money in"}</dd>
       <dt>Kind</dt><dd>{detail.transaction_kind}</dd>
       <dt>Business date</dt><dd>{detail.occurred_on}</dd>
@@ -41,7 +42,7 @@ export function TransactionDetailView({ transactionId }: { transactionId: string
     <p>Category and payment method names are current labels, not historical snapshots.</p>
     {detail.allocations.length === 0 ? <p>No recorded allocations.</p> : <ul>{detail.allocations.map((row, index) => {
       const category = state.refs.categories.tag === "ready" && state.refs.categories.data.find((item) => item.id === row.category_id);
-      return <li key={`${row.category_id}-${index}`}><span>{category ? `${category.name}${category.is_active ? "" : " — Inactive"}` : "Category unavailable"}</span> · {detail.currency} {row.amount}</li>;
+      return <li key={`${row.category_id}-${index}`}><span>{category ? `${category.name}${category.is_active ? "" : " — Inactive"}` : "Category unavailable"}</span> · <Money amount={row.amount} currency={detail.currency} /></li>;
     })}</ul>}
     {balance.tag !== "balanced" && <p>Recorded allocations do not match the total. This saved history needs attention before editing.</p>}
     {detail.status === "voided" && <p>This transaction remains in history. It cannot be restored or edited through this app.</p>}

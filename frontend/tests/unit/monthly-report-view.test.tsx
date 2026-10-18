@@ -45,8 +45,8 @@ test("report renders separate currencies, exact split totals and current inactiv
   const eur = screen.getByRole("region", { name: "EUR cash flow" });
   expect(within(usd).getByRole("table", { name: "USD category cash flow" })).toBeTruthy();
   expect(within(eur).getByRole("table", { name: "EUR category cash flow" })).toBeTruthy();
-  expect(within(usd).getByText("USD 0.8001")).toBeTruthy();
-  expect(within(usd).getAllByText("0.1501").length).toBeGreaterThan(0);
+  expect(within(usd).getByText("+$0.8001")).toBeTruthy();
+  expect(within(usd).getAllByText("$0.1501").length).toBeGreaterThan(0);
   expect(within(usd).getAllByText("Unclassified").length).toBeGreaterThan(0);
   expect(within(usd).getAllByText("Inactive").length).toBeGreaterThan(0);
   expect(within(usd).getAllByText("Renamed shared category").length).toBeGreaterThan(0);
@@ -75,7 +75,7 @@ test("Apply and Refresh keep focus and hide old totals while loading with editab
   fireEvent.change(screen.getByLabelText("Month"), { target: { value: "2026-10" } });
   const apply = screen.getByRole("button", { name: "Apply month" }); apply.focus(); fireEvent.click(apply);
   await act(async () => {});
-  expect(document.activeElement).toBe(apply); expect(screen.queryByText("USD 0.8001")).toBeNull();
+  expect(document.activeElement).toBe(apply); expect(screen.queryByText("+$0.8001")).toBeNull();
   expect(screen.getByRole("status").textContent).toContain("Loading report");
   fireEvent.change(screen.getByLabelText("Month"), { target: { value: "2026-11" } });
   await act(async () => { next.resolve(reportGold("2026-10")); });
@@ -93,17 +93,17 @@ test("empty month differs from zero transactions and fixed state conflict allows
   control.request.mockImplementationOnce(async (options: ApiRequest<unknown>) => options.schema.parse(reportZero("2026-09")));
   fireEvent.click(screen.getByRole("button", { name: "Refresh report" })); await act(async () => {});
   expect(screen.queryByText("No contributing transactions in this month.")).toBeNull();
-  expect(screen.getByText("USD 0.0000", { selector: "dd.report-net" })).toBeTruthy();
+  expect(screen.getByText("+$0.00", { selector: "dd.report-net .money" })).toBeTruthy();
   expect(screen.getByText("No category allocations in this currency.")).toBeTruthy();
   control.request.mockRejectedValueOnce(Object.assign(new ApiFailure("http", 409, "report_state_conflict"), { message: "Private backend copy" }));
   fireEvent.click(screen.getByRole("button", { name: "Refresh report" })); await act(async () => {});
   const error = screen.getByRole("alert");
   expect(error.textContent).toContain("Stored transaction state requires correction.");
   expect(document.body.textContent).not.toContain("Private backend copy");
-  expect(screen.queryByText("USD 0.0000", { selector: "dd.report-net" })).toBeNull();
+  expect(screen.queryByText("+$0.00", { selector: "dd.report-net .money" })).toBeNull();
   control.request.mockImplementationOnce(async (options: ApiRequest<unknown>) => options.schema.parse(reportGold("2026-09")));
   fireEvent.click(within(error).getByRole("button", { name: "Retry" })); await act(async () => {});
-  expect(screen.getByText("USD 0.8001")).toBeTruthy();
+  expect(screen.getByText("+$0.8001")).toBeTruthy();
 });
 
 test("view preserves signed 34-digit strings and escapes category text", async () => {
@@ -112,7 +112,7 @@ test("view preserves signed 34-digit strings and escapes category text", async (
   control.request.mockImplementation(async (options: ApiRequest<unknown>) => options.schema.parse(
     options.path.includes("/categories?") ? { categories: [] } : options.path.includes("/payment-methods?") ? { payment_methods: [] } : wire));
   mount(); await act(async () => {});
-  expect(screen.getByText("USD -9999999999999999999999999999999999.9999")).toBeTruthy();
+  expect(screen.getByText("-$9,999,999,999,999,999,999,999,999,999,999,999.9999")).toBeTruthy();
   expect(screen.getAllByText("<img src=x onerror=alert(1)>").length).toBeGreaterThan(0);
   expect(document.querySelector("img")).toBeNull();
 });

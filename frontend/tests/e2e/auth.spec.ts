@@ -1,5 +1,5 @@
 import { createServer, type Server } from "node:http";
-import { actor, assertPrivateValuesAbsent, expect, gate, login, mockMe, observeErrors, PASSWORD, persistedCredential, provider, session, test } from "./auth-support";
+import { signOutFromAccount, actor, assertPrivateValuesAbsent, expect, gate, login, mockMe, observeErrors, PASSWORD, persistedCredential, provider, session, test } from "./auth-support";
 import { mockReferences } from "./transaction-support";
 
 test.beforeEach(async ({ context }) => { await mockReferences(context); });
@@ -40,7 +40,7 @@ test("SDK login waits for me, renders shell, and clears before logout completes"
     expect(auth.calls.login).toBe(1); expect(auth.calls.passwordCorrect).toBe(true);
     expect(backend.bearerCorrect).toBe(true); expect(backend.cookies + auth.calls.cookies + auth.calls.unexpected).toBe(0);
     await assertPrivateValuesAbsent(page, [PASSWORD, auth.token]);
-    await page.getByRole("button", { name: "Sign out" }).click();
+    await signOutFromAccount(page);
     await expect.poll(() => auth.calls.logout).toBe(1);
     expect(await page.getByRole("list", { name: "Ledgers" }).count()).toBe(0);
     await expect(page).toHaveURL("/login");
@@ -82,7 +82,7 @@ test("native barrier write failure hides the shell and cannot restore it", async
       return native.call(this, key, value);
     };
   });
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await signOutFromAccount(page);
   await expect(page.getByRole("list", { name: "Ledgers" })).toHaveCount(0);
   await page.reload();
   await expect(page.getByRole("main").getByRole("alert")).toContainText("Sign-in requires available browser storage");
@@ -128,7 +128,7 @@ test("login acknowledgement cannot erase a concurrent logout after failed cleanu
   const errors = observeErrors(page, () => [...auth.issuedTokens]);
   await page.goto("/login"); await login(page); await expect(page.getByRole("list", { name: "Ledgers" })).toBeVisible();
   auth.logoutStatus = 503;
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await signOutFromAccount(page);
   await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeEnabled();
   await page.evaluate(() => {
     const key = "pei:logout:https://synthetic.supabase.co";
@@ -205,7 +205,7 @@ for (const cleanup of ["success", "failure"]) test(`login outage after logout pr
   const errors = observeErrors(page, () => [...auth.issuedTokens]);
   await page.goto("/login"); await login(page); await expect(page.getByRole("list", { name: "Ledgers" })).toBeVisible();
   auth.logoutStatus = cleanup === "failure" ? 503 : 204;
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await signOutFromAccount(page);
   await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeEnabled();
   const barrier = await page.evaluate(() => localStorage.getItem("pei:logout:https://synthetic.supabase.co"));
   auth.loginStatus = 503;
@@ -258,7 +258,7 @@ test("native SDK two-tab login/logout discards a deferred other-tab bootstrap", 
     await expect.poll(() => backend.calls).toBe(2);
     await expect(other.getByRole("list", { name: "Ledgers" })).toBeVisible();
     expect(await page.getByRole("list", { name: "Ledgers" }).count()).toBe(0);
-    await other.getByRole("button", { name: "Sign out" }).click();
+    await signOutFromAccount(other);
     await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeEnabled();
     stale.open();
     await expect(other.getByRole("button", { name: "Sign in", exact: true })).toBeEnabled();
@@ -280,7 +280,7 @@ test("SDK account replacement owns me despite colliding profile metadata", async
     // This tab restores A first. Log out via its real SDK, then explicitly sign
     // in B; metadata collisions never establish session identity.
     await expect(other.getByRole("list", { name: "Ledgers" })).toBeVisible();
-    await other.getByRole("button", { name: "Sign out" }).click();
+    await signOutFromAccount(other);
     await login(other, replacement);
     await expect(other.getByRole("list", { name: "Ledgers" })).toContainText(replacement.ledgerName);
     stale.open();
@@ -298,7 +298,7 @@ for (const outcome of ["reject", "hang"]) test(`failed SDK logout barrier surviv
   await page.goto("/login"); await login(page); await expect(page.getByRole("list", { name: "Ledgers" })).toBeVisible();
   if (hanging) auth.logoutGate = cleanup; else auth.logoutStatus = 503;
   try {
-    await page.getByRole("button", { name: "Sign out" }).click();
+    await signOutFromAccount(page);
     await expect.poll(() => auth.calls.logout).toBe(1);
     if (hanging) await page.clock.runFor(20_001);
     await expect(page.getByRole("main").getByRole("alert")).toContainText("Provider cleanup could not be confirmed.");

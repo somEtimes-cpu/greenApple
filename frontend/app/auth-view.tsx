@@ -6,9 +6,9 @@ import { useForm } from "react-hook-form";
 import { useAuth } from "./auth-provider";
 import { useTransactionWorkspace } from "../features/transactions/workspace";
 import { ConfirmDialog } from "../features/transactions/confirm-dialog";
-import { AppHeader } from "../components/app-header";
+import { AppShell } from "../components/app-shell";
 
-const control = "min-h-11 rounded-md border border-gray-400 px-4 py-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 disabled:opacity-50";
+const control = "ui-input";
 
 function LoginForm() {
   const { state, signIn } = useAuth();
@@ -28,7 +28,7 @@ function LoginForm() {
     {storageFailed && <p role="alert">You are signed out here, but persistent cleanup could not be recorded. Close other tabs and reload after browser storage is available.</p>}
     <label className="block space-y-1"><span>Email</span><input {...register("email", { required: true })} required maxLength={320} type="email" autoComplete="email" disabled={pending || storageFailed} className={`${control} block w-full`} /></label>
     <label className="block space-y-1"><span>Password</span><input {...register("password", { required: true })} required type="password" autoComplete="current-password" disabled={pending || storageFailed} className={`${control} block w-full`} /></label>
-    <button type="submit" disabled={pending || storageFailed} className={control}>{pending ? "Signing in…" : "Sign in"}</button>
+    <button type="submit" disabled={pending || storageFailed} className="ui-button ui-button-primary">{pending ? "Signing in…" : "Sign in"}</button>
   </form>;
 }
 
@@ -44,7 +44,7 @@ function RetryButton({ retryAt = 0 }: { retryAt?: number }) {
 
 function SignOut({ action }: { action?: () => Promise<void> }) {
   const { state, signOut } = useAuth();
-  return <button type="button" className={control} disabled={state.pending} onClick={() => void (action ?? signOut)()}>Sign out</button>;
+  return <button type="button" className="ui-button ui-button-quiet" disabled={state.pending} onClick={() => void (action ?? signOut)()}>Sign out</button>;
 }
 
 function OpenLedger({ id, name, destination }: { id: string; name: string; destination: string }) {
@@ -58,7 +58,7 @@ function OpenLedger({ id, name, destination }: { id: string; name: string; desti
   }}>Open ledger: {name}</button><ConfirmDialog open={confirm} intent="discard" returnFocus={trigger} onCancel={() => setConfirm(false)} onConfirm={() => { if (workspace.selectLedger(id, true)) router.push(destination); setConfirm(false); }} /></>;
 }
 
-export function AuthView({ route, children, navigation, ledgerActions = false, signOutAction, workspaceLocked = false, ledgerDestination = "/transactions" }: { route: "login" | "app"; children?: ReactNode; navigation?: ReactNode; ledgerActions?: boolean; signOutAction?: () => Promise<void>; workspaceLocked?: boolean; ledgerDestination?: string }) {
+export function AuthView({ route, children, ledgerName, readOnly, activePath = "/transactions", ledgerActions = false, signOutAction, workspaceLocked = false, ledgerDestination = "/transactions" }: { route: "login" | "app"; children?: ReactNode; ledgerName?: string; readOnly?: boolean; activePath?: string; ledgerActions?: boolean; signOutAction?: () => Promise<void>; workspaceLocked?: boolean; ledgerDestination?: string }) {
   const { state, getSnapshot } = useAuth();
   const router = useRouter();
   const replaced = useRef<string | null>(null);
@@ -77,13 +77,12 @@ export function AuthView({ route, children, navigation, ledgerActions = false, s
   if (route === "login" && (state.tag === "unauthenticated" || state.tag === "authenticating")) content = <LoginForm />;
   else if (route === "app" && state.tag === "authenticated" && workspaceLocked) content = <><p role="alert">Session verification is required or ledger access changed. Protected results are hidden. Signing out clears this tab’s draft. Sign in again to continue.</p><SignOut action={signOutAction} /></>;
   else if (route === "app" && state.tag === "authenticated") content = <>
-    {!children && <p>{state.me.user.display_name ?? state.me.user.email ?? "Your account"}</p>}
     {children ?? <ul aria-label="Ledgers" className="space-y-3">
-      {state.me.ledgers.map((ledger) => <li key={ledger.id} className="rounded-md border border-gray-300 p-4">
+      {state.me.ledgers.map((ledger) => <li key={ledger.id} className="ui-card">
         <h2 className="font-semibold">{ledger.name}</h2><p>{ledger.role} · {ledger.base_currency} · {ledger.timezone}</p>
         {ledgerActions && <OpenLedger id={ledger.id} name={ledger.name} destination={ledgerDestination} />}
       </li>)}
-    </ul>}{!children && <SignOut action={signOutAction} />}
+    </ul>}
   </>;
   else if (state.tag === "temporarily_unavailable") content = <>
     <p role="alert">{state.reason === "verification" ? "Sign-in verification is temporarily unavailable." : state.reason === "provisioning" ? "Account setup is temporarily unavailable." : "Sign-in is temporarily unavailable. Please retry."}</p>
@@ -99,13 +98,12 @@ export function AuthView({ route, children, navigation, ledgerActions = false, s
       {terminal ? <button className={control} onClick={() => window.location.reload()}>Reload</button> : <div className="flex gap-3"><RetryButton /><SignOut /></div>}
     </>;
   } else content = <p role="status">Connecting securely…</p>;
-  if (route === "app" && state.tag === "authenticated" && !workspaceLocked && children) return <>
-    <a href="#main-content" className="skip-link">Skip to content</a>
-    <AppHeader navigation={navigation} accountAction={<SignOut action={signOutAction} />} />
-    <main id="main-content" className="app-content"><div ref={status} tabIndex={-1} className="outline-none">{content}</div></main>
-  </>;
+  if (route === "app" && state.tag === "authenticated" && !workspaceLocked) return <AppShell ledgerName={ledgerName} readOnly={readOnly} activePath={activePath} accountAction={<SignOut action={signOutAction} />}>
+    {!children && <h1>Choose ledger</h1>}
+    <div ref={status} tabIndex={-1} className="outline-none">{content}</div>
+  </AppShell>;
   return <main className="auth-content mx-auto max-w-3xl space-y-4 px-6 py-12 font-sans sm:py-20">
-    <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Personal Expense Intelligence</h1>
+    <h1 className="font-semibold tracking-tight">Personal Expense Intelligence</h1>
     <div ref={status} tabIndex={-1} className="space-y-4 outline-none">{content}</div>
   </main>;
 }

@@ -1,0 +1,87 @@
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { createRef } from "react";
+import { afterEach, expect, test, vi } from "vitest";
+import { AppShell } from "../../components/app-shell";
+import { Button } from "../../components/ui/button";
+import { Field, Input, Select, Textarea } from "../../components/ui/field";
+import { MoneyInput } from "../../components/ui/money-input";
+import { SegmentedControl } from "../../components/ui/segmented-control";
+import { Sheet } from "../../components/ui/dialog";
+
+afterEach(cleanup);
+
+test("fields associate labels, required state, hints and errors without losing native refs", () => {
+  const input = createRef<HTMLInputElement>();
+  const select = createRef<HTMLSelectElement>();
+  const textarea = createRef<HTMLTextAreaElement>();
+  render(<><Field label="Amount" hint="Exact decimal" error="Review amount" required><MoneyInput ref={input} aria-describedby="existing" defaultValue="54.7525" /></Field>
+    <Field label="Category"><Select ref={select}><option>Unclassified</option></Select></Field><Field label="Notes"><Textarea ref={textarea} /></Field>
+    <Field label="Merchant"><Input /></Field></>);
+  expect(screen.getByRole("textbox", { name: "Amount" })).toBe(input.current);
+  expect(input.current?.required).toBe(true);
+  expect(input.current?.value).toBe("54.7525");
+  expect(input.current?.inputMode).toBe("decimal");
+  expect(input.current?.getAttribute("aria-invalid")).toBe("true");
+  expect(input.current?.getAttribute("aria-describedby")).toContain("existing");
+  const descriptions = input.current!.getAttribute("aria-describedby")!.split(" ").slice(1).map((id) => document.getElementById(id)?.textContent);
+  expect(descriptions).toEqual(["Exact decimal", "Review amount"]);
+  expect(screen.getByLabelText("Category")).toBe(select.current);
+  expect(screen.getByLabelText("Notes")).toBe(textarea.current);
+});
+
+test("segmented direction uses a named native radio group and preserves disabled state", () => {
+  const change = vi.fn();
+  const root = render(<SegmentedControl value="outflow" onChange={change} />);
+  const group = screen.getByRole("group", { name: "Direction" });
+  expect((within(group).getByRole("radio", { name: "Out" }) as HTMLInputElement).checked).toBe(true);
+  fireEvent.click(within(group).getByRole("radio", { name: "In" }));
+  expect(change).toHaveBeenCalledWith("inflow");
+  root.rerender(<SegmentedControl value="inflow" disabled onChange={change} />);
+  expect((group as HTMLFieldSetElement).disabled).toBe(true);
+});
+
+test("shell owns navigation, ledger title, account actions and a single content landmark", () => {
+  render(<AppShell ledgerName="Synthetic ledger" activePath="/reports" accountAction={<Button>Sign out</Button>}><h1>Monthly cash flow</h1></AppShell>);
+  expect(screen.getAllByRole("main")).toHaveLength(1);
+  expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Monthly cash flow");
+  expect(screen.getByRole("link", { name: "Skip to content" }).getAttribute("href")).toBe("#main-content");
+  expect(screen.getAllByRole("link", { name: "History" })).toHaveLength(2);
+  expect(screen.getAllByRole("link", { name: "New transaction" })).toHaveLength(2);
+  expect(screen.getAllByRole("link", { name: "Reports" }).every((link) => link.getAttribute("aria-current") === "page")).toBe(true);
+  const account = screen.getByRole("button", { name: "Account" });
+  const details = account.parentElement as HTMLDetailsElement;
+  act(() => { details.open = true; });
+  expect(within(details).getByRole("link", { name: "Choose ledger" }).getAttribute("href")).toBe("/");
+  expect(within(details).getByRole("button", { name: "Sign out" })).toBeTruthy();
+  fireEvent.keyDown(account, { key: "Escape" });
+  expect(details.open).toBe(false);
+  expect(document.activeElement).toBe(account);
+});
+
+test("creation has a single current marker in mobile navigation", () => {
+  render(<AppShell ledgerName="Synthetic ledger" activePath="/transactions/new" accountAction={<Button>Sign out</Button>}><h1>New transaction</h1></AppShell>);
+  expect(screen.getAllByRole("link", { name: "History" }).every((link) => !link.hasAttribute("aria-current"))).toBe(true);
+  expect(screen.getAllByRole("link", { name: "New transaction" }).filter((link) => link.getAttribute("aria-current") === "page")).toHaveLength(1);
+});
+
+test("read-only shell removes both creation entry points", () => {
+  render(<AppShell ledgerName="Viewer ledger" readOnly activePath="/targets" accountAction={<Button>Sign out</Button>}><h1>Targets</h1></AppShell>);
+  expect(screen.queryByRole("link", { name: "New transaction" })).toBeNull();
+  expect(screen.getByText("Read-only")).toBeTruthy();
+});
+
+test("sheet uses a native modal, named close action, Escape callback and restored focus", () => {
+  const show = vi.fn(function (this: HTMLDialogElement) { this.open = true; });
+  Object.defineProperty(HTMLDialogElement.prototype, "showModal", { configurable: true, value: show });
+  const close = vi.fn(function (this: HTMLDialogElement) { this.open = false; });
+  Object.defineProperty(HTMLDialogElement.prototype, "close", { configurable: true, value: close });
+  const onClose = vi.fn();
+  const trigger = document.createElement("button"); document.body.append(trigger); trigger.focus();
+  const root = render(<Sheet open title="Filters" onClose={onClose}><Input aria-label="From date" /></Sheet>);
+  const dialog = screen.getByRole("dialog", { name: "Filters" });
+  expect(show).toHaveBeenCalledOnce();
+  fireEvent(dialog, new Event("cancel", { bubbles: true, cancelable: true })); expect(onClose).toHaveBeenCalledOnce();
+  root.rerender(<Sheet open={false} title="Filters" onClose={onClose}><Input aria-label="From date" /></Sheet>);
+  expect(close).toHaveBeenCalledOnce(); expect(document.activeElement).toBe(trigger);
+  trigger.remove();
+});

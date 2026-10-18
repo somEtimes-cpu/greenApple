@@ -1,5 +1,7 @@
 "use client";
 
+import { formatMoney, Money } from "../../components/ui/money";
+
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useReadCooldown } from "../transactions/workspace";
 import { TargetAmountInputSchema, TargetNotesSchema } from "./contracts";
@@ -49,7 +51,7 @@ export function MonthlyTargetsView(): ReactNode {
       <div className="report-actions"><button type="submit" className="button-primary" disabled={submitting || cooling}>Apply selection</button></div>
     </form>
     <p className="report-status" role="status" aria-atomic="true">{state.applied ? `Selected: ${state.applied.month} · ${state.applied.currency}. ` : "No applied selection. "}
-      {submitting ? "Saving reference…" : resource.tag === "loading" ? "Loading reference…" : resource.tag === "ready" ? saved ? `Reference target: ${saved.target_amount}` : "No reference set" : resource.tag === "failed" ? "Saved reference is unknown." : "Apply a selection or resume your target draft."}</p>
+      {submitting ? "Saving reference…" : resource.tag === "loading" ? "Loading reference…" : resource.tag === "ready" ? saved ? `Reference target: ${formatMoney(saved.target_amount, saved.currency)}` : "No reference set" : resource.tag === "failed" ? "Saved reference is unknown." : "Apply a selection or resume your target draft."}</p>
     {state.readOnly && <p className="draft-notice">Read-only membership. You can view reference targets; an editor or owner can change them.</p>}
     <p className="field-help">Your target draft stays only in memory. Reloading, signing out or changing account, ledger or role clears it. A close warning cannot guarantee preservation.</p>
     {resource.tag === "loading" && <p className="empty-state" aria-busy="true">Loading reference…</p>}
@@ -57,7 +59,7 @@ export function MonthlyTargetsView(): ReactNode {
       <button type="button" disabled={cooling} onClick={() => { void (needsReview ? target.checkSaved() : target.refresh()); }}>Retry reading reference</button></div>}
     {resource.tag === "ready" && <section className="report-currency" aria-label="Saved reference">
       <h2>{needsReview ? "Latest saved reference" : "Saved reference"}</h2>
-      {saved ? <><p className="target-value money">{saved.currency} {saved.target_amount}</p>{saved.notes && <p className="transaction-notes">{saved.notes}</p>}</> : <p>No reference set</p>}
+      {saved ? <><p className="target-value money"><Money amount={saved.target_amount} currency={saved.currency} /></p>{saved.notes && <p className="transaction-notes">{saved.notes}</p>}</> : <p>No reference set</p>}
       <button type="button" disabled={submitting || cooling} onClick={() => { void (needsReview ? target.checkSaved() : target.refresh()); }}>Refresh reference</button>
     </section>}
     {state.mutation.error && <p role="alert">{state.mutation.error}</p>}

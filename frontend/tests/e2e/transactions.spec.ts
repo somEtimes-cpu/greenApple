@@ -1,4 +1,4 @@
-import { actor, assertPrivateValuesAbsent, expect, gate, login, me, mockMe, observeErrors, provider, test } from "./auth-support";
+import { signOutFromAccount, actor, assertPrivateValuesAbsent, expect, gate, login, me, mockMe, observeErrors, provider, test } from "./auth-support";
 import { cardId, cashId, categoryId, fallbackId, enterPurchase, financialResources, financialValuesAbsentFromPersistence, moreDetails, privateNote, saved, startCapture } from "./transaction-support";
 
 test("history filters keep inclusive dates, whole split amounts and applied paging while drafts change", async ({ page, context }) => {
@@ -7,7 +7,7 @@ test("history filters keep inclusive dates, whole split amounts and applied pagi
   resources.records.push(...Array.from({ length: 55 }, () => saved({ occurred_on: "2024-02-29", merchant_display_name: "Matching split", amount: "2.0001", allocations: [{ category_id: categoryId, amount: "1.0000" }, { category_id: fallbackId, amount: "1.0001" }] })));
   resources.records.push(saved({ occurred_on: "2024-03-01", merchant_display_name: "Outside range" }), saved({ occurred_on: "2024-02-29", direction: "inflow", transaction_kind: "income", source_name: "Other direction" }));
   await page.getByRole("button", { name: "Refresh Categories", exact: true }).click();
-  await page.getByRole("navigation", { name: "Transactions", exact: true }).getByRole("link", { name: "Transactions", exact: true }).click();
+  await page.getByRole("navigation", { name: "Transactions", exact: true }).getByRole("link", { name: "History", exact: true }).click();
   await expect(page.getByRole("button", { name: "Next page", exact: true })).toBeEnabled();
   await expect(page.getByRole("option", { name: "Ordinary — Inactive", exact: true })).toHaveCount(1);
   const before = resources.reads.history;
@@ -16,13 +16,13 @@ test("history filters keep inclusive dates, whole split amounts and applied pagi
   expect(resources.reads.history === before).toBe(true);
   const apply = page.getByRole("button", { name: "Apply filters", exact: true }); await apply.focus(); await page.keyboard.press("Enter");
   await expect(page.locator(".page-number")).toHaveText("Page 1"); await expect(page.locator(".history-result-status")).toContainText("50 matching transactions"); await expect(apply).toBeFocused();
-  await expect(page.getByText("USD 2.0001", { exact: true }).filter({ visible: true })).toHaveCount(50);
+  await expect(page.getByText("$2.0001", { exact: true }).filter({ visible: true })).toHaveCount(50);
   await expect(page.getByText("Outside range", { exact: true })).toHaveCount(0); await expect(page.getByText("Other direction", { exact: true })).toHaveCount(0);
   await page.getByLabel("Direction", { exact: true }).selectOption("inflow");
   await page.getByRole("button", { name: "Next page", exact: true }).click(); await expect(page.locator(".page-number")).toHaveText("Page 2");
   const next = new URL(resources.historyPaths.at(-1)!, "https://synthetic.invalid");
   expect(next.searchParams.get("direction") === "outflow" && !!next.searchParams.get("cursor")).toBe(true);
-  await expect(page.getByText("USD 2.0001", { exact: true }).filter({ visible: true })).toHaveCount(5);
+  await expect(page.getByText("$2.0001", { exact: true }).filter({ visible: true })).toHaveCount(5);
   await page.getByRole("button", { name: "Previous page", exact: true }).click(); await expect(page.locator(".page-number")).toHaveText("Page 1");
   await page.getByRole("button", { name: "Refresh history", exact: true }).click(); await expect(page.locator(".history-result-status")).toContainText("50 matching transactions");
   await expect(page.getByLabel("Direction", { exact: true })).toHaveValue("inflow");
@@ -36,7 +36,7 @@ test("history filters keep inclusive dates, whole split amounts and applied pagi
   await expect(page.getByLabel("To date", { exact: true })).toBeFocused();
   await expect(page.getByLabel("To date", { exact: true })).toHaveAttribute("aria-describedby", /history-date_to-error/);
   expect(resources.reads.history === validReads).toBe(true);
-  await expect(page.getByText("USD 2.0001", { exact: true }).filter({ visible: true })).toHaveCount(50);
+  await expect(page.getByText("$2.0001", { exact: true }).filter({ visible: true })).toHaveCount(50);
   const clear = page.getByRole("button", { name: "Clear filters", exact: true }); await clear.click();
   await expect(page.getByLabel("From date", { exact: true })).toHaveValue(""); await expect(page.getByLabel("Direction", { exact: true })).toHaveValue(""); await expect(clear).toBeFocused();
   await expect(page.locator(".history-result-status")).toContainText("All categories");
@@ -52,7 +52,7 @@ test("history filters keep inclusive dates, whole split amounts and applied pagi
 test("confirmed save and void return to the applied history without changing its draft controls", async ({ page, context }) => {
   const { resources } = await startCapture(page, context);
   resources.records.push(saved({ direction: "inflow", transaction_kind: "income", source_name: "Income history" }));
-  await page.getByRole("navigation", { name: "Transactions", exact: true }).getByRole("link", { name: "Transactions", exact: true }).click();
+  await page.getByRole("navigation", { name: "Transactions", exact: true }).getByRole("link", { name: "History", exact: true }).click();
   await page.getByLabel("Direction", { exact: true }).selectOption("inflow"); await page.getByRole("button", { name: "Apply filters", exact: true }).click();
   await expect(page.locator(".history-result-status")).toContainText("1 matching transaction");
   await page.getByLabel("From date", { exact: true }).fill("2099-01-01");
@@ -73,7 +73,7 @@ test("confirmed save and void return to the applied history without changing its
 for (const failure of [false, true]) test(`a newer applied filter suppresses a gated old history outcome (${failure ? "error" : "success"})`, async ({ page, context }) => {
   const { resources } = await startCapture(page, context);
   resources.records.push(saved({ merchant_display_name: "Old outflow" }), saved({ direction: "inflow", transaction_kind: "income", source_name: "Current inflow" }));
-  await page.getByRole("navigation", { name: "Transactions", exact: true }).getByRole("link", { name: "Transactions", exact: true }).click();
+  await page.getByRole("navigation", { name: "Transactions", exact: true }).getByRole("link", { name: "History", exact: true }).click();
   await expect(page.locator(".history-result-status")).toContainText("2 transactions");
   const old = gate(); resources.readGate = old; if (failure) resources.readFailure = { status: 401, code: "invalid_token" };
   try {
@@ -97,7 +97,7 @@ for (const failure of [false, true]) test(`a newer applied filter suppresses a g
 
 test("history retains a selected category through a reference failure and explicit retry", async ({ page, context }) => {
   const { resources } = await startCapture(page, context); resources.records.push(saved());
-  const historyLink = page.getByRole("navigation", { name: "Transactions", exact: true }).getByRole("link", { name: "Transactions", exact: true });
+  const historyLink = page.getByRole("navigation", { name: "Transactions", exact: true }).getByRole("link", { name: "History", exact: true });
   const filters = page.getByRole("form", { name: "Filter transaction history", exact: true });
   const category = filters.getByLabel("Category", { exact: true });
   await historyLink.click(); await expect(filters).toBeVisible();
@@ -301,7 +301,7 @@ test("pending save can finish after navigation without pulling the user back", a
   const { resources } = await startCapture(page, context); const pending = gate(); resources.writeGate = pending;
   try {
     await enterPurchase(page); await page.getByRole("button", { name: "Save transaction", exact: true }).click(); await expect.poll(() => resources.writes.length).toBe(1);
-    await page.getByRole("navigation", { name: "Transactions", exact: true }).getByRole("link", { name: "Transactions", exact: true }).click();
+    await page.getByRole("navigation", { name: "Transactions", exact: true }).getByRole("link", { name: "History", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Transactions", exact: true })).toBeVisible(); pending.open();
     await expect(page.getByRole("link", { name: "Resume draft", exact: true })).toHaveCount(0);
     await expect(page).toHaveURL("/transactions"); expect(resources.writes.length === 1).toBe(true);
@@ -314,7 +314,7 @@ test("two-tab logout and account replacement purge a pending financial draft bef
   try {
     await enterPurchase(page); await moreDetails(page); await page.getByLabel("Notes (optional)", { exact: true }).fill(privateNote);
     await page.getByRole("button", { name: "Save transaction", exact: true }).click(); await expect.poll(() => resources.writes.length).toBe(1);
-    await other.goto("/"); await expect(other.getByRole("list", { name: "Ledgers" })).toBeVisible(); await other.getByRole("button", { name: "Sign out", exact: true }).click();
+    await other.goto("/"); await expect(other.getByRole("list", { name: "Ledgers" })).toBeVisible(); await signOutFromAccount(other);
     await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeEnabled(); await assertPrivateValuesAbsent(page, [privateNote, actor.ledgerName]);
     auth.who = replacement; backend.who = replacement; await login(other, replacement); await expect(other.getByRole("list", { name: "Ledgers" })).toContainText(replacement.ledgerName);
     pending.open(); await expect(page.getByRole("list", { name: "Ledgers" })).toContainText(replacement.ledgerName);
@@ -334,13 +334,13 @@ test("direct routes stay neutral, scoped requests use no-store, and only visible
   });
   const { auth, resources } = await startCapture(page, context); const errors = observeErrors(page, () => [...auth.issuedTokens, privateNote]);
   resources.records.push(saved({ merchant_display_name: "A".repeat(255), amount: "999999999999999.9999", payment_method_id: cardId, notes: privateNote }));
-  await page.getByRole("navigation", { name: "Transactions", exact: true }).getByRole("link", { name: "Transactions", exact: true }).click();
+  await page.getByRole("navigation", { name: "Transactions", exact: true }).getByRole("link", { name: "History", exact: true }).click();
   await page.emulateMedia({ reducedMotion: "reduce" });
   for (const width of [320, 360, 768, 1000, 1440, 1536]) {
     await page.setViewportSize({ width, height: 900 });
-    await expect(page.locator(width < 1000 ? ".history-mobile" : ".history-desktop")).toBeVisible();
-    expect(await page.getByRole("link", { name: width < 1000 ? "A".repeat(255) : "Oct 8, 2026", exact: true }).count()).toBe(1);
-    await expect(page.getByText("USD 999999999999999.9999", { exact: true }).filter({ visible: true })).toHaveCount(1);
+    await expect(page.locator(width < 1024 ? ".history-mobile" : ".history-desktop")).toBeVisible();
+    expect(await page.getByRole("link", { name: width < 1024 ? "A".repeat(255) : "Oct 8, 2026", exact: true }).count()).toBe(1);
+    await expect(page.getByText("$999,999,999,999,999.9999", { exact: true }).filter({ visible: true })).toHaveCount(1);
     await expect(page.getByText("Card — Everyday ••1234 — Synthetic bank", { exact: true }).filter({ visible: true })).toHaveCount(1);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   }
@@ -419,10 +419,10 @@ test("stale gated history cannot replace a newer same-ledger page or draft", asy
   const { resources } = await startCapture(page, context); await enterPurchase(page); await moreDetails(page); await page.getByLabel("Notes (optional)", { exact: true }).fill(privateNote);
   resources.records.push(saved({ merchant_display_name: "Old financial counterparty" })); const old = gate(); resources.readGate = old;
   try {
-    await page.getByRole("navigation", { name: "Transactions", exact: true }).getByRole("link", { name: "Transactions", exact: true }).click(); await expect.poll(() => resources.reads.history).toBe(2);
+    await page.getByRole("navigation", { name: "Transactions", exact: true }).getByRole("link", { name: "History", exact: true }).click(); await expect.poll(() => resources.reads.history).toBe(2);
     await page.getByRole("link", { name: "Resume draft", exact: true }).click(); await expect(page.getByRole("form", { name: "Manual transaction" })).toBeVisible();
     resources.readGate = undefined; resources.records.splice(0, 1, saved({ merchant_display_name: "New financial counterparty" }));
-    await page.getByRole("navigation", { name: "Transactions", exact: true }).getByRole("link", { name: "Transactions", exact: true }).click(); await expect(page.getByText("New financial counterparty", { exact: false }).filter({ visible: true })).toBeVisible();
+    await page.getByRole("navigation", { name: "Transactions", exact: true }).getByRole("link", { name: "History", exact: true }).click(); await expect(page.getByText("New financial counterparty", { exact: false }).filter({ visible: true })).toBeVisible();
     old.open(); expect(await page.getByText("Old financial counterparty", { exact: false }).count()).toBe(0);
     await page.getByRole("link", { name: "Resume draft", exact: true }).click(); await moreDetails(page); await expect(page.getByLabel("Notes (optional)", { exact: true })).toHaveValue(privateNote); expect(resources.writes.length === 0).toBe(true);
   } finally { old.open(); }
@@ -438,13 +438,13 @@ test("403 preserves a disabled draft, while malicious error text never becomes e
 
 for (const outcome of ["resource401", "scope404"]) test(`resource authorization loss closes all private presentation (${outcome})`, async ({ page, context }) => {
   const { auth, resources } = await startCapture(page, context); await enterPurchase(page); await moreDetails(page); await page.getByLabel("Notes (optional)", { exact: true }).fill(privateNote);
-  await page.getByRole("navigation", { name: "Transactions", exact: true }).getByRole("link", { name: "Transactions", exact: true }).click();
+  await page.getByRole("navigation", { name: "Transactions", exact: true }).getByRole("link", { name: "History", exact: true }).click();
   await page.getByLabel("From date", { exact: true }).fill("2024-02-29"); await page.getByLabel("Category", { exact: true }).selectOption(fallbackId);
   await page.getByRole("button", { name: "Apply filters", exact: true }).click(); await expect(page.getByText("No transactions match these filters.", { exact: true })).toBeVisible();
   await financialValuesAbsentFromPersistence(page, ["2024-02-29", fallbackId]);
   await page.getByRole("link", { name: "Resume draft", exact: true }).click();
   if (outcome === "resource401") { resources.failure = { status: 401, code: "invalid_token" }; await page.getByRole("button", { name: "Save transaction", exact: true }).click(); }
-  else { resources.readFailure = { status: 404, code: "not_found" }; await page.getByRole("navigation", { name: "Transactions", exact: true }).getByRole("link", { name: "Transactions", exact: true }).click(); }
+  else { resources.readFailure = { status: 404, code: "not_found" }; await page.getByRole("navigation", { name: "Transactions", exact: true }).getByRole("link", { name: "History", exact: true }).click(); }
   await expect(page.getByText(/Protected results are hidden/)).toBeVisible(); await assertPrivateValuesAbsent(page, [privateNote, actor.ledgerName, actor.displayName, "2024-02-29"]);
-  expect(auth.calls.refresh === 0).toBe(true); await page.getByRole("button", { name: "Sign out", exact: true }).click(); await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeEnabled();
+  expect(auth.calls.refresh === 0).toBe(true); await signOutFromAccount(page); await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeEnabled();
 });
