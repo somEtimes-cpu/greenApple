@@ -35,3 +35,9 @@ export type EvidenceVariant = "thumbnail" | "archival";
 export function isReorderable(bundle: EvidenceBundle) {
   return bundle.status === "uploaded" || bundle.status === "queued" || bundle.status === "preprocessing";
 }
+
+export const TransactionEvidenceLinkSchema = z.strictObject({
+  transaction_id: UUIDSchema, evidence_bundle_id: UUIDSchema,
+  relation_type: z.literal("supports"), created_at: z.iso.datetime(),
+});
+export type EvidenceSummary = EvidenceList["items"][number];

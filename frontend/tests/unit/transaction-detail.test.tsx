@@ -11,7 +11,7 @@ vi.mock("../../app/auth-provider", () => ({ useAuth: () => {
 } }));
 const detail = { id, direction: "outflow", transaction_kind: "purchase", amount: "1.0000", currency: "USD", occurred_on: "2026-10-08", occurred_at: time, merchant_display_name: "Merchant", source_name: "Source", payment_method_id: id, status: "confirmed", notes: "<script>synthetic</script>\nTwo lines", allocations: [{ category_id: id, amount: "1.0000" }], created_at: time, updated_at: time };
 const category = { id, name: "Current name", direction_scope: "both", is_system: false, is_active: false, sort_order: 0, created_at: time, updated_at: time };
-beforeEach(() => { control.viewer = false; control.timezone = "UTC"; control.request.mockReset(); control.request.mockImplementation(async (options: ApiRequest<unknown>) => options.path.includes("categories?") ? { categories: [category] } : options.path.includes("payment-methods?") ? { payment_methods: [] } : options.method === "POST" ? { ...detail, status: "voided" } : detail); Object.defineProperty(HTMLDialogElement.prototype, "showModal", { configurable: true, value: function (this: HTMLDialogElement) { this.open = true; } }); Object.defineProperty(HTMLDialogElement.prototype, "close", { configurable: true, value: function (this: HTMLDialogElement) { this.open = false; } }); });
+beforeEach(() => { control.viewer = false; control.timezone = "UTC"; control.request.mockReset(); control.request.mockImplementation(async (options: ApiRequest<unknown>) => options.path.includes("/evidence?") ? { items: [], next_cursor: null } : options.path.includes("categories?") ? { categories: [category] } : options.path.includes("payment-methods?") ? { payment_methods: [] } : options.method === "POST" ? { ...detail, status: "voided" } : detail); Object.defineProperty(HTMLDialogElement.prototype, "showModal", { configurable: true, value: function (this: HTMLDialogElement) { this.open = true; } }); Object.defineProperty(HTMLDialogElement.prototype, "close", { configurable: true, value: function (this: HTMLDialogElement) { this.open = false; } }); });
 afterEach(cleanup);
 function mount() { render(<TransactionWorkspaceProvider><TransactionDetailView transactionId={id} /></TransactionWorkspaceProvider>); }
 test("actual Detail preserves instant, both counterparties, notes and historical unavailable references", async () => {
@@ -38,21 +38,21 @@ test("uncertain void keeps readable detail and requires explicit latest read bef
 });
 test("viewer can read deficient legacy allocations without edit or void controls", async () => {
   control.viewer = true; const allocations = Array.from({ length: 101 }, (_, index) => ({ category_id: `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`, amount: "1.0000" }));
-  control.request.mockImplementation(async (options: ApiRequest<unknown>) => options.path.includes("categories?") ? { categories: [] } : options.path.includes("payment-methods?") ? { payment_methods: [] } : { ...detail, allocations });
+  control.request.mockImplementation(async (options: ApiRequest<unknown>) => options.path.includes("/evidence?") ? { items: [], next_cursor: null } : options.path.includes("categories?") ? { categories: [] } : options.path.includes("payment-methods?") ? { payment_methods: [] } : { ...detail, allocations });
   mount(); await screen.findByText(/Recorded allocations do not match/);
   expect(screen.getAllByText("Category unavailable").length === 101 && screen.queryByRole("button", { name: "Void transaction" }) === null && screen.queryByRole("link", { name: "Edit transaction" }) === null).toBe(true);
 });
 
 
 test("date-only records omit local time rather than inventing an instant", async () => {
-  control.request.mockImplementation(async (options: ApiRequest<unknown>) => options.path.includes("categories?") ? { categories: [] } : options.path.includes("payment-methods?") ? { payment_methods: [] } : { ...detail, occurred_at: null });
+  control.request.mockImplementation(async (options: ApiRequest<unknown>) => options.path.includes("/evidence?") ? { items: [], next_cursor: null } : options.path.includes("categories?") ? { categories: [] } : options.path.includes("payment-methods?") ? { payment_methods: [] } : { ...detail, occurred_at: null });
   mount(); await screen.findByRole("link", { name: "Edit transaction" });
   expect(screen.queryByText("Local time")).toBeNull();
   expect(screen.queryByText("Confirmed")).toBeNull();
   expect(screen.getByText("$1.00", { selector: ".detail-hero .money" })).toBeTruthy();
 });
 test("detail omits unrecorded facts", async () => {
-  control.request.mockImplementation(async (options: ApiRequest<unknown>) => options.path.includes("categories?") ? { categories: [] } : options.path.includes("payment-methods?") ? { payment_methods: [] } : { ...detail, source_name: null, payment_method_id: null, notes: null });
+  control.request.mockImplementation(async (options: ApiRequest<unknown>) => options.path.includes("/evidence?") ? { items: [], next_cursor: null } : options.path.includes("categories?") ? { categories: [] } : options.path.includes("payment-methods?") ? { payment_methods: [] } : { ...detail, source_name: null, payment_method_id: null, notes: null });
   render(<TransactionWorkspaceProvider><TransactionDetailView transactionId={id} onBack={() => {}} /></TransactionWorkspaceProvider>);
   await screen.findByRole("link", { name: "Edit transaction" });
   expect(screen.queryByText("Not recorded")).toBeNull();

@@ -319,3 +319,11 @@ class TransactionListQuery(_PrivateModel):
         ):
             raise ValueError("Invalid transaction date range")
         return self
+
+
+class TransactionEvidenceLink(BaseModel):
+    model_config = ConfigDict(extra="forbid", from_attributes=True, frozen=True)
+    transaction_id: UUID
+    evidence_bundle_id: UUID
+    relation_type: Literal["supports"]
+    created_at: datetime

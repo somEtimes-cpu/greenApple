@@ -11,6 +11,7 @@ from app.models.transaction import (
     TransactionStatus,
 )
 from app.models.transaction_allocation import AllocationSource, TransactionAllocation
+from app.models.transaction_evidence import TransactionEvidence
 
 __all__ = [
     "AuditEvent",
@@ -29,4 +30,5 @@ __all__ = [
     "TransactionStatus",
     "AllocationSource",
     "TransactionAllocation",
+    "TransactionEvidence",
 ]

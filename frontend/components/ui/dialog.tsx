@@ -40,7 +40,7 @@ export function Dialog({ open, title, children, onClose, fallbackFocus, presenta
       event.preventDefault(); (event.shiftKey ? last : first).focus();
     }
   };
-  return <dialog ref={ref} className={`ui-dialog ui-${presentation}`} aria-label={hideTitle ? title : undefined} aria-labelledby={hideTitle ? undefined : titleId} onKeyDown={handleKeyDown} onCancel={(event) => { event.preventDefault(); onClose(); }}>
+  return <dialog ref={ref} className={`ui-dialog ui-${presentation}`} aria-label={hideTitle ? title : undefined} aria-labelledby={hideTitle ? undefined : titleId} onKeyDown={handleKeyDown} onCancel={(event) => { event.preventDefault(); event.stopPropagation(); onClose(); }}>
     <div className="ui-dialog-heading">{!hideTitle && <h2 id={titleId}>{title}</h2>}<Button ref={closeButton} variant="quiet" aria-label="Close dialog" onClick={onClose}>Close</Button></div>
     {children}
   </dialog>;

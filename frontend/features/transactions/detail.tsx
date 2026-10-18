@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { TransactionEvidenceSection } from "../evidence/transaction-evidence";
 import { Money } from "../../components/ui/money";
 import { useEffect, useState } from "react";
 import { useReadCooldown, useTransactionWorkspace } from "./workspace";
@@ -49,6 +50,7 @@ export function TransactionDetailView({ transactionId, onBack }: { transactionId
       return <li key={`${row.category_id}-${index}`}><ListRow title={<span className={category && category.name === "Unclassified" ? "unclassified" : undefined}>{category ? `${category.name}${category.is_active ? "" : " — Inactive"}` : "Category unavailable"}</span>} trailing={<Money amount={row.amount} currency={detail.currency} />} /></li>;
     })}</ul>}
     {balance.tag !== "balanced" && <p>Recorded allocations do not match the total. This saved history needs attention before editing.</p>}
+    <TransactionEvidenceSection key={`${ledgerId}/${detail.id}`} transactionId={detail.id} editable={!state.readOnly && detail.status === "confirmed"} />
     {detail.status === "voided" && <p>This transaction remains in history. It cannot be restored or edited through this app.</p>}
     {attempt.error && <p role="alert">{attempt.error}</p>}
     {attempt.tag === "uncertain" && <p role="alert">The void outcome is unknown. Read the latest saved version before deciding on another attempt.</p>}

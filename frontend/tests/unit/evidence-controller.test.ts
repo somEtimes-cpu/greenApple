@@ -139,3 +139,13 @@ test("move failure retains previous order with safe error copy; read-only and la
   change({ tag: "closed" }); expect(signal?.aborted).toBe(true);
   delayed.resolve(bundle); await pending; expect(controller.getSnapshot()).toBe(closedEvidence);
 });
+
+test("bundle load reports false when navigation cancels it, so callers cannot reopen stale viewers", async () => {
+  const { controller, request } = await mount();
+  expect(await controller.openBundle(bundle.id)).toBe(true);
+  const pending = deferred<unknown>(); request.mockImplementationOnce(() => pending.promise);
+  const loading = controller.openBundle(bundle.id);
+  controller.setNavigation("/transactions"); pending.resolve(bundle);
+  expect(await loading).toBe(false);
+  expect(controller.getSnapshot()).toBe(closedEvidence);
+});

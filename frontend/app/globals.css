@@ -481,3 +481,13 @@ main .danger-quiet { color: var(--danger); }
   .evidence-viewer-controls > span { grid-column: 1 / -1; grid-row: 1; text-align: center; }
   .evidence-tile-meta { padding: 12px; }
 }
+
+.transaction-evidence { margin-top: 24px; }
+.transaction-evidence h2 { margin: 0; }
+.attached-evidence-list, .evidence-picker-list { list-style: none; padding: 0; margin: 0; }
+.attached-evidence-list li { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--line); }
+.attached-evidence-open { display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1; padding: 8px 0; text-align: left; cursor: pointer; }
+.attached-evidence-open > .evidence-image { flex: 0 0 64px; height: 64px; font-size: 12px; }
+.attached-evidence-open .evidence-tile-meta, .evidence-picker-item .evidence-tile-meta { min-width: 0; padding: 0; }
+.attached-evidence-open strong, .evidence-picker-item strong { overflow-wrap: anywhere; }
+.evidence-picker-item { width: 100%; justify-content: space-between; text-align: left; gap: 16px; min-height: 64px; }

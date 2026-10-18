@@ -21,12 +21,14 @@ from app.allocation_contracts import (
     AllocationTotalMismatch,
     InvalidAllocationInput,
 )
-from app.auth.ledger import InsufficientLedgerRole, LedgerAccess
+from app.auth.ledger import InsufficientLedgerRole, LedgerAccess, LedgerNotFound
 from app.auth.ledger_http import require_ledger_role
+from app.evidence_reads import EvidenceBundlePage
 from app.transaction_contracts import (
     InvalidTransactionRequest,
     TransactionCreate,
     TransactionDetail,
+    TransactionEvidenceLink,
     TransactionListQuery,
     TransactionListResponse,
     TransactionNotFound,
@@ -40,8 +42,10 @@ from app.transaction_contracts import (
 )
 from app.transaction_cursor import decode_cursor
 from app.transaction_service import (
+    change_transaction_evidence,
     create_transaction,
     get_transaction,
+    list_transaction_evidence,
     list_transactions,
     update_transaction,
     void_transaction,
@@ -233,6 +237,7 @@ def _service_failure(error: Exception) -> TransactionHTTPError:
         error,
         (
             TransactionNotFound,
+            LedgerNotFound,
             TransactionPaymentMethodNotFound,
             AllocationCategoryNotFound,
         ),
@@ -524,6 +529,162 @@ async def post_void_transaction(
         request,
         lambda session: void_transaction(
             access=access, session=session, transaction_id=key
+        ),
+    )
+    return Response(
+        body, media_type="application/json", headers={"Cache-Control": "no-store"}
+    )
+
+
+def _evidence_query(request: Request) -> tuple[int, UUID | None, tuple[UUID, ...]]:
+    if len(request.scope.get("query_string", b"")) > MAX_TRANSACTION_QUERY_BYTES:
+        raise _invalid()
+    entries = request.query_params.multi_items()
+    if len(dict(entries)) != len(entries) or any(
+        name not in {"limit", "cursor", "bundle_ids"} for name, _ in entries
+    ):
+        raise _invalid()
+    values = dict(entries)
+    try:
+        raw_limit = values.get("limit", "20")
+        if re.fullmatch(r"(?:[1-9]|[1-4][0-9]|50)", raw_limit) is None:
+            raise ValueError
+        cursor = parse_uuid(values["cursor"]) if "cursor" in values else None
+        ids = (
+            tuple(parse_uuid(value) for value in values["bundle_ids"].split(","))
+            if "bundle_ids" in values
+            else ()
+        )
+        if len(ids) > 20 or len(ids) != len(set(ids)) or (ids and cursor):
+            raise ValueError
+        return int(raw_limit), cursor, ids
+    except (ValueError, TypeError):
+        pass
+    raise _invalid() from None
+
+
+@router.get(
+    "/{transaction_id}/evidence",
+    response_model=EvidenceBundlePage,
+    responses=_RESPONSES,
+    openapi_extra={
+        "parameters": _ITEM_PARAMETERS
+        + [
+            {
+                "name": "limit",
+                "in": "query",
+                "schema": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 50,
+                    "default": 20,
+                },
+            },
+            {
+                "name": "cursor",
+                "in": "query",
+                "schema": {"type": "string", "format": "uuid"},
+            },
+            {
+                "name": "bundle_ids",
+                "in": "query",
+                "schema": {"type": "string"},
+                "description": (
+                    "Up to 20 unique comma-separated bundle UUIDs; excludes cursor."
+                ),
+            },
+        ]
+    },
+)
+async def get_transaction_evidence(
+    request: Request,
+    access: Annotated[LedgerAccess, Depends(require_ledger_role("viewer"))],
+) -> Response:
+    key = _item_id(request)
+    limit, cursor, ids = _evidence_query(request)
+    body = await _run(
+        request,
+        lambda session: list_transaction_evidence(
+            access=access,
+            session=session,
+            transaction_id=key,
+            limit=limit,
+            cursor=cursor,
+            bundle_ids=ids,
+        ),
+    )
+    return Response(
+        body, media_type="application/json", headers={"Cache-Control": "no-store"}
+    )
+
+
+def _bundle_id(request: Request) -> UUID:
+    try:
+        return parse_uuid(request.path_params["bundle_id"])
+    except (ValueError, TypeError):
+        pass
+    raise _failure(404, "not_found", "Not found.") from None
+
+
+_EVIDENCE_PARAMETERS = _ITEM_PARAMETERS + [
+    {
+        "name": "bundle_id",
+        "in": "path",
+        "required": True,
+        "schema": {"type": "string", "format": "uuid"},
+    }
+]
+
+
+@router.put(
+    "/{transaction_id}/evidence/{bundle_id}",
+    response_model=TransactionEvidenceLink,
+    responses=_RESPONSES,
+    openapi_extra={"parameters": _EVIDENCE_PARAMETERS},
+)
+async def put_transaction_evidence(
+    request: Request,
+    access: Annotated[LedgerAccess, Depends(require_ledger_role("editor"))],
+) -> Response:
+    key, bundle = _item_id(request), _bundle_id(request)
+    _query(request, access=access, listing=False)
+    await _read_void_body(request)
+    body = await _run(
+        request,
+        lambda session: change_transaction_evidence(
+            access=access,
+            session=session,
+            transaction_id=key,
+            bundle_id=bundle,
+            attach=True,
+        ),
+    )
+    return Response(
+        body, media_type="application/json", headers={"Cache-Control": "no-store"}
+    )
+
+
+@router.delete(
+    "/{transaction_id}/evidence/{bundle_id}",
+    response_model=TransactionEvidenceLink,
+    responses=_RESPONSES,
+    openapi_extra={"parameters": _EVIDENCE_PARAMETERS},
+)
+async def delete_transaction_evidence(
+    request: Request,
+    access: Annotated[LedgerAccess, Depends(require_ledger_role("editor"))],
+) -> Response:
+    key, bundle = _item_id(request), _bundle_id(request)
+    _query(request, access=access, listing=False)
+    await _read_void_body(request)
+    body = await _run(
+        request,
+        lambda session: change_transaction_evidence(
+            access=access,
+            session=session,
+            transaction_id=key,
+            bundle_id=bundle,
+            attach=False,
         ),
     )
     return Response(

@@ -49,6 +49,7 @@ export async function financialResources(context: BrowserContext, auth: Awaited<
     }
     const records = ledgerRecords.get(ledgerId) ?? []; ledgerRecords.set(ledgerId, records);
     if (resource !== "transactions") { await error(404, "not_found"); return; }
+    if (parts[7] === "evidence") { await route.fulfill({ headers, json: { items: [], next_cursor: null } }); return; }
     if (request.method() === "GET") {
       if (!id) controls.reads.history += 1; else controls.reads.detail += 1;
       const failure = controls.readFailure; controls.readFailure = undefined;

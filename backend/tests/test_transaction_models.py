@@ -88,6 +88,7 @@ def test_exact_metadata_and_route_inventory() -> None:
         "monthly_targets",
         "evidence_bundles",
         "evidence_files",
+        "transaction_evidence",
     }
     paths = create_app().openapi()["paths"]
     assert {path: set(methods) for path, methods in paths.items()} == {
@@ -103,6 +104,14 @@ def test_exact_metadata_and_route_inventory() -> None:
         "/api/v1/ledgers/{ledger_id}/transactions": {"get", "post"},
         "/api/v1/ledgers/{ledger_id}/transactions/{transaction_id}": {"get", "patch"},
         "/api/v1/ledgers/{ledger_id}/transactions/{transaction_id}/void": {"post"},
+        "/api/v1/ledgers/{ledger_id}/transactions/{transaction_id}/evidence": {"get"},
+        (
+            "/api/v1/ledgers/{ledger_id}/transactions/"
+            "{transaction_id}/evidence/{bundle_id}"
+        ): {
+            "put",
+            "delete",
+        },
         "/api/v1/ledgers/{ledger_id}/reports/monthly": {"get"},
         "/api/v1/ledgers/{ledger_id}/monthly-targets": {"get", "post"},
         "/api/v1/ledgers/{ledger_id}/monthly-targets/{target_id}": {"patch", "delete"},

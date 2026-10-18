@@ -148,3 +148,18 @@ test("scrolling through multiple pages releases offscreen thumbnails and reloads
   await act(async () => { firstObserver([{ target: firstImage, isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver); await flush(); });
   expect(control.env.request).toHaveBeenCalledTimes(calls);
 });
+
+test("full-size viewer can load subsequent bounded file pages", async () => {
+  const original = control.env.request.getMockImplementation()!;
+  control.env.request.mockImplementation(async (options) => {
+    if (options.path.includes("after_file_order=-1")) return options.schema.parse({ ...bundle, files: [bundle.files[0]], next_file_order: 0 });
+    if (options.path.includes("after_file_order=0")) return options.schema.parse({ ...bundle, files: [bundle.files[1]], next_file_order: null });
+    return original(options);
+  });
+  await mount(); fireEvent.click(screen.getByRole("button", { name: "Open Synthetic evidence" })); await act(flush);
+  fireEvent.click(screen.getByRole("button", { name: "Open file 1" })); await act(flush);
+  const viewer = screen.getByRole("dialog", { name: "Evidence image" });
+  fireEvent.click(within(viewer).getByRole("button", { name: "Load more files" })); await act(flush);
+  expect(screen.getByRole("dialog", { name: "Evidence image" }).textContent).toContain("File 1 of 2");
+  expect(within(screen.getByRole("dialog", { name: "Evidence image" })).queryByRole("button", { name: "Load more files" })).toBeNull();
+});

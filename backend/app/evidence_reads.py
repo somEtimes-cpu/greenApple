@@ -91,6 +91,20 @@ def list_evidence_bundles_for_ledger(
         )
     )
     bundles = rows[:limit]
+    return EvidenceBundlePage(
+        items=summarize_evidence_bundles_for_ledger(
+            session=session, access=access, bundles=bundles
+        ),
+        next_cursor=bundles[-1].id if len(rows) > limit else None,
+    )
+
+
+def summarize_evidence_bundles_for_ledger(
+    *, session: Session, access: LedgerAccess, bundles: list[EvidenceBundle]
+) -> list[EvidenceBundleSummary]:
+    require_minimum_role(access=access, minimum_role="viewer")
+    if len(bundles) > 50 or any(row.ledger_id != access.ledger_id for row in bundles):
+        raise ValueError("Invalid evidence summary scope")
     first_files: dict[UUID, EvidenceFileView] = {}
     counts: dict[UUID, int] = {}
     if bundles:
@@ -119,19 +133,16 @@ def list_evidence_bundles_for_ledger(
         for file, count in first:
             first_files[file.evidence_bundle_id] = file_view(file)
             counts[file.evidence_bundle_id] = count
-    return EvidenceBundlePage(
-        items=[
-            EvidenceBundleSummary(
-                id=row.id,
-                title=row.title,
-                created_at=row.created_at,
-                file_count=counts.get(row.id, 0),
-                first_file=first_files.get(row.id),
-            )
-            for row in bundles
-        ],
-        next_cursor=bundles[-1].id if len(rows) > limit else None,
-    )
+    return [
+        EvidenceBundleSummary(
+            id=row.id,
+            title=row.title,
+            created_at=row.created_at,
+            file_count=counts.get(row.id, 0),
+            first_file=first_files.get(row.id),
+        )
+        for row in bundles
+    ]
 
 
 def get_evidence_bundle_view_for_ledger(

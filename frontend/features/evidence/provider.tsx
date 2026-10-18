@@ -8,12 +8,12 @@ import { closedEvidence, createEvidenceController, type EvidenceState } from "./
 
 type Controller = ReturnType<typeof createEvidenceController>;
 const Context = createContext<(Controller & { state: EvidenceState }) | null>(null);
-export function EvidenceProvider({ children }: { children: ReactNode }) {
+export function EvidenceProvider({ children, transactionId }: { children: ReactNode; transactionId?: string }) {
   const auth = useAuth(); const scope = useWorkspaceScope(); const pathname = usePathname();
-  const [controller] = useState(() => createEvidenceController(auth, scope));
+  const [controller] = useState(() => createEvidenceController(auth, scope, transactionId));
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot, () => closedEvidence);
   useLayoutEffect(() => controller.connect(), [controller]);
-  useLayoutEffect(() => { controller.setNavigation(pathname); }, [controller, pathname]);
+  useLayoutEffect(() => { controller.setNavigation(transactionId ? "/evidence" : pathname); }, [controller, pathname, transactionId]);
   return <Context.Provider value={{ ...controller, state }}>{children}</Context.Provider>;
 }
 export function useEvidence() {

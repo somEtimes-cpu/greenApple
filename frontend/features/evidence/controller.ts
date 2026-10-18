@@ -2,6 +2,8 @@ import type { useAuth } from "../../app/auth-provider";
 import { ApiFailure } from "../../lib/api";
 import type { WorkspaceScope, WorkspaceScopeSource } from "../transactions/workspace";
 import { evidenceUploadError, getEvidenceBundle, getEvidenceImage, listEvidence, reorderEvidence, uploadEvidence, uploadSelectionError } from "./api";
+import { attachTransactionEvidence, detachTransactionEvidence, listTransactionEvidence } from "./transaction-api";
+import type { EvidenceSummary } from "./contracts";
 import { isReorderable } from "./contracts";
 import type { EvidenceBundle, EvidenceFile, EvidenceList, EvidenceVariant } from "./contracts";
 
@@ -11,17 +13,19 @@ export type EvidenceState = {
   tag: "closed" | "ready"; readOnly: boolean; timezone: string; list: Resource<EvidenceList>; bundle: Resource<EvidenceBundle>;
   images: Record<string, ImageState>; selected: number | null; more: boolean;
   upload: { tag: "idle" | "pending" | "succeeded" | "rejected" | "uncertain"; error?: string }; error: string | null;
+  attachments: Resource<EvidenceList>; attachmentMore: boolean; linkPending: boolean; attachedIds: string[];
   reorder: { pending: boolean; announcement: string };
 };
-export const closedEvidence: EvidenceState = { tag: "closed", readOnly: true, timezone: "UTC", list: { tag: "idle" }, bundle: { tag: "idle" }, images: {}, selected: null, more: false, upload: { tag: "idle" }, error: null, reorder: { pending: false, announcement: "" } };
+export const closedEvidence: EvidenceState = { tag: "closed", readOnly: true, timezone: "UTC", list: { tag: "idle" }, bundle: { tag: "idle" }, images: {}, selected: null, more: false, upload: { tag: "idle" }, error: null, attachments: { tag: "idle" }, attachmentMore: false, linkPending: false, attachedIds: [], reorder: { pending: false, announcement: "" } };
 type ReadyScope = Extract<WorkspaceScope, { tag: "ready" }>;
 export function imageKey(fileId: string, variant: EvidenceVariant) { return `${fileId}/${variant}`; }
 
-export function createEvidenceController(auth: Pick<ReturnType<typeof useAuth>, "getSnapshot" | "request">, scope: WorkspaceScopeSource) {
+export function createEvidenceController(auth: Pick<ReturnType<typeof useAuth>, "getSnapshot" | "request">, scope: WorkspaceScopeSource, transactionId?: string) {
   let state = closedEvidence;
   let connected = false;
   let navigation = "";
   let owner: ReadyScope | null = null;
+  const addedLinks = new Set<string>();
   const listeners = new Set<() => void>();
   const operations = new Map<string, { scope: ReadyScope; controller: AbortController }>();
   function publish(next: EvidenceState) { state = next; for (const listener of listeners) listener(); }
@@ -43,7 +47,7 @@ export function createEvidenceController(auth: Pick<ReturnType<typeof useAuth>, 
   }
   function purge() {
     for (const operation of operations.values()) operation.controller.abort();
-    operations.clear(); clearImages(); owner = null; publish(closedEvidence);
+    operations.clear(); clearImages(); addedLinks.clear(); owner = null; publish(closedEvidence);
   }
   function begin(key: string) {
     const active = authorized();
@@ -67,33 +71,38 @@ export function createEvidenceController(auth: Pick<ReturnType<typeof useAuth>, 
     if (append && !cursor) return;
     const operation = begin("list"); if (!operation) return;
     const previous = append && state.list.tag === "ready" ? state.list.data.items : [];
-    if (!append) { cancel("bundle"); clearImages(); }
+    if (!append) { cancel("bundle"); if (!transactionId) clearImages(); }
     publish({ ...state, list: append ? state.list : { tag: "loading" }, bundle: { tag: "idle" }, selected: null, more: append, error: null });
     try {
       const result = await listEvidence(auth.request, operation.scope.ledgerId, operation.controller.signal, cursor ?? undefined);
       if (!current("list", operation)) return;
+      const attached = transactionId && result.items.length ? await listTransactionEvidence(auth.request, operation.scope.ledgerId, transactionId, operation.controller.signal, { bundleIds: result.items.map((row) => row.id) }) : null;
+      if (!current("list", operation)) return;
+      const attachedIds = append ? state.attachedIds : [];
       const incoming = new Set(result.items.map((item) => item.id));
-      publish({ ...state, list: { tag: "ready", data: { ...result, items: [...previous.filter((item) => !incoming.has(item.id)), ...result.items] } }, more: false });
+      publish({ ...state, attachedIds: [...new Set([...attachedIds, ...(attached?.items.map((row) => row.id) ?? [])])], list: { tag: "ready", data: { ...result, items: [...previous.filter((item) => !incoming.has(item.id)), ...result.items] } }, more: false });
     } catch (error) {
       if (!current("list", operation) || reject(error, operation, true)) return;
       publish({ ...state, more: false, ...(append ? { error: "More evidence could not be loaded." } : { list: { tag: "failed", error: "Evidence could not be loaded." } as const }) });
     } finally { if (operations.get("list") === operation) operations.delete("list"); }
   }
-  async function openBundle(bundleId: string, append = false) {
-    if (state.reorder.pending) return;
+  async function openBundle(bundleId: string, append = false): Promise<boolean> {
+    if (state.reorder.pending) return false;
     const previous = append && state.bundle.tag === "ready" ? state.bundle.data : null;
-    if (append && (previous?.id !== bundleId || previous.next_file_order === null || state.more)) return;
-    const operation = begin("bundle"); if (!operation) return;
-    if (!append) { cancel("list"); clearImages(); }
+    if (append && (previous?.id !== bundleId || previous.next_file_order === null || state.more)) return false;
+    const operation = begin("bundle"); if (!operation) return false;
+    if (!append) { cancel("list"); clearImages(transactionId ? "archival" : undefined); }
     publish({ ...state, bundle: previous ? state.bundle : { tag: "loading" }, selected: null, more: append, error: null, reorder: closedEvidence.reorder });
     try {
       const bundle = await getEvidenceBundle(auth.request, operation.scope.ledgerId, bundleId, operation.controller.signal, previous?.next_file_order ?? -1);
-      if (!current("bundle", operation)) return;
+      if (!current("bundle", operation)) return false;
       if (previous && bundle.files.some((file) => previous.files.some((prior) => prior.id === file.id))) throw new ApiFailure("contract");
       publish({ ...state, bundle: { tag: "ready", data: { ...bundle, files: [...(previous?.files ?? []), ...bundle.files] } }, more: false });
+      return true;
     } catch (error) {
-      if (!current("bundle", operation) || reject(error, operation)) return;
+      if (!current("bundle", operation) || reject(error, operation)) return false;
       publish({ ...state, more: false, ...(previous ? { error: "More files could not be loaded." } : { bundle: { tag: "failed", error: "This evidence bundle could not be loaded." } as const }) });
+      return false;
     } finally { if (operations.get("bundle") === operation) operations.delete("bundle"); }
   }
   async function loadImage(file: EvidenceFile, variant: EvidenceVariant) {
@@ -163,20 +172,66 @@ export function createEvidenceController(auth: Pick<ReturnType<typeof useAuth>, 
       publish({ ...state, upload: { tag: definite ? "rejected" : "uncertain", error: definite ? evidenceUploadError(error) : "Upload outcome is unknown. Refresh evidence before selecting these files again." } });
     } finally { if (operations.get("upload") === operation) operations.delete("upload"); }
   }
+  async function refreshAttachments(append = false) {
+    if (!transactionId || state.attachmentMore || state.linkPending) return;
+    const cursor = append && state.attachments.tag === "ready" ? state.attachments.data.next_cursor : undefined;
+    if (append && !cursor) return;
+    const operation = begin("attachments"); if (!operation) return;
+    const previous = append && state.attachments.tag === "ready" ? state.attachments.data.items : [];
+    publish({ ...state, attachments: append ? state.attachments : { tag: "loading" }, attachmentMore: append, error: null });
+    try {
+      const page = await listTransactionEvidence(auth.request, operation.scope.ledgerId, transactionId, operation.controller.signal, { cursor: cursor ?? undefined });
+      if (!current("attachments", operation)) return;
+      const incoming = new Set(page.items.map((row) => row.id));
+      const tail = previous.filter((row) => addedLinks.has(row.id) && !incoming.has(row.id));
+      const items = [...previous.filter((row) => !addedLinks.has(row.id) && !incoming.has(row.id)), ...page.items, ...tail];
+      for (const id of incoming) addedLinks.delete(id);
+      publish({ ...state, attachments: { tag: "ready", data: { ...page, items } }, attachmentMore: false });
+    } catch (error) {
+      if (!current("attachments", operation) || reject(error, operation)) return;
+      publish({ ...state, attachmentMore: false, ...(append ? { error: "More attached evidence could not be loaded." } : { attachments: { tag: "failed", error: "Attached evidence could not be loaded." } as const }) });
+    } finally { if (operations.get("attachments") === operation) operations.delete("attachments"); }
+  }
+  async function changeLink(bundle: EvidenceSummary, attach: boolean): Promise<boolean> {
+    if (!transactionId || state.readOnly || state.linkPending || state.attachments.tag !== "ready") return false;
+    const operation = begin("link"); if (!operation) return false;
+    cancel("attachments"); cancel("list");
+    publish({ ...state, linkPending: true, attachmentMore: false, more: false, error: null });
+    try {
+      const change = attach ? attachTransactionEvidence : detachTransactionEvidence;
+      await change(auth.request, operation.scope.ledgerId, transactionId, bundle.id, operation.controller.signal);
+      if (!current("link", operation)) return false;
+      const prior = state.attachments.tag === "ready" ? state.attachments.data : { items: [], next_cursor: null };
+      let items = prior.items;
+      if (attach && !items.some((row) => row.id === bundle.id)) { items = [...items, bundle]; addedLinks.add(bundle.id); }
+      if (!attach) { items = items.filter((row) => row.id !== bundle.id); addedLinks.delete(bundle.id); }
+      publish({ ...state, linkPending: false, attachments: { tag: "ready", data: { ...prior, items } }, attachedIds: attach ? [...new Set([...state.attachedIds, bundle.id])] : state.attachedIds.filter((id) => id !== bundle.id) });
+      if (!attach && prior.next_cursor === bundle.id) await refreshAttachments();
+      return true;
+    } catch (error) {
+      if (!current("link", operation) || reject(error, operation)) return false;
+      const voided = error instanceof ApiFailure && error.code === "transaction_voided";
+      publish({ ...state, linkPending: false, error: voided ? "Voided transaction cannot be changed." : "The evidence link could not be saved. Refresh attached evidence before trying again." });
+      return false;
+    } finally { if (operations.get("link") === operation) operations.delete("link"); }
+  }
+  function attachBundle(bundle: EvidenceSummary) { return changeLink(bundle, true); }
+  function detachBundle(bundle: EvidenceSummary) { return changeLink(bundle, false); }
   function reconcile() {
     const active = authorized();
     if (!active) { purge(); return; }
     if (active === owner) return;
     purge(); owner = active;
     publish({ ...closedEvidence, tag: "ready", readOnly: active.ledger.role === "viewer", timezone: active.ledger.timezone });
-    void refresh();
+    if (transactionId) void refreshAttachments(); else void refresh();
   }
   return {
     getSnapshot: () => state,
     subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
     connect: () => { connected = true; const off = scope.subscribe(reconcile); reconcile(); return () => { connected = false; off(); purge(); }; },
     setNavigation: (path: string) => { if (path !== navigation) { navigation = path; reconcile(); } },
+    refreshAttachments, attachBundle, detachBundle,
     refresh, openBundle, loadImage, releaseImage, select, upload, moveFile,
-    closeBundle: () => { cancel("bundle"); cancel("reorder"); clearImages(); publish({ ...state, bundle: { tag: "idle" }, selected: null, more: false, error: null, reorder: closedEvidence.reorder }); },
+    closeBundle: () => { cancel("bundle"); cancel("reorder"); clearImages(transactionId ? "archival" : undefined); publish({ ...state, bundle: { tag: "idle" }, selected: null, more: false, error: null, reorder: closedEvidence.reorder }); },
   };
 }

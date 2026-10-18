@@ -989,6 +989,8 @@ def test_openapi_exact_operations_and_strict_public_contracts() -> None:
             root: {"get", "post"},
             root + "/{transaction_id}": {"get", "patch"},
             root + "/{transaction_id}/void": {"post"},
+            root + "/{transaction_id}/evidence": {"get"},
+            root + "/{transaction_id}/evidence/{bundle_id}": {"put", "delete"},
         }
     )
     schemas = document["components"]["schemas"]

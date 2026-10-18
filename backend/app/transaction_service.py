@@ -9,7 +9,16 @@ from uuid import UUID, uuid4
 
 import psycopg
 from pydantic import ValidationError
-from sqlalchemy import Connection, RowMapping, func, insert, select, tuple_, update
+from sqlalchemy import (
+    Connection,
+    RowMapping,
+    delete,
+    func,
+    insert,
+    select,
+    tuple_,
+    update,
+)
 from sqlalchemy.exc import DBAPIError, TimeoutError
 from sqlalchemy.orm import Session
 
@@ -22,14 +31,18 @@ from app.allocation_contracts import (
     InvalidAllocationInput,
 )
 from app.allocation_service import replace_allocations_in_transaction
-from app.auth.ledger import LedgerAccess, require_minimum_role
+from app.auth.ledger import LedgerAccess, LedgerNotFound, require_minimum_role
 from app.db.errors import database_unavailable
+from app.evidence_reads import EvidenceBundlePage, summarize_evidence_bundles_for_ledger
 from app.models import (
     AllocationSource,
     AuditEvent,
+    EvidenceBundle,
+    LedgerMembership,
     PaymentMethod,
     Transaction,
     TransactionAllocation,
+    TransactionEvidence,
 )
 from app.transaction_contracts import (
     CreatedTransaction,
@@ -37,6 +50,7 @@ from app.transaction_contracts import (
     ManualAllocationInput,
     TransactionCreate,
     TransactionDetail,
+    TransactionEvidenceLink,
     TransactionListQuery,
     TransactionListResponse,
     TransactionNotFound,
@@ -276,7 +290,11 @@ def _insert_transaction_audit(
     access: LedgerAccess,
     transaction_id: UUID,
     event_type: Literal[
-        "transaction.created", "transaction.updated", "transaction.voided"
+        "transaction.created",
+        "transaction.updated",
+        "transaction.voided",
+        "transaction.evidence_attached",
+        "transaction.evidence_detached",
     ],
     request_id: str,
 ) -> None:
@@ -284,6 +302,8 @@ def _insert_transaction_audit(
         "transaction.created",
         "transaction.updated",
         "transaction.voided",
+        "transaction.evidence_attached",
+        "transaction.evidence_detached",
     }:
         raise ValueError("Invalid transaction audit event")
     connection.execute(
@@ -572,4 +592,165 @@ def list_transactions(
             .model_dump_json()
             .encode("utf-8")
         )
+    return body
+
+
+def list_transaction_evidence(
+    *,
+    access: LedgerAccess,
+    session: Session,
+    transaction_id: UUID,
+    limit: int = 20,
+    cursor: UUID | None = None,
+    bundle_ids: tuple[UUID, ...] = (),
+) -> bytes:
+    require_minimum_role(access=access, minimum_role="viewer")
+    if (
+        type(limit) is not int
+        or not 1 <= limit <= 50
+        or len(bundle_ids) > 20
+        or len(set(bundle_ids)) != len(bundle_ids)
+        or (bundle_ids and cursor)
+    ):
+        raise InvalidTransactionRequest
+    with _resource_transaction(session=session, mode="detail") as connection:
+        _target(
+            connection=connection,
+            access=access,
+            transaction_id=transaction_id,
+            lock=False,
+        )
+        query = select(TransactionEvidence).where(
+            TransactionEvidence.ledger_id == access.ledger_id,
+            TransactionEvidence.transaction_id == transaction_id,
+        )
+        if cursor is not None:
+            boundary = session.scalar(
+                query.where(TransactionEvidence.evidence_bundle_id == cursor)
+            )
+            if boundary is None:
+                raise TransactionNotFound
+            query = query.where(
+                tuple_(
+                    TransactionEvidence.created_at,
+                    TransactionEvidence.evidence_bundle_id,
+                )
+                > (boundary.created_at, boundary.evidence_bundle_id)
+            )
+        if bundle_ids:
+            query = query.where(TransactionEvidence.evidence_bundle_id.in_(bundle_ids))
+        links = list(
+            session.scalars(
+                query.order_by(
+                    TransactionEvidence.created_at,
+                    TransactionEvidence.evidence_bundle_id,
+                ).limit(limit + 1)
+            )
+        )
+        ids = [row.evidence_bundle_id for row in links[:limit]]
+        parents = {
+            row.id: row
+            for row in session.scalars(
+                select(EvidenceBundle).where(
+                    EvidenceBundle.ledger_id == access.ledger_id,
+                    EvidenceBundle.id.in_(ids),
+                )
+            )
+        }
+        page = EvidenceBundlePage(
+            items=summarize_evidence_bundles_for_ledger(
+                session=session, access=access, bundles=[parents[key] for key in ids]
+            ),
+            next_cursor=ids[-1] if len(links) > limit else None,
+        )
+        body = page.model_dump_json().encode()
+    return body
+
+
+def change_transaction_evidence(
+    *,
+    access: LedgerAccess,
+    session: Session,
+    transaction_id: UUID,
+    bundle_id: UUID,
+    attach: bool,
+) -> bytes:
+    require_minimum_role(access=access, minimum_role="editor")
+    with _resource_transaction(session=session, mode="write") as connection:
+        role = session.scalar(
+            select(LedgerMembership.role)
+            .where(
+                LedgerMembership.ledger_id == access.ledger_id,
+                LedgerMembership.user_id == access.user_id,
+            )
+            .with_for_update(read=True)
+        )
+        if role is None:
+            raise LedgerNotFound
+        require_minimum_role(
+            access=access.model_copy(update={"role": role}), minimum_role="editor"
+        )
+        transaction = _target(
+            connection=connection,
+            access=access,
+            transaction_id=transaction_id,
+            lock=True,
+        )
+        bundle = session.scalar(
+            select(EvidenceBundle.id)
+            .where(
+                EvidenceBundle.ledger_id == access.ledger_id,
+                EvidenceBundle.id == bundle_id,
+            )
+            .with_for_update(read=True)
+        )
+        if bundle is None:
+            raise TransactionNotFound
+        if transaction["status"] == "voided":
+            raise TransactionVoided
+        link = session.scalar(
+            select(TransactionEvidence).where(
+                TransactionEvidence.ledger_id == access.ledger_id,
+                TransactionEvidence.transaction_id == transaction_id,
+                TransactionEvidence.evidence_bundle_id == bundle_id,
+            )
+        )
+        changed = False
+        if attach:
+            if link is None:
+                link = TransactionEvidence(
+                    ledger_id=access.ledger_id,
+                    transaction_id=transaction_id,
+                    evidence_bundle_id=bundle_id,
+                )
+                session.add(link)
+                session.flush()
+                changed = True
+            body = (
+                TransactionEvidenceLink.model_validate(link).model_dump_json().encode()
+            )
+        else:
+            if link is None:
+                raise TransactionNotFound
+            session.execute(
+                delete(TransactionEvidence).where(
+                    TransactionEvidence.ledger_id == access.ledger_id,
+                    TransactionEvidence.transaction_id == transaction_id,
+                    TransactionEvidence.evidence_bundle_id == bundle_id,
+                )
+            )
+            body = (
+                TransactionEvidenceLink.model_validate(link).model_dump_json().encode()
+            )
+            changed = True
+        if changed:
+            _insert_transaction_audit(
+                connection=connection,
+                access=access,
+                transaction_id=transaction_id,
+                event_type="transaction.evidence_attached"
+                if attach
+                else "transaction.evidence_detached",
+                request_id=str(uuid4()),
+            )
     return body

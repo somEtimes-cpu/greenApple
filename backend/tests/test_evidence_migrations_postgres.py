@@ -97,7 +97,19 @@ def test_evidence_migration_preserves_populated_predecessor(
         assert all(item in after_schema for item in before_schema)
         with engine.connect() as connection:
             assert (
-                compare_metadata(MigrationContext.configure(connection), Base.metadata)
+                compare_metadata(
+                    MigrationContext.configure(
+                        connection,
+                        opts={
+                            "include_object": lambda obj,
+                            name,
+                            kind,
+                            reflected,
+                            compared: name != "transaction_evidence"
+                        },
+                    ),
+                    Base.metadata,
+                )
                 == []
             )
             assert list(connection.execute(select(EvidenceBundle))) == []

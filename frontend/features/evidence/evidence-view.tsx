@@ -12,7 +12,7 @@ import { imageKey } from "./controller";
 import { isReorderable, type EvidenceFile, type EvidenceVariant } from "./contracts";
 import { useEvidence } from "./provider";
 
-function EvidenceImage({ file, variant = "thumbnail", eager = false }: { file: EvidenceFile; variant?: EvidenceVariant; eager?: boolean }) {
+export function EvidenceImage({ file, variant = "thumbnail", eager = false }: { file: EvidenceFile; variant?: EvidenceVariant; eager?: boolean }) {
   const { state, loadImage, releaseImage } = useEvidence();
   const ref = useRef<HTMLDivElement>(null);
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
@@ -75,8 +75,8 @@ function ReorderControls({ file, index, count }: { file: EvidenceFile; index: nu
     }}>Move {direction === -1 ? "earlier" : "later"}</Button>;
   })}</div>;
 }
-function ImageViewer() {
-  const { state, select } = useEvidence();
+export function ImageViewer() {
+  const { state, select, openBundle } = useEvidence();
   if (state.bundle.tag !== "ready" || state.selected === null) return null;
   const { files } = state.bundle.data;
   const index = state.selected;
@@ -93,6 +93,8 @@ function ImageViewer() {
         <span role="status">File {index + 1} of {files.length}</span>
         <Button aria-disabled={index === files.length - 1} onClick={() => { if (index < files.length - 1) select(index + 1); }}>Next image</Button>
       </div>
+      {state.bundle.data.next_file_order !== null && <Button disabled={state.more} onClick={async () => { if (state.bundle.tag !== "ready") return; if (await openBundle(state.bundle.data.id, true)) select(index); }}>Load more files</Button>}
+      {state.error && <InlineNotice tone="error">{state.error}</InlineNotice>}
     </div>
   </Dialog>;
 }

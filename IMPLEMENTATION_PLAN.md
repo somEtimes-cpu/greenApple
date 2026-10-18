@@ -426,6 +426,11 @@ Acceptance:
 
 ## PEI-036 Evidence attached to manual transaction
 
+Status: done (2026-10-18); same-ledger links, idempotent attach/detach and shared
+transaction evidence UI implemented. Backend/frontend gates and independent review
+passed; supervisor desktop/mobile Playwright execution remains per HANDOFF policy.
+See [PEI-036 validation](docs/validation/pei-036.md) and [ADR-0014](docs/adr/0014-pei-036-transaction-evidence-link.md).
+
 Allow an EvidenceBundle to support an existing transaction.
 
 Acceptance:
