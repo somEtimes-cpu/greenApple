@@ -18,9 +18,10 @@ export function SideNav({ activePath, readOnly, ledgerName }: NavigationProps) {
 }
 
 export function TabBar({ activePath, readOnly }: NavigationProps) {
+  if (activePath === "/transactions/new" || /^\/transactions\/[^/]+\/edit$/.test(activePath)) return null;
   return <div className={`tab-bar${readOnly ? " tab-bar-readonly" : ""}`}>
     {destinations.slice(0, 2).map((destination) => <Destination key={destination.href} destination={destination} activePath={activePath} />)}
-    {!readOnly && <Link className="tab-add" href="/transactions/new" aria-label="New transaction" aria-current={activePath === "/transactions/new" ? "page" : undefined}><span aria-hidden="true">＋</span></Link>}
+    {!readOnly && <Link className="tab-add" href="/transactions/new" aria-label="New transaction"><Icon name="plus" /></Link>}
     <Destination destination={destinations[2]} activePath={activePath} />
   </div>;
 }

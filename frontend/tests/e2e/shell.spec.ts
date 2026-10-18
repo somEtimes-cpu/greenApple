@@ -55,6 +55,13 @@ test("responsive shell exposes navigation and account actions in both themes", a
       await navigation.getByRole("link", { name: "History", exact: true }).focus();
       await expect(skip).toHaveCSS("clip-path", "inset(50%)");
       if (width < 1024) {
+        const plus = page.locator(".tab-add svg");
+        await expect(plus).toBeVisible();
+        expect(await plus.evaluate((element) => getComputedStyle(element).color !== getComputedStyle(element.parentElement!).backgroundColor)).toBe(true);
+        const title = page.locator(".top-bar-title > span:first-child");
+        await expect(title).toHaveCSS("white-space", "nowrap");
+        await expect(title).toHaveCSS("text-overflow", "ellipsis");
+        await expect(page.getByRole("button", { name: "Refresh", exact: true })).toHaveText("");
         const slots = await page.locator(".tab-bar > a").evaluateAll((elements) => elements.map((element) => element.getBoundingClientRect().x + element.getBoundingClientRect().width / 2));
         const gaps = slots.slice(1).map((center, index) => center - slots[index]);
         expect(Math.max(...gaps) - Math.min(...gaps)).toBeLessThan(1);

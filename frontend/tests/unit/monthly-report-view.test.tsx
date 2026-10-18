@@ -69,20 +69,22 @@ test("invalid month focuses its described error and preserves applied totals wit
   expect(report.getSnapshot().appliedMonth).toBe("2026-09"); expect(reads()).toHaveLength(count);
 });
 
-test("Apply and Refresh keep focus and hide old totals while loading with editable draft month", async () => {
+test("month auto-applies, preserves focus and suppresses superseded totals before icon refresh", async () => {
   mount(); await act(async () => {});
   const next = deferred<unknown>(); control.request.mockImplementationOnce(async (options: ApiRequest<unknown>) => options.schema.parse(await next.promise));
-  fireEvent.change(screen.getByLabelText("Month"), { target: { value: "2026-10" } });
-  const apply = screen.getByRole("button", { name: "Apply month" }); apply.focus(); fireEvent.click(apply);
-  await act(async () => {});
-  expect(document.activeElement).toBe(apply); expect(screen.queryByText("+$0.8001")).toBeNull();
+  const month = screen.getByLabelText("Month"); month.focus();
+  fireEvent.change(month, { target: { value: "2026-10" } }); await act(async () => {});
+  expect(screen.queryByRole("button", { name: "Apply month" })).toBeNull();
+  expect(document.activeElement).toBe(month); expect(screen.queryByText("+$0.8001")).toBeNull();
   expect(screen.getByRole("status").textContent).toContain("Loading report");
-  fireEvent.change(screen.getByLabelText("Month"), { target: { value: "2026-11" } });
+  fireEvent.change(month, { target: { value: "2026-11" } }); await act(async () => {});
   await act(async () => { next.resolve(reportGold("2026-10")); });
-  expect((screen.getByLabelText("Month") as HTMLInputElement).value).toBe("2026-11");
-  const refresh = screen.getByRole("button", { name: "Refresh report" }); refresh.focus(); fireEvent.click(refresh); await act(async () => {});
+  expect((month as HTMLInputElement).value).toBe("2026-11");
+  expect(report.getSnapshot().appliedMonth).toBe("2026-11");
+  const refresh = screen.getByRole("button", { name: "Refresh" }); refresh.focus(); fireEvent.click(refresh); await act(async () => {});
+  expect(refresh.querySelector("svg")).toBeTruthy(); expect(refresh.textContent).toBe("");
   expect(document.activeElement).toBe(refresh);
-  expect(reads().at(-1)?.[0].path.endsWith("month=2026-10")).toBe(true);
+  expect(reads().at(-1)?.[0].path.endsWith("month=2026-11")).toBe(true);
 });
 
 test("empty month differs from zero transactions and fixed state conflict allows explicit retry", async () => {
@@ -91,12 +93,12 @@ test("empty month differs from zero transactions and fixed state conflict allows
   mount(); await act(async () => {});
   expect(screen.getByText("No contributing transactions in this month.")).toBeTruthy();
   control.request.mockImplementationOnce(async (options: ApiRequest<unknown>) => options.schema.parse(reportZero("2026-09")));
-  fireEvent.click(screen.getByRole("button", { name: "Refresh report" })); await act(async () => {});
+  fireEvent.click(screen.getByRole("button", { name: "Refresh" })); await act(async () => {});
   expect(screen.queryByText("No contributing transactions in this month.")).toBeNull();
   expect(screen.getByText("$0.00", { selector: "dd.report-net .money" })).toBeTruthy();
   expect(screen.getByText("No category allocations in this currency.")).toBeTruthy();
   control.request.mockRejectedValueOnce(Object.assign(new ApiFailure("http", 409, "report_state_conflict"), { message: "Private backend copy" }));
-  fireEvent.click(screen.getByRole("button", { name: "Refresh report" })); await act(async () => {});
+  fireEvent.click(screen.getByRole("button", { name: "Refresh" })); await act(async () => {});
   const error = screen.getByRole("alert");
   expect(error.textContent).toContain("Stored transaction state requires correction.");
   expect(document.body.textContent).not.toContain("Private backend copy");

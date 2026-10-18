@@ -1,5 +1,5 @@
 "use client";
-import { useId } from "react";
+import { useId, type ReactNode } from "react";
 import type { TransactionDetail } from "./contracts";
 import type { LoadState } from "./draft";
 import { eligibleCategory, eligibleMethod, paymentLabel, type Category, type PaymentMethod } from "./references";
@@ -7,7 +7,7 @@ import { useReadCooldown } from "./workspace";
 import { Field, Select } from "../../components/ui/field";
 
 export function CategorySelector({ id, label, value, amount, direction, baseline, load, excluded = [], onChange, disabled = false, error = false }: {
-  id: string; label: string; value: string; amount: string; direction: string; baseline: TransactionDetail["allocations"];
+  id: string; label: ReactNode; value: string; amount: string; direction: string; baseline: TransactionDetail["allocations"];
   load: LoadState<Category[]>; excluded?: string[]; onChange: (id: string) => void; disabled?: boolean; error?: boolean;
 }) {
   const rows = load.tag === "ready" ? load.data : [];

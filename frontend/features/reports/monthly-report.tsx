@@ -3,6 +3,8 @@
 import type { ReactNode } from "react";
 import { Tag } from "../../components/ui/tag";
 import { Money } from "../../components/ui/money";
+import { Button } from "../../components/ui/button";
+import { Icon } from "../../components/icon";
 import { useReadCooldown } from "../transactions/workspace";
 import type { CategoryReport, CurrencyReport } from "./contracts";
 import { useMonthlyReport } from "./provider";
@@ -53,10 +55,10 @@ export function MonthlyReportView(): ReactNode {
       if (!await applyMonth() && getSnapshot().monthError) document.getElementById("report-month")?.focus();
     }}>
       <div className="form-field"><label htmlFor="report-month">Month</label>
-        <input id="report-month" type="month" min="0001-01" max="9999-12" value={state.draftMonth} aria-invalid={!!state.monthError} aria-describedby={state.monthError ? "report-month-error" : undefined} onChange={(event) => updateDraftMonth(event.target.value)} />
+        <input id="report-month" type="month" min="0001-01" max="9999-12" value={state.draftMonth} aria-invalid={!!state.monthError} aria-describedby={state.monthError ? "report-month-error" : undefined} onChange={(event) => { updateDraftMonth(event.target.value); if (!cooling) void applyMonth(); }} />
         {state.monthError && <p className="field-help" id="report-month-error">{state.monthError}</p>}
       </div>
-      <div className="report-actions"><button type="submit" className="button-primary" aria-disabled={cooling}>Apply month</button><button type="button" aria-disabled={cooling || state.appliedMonth === null} onClick={() => { if (!cooling) void refresh(); }}>Refresh report</button></div>
+      <Button variant="quiet" className="icon-button" aria-label="Refresh" title="Refresh" aria-disabled={cooling || state.appliedMonth === null} onClick={() => { if (!cooling) void refresh(); }}><Icon name="refresh" /></Button>
     </form>
     {resource.tag === "ready" && resource.data.currencies.length > 1 && <p className="field-help">Currencies are shown separately.</p>}
     <p className="report-status sr-only" role="status" aria-atomic="true">{state.appliedMonth ? `Applied month: ${state.appliedMonth}. ` : "No applied month. "}{status}</p>

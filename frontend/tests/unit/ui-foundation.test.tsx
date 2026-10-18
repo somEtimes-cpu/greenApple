@@ -29,6 +29,20 @@ test("fields associate labels, required state, hints and errors without losing n
   expect(screen.getByLabelText("Notes")).toBe(textarea.current);
 });
 
+test.each([
+  ["54.7500", "USD", "54.75", "$"], ["40.0000", "USD", "40.00", "$"],
+  ["54.7525", "EUR", "54.7525", "€"], ["54.0000", "JPY", "54", "¥"],
+  ["1.2000", "KWD", "1.200", "KWD"], ["999999999999999.9999", "USD", "999999999999999.9999", "$"],
+])("money input displays %s %s without changing the supplied decimal", (value, currency, expected, symbol) => {
+  const change = vi.fn(); const blur = vi.fn();
+  render(<Field label="Amount"><MoneyInput value={value} currency={currency} currencyPrefix placeholder="0.00" onChange={change} onBlur={blur} /></Field>);
+  const input = screen.getByLabelText("Amount") as HTMLInputElement;
+  expect(input.value).toBe(expected); expect(input.placeholder).toBe("0.00");
+  expect(document.querySelector(".money-input-prefix")?.textContent).toBe(symbol);
+  fireEvent.focus(input); fireEvent.blur(input);
+  expect(input.value).toBe(expected); expect(change).not.toHaveBeenCalled(); expect(blur).toHaveBeenCalledOnce();
+});
+
 test("segmented direction uses a named native radio group and preserves disabled state", () => {
   const change = vi.fn();
   const root = render(<SegmentedControl id="entry-direction" aria-invalid aria-describedby="direction-error" value="outflow" onChange={change} />);
@@ -61,10 +75,10 @@ test("shell owns navigation, ledger title, account actions and a single content 
   expect(document.activeElement).toBe(account);
 });
 
-test("creation has a single current marker in mobile navigation", () => {
-  render(<AppShell ledgerName="Synthetic ledger" activePath="/transactions/new" accountAction={<Button>Sign out</Button>}><h1>New transaction</h1></AppShell>);
-  expect(screen.getAllByRole("link", { name: "History" }).every((link) => !link.hasAttribute("aria-current"))).toBe(true);
-  expect(screen.getAllByRole("link", { name: "New transaction" }).filter((link) => link.getAttribute("aria-current") === "page")).toHaveLength(1);
+test.each(["/transactions/new", "/transactions/00000000-0000-4000-8000-000000000001/edit"])("entry focus mode omits the mobile tab bar on %s", (activePath) => {
+  render(<AppShell ledgerName="Synthetic ledger" activePath={activePath} accountAction={<Button>Sign out</Button>}><h1>Transaction</h1></AppShell>);
+  expect(document.querySelector(".tab-bar")).toBeNull();
+  expect(document.querySelector(".side-nav")).toBeTruthy();
 });
 
 test("read-only shell removes both creation entry points", () => {

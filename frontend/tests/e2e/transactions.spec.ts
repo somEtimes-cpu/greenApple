@@ -7,7 +7,7 @@ test("history filters keep inclusive dates, whole split amounts and applied pagi
   resources.records.push(...Array.from({ length: 55 }, () => saved({ occurred_on: "2024-02-29", merchant_display_name: "Matching split", amount: "2.0001", allocations: [{ category_id: categoryId, amount: "1.0000" }, { category_id: fallbackId, amount: "1.0001" }] })));
   resources.records.push(saved({ occurred_on: "2024-03-01", merchant_display_name: "Outside range" }), saved({ occurred_on: "2024-02-29", direction: "inflow", transaction_kind: "income", source_name: "Other direction" }));
   await page.getByRole("button", { name: "Refresh categories", exact: true }).click();
-  await page.getByRole("navigation", { name: "Transactions", exact: true }).getByRole("link", { name: "History", exact: true }).click();
+  await page.locator(".transaction-breadcrumb").getByRole("link", { name: "History", exact: true }).click();
   await expect(page.getByRole("button", { name: "Load more", exact: true })).toBeEnabled();
   await openHistoryFilters(page);
   await expect(page.getByRole("option", { name: "Ordinary — Inactive", exact: true })).toHaveCount(1);
@@ -49,7 +49,8 @@ test("history filters keep inclusive dates, whole split amounts and applied pagi
   const clear = page.getByRole("button", { name: "Clear filters", exact: true }); await clear.click();
   await expect(page.getByLabel("From date", { exact: true })).toHaveValue(""); await expect(page.getByLabel("Direction", { exact: true })).toHaveValue(""); await expect(clear).toBeFocused();
   await expect(page.getByRole("list", { name: "Applied filters" })).toHaveCount(0);
-  await expect(page.locator(".history-result-status")).toContainText("50 transactions.");
+  await expect(page.locator(".history-result-status")).toHaveCount(0);
+  await expect(page.locator(".history-day li")).toHaveCount(50);
   expect(Object.fromEntries(new URL(resources.historyPaths.at(-1)!, "https://synthetic.invalid").searchParams)).toEqual({ status: "all", limit: "50" });
   await openHistoryFilters(page);
   await page.getByLabel("From date", { exact: true }).fill("2099-01-01"); await apply.click();
@@ -62,7 +63,7 @@ test("history filters keep inclusive dates, whole split amounts and applied pagi
 test("confirmed save and void return to the applied history without changing its draft controls", async ({ page, context }) => {
   const { resources } = await startCapture(page, context);
   resources.records.push(saved({ direction: "inflow", transaction_kind: "income", source_name: "Income history" }));
-  await page.getByRole("navigation", { name: "Transactions", exact: true }).getByRole("link", { name: "History", exact: true }).click();
+  await page.locator(".transaction-breadcrumb").getByRole("link", { name: "History", exact: true }).click();
   await openHistoryFilters(page);
   await page.getByLabel("Direction", { exact: true }).selectOption("inflow"); await page.getByRole("button", { name: "Apply filters", exact: true }).click();
   await expect(page.locator(".history-result-status")).toContainText("1 matching transaction");
@@ -89,8 +90,9 @@ test("confirmed save and void return to the applied history without changing its
 for (const failure of [false, true]) test(`a newer applied filter suppresses a gated old history outcome (${failure ? "error" : "success"})`, async ({ page, context }) => {
   const { resources } = await startCapture(page, context);
   resources.records.push(saved({ merchant_display_name: "Old outflow" }), saved({ direction: "inflow", transaction_kind: "income", source_name: "Current inflow" }));
-  await page.getByRole("navigation", { name: "Transactions", exact: true }).getByRole("link", { name: "History", exact: true }).click();
-  await expect(page.locator(".history-result-status")).toContainText("2 transactions");
+  await page.locator(".transaction-breadcrumb").getByRole("link", { name: "History", exact: true }).click();
+  await expect(page.locator(".history-result-status")).toHaveCount(0);
+  await expect(page.locator(".history-day li")).toHaveCount(2);
   const old = gate(); resources.readGate = old; if (failure) resources.readFailure = { status: 401, code: "invalid_token" };
   try {
     const before = resources.reads.history;
@@ -115,11 +117,12 @@ for (const failure of [false, true]) test(`a newer applied filter suppresses a g
 
 test("history retains a selected category through a reference failure and explicit retry", async ({ page, context }) => {
   const { resources } = await startCapture(page, context); resources.records.push(saved());
-  const historyLink = page.getByRole("navigation", { name: "Transactions", exact: true }).getByRole("link", { name: "History", exact: true });
+  const historyLink = page.locator(".transaction-breadcrumb").getByRole("link", { name: "History", exact: true });
   const filters = page.getByRole("form", { name: "Filter transaction history", exact: true });
   const category = filters.getByLabel("Category", { exact: true });
   await historyLink.click(); await openHistoryFilters(page); await expect(filters).toBeVisible();
-  await expect(page.locator(".history-result-status")).toContainText("1 transaction.");
+  await expect(page.locator(".history-result-status")).toHaveCount(0);
+  await expect(page.locator(".history-day li")).toHaveCount(1);
   await category.selectOption(categoryId); await expect(category).toHaveValue(categoryId);
   await filters.getByRole("button", { name: "Apply filters", exact: true }).click();
   await expect(page.locator(".history-result-status")).toContainText("1 matching transaction");
@@ -309,7 +312,7 @@ for (const failure of ["abort", "malformed", "500", "503"]) test(`uncertain crea
   expect(committed.amount).toBe("2.0001");
   await page.getByRole("link", { name: "View history", exact: true }).click();
   await page.getByRole("button", { name: "Load more", exact: true }).click();
-  await expect(page.locator(".history-result-status")).toHaveText("56 transactions.");
+  await expect(page.locator(".history-result-status")).toHaveCount(0);
   const historyRows = page.locator(".history-day li");
   await expect(historyRows).toHaveCount(56);
   expect(await historyRows.getByRole("link").evaluateAll((links) => links.map((link) => link.getAttribute("href")).sort())).toEqual(resources.records.map((row) => `/transactions/${row.id}`).sort());
@@ -317,7 +320,8 @@ for (const failure of ["abort", "malformed", "500", "503"]) test(`uncertain crea
   await expect(historyRows.getByText("$2.0001", { exact: true })).toHaveCount(1);
   await expect(page.getByRole("button", { name: "Load more", exact: true })).toHaveAttribute("aria-disabled", "true");
   await page.getByRole("button", { name: "Refresh", exact: true }).click();
-  await expect(page.locator(".history-result-status")).toContainText("50 transactions.");
+  await expect(page.locator(".history-result-status")).toHaveCount(0);
+  await expect(page.locator(".history-day li")).toHaveCount(50);
   const visibleLink = page.locator('.history-day .ui-list-leading a').first(); await visibleLink.click();
   await expect(page.getByRole("heading", { name: "Transaction", exact: true })).toBeVisible(); await closeDetailPanel(page); await page.getByRole("link", { name: "Resume draft", exact: true }).click(); await moreDetails(page);
   await expect(page.getByLabel("Amount", { exact: true })).toHaveValue("2.0001"); await expect(page.getByLabel("Notes", { exact: true })).toHaveValue(privateNote);
@@ -334,7 +338,7 @@ test("pending save can finish after navigation without pulling the user back", a
   const { resources } = await startCapture(page, context); const pending = gate(); resources.writeGate = pending;
   try {
     await enterPurchase(page); await page.getByRole("button", { name: "Save", exact: true }).click(); await expect.poll(() => resources.writes.length).toBe(1);
-    await page.getByRole("navigation", { name: "Transactions", exact: true }).getByRole("link", { name: "History", exact: true }).click();
+    await page.locator(".transaction-breadcrumb").getByRole("link", { name: "History", exact: true }).click();
     await expect(page.getByRole("heading", { name: "History", exact: true })).toBeVisible(); pending.open();
     await expect(page.getByRole("link", { name: "Resume draft", exact: true })).toHaveCount(0);
     await expect(page).toHaveURL("/transactions"); expect(resources.writes.length === 1).toBe(true);
@@ -367,7 +371,7 @@ test("direct routes stay neutral, scoped requests use no-store, and only visible
   });
   const { auth, resources } = await startCapture(page, context); const errors = observeErrors(page, () => [...auth.issuedTokens, privateNote]);
   resources.records.push(saved({ merchant_display_name: "A".repeat(255), amount: "999999999999999.9999", payment_method_id: cardId, notes: privateNote }));
-  await page.getByRole("navigation", { name: "Transactions", exact: true }).getByRole("link", { name: "History", exact: true }).click();
+  await page.locator(".transaction-breadcrumb").getByRole("link", { name: "History", exact: true }).click();
   await page.emulateMedia({ reducedMotion: "reduce" });
   for (const width of [320, 360, 768, 1000, 1440, 1536]) {
     await page.setViewportSize({ width, height: 900 });
@@ -460,10 +464,10 @@ test("stale gated history cannot replace a newer same-ledger page or draft", asy
   const { resources } = await startCapture(page, context); await enterPurchase(page); await moreDetails(page); await page.getByLabel("Notes", { exact: true }).fill(privateNote);
   resources.records.push(saved({ merchant_display_name: "Old financial counterparty" })); const old = gate(); resources.readGate = old;
   try {
-    await page.getByRole("navigation", { name: "Transactions", exact: true }).getByRole("link", { name: "History", exact: true }).click(); await expect.poll(() => resources.reads.history).toBe(2);
+    await page.locator(".transaction-breadcrumb").getByRole("link", { name: "History", exact: true }).click(); await expect.poll(() => resources.reads.history).toBe(2);
     await page.getByRole("link", { name: "Resume draft", exact: true }).click(); await expect(page.getByRole("form", { name: "Manual transaction" })).toBeVisible();
     resources.readGate = undefined; resources.records.splice(0, 1, saved({ merchant_display_name: "New financial counterparty" }));
-    await page.getByRole("navigation", { name: "Transactions", exact: true }).getByRole("link", { name: "History", exact: true }).click(); await expect(page.getByText("New financial counterparty", { exact: false }).filter({ visible: true })).toBeVisible();
+    await page.locator(".transaction-breadcrumb").getByRole("link", { name: "History", exact: true }).click(); await expect(page.getByText("New financial counterparty", { exact: false }).filter({ visible: true })).toBeVisible();
     old.open(); expect(await page.getByText("Old financial counterparty", { exact: false }).count()).toBe(0);
     await page.getByRole("link", { name: "Resume draft", exact: true }).click(); await moreDetails(page); await expect(page.getByLabel("Notes", { exact: true })).toHaveValue(privateNote); expect(resources.writes.length === 0).toBe(true);
   } finally { old.open(); }
@@ -479,14 +483,14 @@ test("403 preserves a disabled draft, while malicious error text never becomes e
 
 for (const outcome of ["resource401", "scope404"]) test(`resource authorization loss closes all private presentation (${outcome})`, async ({ page, context }) => {
   const { auth, resources } = await startCapture(page, context); await enterPurchase(page); await moreDetails(page); await page.getByLabel("Notes", { exact: true }).fill(privateNote);
-  await page.getByRole("navigation", { name: "Transactions", exact: true }).getByRole("link", { name: "History", exact: true }).click();
+  await page.locator(".transaction-breadcrumb").getByRole("link", { name: "History", exact: true }).click();
   await openHistoryFilters(page);
   await page.getByLabel("From date", { exact: true }).fill("2024-02-29"); await page.getByLabel("Category", { exact: true }).selectOption(fallbackId);
   await page.getByRole("button", { name: "Apply filters", exact: true }).click(); await expect(page.getByText("No transactions match these filters.", { exact: true })).toBeVisible();
   await financialValuesAbsentFromPersistence(page, ["2024-02-29", fallbackId]);
   await page.getByRole("link", { name: "Resume draft", exact: true }).click();
   if (outcome === "resource401") { resources.failure = { status: 401, code: "invalid_token" }; await page.getByRole("button", { name: "Save", exact: true }).click(); }
-  else { resources.readFailure = { status: 404, code: "not_found" }; await page.getByRole("navigation", { name: "Transactions", exact: true }).getByRole("link", { name: "History", exact: true }).click(); }
+  else { resources.readFailure = { status: 404, code: "not_found" }; await page.locator(".transaction-breadcrumb").getByRole("link", { name: "History", exact: true }).click(); }
   await expect(page.getByText(/Protected results are hidden/)).toBeVisible(); await assertPrivateValuesAbsent(page, [privateNote, actor.ledgerName, actor.displayName, "2024-02-29"]);
   expect(auth.calls.refresh === 0).toBe(true); await signOutFromAccount(page); await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeEnabled();
 });
@@ -494,7 +498,8 @@ for (const outcome of ["resource401", "scope404"]) test(`resource authorization 
 test("restyled History preserves the scroll surface while appending and opens responsive Detail", async ({ page, context }) => {
   const { resources } = await startCapture(page, context);
   resources.records.push(...Array.from({ length: 55 }, (_, index) => saved({ merchant_display_name: `Paper ledger ${index}`, amount: "2.0001" })));
-  await page.getByRole("navigation", { name: "Transactions", exact: true }).getByRole("link", { name: "History", exact: true }).click();
+  resources.records[0].notes = "Synthetic detail line\n".repeat(80);
+  await page.locator(".transaction-breadcrumb").getByRole("link", { name: "History", exact: true }).click();
   const rows = page.locator(".history-day li");
   await expect(rows).toHaveCount(50);
   await expect(page.getByRole("heading", { name: "History", exact: true })).toBeVisible();
@@ -523,6 +528,13 @@ test("restyled History preserves the scroll surface while appending and opens re
   if (page.viewportSize()!.width >= 1024) {
     const panel = page.getByRole("dialog", { name: "Transaction detail", exact: true });
     await expect(panel).toBeVisible(); await expect(rows).toHaveCount(55);
+    await expect(panel.getByRole("heading", { name: "Transaction detail", exact: true })).toHaveCount(0);
+    const viewport = page.viewportSize()!;
+    for (const action of [detail.getByRole("link", { name: "Edit transaction", exact: true }), detail.getByRole("button", { name: "Void transaction", exact: true })]) {
+      const box = await action.boundingBox();
+      expect(box && box.y >= 0 && box.y + box.height <= viewport.height).toBe(true);
+    }
+    expect(await detail.locator(".detail-scroll").evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
     await page.keyboard.press("Escape"); await expect(first).toBeFocused();
     await expect(panel).toHaveCount(0);
     await page.goto(href!);
@@ -558,7 +570,7 @@ test("restyled entry keeps exact split balance, accessible errors and responsive
   expect(resources.writes).toHaveLength(0);
   await form.getByRole("button", { name: "Assign remainder to Unclassified", exact: true }).click();
   await expect(balance).toHaveText("Balanced");
-  await expect(form.getByLabel("Allocation amount 2", { exact: true })).toHaveValue("14.7500");
+  await expect(form.getByLabel("Allocation amount 2", { exact: true })).toHaveValue("14.75");
   for (const width of [320, 390, 768, 1000, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
@@ -570,8 +582,8 @@ test("restyled entry keeps exact split balance, accessible errors and responsive
     }
     if (width < 1024) {
       const box = await actions.boundingBox();
-      const tabs = await page.locator(".tab-bar").boundingBox();
-      expect(box && tabs && box.y >= 0 && box.y + box.height <= tabs.y + 1).toBe(true);
+      await expect(page.locator(".tab-bar")).toHaveCount(0);
+      expect(box && box.y >= 0 && Math.abs(box.y + box.height - 900) <= 1).toBe(true);
     }
   }
   await moreDetails(page);

@@ -94,7 +94,7 @@ function ManualForm({ draft }: { draft: Draft }) {
   function text(key: keyof DraftFields, label: string, type = "text", help?: string) {
     const Control = key === "amount" ? MoneyInput : Input;
     return <Field label={label} required={["amount", "currency", "occurred_on"].includes(key)} hint={help} error={errors[key] && messages[errors[key]!] }>
-      <Control {...register(key, { onChange: (event) => change(key, event.target.value) })} id={fieldId(key)} aria-label={label} type={type} value={draft.fields[key]} disabled={disabled} onBlur={() => {
+      <Control {...register(key, { onChange: (event) => change(key, event.target.value) })} {...(key === "amount" ? { currency: draft.fields.currency, currencyPrefix: true, placeholder: "0.00" } : {})} id={fieldId(key)} aria-label={label} type={type} value={draft.fields[key]} disabled={disabled} onBlur={() => {
         if (key === "amount") { const amount = parseDraftMoney(draft.fields.amount); if (amount.tag === "valid") change(key, amount.canonical); setAnnouncement(describeBalance(draft)); }
         if (key === "currency") change(key, draft.fields.currency.replace(/[a-z]/g, (letter) => letter.toUpperCase()));
       }} />
@@ -146,10 +146,10 @@ function ManualForm({ draft }: { draft: Draft }) {
       {text("occurred_at", "Exact time", "text", "Include a UTC offset, for example 2026-10-08T12:30:00-05:00.")}
     </details>
     {errors.body && <p className="field-error" id={fieldId("body")} tabIndex={-1}>{messages[errors.body]}</p>}
-    {draft.baseline && <Button variant="quiet" disabled={disabled} onClick={(event) => {
+    {draft.baseline && (state.save.tag === "uncertain" || state.save.code === "transaction_state_conflict" || state.save.code === "allocation_state_conflict") && <InlineNotice tone="warn">Review the latest saved version before continuing. <Button variant="quiet" disabled={disabled} onClick={(event) => {
       if (isDirty(draft) || state.save.tag === "uncertain") { setTrigger(event.currentTarget); setReplace(true); }
       else void workspace.beginEdit(draft.baseline!.id, true);
-    }}>Load latest saved version</Button>}
+    }}>Load latest saved version</Button></InlineNotice>}
     <ConfirmDialog open={replace} intent="discard" returnFocus={trigger} onCancel={() => setReplace(false)} onConfirm={async () => { await workspace.beginEdit(draft.baseline!.id, true); setReplace(false); }} />
     {state.save.error && <InlineNotice tone="error">{state.save.error}</InlineNotice>}
     {state.readOnly && <InlineNotice tone="error">This ledger is read-only. Your same-ledger draft is kept for review or deliberate discard.</InlineNotice>}

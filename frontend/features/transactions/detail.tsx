@@ -28,7 +28,7 @@ export function TransactionDetailView({ transactionId, onBack }: { transactionId
   const balance = allocationBalance(detail.amount, detail.allocations.map((row) => row.amount));
   const attempt: typeof state.voidAttempt = state.voidAttempt.transactionId === transactionId ? state.voidAttempt : { tag: "idle" };
   return <section className="transaction-detail" aria-labelledby="detail-heading">
-    <TransactionHeading id="detail-heading">Transaction</TransactionHeading>
+    <div className="detail-scroll"><TransactionHeading id="detail-heading">Transaction</TransactionHeading>
     <div className="detail-hero"><Money amount={detail.amount} currency={detail.currency} direction={detail.transaction_kind === "transfer" ? "neutral" : detail.direction} />
       <p className="detail-counterparty">{(detail.direction === "outflow" ? detail.merchant_display_name : detail.source_name) ?? detail.transaction_kind}</p>
       <time dateTime={detail.occurred_on}>{new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }).format(new Date(`${detail.occurred_on}T12:00:00Z`))}</time>
@@ -38,10 +38,10 @@ export function TransactionDetailView({ transactionId, onBack }: { transactionId
       <dt>Direction</dt><dd>{detail.direction === "outflow" ? "Money out" : "Money in"}</dd>
       <dt>Kind</dt><dd>{kindLabel}</dd>
       {detail.occurred_at && <><dt>Local time</dt><dd><time dateTime={detail.occurred_at}>{new Intl.DateTimeFormat("en-US", { timeZone: state.ledger.timezone, year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short" }).format(new Date(detail.occurred_at))}</time></dd></>}
-      <dt>Merchant</dt><dd>{detail.merchant_display_name ?? "Not recorded"}</dd>
-      <dt>Source</dt><dd>{detail.source_name ?? "Not recorded"}</dd>
-      <dt>Payment method</dt><dd>{detail.payment_method_id === null ? "No payment method recorded" : method ? paymentLabel(method) : "Payment method unavailable"}</dd>
-      <dt>Notes</dt><dd className="transaction-notes">{detail.notes ?? "Not recorded"}</dd>
+      {detail.merchant_display_name && <><dt>Merchant</dt><dd>{detail.merchant_display_name}</dd></>}
+      {detail.source_name && <><dt>Source</dt><dd>{detail.source_name}</dd></>}
+      {detail.payment_method_id && <><dt>Payment method</dt><dd>{method ? paymentLabel(method) : "Payment method unavailable"}</dd></>}
+      {detail.notes && <><dt>Notes</dt><dd className="transaction-notes">{detail.notes}</dd></>}
     </dl>
     <h2>Allocations</h2>
     {detail.allocations.length === 0 ? <p>No recorded allocations.</p> : <ul className="allocation-list">{detail.allocations.map((row, index) => {
@@ -53,11 +53,12 @@ export function TransactionDetailView({ transactionId, onBack }: { transactionId
     {attempt.error && <p role="alert">{attempt.error}</p>}
     {attempt.tag === "uncertain" && <p role="alert">The void outcome is unknown. Read the latest saved version before deciding on another attempt.</p>}
     <button className="text-button" type="button" disabled={attempt.tag === "submitting"} onClick={() => { void loadDetail(transactionId); }}>Review latest saved version</button>
+    </div>
     <ConfirmDialog open={confirm} intent="void" returnFocus={trigger?.button} fallbackFocus={trigger?.heading} onCancel={() => setConfirm(false)} onConfirm={async () => { await voidDetail(transactionId, detail); setConfirm(false); }} />
-    {!state.readOnly && detail.status === "confirmed" && <div className="detail-actions">
+    <footer className="detail-footer">{!state.readOnly && detail.status === "confirmed" && <div className="detail-actions">
       <Link className="ui-button ui-button-secondary" href={`/transactions/${detail.id}/edit`}>Edit transaction</Link>
       <Button variant="quiet" className="danger-quiet" disabled={attempt.tag === "submitting" || attempt.tag === "uncertain"} onClick={(event) => { setTrigger({ button: event.currentTarget, heading: event.currentTarget.closest("section")?.querySelector<HTMLElement>("h1") ?? null }); setConfirm(true); }}>Void transaction</Button>
     </div>}
-    <Link href="/transactions" onClick={onBack ? (event) => { event.preventDefault(); onBack(); } : undefined}>Back to history</Link>
+    <Link href="/transactions" onClick={onBack ? (event) => { event.preventDefault(); onBack(); } : undefined}>Back to history</Link></footer>
   </section>;
 }

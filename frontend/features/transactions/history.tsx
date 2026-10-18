@@ -44,7 +44,7 @@ export function TransactionHistory() {
   const categoryLabel = (id: string) => state.historyCategoryLabels[id.toLowerCase()] ?? "Selected category unavailable";
   const methods = new Map(state.refs.methods.tag === "ready" ? state.refs.methods.data.map((method) => [method.id.toLowerCase(), method]) : []);
   function payment(row: TransactionSummary) {
-    if (row.payment_method_id === null) return "Not recorded";
+    if (row.payment_method_id === null) return null;
     const method = methods.get(row.payment_method_id.toLowerCase());
     return method ? paymentLabel(method) : state.refs.methods.tag === "loading" ? "Loading payment method…" : "Payment method unavailable";
   }
@@ -109,7 +109,7 @@ export function TransactionHistory() {
       const label = field === "category_id" ? categoryLabel(value!) : field === "direction" ? value === "inflow" ? "Money in" : "Money out" : `${field === "date_from" ? "From" : "To"} ${value}`;
       return <li key={field}><Button variant="quiet" aria-label={`Remove ${label} filter`} aria-disabled={cooling} onClick={() => { void removeFilter(field); }}>{label}<span aria-hidden="true"> ×</span></Button></li>;
     })}</ul>}
-    <p className="field-help history-result-status" role="status" aria-atomic="true">{history.tag === "ready" ? `${history.data.transactions.length} ${filtered ? "matching " : ""}transaction${history.data.transactions.length === 1 ? "" : "s"}.${state.historyMore.tag === "loading" ? " Loading more…" : ""}` : history.tag === "failed" ? "History could not be loaded." : "Loading transactions…"}</p>
+    {filtered && <p className="field-help history-result-status" role="status" aria-atomic="true">{history.tag === "ready" ? `${history.data.transactions.length} ${filtered ? "matching " : ""}transaction${history.data.transactions.length === 1 ? "" : "s"}${state.historyMore.tag === "loading" ? " Loading more…" : ""}` : history.tag === "failed" ? "History could not be loaded." : "Loading transactions…"}</p>}
     {(history.tag === "loading" || history.tag === "idle") && <p className="empty-state">Loading transactions…</p>}
     {history.tag === "failed" && <div role="alert"><p>{history.error}</p>{cooling && <p>Wait briefly before retrying this read.</p>}<Button disabled={cooling} onClick={() => { void loadHistory(); }}>Start over at newest</Button></div>}
     {history.tag === "ready" && <>
@@ -119,12 +119,12 @@ export function TransactionHistory() {
           if (event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey && window.matchMedia("(min-width: 1024px)").matches) {
             event.preventDefault(); setSelected({ id: row.id, ledgerId: state.ledger!.id });
           }
-        }}>{counterparty(row)}</Link>} meta={<><span>{filters.category_id ? `${categoryLabel(filters.category_id)} · ` : ""}{payment(row)}</span><span className="transaction-tags">{row.transaction_kind !== "purchase" && <Tag>{kinds[row.transaction_kind]}</Tag>}{row.status !== "confirmed" && <Tag>Voided</Tag>}</span></>} trailing={<Money amount={row.amount} currency={row.currency} direction={row.transaction_kind === "transfer" ? "neutral" : row.direction} />} /></li>)}</ul>
+        }}>{counterparty(row)}</Link>} meta={<><span>{payment(row)}</span><span className="transaction-tags">{row.transaction_kind !== "purchase" && <Tag>{kinds[row.transaction_kind]}</Tag>}{row.status !== "confirmed" && <Tag>Voided</Tag>}</span></>} trailing={<Money amount={row.amount} currency={row.currency} direction={row.transaction_kind === "transfer" ? "neutral" : row.direction} />} /></li>)}</ul>
       </section>)}</div>}
       {state.historyMore.tag === "failed" && <div role="alert"><p>{state.historyMore.error}</p>{cooling && <p>Wait briefly before loading more.</p>}</div>}
       {(history.data.next_cursor || state.historyPage > 0) && <div className="history-footer"><Button aria-busy={state.historyMore.tag === "loading"} aria-disabled={!history.data.next_cursor || state.historyMore.tag === "loading" || cooling} onClick={() => { void loadMoreHistory(); }}>Load more</Button></div>}
     </>}
     {state.refs.methods.tag === "failed" && <p className="field-help">Payment methods could not be loaded. <button className="text-button" type="button" disabled={methodsCooling} onClick={refreshMethods}>Retry payment methods</button></p>}
-    {selected && selected.ledgerId === ledgerId && <Sheet open title="Transaction detail" onClose={closePanel} fallbackFocus={document.getElementById("history-heading")}><TransactionDetailView transactionId={selected.id} onBack={closePanel} /></Sheet>}
+    {selected && selected.ledgerId === ledgerId && <Sheet open hideTitle title="Transaction detail" onClose={closePanel} fallbackFocus={document.getElementById("history-heading")}><TransactionDetailView transactionId={selected.id} onBack={closePanel} /></Sheet>}
   </section>;
 }

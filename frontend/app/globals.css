@@ -188,12 +188,12 @@ main button[aria-disabled="true"] { opacity: .55; cursor: not-allowed; }
 .allocation-editor { display: grid; gap: 12px; min-width: 0; padding: 0; border: 0; }
 .allocation-split { padding: 16px; border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--surface-sunken); }
 .allocation-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .7fr) 44px; align-items: start; gap: 8px; min-width: 0; }
-.allocation-row > button { margin-top: 32px; padding: 8px; }
+.allocation-row > button { margin-top: 0; padding: 8px; }
 .allocation-retained { grid-column: 1 / -1; color: var(--ink-muted); font-size: 14px; }
 .allocation-row .ui-field .split-amount { font-size: 16px; }
 .category-control { display: grid; grid-template-columns: minmax(0, 1fr) 44px; align-items: start; gap: 8px; }
 .category-control .category-refresh { margin-top: 32px; }
-.allocation-heading { display: flex; justify-content: space-between; align-items: center; color: var(--ink-muted); }
+.allocation-heading { display: flex; justify-content: flex-end; align-items: center; color: var(--ink-muted); }
 .allocation-editor > .ui-button { justify-self: start; }
 .transaction-workspace .category-unclassified { color: var(--ink-muted); }
 .allocation-actions { display: flex; flex-wrap: wrap; gap: 0 12px; margin-block: -4px; }
@@ -206,11 +206,11 @@ main .text-button:hover:not(:disabled) { background: transparent; color: var(--a
 .more-details summary { min-height: 48px; padding-block: 12px; }
 .more-details[open] { padding-bottom: 16px; }
 .more-details .form-field { margin-top: 16px; }
-.transaction-form-actions { position: fixed; z-index: 21; inset: auto 0 calc(64px + env(safe-area-inset-bottom)); display: flex; gap: 12px; padding: 12px 16px; border-top: 1px solid var(--line); background: var(--surface); }
+.transaction-form-actions { position: fixed; z-index: 21; inset: auto 0 0; display: flex; gap: 12px; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--surface); }
 .transaction-form-actions .ui-button-primary { flex: 1; }
 .transaction-form-actions .ui-button-quiet { color: var(--ink-muted); }
 @media (max-width: 1023px) {
-  .app-content:has(.transaction-form) { padding-bottom: calc(48px + 64px + 80px + env(safe-area-inset-bottom)); }
+  .app-content:has(.transaction-form) { padding-bottom: calc(48px + 80px + env(safe-area-inset-bottom)); }
 }
 @media (min-width: 1024px) {
   .transaction-form-actions { position: static; justify-content: flex-end; padding: 16px 0 0; }
@@ -311,7 +311,9 @@ button:disabled, input:disabled, select:disabled, textarea:disabled { opacity: .
 .app-shell { min-height: 100dvh; }
 .shell-body { min-width: 0; }
 .top-bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 64px; padding: 8px 16px; border-bottom: 1px solid var(--line); background: var(--surface); }
-.top-bar-title { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.top-bar-title { display: flex; flex: 1; align-items: center; gap: 8px; min-width: 0; font-weight: 600; }
+.top-bar-title > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.top-bar-title .ui-tag { flex-shrink: 0; }
 .account-menu { position: relative; flex-shrink: 0; }
 .account-menu summary { display: flex; align-items: center; min-height: 44px; padding: 8px 12px; color: var(--ink-muted); list-style: none; }
 .account-menu summary::-webkit-details-marker { display: none; }
@@ -410,7 +412,14 @@ main .danger-quiet { color: var(--danger); }
   .category-bar dd { gap: 8px; }
 }
 
-.target-saved { padding: 16px; border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--surface); }
+.target-card, .target-saved { display: grid; gap: 24px; min-width: 0; }
+.target-saved > .ui-button { justify-self: start; }
+.target-empty { color: var(--ink-muted); }
+.target-value { font-size: 40px; font-weight: 600; }
+.target-card .report-controls { align-items: end; }
+.target-card .report-controls .form-field { flex: 1 1 160px; }
+.target-editor .ui-money-input { font-size: 40px; }
+.target-editor .money-input-control .ui-money-input { padding-left: 80px; }
 .target-saved .ui-list-trailing { max-width: 60%; overflow-x: auto; font-size: 20px; }
 .target-editor { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px; max-width: none; align-items: end; }
 .target-editor > .form-field:has(textarea), .target-editor > [role="alert"] { grid-column: 1 / -1; }
@@ -420,3 +429,27 @@ main .danger-quiet { color: var(--danger); }
   .target-editor { grid-template-columns: minmax(0, 1fr); }
   .target-editor > .target-actions, .target-editor:has(> [role="alert"]) > .target-actions { grid-column: 1; grid-row: auto; }
 }
+
+/* Task 10: compact controls and a bounded detail panel. */
+.icon-button { flex: 0 0 44px; width: 44px; height: 44px; padding: 8px; }
+.history-result-status { color: var(--ink-muted); font-size: 12px; }
+.money-input-control { position: relative; display: block; min-width: 0; }
+.money-input-prefix { position: absolute; left: 16px; top: 50%; transform: translateY(-50%); color: var(--ink-muted); font-size: 28px; pointer-events: none; }
+.transaction-workspace .money-input-control .ui-money-input { padding-left: 80px; }
+.allocation-row .ui-field:has(label > .sr-only) { gap: 0; }
+.detail-scroll, .detail-footer { display: grid; gap: 16px; min-width: 0; }
+.detail-footer { padding-top: 16px; border-top: 1px solid var(--line); }
+.detail-footer > a { justify-self: start; }
+.ui-dialog-heading:has(> button:only-child) { justify-content: flex-end; }
+@media (min-width: 1024px) {
+  .ui-sheet:has(.transaction-detail) { display: flex; flex-direction: column; overflow: hidden; }
+  .ui-sheet .ui-dialog-heading { flex-shrink: 0; }
+  .ui-sheet .transaction-detail { display: flex; flex: 1; flex-direction: column; min-height: 0; width: 100%; }
+  .ui-sheet .detail-scroll { flex: 1; min-height: 0; overflow-y: auto; padding-right: 8px; }
+  .ui-sheet .detail-footer { flex-shrink: 0; }
+}
+
+.ledger-select { min-height: calc(100dvh - 240px); align-content: center; }
+.ledger-select > .ui-card { display: grid; gap: 24px; }
+.auth-wordmark { color: var(--ink-muted); font-size: 12px; }
+@media (min-width: 1024px) { .ledger-select .auth-wordmark { display: none; } }

@@ -64,16 +64,16 @@ export function AllocationEditor({ draft, categories, onChange, onRetry, announc
       <div className="allocation-actions"><Button variant="quiet" disabled={disabled} onClick={() => change({ ...draft, mode: "split" }, true)}>Split</Button>
       {fallback && total.tag === "valid" && total.units > BigInt("0") && <Button variant="quiet" disabled={disabled} onClick={() => assignFallback(true)}>Use Unclassified</Button>}</div>
     </> : <>
-      <div className="allocation-heading"><span>Category</span>{refresh}</div>
+      <div className="allocation-heading">{refresh}</div>
       {draft.rows.map((row, index) => {
         const original = draft.baseline?.allocations.find((item) => item.category_id === row.category_id);
         const category = categories.tag === "ready" && categories.data.find((item) => item.id === row.category_id);
         const parsed = parseDraftMoney(row.amount);
         const retained = category && !category.is_active && original && parsed.tag === "valid" && parsed.units === parseWireMoney(original.amount);
         return <div className="allocation-row" key={row.key}>
-          <CategorySelector id={focusId(row.key)} label={`Category ${index + 1}`} value={row.category_id} amount={row.amount} direction={draft.fields.direction} baseline={draft.baseline?.allocations ?? []} load={categories} excluded={draft.rows.filter((item) => item !== row).map((item) => item.category_id)} disabled={disabled} error={error}
+          <CategorySelector id={focusId(row.key)} label={<span className="sr-only">{`Category ${index + 1}`}</span>} value={row.category_id} amount={row.amount} direction={draft.fields.direction} baseline={draft.baseline?.allocations ?? []} load={categories} excluded={draft.rows.filter((item) => item !== row).map((item) => item.category_id)} disabled={disabled} error={error}
             onChange={(category_id) => change({ ...draft, rows: draft.rows.map((item) => item === row ? { ...item, category_id } : item) })} />
-          <Field label="Amount"><MoneyInput className="split-amount" aria-label={`Allocation amount ${index + 1}`} id={`${id}-${row.key}-amount`} value={row.amount} disabled={disabled} readOnly={!!retained} aria-invalid={error} aria-describedby={`${id}-help`} onChange={(event) => change({ ...draft, rows: draft.rows.map((item) => item === row ? { ...item, amount: event.target.value } : item) })} onBlur={() => { if (parsed.tag === "valid") change({ ...draft, rows: draft.rows.map((item) => item === row ? { ...item, amount: parsed.canonical } : item) }, true); }} /></Field>
+          <Field label={<span className="sr-only">{`Allocation amount ${index + 1}`}</span>}><MoneyInput currency={draft.fields.currency} className="split-amount" aria-label={`Allocation amount ${index + 1}`} id={`${id}-${row.key}-amount`} value={row.amount} disabled={disabled} readOnly={!!retained} aria-invalid={error} aria-describedby={`${id}-help`} onChange={(event) => change({ ...draft, rows: draft.rows.map((item) => item === row ? { ...item, amount: event.target.value } : item) })} onBlur={() => { if (parsed.tag === "valid") change({ ...draft, rows: draft.rows.map((item) => item === row ? { ...item, amount: parsed.canonical } : item) }, true); }} /></Field>
           <Button variant="quiet" disabled={disabled} aria-label={`Remove allocation ${index + 1}`} onClick={() => {
             const rows = draft.rows.filter((item) => item !== row);
             pendingFocus.current = rows[index] ? focusId(rows[index].key) : rows[index - 1] ? focusId(rows[index - 1].key) : `${id}-add`;
@@ -86,7 +86,7 @@ export function AllocationEditor({ draft, categories, onChange, onRetry, announc
         const key = crypto.randomUUID(); pendingFocus.current = focusId(key);
         change({ ...draft, rows: [...draft.rows, { key, category_id: "", amount: "" }] }, true);
       }}>Add split</Button>
-      <Button variant="quiet" disabled={disabled} onClick={(event) => draft.rows.length ? confirmDiscard("single", event.currentTarget) : change({ ...draft, mode: "single" }, true)}>One category — full amount</Button>
+      <Button variant="quiet" disabled={disabled} onClick={(event) => draft.rows.length ? confirmDiscard("single", event.currentTarget) : change({ ...draft, mode: "single" }, true)}>Remove split</Button>
     </>}
     <p className={draft.mode === "split" || error ? "allocation-balance" : "sr-only"} role="status" aria-live="polite" aria-atomic="true">{draft.mode === "split" || error ? <>{balance.tag === "balanced" && <Icon name="check" />}{describeBalance(draft)}</> : announcement}</p>
     {categories.tag === "ready" && !fallback && <p>Unclassified is unavailable; this ledger needs attention.</p>}

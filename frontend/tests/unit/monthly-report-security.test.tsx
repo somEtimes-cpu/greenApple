@@ -231,7 +231,7 @@ test("test_reports_navigation_preserves_financial_draft", async () => {
   fillFinancialDraft();
   const draftBefore = workspace.getSnapshot().draft;
   expect(draftBefore).not.toBeNull();
-  expect(screen.getAllByRole("link", { name: "Reports" }).map((link) => link.getAttribute("href"))).toEqual(["/reports", "/reports"]);
+  expect(screen.getAllByRole("link", { name: "Reports" }).map((link) => link.getAttribute("href"))).toEqual(["/reports"]);
   expect(workspace.getSnapshot().draft).toBe(draftBefore);
   expect(writeRequests()).toEqual([]);
 });
@@ -452,7 +452,7 @@ test.each([{ retry: 0, seconds: 1 }, { retry: 2, seconds: 2 }, { retry: 90, seco
   expect(controller.getSnapshot()).toMatchObject({ draftMonth: "2026-10", appliedMonth: "2026-09", resource: { tag: "ready", data: gold() } });
 });
 
-test("cooldown view keeps focus and guards Apply Refresh and Retry handlers", async () => {
+test("cooldown view keeps focus and guards auto-apply Refresh and Retry handlers", async () => {
   const first = deferred<Response>(); reportQueue.push(first);
   const mounted = await mountReportProvider(true);
   await act(async () => {
@@ -461,9 +461,12 @@ test("cooldown view keeps focus and guards Apply Refresh and Retry handlers", as
   await flush();
   const applied = mounted.report.getSnapshot().appliedMonth;
   const failed = mounted.report.getSnapshot().resource;
-  fireEvent.change(screen.getByLabelText(/month/i), { target: { value: "2026-10" } });
   const count = reportRequests().length;
-  for (const name of ["Apply month", "Refresh report", "Retry"]) {
+  fireEvent.change(screen.getByLabelText(/month/i), { target: { value: "2026-10" } });
+  await flush(); expect(reportRequests()).toHaveLength(count);
+  expect(mounted.report.getSnapshot().appliedMonth).toBe(applied);
+  expect(mounted.report.getSnapshot().resource).toBe(failed);
+  for (const name of ["Refresh", "Retry"]) {
     const button = screen.getByRole("button", { name });
     expect(button.getAttribute("aria-disabled")).toBe("true");
     expect((button as HTMLButtonElement).disabled).toBe(false);

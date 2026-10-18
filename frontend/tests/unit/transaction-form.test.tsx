@@ -2,8 +2,9 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { TransactionWorkspaceProvider } from "../../features/transactions/workspace";
 import { TransactionForm } from "../../features/transactions/transaction-form";
+import { parseDraftMoney } from "../../features/transactions/money";
 import type { AuthState } from "../../lib/auth/session";
-import type { ApiRequest } from "../../lib/api";
+import { ApiFailure, type ApiRequest } from "../../lib/api";
 const control = vi.hoisted(() => ({ state: { tag: "initializing", pending: false } as AuthState, observers: new Set<(state: AuthState) => void>(), request: vi.fn(), push: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: control.push }) }));
 vi.mock("../../app/auth-provider", () => ({ useAuth: () => ({ state: control.state, getSnapshot: () => control.state, observeState: (observer: (state: AuthState) => void) => { control.observers.add(observer); observer(control.state); return () => control.observers.delete(observer); }, request: control.request, signOut: async () => {} }) }));
@@ -21,7 +22,7 @@ test("defaults and controlled exact text produce complete create with one full C
   expect(amount.type === "text" && amount.inputMode === "decimal" && amount.value === "" && (screen.getByLabelText("Currency") as HTMLInputElement).value === "USD").toBe(true);
   expect((screen.getByLabelText("Out") as HTMLInputElement).checked && (screen.getByLabelText("Kind") as HTMLSelectElement).value === "purchase").toBe(true);
   change("Amount", "0.1"); change("Category", id); change("Amount", "0.3");
-  fireEvent.blur(amount); expect(amount.value === "0.3000").toBe(true);
+  fireEvent.blur(amount); expect(amount.value === "0.30").toBe(true);
   fireEvent.submit(screen.getByRole("form", { name: "Manual transaction" }));
   await vi.waitFor(() => expect(mutations().length === 1).toBe(true));
   const json = mutations()[0][0].json; expect(json.amount === "0.3000" && json.allocations[0].amount === "0.3000" && !Object.hasOwn(json, "status") && json.notes === null && json.occurred_at === null).toBe(true);
@@ -79,6 +80,24 @@ test("fresh edit metadata PATCH omits allocation set; equal save sends no reques
   change("Notes", "Changed"); fireEvent.submit(screen.getByRole("form", { name: "Manual transaction" }));
   await vi.waitFor(() => expect(mutations().length === 1).toBe(true)); expect(JSON.stringify(mutations()[0][0].json) === '{"notes":"Changed"}').toBe(true);
 });
+test("stored precision displays trimmed while untouched and metadata-only saves preserve exact money", async () => {
+  const loaded = { ...detail, amount: "54.7500", allocations: [{ category_id: id, amount: "54.7500" }] };
+  control.request.mockImplementation(async (options: ApiRequest<unknown>) => options.path.includes("categories?") ? { categories: [category] } : options.path.includes("payment-methods?") ? { payment_methods: [] } : loaded);
+  await mount(id);
+  fireEvent.click(screen.getByRole("button", { name: "Split" }));
+  const amount = screen.getByLabelText("Amount") as HTMLInputElement;
+  const allocation = screen.getByLabelText("Allocation amount 1") as HTMLInputElement;
+  expect(amount.value).toBe("54.75"); expect(allocation.value).toBe("54.75");
+  expect(parseDraftMoney(amount.value)).toEqual(parseDraftMoney(loaded.amount));
+  fireEvent.focus(amount); fireEvent.blur(amount); fireEvent.focus(allocation); fireEvent.blur(allocation);
+  fireEvent.submit(screen.getByRole("form", { name: "Manual transaction" })); await act(async () => {});
+  expect(mutations()).toHaveLength(0);
+  expect(screen.queryByRole("button", { name: "Load latest saved version" })).toBeNull();
+  change("Notes", "Metadata only"); fireEvent.submit(screen.getByRole("form", { name: "Manual transaction" }));
+  await vi.waitFor(() => expect(mutations()).toHaveLength(1));
+  expect(mutations()[0][0].json).toEqual({ notes: "Metadata only" });
+  expect(loaded.amount).toBe("54.7500"); expect(loaded.allocations[0].amount).toBe("54.7500");
+});
 test("Category refresh failure keeps draft and blocks positive submit until recovery", async () => {
   await mount(); change("Amount", "1"); change("Category", id); change("Notes", "Kept");
   control.request.mockImplementationOnce(async () => { throw new Error("private-sentinel"); });
@@ -99,12 +118,16 @@ test("viewer cannot initialize a mutation form", async () => {
 });
 test("explicit latest load confirms dirty replacement and nullable clear sends null", async () => {
   await mount(id); change("Notes", "Unsaved");
-  fireEvent.click(screen.getByRole("button", { name: "Load latest saved version" }));
+  control.request.mockRejectedValueOnce(new ApiFailure("http", 409, "transaction_state_conflict"));
+  fireEvent.submit(screen.getByRole("form", { name: "Manual transaction" })); await act(async () => {});
+  const load = screen.getByRole("button", { name: "Load latest saved version" });
+  expect(load.closest(".ui-notice")).toBeTruthy();
+  fireEvent.click(load);
   expect(screen.getByRole("dialog") !== null && (screen.getByLabelText("Notes") as HTMLTextAreaElement).value === "Unsaved").toBe(true);
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   expect((screen.getByLabelText("Notes") as HTMLTextAreaElement).value === "Unsaved").toBe(true);
   change("Notes", ""); fireEvent.submit(screen.getByRole("form", { name: "Manual transaction" }));
-  await vi.waitFor(() => expect(mutations().length === 1).toBe(true)); expect(mutations()[0][0].json.notes === null).toBe(true);
+  await vi.waitFor(() => expect(mutations().length === 2).toBe(true)); expect(mutations()[1][0].json.notes === null).toBe(true);
 });
 
 test.each(["notes", "allocations", "ordinary"])("pre-submit metadata PATCH omits unchanged historical content (case %#)", async (legacy) => {

@@ -57,7 +57,7 @@ test("split replacement and zero clearing require deliberate confirmation", asyn
   render(<Harness initial={initial} />); fireEvent.click(screen.getByRole("button", { name: "Clear allocations for zero amount" }));
   expect(screen.getByRole("dialog") !== null).toBe(true); fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   expect(screen.getAllByRole("combobox").length === 2).toBe(true);
-  fireEvent.click(screen.getByRole("button", { name: "One category — full amount" })); fireEvent.click(screen.getByRole("button", { name: "Discard allocations" }));
+  fireEvent.click(screen.getByRole("button", { name: "Remove split" })); fireEvent.click(screen.getByRole("button", { name: "Discard allocations" }));
   await vi.waitFor(() => expect(last.mode === "single" && last.rows.length === 0).toBe(true));
 });
 test("hundred-row limit prevents additions while preserving every row", () => {

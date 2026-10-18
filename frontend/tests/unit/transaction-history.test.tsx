@@ -57,7 +57,7 @@ test("history distinguishes a missing payment reference from an unrecorded metho
   control.request.mockImplementation(async (options: ApiRequest<unknown>) => options.path.includes("categories?") ? { categories: [] } : options.path.includes("payment-methods?") ? { payment_methods: [] } : { transactions: [{ ...row, payment_method_id: id }, { ...row, id: "00000000-0000-4000-8000-000000000002", payment_method_id: null }], next_cursor: null });
   mount();
   await screen.findAllByText("Payment method unavailable");
-  expect(screen.getAllByText("Not recorded").length).toBeGreaterThan(0);
+  expect(screen.queryByText("Not recorded")).toBeNull();
 });
 
 test("invalid dates focus an associated error and preserve the current history without a request", async () => {
@@ -176,6 +176,7 @@ test("days use ledger-local Today/Yesterday and default tags and letter avatars 
 
 test("removing a filter chip reapplies the remaining filters and resets the cursor", async () => {
   mount(); await act(async () => {});
+  expect(document.querySelector(".history-result-status")).toBeNull();
   fireEvent.change(screen.getByLabelText("From date"), { target: { value: "2026-10-01" } });
   fireEvent.change(screen.getByLabelText("Direction"), { target: { value: "outflow" } });
   fireEvent.click(screen.getByRole("button", { name: "Apply filters" })); await act(async () => {});
@@ -184,6 +185,7 @@ test("removing a filter chip reapplies the remaining filters and resets the curs
   expect(Object.fromEntries(new URLSearchParams(paths().at(-1)!.split("?")[1]))).toEqual({ status: "all", limit: "50", date_from: "2026-10-01" });
   expect(screen.queryByRole("button", { name: "Remove Money out filter" })).toBeNull();
   expect(screen.getByRole("button", { name: "Remove From 2026-10-01 filter" })).toBeTruthy();
+  expect(document.querySelector(".history-result-status")?.textContent).toBe("1 matching transaction");
 });
 
 test("a stale filter completion cannot close a reopened mobile sheet", async () => {
@@ -220,6 +222,7 @@ test("desktop detail reuses a Sheet; void and closing restore focus within the c
     fireEvent.click(opener, { button: 0 });
     const panel = await screen.findByRole("dialog", { name: "Transaction detail" });
     await within(panel).findByRole("button", { name: "Void transaction" });
+    expect(within(panel).queryByRole("heading", { name: "Transaction detail" })).toBeNull();
     expect(screen.getByRole("heading", { name: "History" })).toBeTruthy();
     fireEvent.click(within(panel).getByRole("button", { name: "Void transaction" }));
     fireEvent.click(within(screen.getByRole("dialog", { name: "Void this transaction?" })).getByRole("button", { name: "Void transaction" }));

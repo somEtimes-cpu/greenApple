@@ -100,8 +100,7 @@ export function AuthView({ route, children, ledgerName, readOnly, activePath = "
     </>;
   } else content = <p role="status">Connecting securely…</p>;
   if (route === "app" && state.tag === "authenticated" && !workspaceLocked) return <AppShell ledgerName={ledgerName} readOnly={readOnly} activePath={activePath} accountAction={<SignOut action={signOutAction} />} topBarAction={topBarAction}>
-    <div className={!children ? "ledger-select" : undefined}>{!children && <h1>Choose ledger</h1>}
-    <div ref={status} tabIndex={-1} className="outline-none">{content}</div></div>
+    <div className={!children ? "ledger-select" : undefined}>{!children ? <Card><p className="auth-wordmark">Personal Expense Intelligence</p><h1>Choose ledger</h1><div ref={status} tabIndex={-1} className="outline-none">{content}</div></Card> : <div ref={status} tabIndex={-1} className="outline-none">{content}</div>}</div>
   </AppShell>;
   return <main className="auth-content"><Card>
     <h1 className="font-semibold tracking-tight">Personal Expense Intelligence</h1>

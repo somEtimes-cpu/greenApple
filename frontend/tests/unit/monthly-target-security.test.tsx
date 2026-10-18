@@ -106,36 +106,44 @@ afterEach(() => {
 });
 
 test("reference absence, required summary focus, zero, edit and clear confirmation are distinct", async () => {
-  await mount(); expect(screen.getAllByText("No reference set").length).toBeGreaterThan(0);
+  await mount(); expect(screen.getByText("No target for September")).toBeTruthy();
+  expect(screen.queryByRole("form", { name: "Reference editor" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Apply selection" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Set target" }));
   fireEvent.submit(screen.getByRole("form", { name: "Reference editor" })); await flush();
   expect(document.activeElement).toBe(screen.getByRole("alert", { name: "Review reference" })); expect(writes()).toHaveLength(0);
   fireEvent.change(screen.getByLabelText("Amount"), { target: { value: "0" } });
   fireEvent.submit(screen.getByRole("form", { name: "Reference editor" })); await flush();
   expect(screen.getByText("$0.00")).toBeTruthy(); expect(screen.queryByText("No reference set")).toBeNull();
+  expect(screen.queryByRole("form", { name: "Reference editor" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Edit target" }));
   fireEvent.change(screen.getByLabelText("Amount"), { target: { value: "999999999999999.9999" } });
   fireEvent.change(screen.getByLabelText("Notes"), { target: { value: "<script>fictional</script>" } });
   fireEvent.submit(screen.getByRole("form", { name: "Reference editor" })); await flush();
   expect(screen.getByText("$999,999,999,999,999.9999")).toBeTruthy(); expect(document.querySelector("script")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Edit target" }));
   const clear = screen.getByRole("button", { name: "Clear reference" }); clear.focus(); fireEvent.click(clear); await flush();
   const dialog = screen.getByRole("dialog"); expect(within(dialog).getByText(/transactions stay unchanged/)).toBeTruthy();
   expect(document.activeElement).toBe(within(dialog).getByRole("button", { name: "Cancel" }));
   fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" })); expect(document.activeElement).toBe(clear); expect(writes()).toHaveLength(2);
   fireEvent.click(clear); await flush(); fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Clear reference" })); await flush();
-  expect(screen.getAllByText("No reference set").length).toBeGreaterThan(0); expect(writes()).toHaveLength(3);
+  expect(screen.getByText("No target for September")).toBeTruthy(); expect(writes()).toHaveLength(3);
+  expect(target.getSnapshot().draft?.amount).toBe("");
   expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1 }));
 });
 test("dirty selection Keep/Discard preserves the applied pair until explicit consent", async () => {
-  await mount(); fireEvent.change(screen.getByLabelText("Amount"), { target: { value: "4" } });
+  await mount(); fireEvent.click(screen.getByRole("button", { name: "Set target" })); fireEvent.change(screen.getByLabelText("Amount"), { target: { value: "4" } });
   const before = target.getSnapshot().draft;
   fireEvent.change(screen.getByLabelText("Month"), { target: { value: "2026-10" } });
-  fireEvent.submit(screen.getByRole("form", { name: "Target selection" })); await flush();
+  await flush();
   fireEvent.click(screen.getByRole("button", { name: "Keep editing" })); expect(target.getSnapshot().draft).toBe(before);
-  fireEvent.submit(screen.getByRole("form", { name: "Target selection" })); await flush();
+  fireEvent.keyDown(screen.getByLabelText("Month"), { key: "Enter" }); await flush();
   fireEvent.click(screen.getByRole("button", { name: "Discard target draft and change selection" })); await flush();
   expect(target.getSnapshot().applied?.month).toBe("2026-10"); expect(target.getSnapshot().draft?.amount).toBe(""); expect(writes()).toHaveLength(0);
 });
 test("uncertain writes render readback separately and require reviewed identity before a new save", async () => {
   await mount(); outcomes.push(new Error("synthetic transport loss"));
+  fireEvent.click(screen.getByRole("button", { name: "Set target" }));
   fireEvent.change(screen.getByLabelText("Amount"), { target: { value: "1" } });
   fireEvent.submit(screen.getByRole("form", { name: "Reference editor" })); await flush();
   expect(target.getSnapshot().mutation.tag).toBe("uncertain"); expect((screen.getByLabelText("Amount") as HTMLInputElement).disabled).toBe(true);
@@ -156,6 +164,7 @@ test("viewer can read a genuine zero and cannot render or dispatch mutation cont
 });
 test("an absent readback offers no clear action and reviewed editing becomes an explicit create", async () => {
   stored = record; await mount();
+  fireEvent.click(screen.getByRole("button", { name: "Edit target" }));
   outcomes.push(new Error("Synthetic lost acknowledgement"));
   fireEvent.change(screen.getByLabelText("Amount"), { target: { value: "1" } });
   fireEvent.submit(screen.getByRole("form", { name: "Reference editor" })); await flush();
@@ -168,9 +177,10 @@ test("an absent readback offers no clear action and reviewed editing becomes an 
 test("target navigation preserves the actual financial draft and target draft across same-scope routes", async () => {
   navigation.pathname = "/transactions/new"; const root = await mount();
   const financial = financialDraft(); expect(financial).not.toBeNull();
-  expect(screen.getAllByRole("link", { name: "Targets" }).map((link) => link.getAttribute("href"))).toEqual(["/targets", "/targets"]);
+  expect(screen.getAllByRole("link", { name: "Targets" }).map((link) => link.getAttribute("href"))).toEqual(["/targets"]);
   act(() => { navigation.pathname = "/targets"; root.rerender(tree()); }); await flush();
   expect(workspace.getSnapshot().draft).toBe(financial);
+  fireEvent.click(screen.getByRole("button", { name: "Set target" }));
   fireEvent.change(screen.getByLabelText("Notes"), { target: { value: "Synthetic retained target" } }); const draft = target.getSnapshot().draft;
   act(() => { navigation.pathname = "/transactions/new"; root.rerender(tree()); }); await flush();
   expect(target.getSnapshot().resource.tag).toBe("idle"); expect(target.getSnapshot().draft).toBe(draft);

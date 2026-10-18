@@ -51,6 +51,14 @@ test("date-only records omit local time rather than inventing an instant", async
   expect(screen.queryByText("Confirmed")).toBeNull();
   expect(screen.getByText("$1.00", { selector: ".detail-hero .money" })).toBeTruthy();
 });
+test("detail omits unrecorded facts", async () => {
+  control.request.mockImplementation(async (options: ApiRequest<unknown>) => options.path.includes("categories?") ? { categories: [] } : options.path.includes("payment-methods?") ? { payment_methods: [] } : { ...detail, source_name: null, payment_method_id: null, notes: null });
+  render(<TransactionWorkspaceProvider><TransactionDetailView transactionId={id} onBack={() => {}} /></TransactionWorkspaceProvider>);
+  await screen.findByRole("link", { name: "Edit transaction" });
+  expect(screen.queryByText("Not recorded")).toBeNull();
+  for (const label of ["Source", "Payment method", "Notes"]) expect(screen.queryByText(label, { selector: "dt" })).toBeNull();
+  expect(screen.getAllByRole("heading", { name: "Transaction" })).toHaveLength(1);
+});
 
 
 test("exact time is presented in the ledger timezone across a date boundary", async () => {
