@@ -10,17 +10,46 @@ test.afterEach(async ({ page }, info) => {
     try {
       presentation = await page.evaluate(() => {
         const text = document.body.textContent ?? "";
-        return ["Unable to sign in. Check your details.", "Sign-in verification is temporarily unavailable.", "Your account setup needs attention.", "Provider cleanup could not be confirmed.", "Sign-in is temporarily unavailable. Please retry.", "Something went wrong loading your account.", "Sign-in is not configured correctly.", "Sign-in requires available browser storage", "Your session could not be verified.", "Connecting securely…", "Sign in", "Sign out"].findIndex((label) => text.includes(label));
+        return [
+          "Unable to sign in. Check your details.",
+          "Sign-in verification is temporarily unavailable.",
+          "Your account setup needs attention.",
+          "Provider cleanup could not be confirmed.",
+          "Sign-in is temporarily unavailable. Please retry.",
+          "Something went wrong loading your account.",
+          "Sign-in is not configured correctly.",
+          "Sign-in requires available browser storage",
+          "Your session could not be verified.",
+          "Connecting securely…",
+          "Sign in",
+          "Sign out",
+        ].findIndex((label) => text.includes(label));
       });
-    } catch { presentation = -2; }
+    } catch {
+      presentation = -2;
+    }
   }
-  info.errors.splice(0, info.errors.length, ...info.errors.map((error) => {
-    const location = error.stack?.match(/\/tests\/(?:e2e|backend)\/([a-z-]+\.spec\.ts):(\d+):\d+/);
-    const message = (error.message ?? "").replace(/\u001b\[[0-9;]*m/g, "");
-    const scalars = message.match(/Expected:\s*(true|false|[0-9]+)\s+Received:\s*(true|false|[0-9]+)/);
-    const assertion = message.includes("strict mode violation") ? "ambiguous_locator" : scalars ? `scalar_${scalars[1]}_${scalars[2]}` : "failed";
-    return { value: `browser_acceptance_failed${location ? ` at ${location[1]}:${location[2]}` : ""} presentation=${presentation} assertion=${assertion}` };
-  }));
+  info.errors.splice(
+    0,
+    info.errors.length,
+    ...info.errors.map((error) => {
+      const location = error.stack?.match(
+        /\/tests\/(?:e2e|backend)\/([a-z-]+\.spec\.ts):(\d+):\d+/,
+      );
+      const message = (error.message ?? "").replace(/\u001b\[[0-9;]*m/g, "");
+      const scalars = message.match(
+        /Expected:\s*(true|false|[0-9]+)\s+Received:\s*(true|false|[0-9]+)/,
+      );
+      const assertion = message.includes("strict mode violation")
+        ? "ambiguous_locator"
+        : scalars
+          ? `scalar_${scalars[1]}_${scalars[2]}`
+          : "failed";
+      return {
+        value: `browser_acceptance_failed${location ? ` at ${location[1]}:${location[2]}` : ""} presentation=${presentation} assertion=${assertion}`,
+      };
+    }),
+  );
 });
 export { expect };
 
@@ -28,30 +57,64 @@ export const PASSWORD = "synthetic-password-private-sentinel";
 export const PROVIDER = "https://synthetic.supabase.co";
 export const actor = {
   id: "00000000-0000-4000-8000-000000000001",
-  email: "synthetic@example.invalid", displayName: "Synthetic profile",
-  ledgerId: "00000000-0000-4000-8000-000000000002", ledgerName: "Synthetic ledger",
+  email: "synthetic@example.invalid",
+  displayName: "Synthetic profile",
+  ledgerId: "00000000-0000-4000-8000-000000000002",
+  ledgerName: "Synthetic ledger",
 };
-export type Actor = typeof actor & { accessToken?: string; expiresAt?: number; loginEmail?: string };
+export type Actor = typeof actor & {
+  accessToken?: string;
+  expiresAt?: number;
+  loginEmail?: string;
+};
 
 export function session(who: Actor = actor, revision = 1) {
   const expiresAt = who.expiresAt ?? Math.floor(Date.now() / 1000) + 3600;
   // SDK fixture only, not evidence of backend verification. Backend acceptance
   // supplies genuinely signed tokens instead; application code never decodes.
   const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
-  const token = who.accessToken ?? `${encode({ alg: "RS256", typ: "JWT" })}.${encode({ sub: who.id, exp: expiresAt, iat: expiresAt - 3600, aud: "authenticated", role: "authenticated", revision })}.${encode("synthetic-signature")}`;
+  const token =
+    who.accessToken ??
+    `${encode({ alg: "RS256", typ: "JWT" })}.${encode({ sub: who.id, exp: expiresAt, iat: expiresAt - 3600, aud: "authenticated", role: "authenticated", revision })}.${encode("synthetic-signature")}`;
   return {
-    access_token: token, refresh_token: `synthetic-refresh-${who.id}-${revision}`, token_type: "bearer", expires_in: 3600, expires_at: expiresAt,
-    user: { id: who.id, email: who.email, aud: "authenticated", role: "authenticated", app_metadata: {}, user_metadata: { display_name: who.displayName }, created_at: "2026-01-01T00:00:00Z", identities: [] },
+    access_token: token,
+    refresh_token: `synthetic-refresh-${who.id}-${revision}`,
+    token_type: "bearer",
+    expires_in: 3600,
+    expires_at: expiresAt,
+    user: {
+      id: who.id,
+      email: who.email,
+      aud: "authenticated",
+      role: "authenticated",
+      app_metadata: {},
+      user_metadata: { display_name: who.displayName },
+      created_at: "2026-01-01T00:00:00Z",
+      identities: [],
+    },
   };
 }
 
 export function me(who: Actor = actor) {
-  return { user: { id: who.id, email: who.email, display_name: who.displayName }, ledgers: [{ id: who.ledgerId, name: who.ledgerName, role: "owner", base_currency: "USD", timezone: "America/Chicago" }] };
+  return {
+    user: { id: who.id, email: who.email, display_name: who.displayName },
+    ledgers: [
+      {
+        id: who.ledgerId,
+        name: who.ledgerName,
+        role: "owner",
+        base_currency: "USD",
+        timezone: "America/Chicago",
+      },
+    ],
+  };
 }
 
 export function gate() {
   let release!: () => void;
-  const waiting = new Promise<void>((resolve) => { release = resolve; });
+  const waiting = new Promise<void>((resolve) => {
+    release = resolve;
+  });
   return { waiting, open: release };
 }
 
@@ -60,14 +123,23 @@ export async function persistedCredential(page: Page, expected: string[]): Promi
   // session. Only a boolean leaves the browser; no storage snapshot is retained.
   const observer = await page.evaluateHandle((credentials) => {
     let complete!: (saved: boolean) => void;
-    const result = new Promise<boolean>((resolve) => { complete = resolve; });
+    const result = new Promise<boolean>((resolve) => {
+      complete = resolve;
+    });
     function saved(event: StorageEvent) {
       if (credentials.some((credential) => event.newValue?.includes(credential))) {
-        window.removeEventListener("storage", saved); complete(true);
+        window.removeEventListener("storage", saved);
+        complete(true);
       }
     }
     window.addEventListener("storage", saved);
-    return { result, dispose() { window.removeEventListener("storage", saved); complete(false); } };
+    return {
+      result,
+      dispose() {
+        window.removeEventListener("storage", saved);
+        complete(false);
+      },
+    };
   }, expected);
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
@@ -75,10 +147,13 @@ export async function persistedCredential(page: Page, expected: string[]): Promi
     // context-wide fake clock must not time out a still-gated storage event.
     return await Promise.race([
       observer.evaluate((observation) => observation.result),
-      new Promise<boolean>((resolve) => { timer = setTimeout(() => resolve(false), 5000); }),
+      new Promise<boolean>((resolve) => {
+        timer = setTimeout(() => resolve(false), 5000);
+      }),
     ]);
-  } catch { return false; }
-  finally {
+  } catch {
+    return false;
+  } finally {
     clearTimeout(timer);
     await observer.evaluate((observation) => observation.dispose()).catch(() => undefined);
     await observer.dispose();
@@ -86,12 +161,25 @@ export async function persistedCredential(page: Page, expected: string[]): Promi
 }
 
 export async function provider(context: BrowserContext, who: Actor = actor, origin = PROVIDER) {
-  const calls = { login: 0, refresh: 0, logout: 0, unexpected: 0, cookies: 0, passwordCorrect: true };
+  const calls = {
+    login: 0,
+    refresh: 0,
+    logout: 0,
+    unexpected: 0,
+    cookies: 0,
+    passwordCorrect: true,
+  };
   let current = session(who);
   const issuedTokens = new Set([current.access_token]);
   const controls = {
-    calls, issuedTokens, get token() { return current.access_token; },
-    loginStatus: 200, refreshStatus: 200, logoutStatus: 204,
+    calls,
+    issuedTokens,
+    get token() {
+      return current.access_token;
+    },
+    loginStatus: 200,
+    refreshStatus: 200,
+    logoutStatus: 204,
     loginGate: undefined as ReturnType<typeof gate> | undefined,
     refreshGate: undefined as ReturnType<typeof gate> | undefined,
     logoutGate: undefined as ReturnType<typeof gate> | undefined,
@@ -100,52 +188,119 @@ export async function provider(context: BrowserContext, who: Actor = actor, orig
   await context.route(`${origin}/**`, async (route) => {
     const request = route.request();
     const url = new URL(request.url());
-    const headers = { "access-control-allow-origin": "http://127.0.0.1:3103", "access-control-allow-headers": "authorization,apikey,content-type,x-client-info,x-supabase-api-version", "access-control-allow-methods": "POST,GET,OPTIONS" };
-    if (request.method() === "OPTIONS") { await route.fulfill({ status: 204, headers }); return; }
+    const headers = {
+      "access-control-allow-origin": "http://127.0.0.1:3103",
+      "access-control-allow-headers":
+        "authorization,apikey,content-type,x-client-info,x-supabase-api-version",
+      "access-control-allow-methods": "POST,GET,OPTIONS",
+    };
+    if (request.method() === "OPTIONS") {
+      await route.fulfill({ status: 204, headers });
+      return;
+    }
     if (request.headers().cookie) calls.cookies += 1;
     if (url.pathname === "/auth/v1/token") {
       const refresh = url.searchParams.get("grant_type") === "refresh_token";
-      if (refresh) calls.refresh += 1; else calls.login += 1;
+      if (refresh) calls.refresh += 1;
+      else calls.login += 1;
       const revision = calls.refresh + calls.login;
       const currentWho = controls.who;
       if (refresh) await controls.refreshGate?.waiting;
       else {
         const body = request.postDataJSON() as Record<string, unknown>;
-        calls.passwordCorrect &&= body.email === (currentWho.loginEmail ?? currentWho.email) && body.password === PASSWORD;
+        calls.passwordCorrect &&=
+          body.email === (currentWho.loginEmail ?? currentWho.email) && body.password === PASSWORD;
         await controls.loginGate?.waiting;
       }
       const status = refresh ? controls.refreshStatus : controls.loginStatus;
       if (status !== 200) {
-        await route.fulfill({ status, headers, json: { code: status === 400 ? (refresh ? "refresh_token_not_found" : "invalid_credentials") : "provider_outage", message: "provider-private-error-sentinel" } });
+        await route.fulfill({
+          status,
+          headers,
+          json: {
+            code:
+              status === 400
+                ? refresh
+                  ? "refresh_token_not_found"
+                  : "invalid_credentials"
+                : "provider_outage",
+            message: "provider-private-error-sentinel",
+          },
+        });
       } else {
         current = session(currentWho, revision);
         issuedTokens.add(current.access_token);
         await route.fulfill({ status: 200, headers, json: current });
       }
     } else if (url.pathname === "/auth/v1/logout") {
-      calls.logout += 1; await controls.logoutGate?.waiting;
-      await route.fulfill({ status: controls.logoutStatus, headers, ...(controls.logoutStatus === 204 ? {} : { json: { message: "provider-private-error-sentinel" } }) });
-    } else if (url.pathname === "/auth/v1/user") await route.fulfill({ status: 200, headers, json: current.user });
-    else { calls.unexpected += 1; await route.abort(); }
+      calls.logout += 1;
+      await controls.logoutGate?.waiting;
+      await route.fulfill({
+        status: controls.logoutStatus,
+        headers,
+        ...(controls.logoutStatus === 204
+          ? {}
+          : { json: { message: "provider-private-error-sentinel" } }),
+      });
+    } else if (url.pathname === "/auth/v1/user")
+      await route.fulfill({ status: 200, headers, json: current.user });
+    else {
+      calls.unexpected += 1;
+      await route.abort();
+    }
   });
   return controls;
 }
 
-export async function mockMe(context: BrowserContext, auth: Awaited<ReturnType<typeof provider>>, who: Actor = actor) {
-  const controls = { calls: 0, bearerCorrect: true, forbiddenTokens: new Set<string>(), cookies: 0, status: 200, code: "identity_provider_unavailable", gate: undefined as ReturnType<typeof gate> | undefined, gatedCalls: undefined as Set<number> | undefined, gatedPage: undefined as Page | undefined, gateReached: false, who };
+export async function mockMe(
+  context: BrowserContext,
+  auth: Awaited<ReturnType<typeof provider>>,
+  who: Actor = actor,
+) {
+  const controls = {
+    calls: 0,
+    bearerCorrect: true,
+    forbiddenTokens: new Set<string>(),
+    cookies: 0,
+    status: 200,
+    code: "identity_provider_unavailable",
+    gate: undefined as ReturnType<typeof gate> | undefined,
+    gatedCalls: undefined as Set<number> | undefined,
+    gatedPage: undefined as Page | undefined,
+    gateReached: false,
+    who,
+  };
   await context.route("**/api/v1/me", async (route: Route) => {
     controls.calls += 1;
     const bearer = route.request().headers().authorization ?? "";
-    controls.bearerCorrect &&= bearer.startsWith("Bearer ") && auth.issuedTokens.has(bearer.slice(7)) && !controls.forbiddenTokens.has(bearer.slice(7));
+    controls.bearerCorrect &&=
+      bearer.startsWith("Bearer ") &&
+      auth.issuedTokens.has(bearer.slice(7)) &&
+      !controls.forbiddenTokens.has(bearer.slice(7));
     if (route.request().headers().cookie) controls.cookies += 1;
     const currentWho = controls.who;
     const status = controls.status;
-    const gated = controls.gatedPage ? route.request().frame().page() === controls.gatedPage : !controls.gatedCalls || controls.gatedCalls.has(controls.calls);
+    const gated = controls.gatedPage
+      ? route.request().frame().page() === controls.gatedPage
+      : !controls.gatedCalls || controls.gatedCalls.has(controls.calls);
     if (gated && controls.gate) {
       controls.gateReached = true;
       await controls.gate.waiting;
     }
-    await route.fulfill({ status, headers: { "cache-control": "no-store", "retry-after": "1" }, json: status === 200 ? me(currentWho) : { error: { code: controls.code, message: "backend-private-error-sentinel", details: {} } } });
+    await route.fulfill({
+      status,
+      headers: { "cache-control": "no-store", "retry-after": "1" },
+      json:
+        status === 200
+          ? me(currentWho)
+          : {
+              error: {
+                code: controls.code,
+                message: "backend-private-error-sentinel",
+                details: {},
+              },
+            },
+    });
   });
   return controls;
 }
@@ -159,8 +314,14 @@ export async function login(page: Page, who: Actor = actor) {
 
 export function observeErrors(page: Page, privateValues: () => string[] = () => []) {
   const errors = { page: 0, csp: 0, sensitive: false };
-  const sensitive = (text: string) => [PASSWORD, "private-error-sentinel", "synthetic-refresh-", ...privateValues()].some((value) => text.includes(value));
-  page.on("pageerror", (error) => { errors.page += 1; errors.sensitive ||= sensitive(error.message); });
+  const sensitive = (text: string) =>
+    [PASSWORD, "private-error-sentinel", "synthetic-refresh-", ...privateValues()].some((value) =>
+      text.includes(value),
+    );
+  page.on("pageerror", (error) => {
+    errors.page += 1;
+    errors.sensitive ||= sensitive(error.message);
+  });
   page.on("console", (message) => {
     const text = message.text();
     if (/Content Security Policy|Hydration failed|hydration mismatch/i.test(text)) errors.csp += 1;
@@ -180,6 +341,7 @@ export async function assertPrivateValuesAbsent(page: Page, values: string[]) {
 
 export async function signOutFromAccount(page: Page) {
   const signOut = page.getByRole("button", { name: "Sign out", exact: true });
-  if (!await signOut.isVisible()) await page.getByRole("button", { name: "Account", exact: true }).click();
+  if (!(await signOut.isVisible()))
+    await page.getByRole("button", { name: "Account", exact: true }).click();
   await signOut.click();
 }

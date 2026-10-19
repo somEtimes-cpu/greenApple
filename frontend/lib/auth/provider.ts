@@ -16,8 +16,13 @@ export type ProviderObservation = Readonly<{
 }>;
 
 const safeCodes = new Set([
-  "invalid_credentials", "email_not_confirmed", "user_banned", "session_not_found",
-  "session_expired", "refresh_token_not_found", "refresh_token_already_used",
+  "invalid_credentials",
+  "email_not_confirmed",
+  "user_banned",
+  "session_not_found",
+  "session_expired",
+  "refresh_token_not_found",
+  "refresh_token_already_used",
 ]);
 
 // The SDK may log response errors itself. Scrub at its HTTP boundary, not just
@@ -25,22 +30,39 @@ const safeCodes = new Set([
 async function providerFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   let response: Response;
   try {
-    response = await fetch(input, { ...init, credentials: "omit", redirect: "error", referrerPolicy: "no-referrer" });
+    response = await fetch(input, {
+      ...init,
+      credentials: "omit",
+      redirect: "error",
+      referrerPolicy: "no-referrer",
+    });
   } catch {
     throw new Error("provider_transport_unavailable");
   }
   if (response.status === 204 || response.status === 205) return response;
   let body: unknown;
-  try { body = await response.json(); }
-  catch {
+  try {
+    body = await response.json();
+  } catch {
     return Response.json({ message: "provider_response_invalid" }, { status: 502 });
   }
   if (response.ok) return Response.json(body, { status: response.status });
   let code: string | undefined;
-  if (body && typeof body === "object" && "code" in body && typeof body.code === "string" && safeCodes.has(body.code)) code = body.code;
-  return new Response(JSON.stringify({ message: "provider_request_failed", code, error_code: code }), {
-    status: response.status, headers: { "Content-Type": "application/json" },
-  });
+  if (
+    body &&
+    typeof body === "object" &&
+    "code" in body &&
+    typeof body.code === "string" &&
+    safeCodes.has(body.code)
+  )
+    code = body.code;
+  return new Response(
+    JSON.stringify({ message: "provider_request_failed", code, error_code: code }),
+    {
+      status: response.status,
+      headers: { "Content-Type": "application/json" },
+    },
+  );
 }
 
 let client: ReturnType<typeof createClient> | undefined;
@@ -62,32 +84,57 @@ export function createProviderSession() {
   const listeners = new Set<(observation: ProviderObservation) => void>();
 
   function reconcile(session: Session | null) {
-    if (session?.access_token !== held?.access_token || session?.user.id !== held?.user.id) revision += 1;
+    if (session?.access_token !== held?.access_token || session?.user.id !== held?.user.id)
+      revision += 1;
     held = session;
   }
   function usable() {
-    return !!held?.access_token && typeof held.expires_at === "number" && held.expires_at * 1000 > Date.now();
+    return (
+      !!held?.access_token &&
+      typeof held.expires_at === "number" &&
+      held.expires_at * 1000 > Date.now()
+    );
   }
   function credential() {
     if (disposed) throw new ProviderFailure("disposed");
     if (!held) return null;
     if (!usable()) throw new ProviderFailure("unavailable");
-    return Object.freeze({ accessToken: held.access_token, principal: held.user.id, revision, expiresAt: held.expires_at! * 1000 });
+    return Object.freeze({
+      accessToken: held.access_token,
+      principal: held.user.id,
+      revision,
+      expiresAt: held.expires_at! * 1000,
+    });
   }
-  const { data: { subscription } } = sdk.auth.onAuthStateChange((event, session) => {
+  const {
+    data: { subscription },
+  } = sdk.auth.onAuthStateChange((event, session) => {
     if (disposed || (event === "INITIAL_SESSION" && sequence !== 0)) return;
     sequence += 1;
     reconcile(session);
-    const observation = Object.freeze({ event, principal: held?.user.id ?? null, revision, usable: usable() });
+    const observation = Object.freeze({
+      event,
+      principal: held?.user.id ?? null,
+      revision,
+      usable: usable(),
+    });
     for (const listener of listeners) listener(observation);
   });
 
   function failure(error: unknown, login = false): ProviderFailure {
     const code = error && typeof error === "object" && "code" in error ? error.code : undefined;
-    if (login && ["invalid_credentials", "email_not_confirmed", "user_banned"].includes(String(code))) {
+    if (
+      login &&
+      ["invalid_credentials", "email_not_confirmed", "user_banned"].includes(String(code))
+    ) {
       return new ProviderFailure("invalid_credentials");
     }
-    if (error && typeof error === "object" && "name" in error && error.name === "AuthSessionMissingError") {
+    if (
+      error &&
+      typeof error === "object" &&
+      "name" in error &&
+      error.name === "AuthSessionMissingError"
+    ) {
       return new ProviderFailure("session_lost");
     }
     return new ProviderFailure("unavailable");
@@ -96,7 +143,9 @@ export function createProviderSession() {
   return {
     subscribe(listener: (observation: ProviderObservation) => void) {
       listeners.add(listener);
-      return () => { listeners.delete(listener); };
+      return () => {
+        listeners.delete(listener);
+      };
     },
     async readCredential() {
       const before = sequence;
@@ -155,7 +204,11 @@ export function createProviderSession() {
       references -= 1;
       if (references === 0) {
         client = undefined;
-        try { await sdk.auth.dispose(); } catch { /* Cleanup errors contain no useful UI information. */ }
+        try {
+          await sdk.auth.dispose();
+        } catch {
+          /* Cleanup errors contain no useful UI information. */
+        }
       }
     },
   };

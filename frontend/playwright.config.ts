@@ -14,7 +14,9 @@ export default defineConfig({
   reporter: [["./tests/safe-reporter.ts"]],
   use: {
     baseURL: "http://127.0.0.1:3103",
-    trace: "off", video: "off", screenshot: "off",
+    trace: "off",
+    video: "off",
+    screenshot: "off",
   },
   projects: [
     { name: "desktop-chromium", use: { ...devices["Desktop Chrome"] } },
@@ -26,6 +28,7 @@ export default defineConfig({
     url: "http://127.0.0.1:3103",
     reuseExistingServer: false,
     timeout: 60_000,
-    stdout: "ignore", stderr: "ignore",
+    stdout: "ignore",
+    stderr: "ignore",
   },
 });

@@ -6,43 +6,111 @@ import { AppShell } from "../../components/app-shell";
 import { bundle, deferred, evidenceEnvironment, flush } from "./evidence-support";
 import { ApiFailure } from "../../lib/api";
 
-const control = vi.hoisted(() => ({ env: null as unknown as ReturnType<typeof evidenceEnvironment>, pathname: "/evidence" }));
+const control = vi.hoisted(() => ({
+  env: null as unknown as ReturnType<typeof evidenceEnvironment>,
+  pathname: "/evidence",
+}));
 vi.mock("next/navigation", () => ({ usePathname: () => control.pathname }));
 vi.mock("../../app/auth-provider", () => ({ useAuth: () => control.env.auth }));
-vi.mock("../../features/transactions/workspace", () => ({ useWorkspaceScope: () => control.env.scope }));
+vi.mock("../../features/transactions/workspace", () => ({
+  useWorkspaceScope: () => control.env.scope,
+}));
 beforeEach(() => {
-  control.pathname = "/evidence"; control.env = evidenceEnvironment();
-  Object.defineProperty(HTMLDialogElement.prototype, "showModal", { configurable: true, value: function (this: HTMLDialogElement) { this.open = true; } });
-  Object.defineProperty(HTMLDialogElement.prototype, "close", { configurable: true, value: function (this: HTMLDialogElement) { this.open = false; } });
+  control.pathname = "/evidence";
+  control.env = evidenceEnvironment();
+  Object.defineProperty(HTMLDialogElement.prototype, "showModal", {
+    configurable: true,
+    value: function (this: HTMLDialogElement) {
+      this.open = true;
+    },
+  });
+  Object.defineProperty(HTMLDialogElement.prototype, "close", {
+    configurable: true,
+    value: function (this: HTMLDialogElement) {
+      this.open = false;
+    },
+  });
   let next = 0;
-  vi.stubGlobal("URL", class extends URL { static createObjectURL = vi.fn(() => `blob:synthetic-${++next}`); static revokeObjectURL = vi.fn(); });
+  vi.stubGlobal(
+    "URL",
+    class extends URL {
+      static createObjectURL = vi.fn(() => `blob:synthetic-${++next}`);
+      static revokeObjectURL = vi.fn();
+    },
+  );
 });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
-async function mount() { const root = render(<EvidenceProvider><EvidenceView /></EvidenceProvider>); await act(flush); return root; }
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+async function mount() {
+  const root = render(
+    <EvidenceProvider>
+      <EvidenceView />
+    </EvidenceProvider>,
+  );
+  await act(flush);
+  return root;
+}
 
-test.each(["failed", "review_required"])("%s offers the existing processing action and resumes polling", async (initialStatus) => {
-  vi.useFakeTimers();
-  try {
-    let status = initialStatus;
-    const original = control.env.request.getMockImplementation()!;
-    control.env.request.mockImplementation(async (options) => {
-      if (options.path.endsWith("/process")) { status = "queued"; return options.schema.parse({ id: bundle.id, status }); }
-      if (options.path.includes("after_file_order")) return options.schema.parse({ ...bundle, status, files: [{ ...bundle.files[0], state: status === "failed" ? "failed" : status === "queued" ? "not_processed" : "processed" }] });
-      return original(options);
-    });
-    await mount(); fireEvent.click(screen.getByRole("button", { name: "Open Synthetic evidence" })); await act(flush);
-    const retry = screen.getByRole("button", { name: "Retry processing" });
-    expect(retry.className).toContain("ui-button-quiet");
-    expect(screen.getByRole("link", { name: "Add transaction manually" }).getAttribute("href")).toBe("/transactions/new");
-    fireEvent.click(retry); await act(flush);
-    expect(control.env.request.mock.calls.filter(([options]) => options.path.endsWith("/process"))).toHaveLength(1);
-    expect(screen.getByText("Processing…")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Retry processing" })).toBeNull();
-    status = "uploaded";
-    await act(async () => { await vi.advanceTimersByTimeAsync(2000); await flush(); });
-    expect(screen.queryByText("Processing…")).toBeNull();
-  } finally { cleanup(); vi.useRealTimers(); }
-});
+test.each(["failed", "review_required"])(
+  "%s offers the existing processing action and resumes polling",
+  async (initialStatus) => {
+    vi.useFakeTimers();
+    try {
+      let status = initialStatus;
+      const original = control.env.request.getMockImplementation()!;
+      control.env.request.mockImplementation(async (options) => {
+        if (options.path.endsWith("/process")) {
+          status = "queued";
+          return options.schema.parse({ id: bundle.id, status });
+        }
+        if (options.path.includes("after_file_order"))
+          return options.schema.parse({
+            ...bundle,
+            status,
+            files: [
+              {
+                ...bundle.files[0],
+                state:
+                  status === "failed"
+                    ? "failed"
+                    : status === "queued"
+                      ? "not_processed"
+                      : "processed",
+              },
+            ],
+          });
+        return original(options);
+      });
+      await mount();
+      fireEvent.click(screen.getByRole("button", { name: "Open Synthetic evidence" }));
+      await act(flush);
+      const retry = screen.getByRole("button", { name: "Retry processing" });
+      expect(retry.className).toContain("ui-button-quiet");
+      expect(
+        screen.getByRole("link", { name: "Add transaction manually" }).getAttribute("href"),
+      ).toBe("/transactions/new");
+      fireEvent.click(retry);
+      await act(flush);
+      expect(
+        control.env.request.mock.calls.filter(([options]) => options.path.endsWith("/process")),
+      ).toHaveLength(1);
+      expect(screen.getByText("Processing…")).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Retry processing" })).toBeNull();
+      status = "uploaded";
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2000);
+        await flush();
+      });
+      expect(screen.queryByText("Processing…")).toBeNull();
+    } finally {
+      cleanup();
+      vi.useRealTimers();
+    }
+  },
+);
 
 test.each([
   ["owner", "failed", "processed", true],
@@ -58,62 +126,135 @@ test.each([
 ])("processing recovery actions: %s/%s/%s", async (role, status, fileState, visible) => {
   control.env = evidenceEnvironment(role as "owner" | "viewer");
   const original = control.env.request.getMockImplementation()!;
-  control.env.request.mockImplementation(async (options) => options.path.includes("after_file_order") ? options.schema.parse({ ...bundle, status, files: [{ ...bundle.files[0], state: fileState }] }) : original(options));
-  await mount(); fireEvent.click(screen.getByRole("button", { name: "Open Synthetic evidence" })); await act(flush);
+  control.env.request.mockImplementation(async (options) =>
+    options.path.includes("after_file_order")
+      ? options.schema.parse({
+          ...bundle,
+          status,
+          files: [{ ...bundle.files[0], state: fileState }],
+        })
+      : original(options),
+  );
+  await mount();
+  fireEvent.click(screen.getByRole("button", { name: "Open Synthetic evidence" }));
+  await act(flush);
   expect(Boolean(screen.queryByRole("button", { name: "Retry processing" }))).toBe(visible);
   expect(Boolean(screen.queryByRole("link", { name: "Add transaction manually" }))).toBe(visible);
 });
 
 test("retry pending disables duplicate submission and safely displays a failed response", async () => {
-  await mount(); fireEvent.click(screen.getByRole("button", { name: "Open Synthetic evidence" })); await act(flush);
-  const delayed = deferred<never>(); control.env.request.mockImplementationOnce(() => delayed.promise);
+  await mount();
+  fireEvent.click(screen.getByRole("button", { name: "Open Synthetic evidence" }));
+  await act(flush);
+  const delayed = deferred<never>();
+  control.env.request.mockImplementationOnce(() => delayed.promise);
   const retry = screen.getByRole("button", { name: "Retry processing" }) as HTMLButtonElement;
-  fireEvent.click(retry); fireEvent.click(retry); await act(flush);
-  expect(retry.disabled).toBe(true); expect(retry.getAttribute("aria-busy")).toBe("true");
+  fireEvent.click(retry);
+  fireEvent.click(retry);
+  await act(flush);
+  expect(retry.disabled).toBe(true);
+  expect(retry.getAttribute("aria-busy")).toBe("true");
   expect((screen.getByLabelText("Add evidence") as HTMLInputElement).disabled).toBe(true);
-  await act(async () => { delayed.reject(Object.assign(new ApiFailure("unavailable", 503), { message: "private queue sentinel" })); await flush(); });
+  await act(async () => {
+    delayed.reject(
+      Object.assign(new ApiFailure("unavailable", 503), { message: "private queue sentinel" }),
+    );
+    await flush();
+  });
   expect(retry.disabled).toBe(false);
   expect(screen.getByRole("alert").textContent).toContain("Processing could not be started.");
   expect(document.body.textContent).not.toContain("private queue sentinel");
-  expect(control.env.request.mock.calls.filter(([options]) => options.path.endsWith("/process"))).toHaveLength(1);
-});
-
-test.each([["queued", "not_processed"], ["queued", "processed"], ["extracting", "processed"], ["interpreting", "processed"]])("a stuck %s polling deadline with %s files offers retry and restarts polling", async (status, state) => {
-  vi.useFakeTimers();
-  try {
-    const original = control.env.request.getMockImplementation()!;
-    control.env.request.mockImplementation(async (options) => options.path.endsWith("/process") ? options.schema.parse({ id: bundle.id, status }) : options.path.includes("after_file_order") ? options.schema.parse({ ...bundle, status, files: [{ ...bundle.files[0], state }] }) : original(options));
-    await mount(); fireEvent.click(screen.getByRole("button", { name: "Open Synthetic evidence" })); await act(flush);
-    expect(screen.queryByRole("button", { name: "Retry processing" })).toBeNull();
-    await act(async () => { await vi.advanceTimersByTimeAsync(120_000); await flush(); });
-    fireEvent.click(screen.getByRole("button", { name: "Retry processing" })); await act(flush);
-    const count = control.env.request.mock.calls.length;
-    await act(async () => { await vi.advanceTimersByTimeAsync(2000); await flush(); });
-    expect(control.env.request.mock.calls.length).toBeGreaterThan(count);
-    expect(screen.queryByRole("button", { name: "Retry processing" })).toBeNull();
-  } finally { cleanup(); vi.useRealTimers(); }
+  expect(
+    control.env.request.mock.calls.filter(([options]) => options.path.endsWith("/process")),
+  ).toHaveLength(1);
 });
 
 test.each([
-  ["extracting", "uploaded"], ["interpreting", "review_required"],
-  ["interpreting", "failed"], ["interpreting", "uploaded"],
+  ["queued", "not_processed"],
+  ["queued", "processed"],
+  ["extracting", "processed"],
+  ["interpreting", "processed"],
+])(
+  "a stuck %s polling deadline with %s files offers retry and restarts polling",
+  async (status, state) => {
+    vi.useFakeTimers();
+    try {
+      const original = control.env.request.getMockImplementation()!;
+      control.env.request.mockImplementation(async (options) =>
+        options.path.endsWith("/process")
+          ? options.schema.parse({ id: bundle.id, status })
+          : options.path.includes("after_file_order")
+            ? options.schema.parse({ ...bundle, status, files: [{ ...bundle.files[0], state }] })
+            : original(options),
+      );
+      await mount();
+      fireEvent.click(screen.getByRole("button", { name: "Open Synthetic evidence" }));
+      await act(flush);
+      expect(screen.queryByRole("button", { name: "Retry processing" })).toBeNull();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(120_000);
+        await flush();
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Retry processing" }));
+      await act(flush);
+      const count = control.env.request.mock.calls.length;
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2000);
+        await flush();
+      });
+      expect(control.env.request.mock.calls.length).toBeGreaterThan(count);
+      expect(screen.queryByRole("button", { name: "Retry processing" })).toBeNull();
+    } finally {
+      cleanup();
+      vi.useRealTimers();
+    }
+  },
+);
+
+test.each([
+  ["extracting", "uploaded"],
+  ["interpreting", "review_required"],
+  ["interpreting", "failed"],
+  ["interpreting", "uploaded"],
 ])("%s keeps polling processed images and stops at %s", async (initialStatus, terminalStatus) => {
   vi.useFakeTimers();
   try {
     let status = initialStatus;
     const original = control.env.request.getMockImplementation()!;
-    control.env.request.mockImplementation(async (options) => options.path.includes("after_file_order") ? options.schema.parse({ ...bundle, status, files: [{ ...bundle.files[0], state: "processed" }] }) : original(options));
-    await mount(); fireEvent.click(screen.getByRole("button", { name: "Open Synthetic evidence" })); await act(flush);
+    control.env.request.mockImplementation(async (options) =>
+      options.path.includes("after_file_order")
+        ? options.schema.parse({
+            ...bundle,
+            status,
+            files: [{ ...bundle.files[0], state: "processed" }],
+          })
+        : original(options),
+    );
+    await mount();
+    fireEvent.click(screen.getByRole("button", { name: "Open Synthetic evidence" }));
+    await act(flush);
     expect(screen.queryByRole("button", { name: /^Move file/ })).toBeNull();
     const before = control.env.request.mock.calls.length;
-    await act(async () => { await vi.advanceTimersByTimeAsync(2000); await flush(); });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+      await flush();
+    });
     expect(control.env.request.mock.calls.length).toBeGreaterThan(before);
     status = terminalStatus;
-    await act(async () => { await vi.advanceTimersByTimeAsync(2000); await flush(); });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+      await flush();
+    });
     const completed = control.env.request.mock.calls.length;
-    await act(async () => { await vi.advanceTimersByTimeAsync(4000); await flush(); });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(4000);
+      await flush();
+    });
     expect(control.env.request.mock.calls.length).toBe(completed);
-  } finally { cleanup(); vi.useRealTimers(); }
+  } finally {
+    cleanup();
+    vi.useRealTimers();
+  }
 });
 
 test("bundle grid shows count/date, ordered files, PDF/unprocessed fallbacks and a keyboard dialog restoring focus", async () => {
@@ -122,180 +263,406 @@ test("bundle grid shows count/date, ordered files, PDF/unprocessed fallbacks and
   expect(screen.getByText(/4 files/)).toBeTruthy();
   expect(document.querySelector("time")?.dateTime).toBe(bundle.created_at);
   const input = screen.getByLabelText("Add evidence") as HTMLInputElement;
-  expect(input.multiple).toBe(true); expect(input.getAttribute("capture")).toBe("environment"); expect(input.accept).toContain("application/pdf");
-  fireEvent.click(screen.getByRole("button", { name: "Open Synthetic evidence" })); await act(flush);
+  expect(input.multiple).toBe(true);
+  expect(input.getAttribute("capture")).toBe("environment");
+  expect(input.accept).toContain("application/pdf");
+  fireEvent.click(screen.getByRole("button", { name: "Open Synthetic evidence" }));
+  await act(flush);
   const files = screen.getByRole("list", { name: "Evidence files" });
-  expect(within(files).getAllByRole("button", { name: /^Open file/ }).map((button) => button.getAttribute("aria-label"))).toEqual(["Open file 1", "Open file 2", "Open file 3", "Open file 4"]);
-  expect(within(files).getByText("PDF document")).toBeTruthy(); expect(within(files).getByText("Processing…")).toBeTruthy();
-  const trigger = within(files).getByRole("button", { name: "Open file 1" }); trigger.focus(); fireEvent.click(trigger); await act(flush);
+  expect(
+    within(files)
+      .getAllByRole("button", { name: /^Open file/ })
+      .map((button) => button.getAttribute("aria-label")),
+  ).toEqual(["Open file 1", "Open file 2", "Open file 3", "Open file 4"]);
+  expect(within(files).getByText("PDF document")).toBeTruthy();
+  expect(within(files).getByText("Processing…")).toBeTruthy();
+  const trigger = within(files).getByRole("button", { name: "Open file 1" });
+  trigger.focus();
+  fireEvent.click(trigger);
+  await act(flush);
   const dialog = screen.getByRole("dialog", { name: "Evidence image" });
-  const close = within(dialog).getByRole("button", { name: "Close dialog" }); expect(document.activeElement).toBe(close);
-  const previous = within(dialog).getByRole("button", { name: "Previous image" }) as HTMLButtonElement;
-  expect(previous.getAttribute("aria-disabled")).toBe("true"); expect(previous.disabled).toBe(false);
+  const close = within(dialog).getByRole("button", { name: "Close dialog" });
+  expect(document.activeElement).toBe(close);
+  const previous = within(dialog).getByRole("button", {
+    name: "Previous image",
+  }) as HTMLButtonElement;
+  expect(previous.getAttribute("aria-disabled")).toBe("true");
+  expect(previous.disabled).toBe(false);
   expect(within(dialog).getByRole("img").getAttribute("src")?.startsWith("blob:")).toBe(true);
-  fireEvent.keyDown(close, { key: "ArrowRight" }); await act(flush); expect(within(dialog).getByText("File 2 of 4")).toBeTruthy();
-  fireEvent.click(within(dialog).getByRole("button", { name: "Previous image" })); await act(flush); expect(within(dialog).getByText("File 1 of 4")).toBeTruthy();
-  fireEvent.click(within(dialog).getByRole("button", { name: "Next image" })); await act(flush);
-  fireEvent.keyDown(close, { key: "ArrowLeft" }); await act(flush); expect(within(dialog).getByText("File 1 of 4")).toBeTruthy();
-  fireEvent(dialog, new Event("cancel", { cancelable: true, bubbles: true })); await act(flush);
-  expect(screen.queryByRole("dialog")).toBeNull(); expect(document.activeElement).toBe(trigger); expect(URL.revokeObjectURL).toHaveBeenCalled();
+  fireEvent.keyDown(close, { key: "ArrowRight" });
+  await act(flush);
+  expect(within(dialog).getByText("File 2 of 4")).toBeTruthy();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Previous image" }));
+  await act(flush);
+  expect(within(dialog).getByText("File 1 of 4")).toBeTruthy();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Next image" }));
+  await act(flush);
+  fireEvent.keyDown(close, { key: "ArrowLeft" });
+  await act(flush);
+  expect(within(dialog).getByText("File 1 of 4")).toBeTruthy();
+  fireEvent(dialog, new Event("cancel", { cancelable: true, bubbles: true }));
+  await act(flush);
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(document.activeElement).toBe(trigger);
+  expect(URL.revokeObjectURL).toHaveBeenCalled();
 });
 
 test("moves disable ends and pending actions, preserve focus at a new end, announce position and retain order on failure", async () => {
-  await mount(); fireEvent.click(screen.getByRole("button", { name: "Open Synthetic evidence" })); await act(flush);
+  await mount();
+  fireEvent.click(screen.getByRole("button", { name: "Open Synthetic evidence" }));
+  await act(flush);
   const earlier = screen.getByRole("button", { name: "Move file 1 earlier" });
   expect(earlier.getAttribute("aria-disabled")).toBe("true");
-  expect(screen.getByRole("button", { name: "Move file 4 later" }).getAttribute("aria-disabled")).toBe("true");
-  const move = screen.getByRole("button", { name: "Move file 2 earlier" }); move.focus();
-  const delayed = deferred<unknown>(); control.env.request.mockImplementationOnce(() => delayed.promise);
-  fireEvent.click(move); await act(flush);
-  for (const button of screen.getAllByRole("button", { name: /^Move file/ })) expect(button.getAttribute("aria-disabled")).toBe("true");
-  const reordered = { ...bundle, files: [bundle.files[1], bundle.files[0], ...bundle.files.slice(2)].map((file, file_order) => ({ ...file, file_order })) };
-  await act(async () => { delayed.resolve(reordered); await flush(); });
+  expect(
+    screen.getByRole("button", { name: "Move file 4 later" }).getAttribute("aria-disabled"),
+  ).toBe("true");
+  const move = screen.getByRole("button", { name: "Move file 2 earlier" });
+  move.focus();
+  const delayed = deferred<unknown>();
+  control.env.request.mockImplementationOnce(() => delayed.promise);
+  fireEvent.click(move);
+  await act(flush);
+  for (const button of screen.getAllByRole("button", { name: /^Move file/ }))
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+  const reordered = {
+    ...bundle,
+    files: [bundle.files[1], bundle.files[0], ...bundle.files.slice(2)].map((file, file_order) => ({
+      ...file,
+      file_order,
+    })),
+  };
+  await act(async () => {
+    delayed.resolve(reordered);
+    await flush();
+  });
   expect(screen.getByRole("button", { name: "Move file 1 earlier" })).toBe(move);
-  expect(document.activeElement).toBe(move); expect(move.getAttribute("aria-disabled")).toBe("true");
+  expect(document.activeElement).toBe(move);
+  expect(move.getAttribute("aria-disabled")).toBe("true");
   expect(screen.getByText("Moved to position 1 of 4").getAttribute("aria-live")).toBe("polite");
   const count = control.env.request.mock.calls.length;
-  fireEvent.click(move); await act(flush); expect(control.env.request).toHaveBeenCalledTimes(count);
+  fireEvent.click(move);
+  await act(flush);
+  expect(control.env.request).toHaveBeenCalledTimes(count);
   control.env.request.mockRejectedValueOnce(new Error("private sentinel"));
-  fireEvent.click(screen.getByRole("button", { name: "Move file 1 later" })); await act(flush);
+  fireEvent.click(screen.getByRole("button", { name: "Move file 1 later" }));
+  await act(flush);
   expect(screen.getByRole("alert").textContent).toContain("could not be saved");
   expect(screen.getByRole("button", { name: "Move file 1 earlier" })).toBe(move);
   expect(document.body.textContent).not.toContain("private sentinel");
 });
 
-test.each(["viewer", "extracting", "interpreting", "review_required", "ready", "saved", "failed"])("reorder controls are hidden for %s", async (reason) => {
-  if (reason === "viewer") control.env = evidenceEnvironment("viewer");
-  const original = control.env.request.getMockImplementation()!;
-  control.env.request.mockImplementation(async (options) => {
-    if (options.path.includes("after_file_order")) return options.schema.parse({ ...bundle, status: reason === "viewer" ? "uploaded" : reason });
-    return original(options);
-  });
-  await mount(); fireEvent.click(screen.getByRole("button", { name: "Open Synthetic evidence" })); await act(flush);
-  expect(screen.getByRole("list", { name: "Evidence files" })).toBeTruthy();
-  expect(screen.queryByRole("button", { name: /^Move file/ })).toBeNull();
-});
+test.each(["viewer", "extracting", "interpreting", "review_required", "ready", "saved", "failed"])(
+  "reorder controls are hidden for %s",
+  async (reason) => {
+    if (reason === "viewer") control.env = evidenceEnvironment("viewer");
+    const original = control.env.request.getMockImplementation()!;
+    control.env.request.mockImplementation(async (options) => {
+      if (options.path.includes("after_file_order"))
+        return options.schema.parse({
+          ...bundle,
+          status: reason === "viewer" ? "uploaded" : reason,
+        });
+      return original(options);
+    });
+    await mount();
+    fireEvent.click(screen.getByRole("button", { name: "Open Synthetic evidence" }));
+    await act(flush);
+    expect(screen.getByRole("list", { name: "Evidence files" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Move file/ })).toBeNull();
+  },
+);
 
 test("failed thumbnail bytes and decoded image failures show the same private fallback", async () => {
-  control.env.request.mockImplementationOnce(async (options) => options.schema.parse({ items: [{ id: bundle.id, title: null, created_at: bundle.created_at, file_count: 1, first_file: bundle.files[0] }], next_cursor: null }));
-  control.env.request.mockRejectedValueOnce(Object.assign(new ApiFailure("unavailable", 503, "evidence_unavailable"), { message: "private failure" }));
-  await mount(); expect(screen.getByText("Preview unavailable")).toBeTruthy(); expect(document.body.textContent).not.toContain("private failure");
-  fireEvent.click(screen.getByRole("button", { name: "Refresh evidence" })); await act(flush);
-  fireEvent.error(document.querySelector(".evidence-image img")!); expect(screen.getByText("Preview unavailable")).toBeTruthy();
+  control.env.request.mockImplementationOnce(async (options) =>
+    options.schema.parse({
+      items: [
+        {
+          id: bundle.id,
+          title: null,
+          created_at: bundle.created_at,
+          file_count: 1,
+          first_file: bundle.files[0],
+        },
+      ],
+      next_cursor: null,
+    }),
+  );
+  control.env.request.mockRejectedValueOnce(
+    Object.assign(new ApiFailure("unavailable", 503, "evidence_unavailable"), {
+      message: "private failure",
+    }),
+  );
+  await mount();
+  expect(screen.getByText("Preview unavailable")).toBeTruthy();
+  expect(document.body.textContent).not.toContain("private failure");
+  fireEvent.click(screen.getByRole("button", { name: "Refresh evidence" }));
+  await act(flush);
+  fireEvent.error(document.querySelector(".evidence-image img")!);
+  expect(screen.getByText("Preview unavailable")).toBeTruthy();
 });
 
 test("upload has pending, known rejection and unknown-outcome states without exposing file names", async () => {
-  await mount(); const file = new File(["synthetic"], "private-receipt-name.png", { type: "image/png" });
+  await mount();
+  const file = new File(["synthetic"], "private-receipt-name.png", { type: "image/png" });
   const input = screen.getByLabelText("Add evidence") as HTMLInputElement;
-  const delayed = deferred<never>(); control.env.request.mockImplementationOnce(() => delayed.promise);
-  fireEvent.change(input, { target: { files: [file] } }); await act(flush);
-  expect(screen.getByRole("progressbar", { name: "Uploading evidence" })).toBeTruthy(); expect(input.disabled).toBe(true);
-  expect(document.body.textContent).not.toContain(file.name); expect(input.value).toBe("");
-  await act(async () => { delayed.reject(new ApiFailure("unavailable")); await flush(); });
-  expect(screen.getByText(/Upload outcome is unknown/)).toBeTruthy(); expect(input.disabled).toBe(false);
+  const delayed = deferred<never>();
+  control.env.request.mockImplementationOnce(() => delayed.promise);
+  fireEvent.change(input, { target: { files: [file] } });
+  await act(flush);
+  expect(screen.getByRole("progressbar", { name: "Uploading evidence" })).toBeTruthy();
+  expect(input.disabled).toBe(true);
+  expect(document.body.textContent).not.toContain(file.name);
+  expect(input.value).toBe("");
+  await act(async () => {
+    delayed.reject(new ApiFailure("unavailable"));
+    await flush();
+  });
+  expect(screen.getByText(/Upload outcome is unknown/)).toBeTruthy();
+  expect(input.disabled).toBe(false);
   control.env.request.mockRejectedValueOnce(new ApiFailure("http", 422, "invalid_evidence_file"));
-  fireEvent.change(input, { target: { files: [file] } }); await act(flush);
+  fireEvent.change(input, { target: { files: [file] } });
+  await act(flush);
   expect(screen.getByRole("alert").textContent).toContain("could not be read");
 });
 
 test("read-only has four destinations and no upload; writable navigation has five balanced slots", async () => {
-  control.env = evidenceEnvironment("viewer"); const root = await mount(); expect(screen.queryByLabelText("Add evidence")).toBeNull(); root.unmount();
-  const shell = (readOnly: boolean) => <AppShell readOnly={readOnly} activePath="/evidence" accountAction={null}><h1>Evidence</h1></AppShell>;
+  control.env = evidenceEnvironment("viewer");
+  const root = await mount();
+  expect(screen.queryByLabelText("Add evidence")).toBeNull();
+  root.unmount();
+  const shell = (readOnly: boolean) => (
+    <AppShell readOnly={readOnly} activePath="/evidence" accountAction={null}>
+      <h1>Evidence</h1>
+    </AppShell>
+  );
   const mounted = render(shell(false));
-  expect(Array.from(document.querySelectorAll(".tab-bar > a")).map((link) => link.textContent)).toEqual(["History", "Reports", "", "Evidence", "Targets"]);
-  expect(screen.getAllByRole("link", { name: "Evidence" }).every((link) => link.getAttribute("aria-current") === "page")).toBe(true);
-  mounted.rerender(shell(true)); expect(document.querySelectorAll(".tab-bar > a")).toHaveLength(4); expect(screen.queryByRole("link", { name: "New transaction" })).toBeNull();
+  expect(
+    Array.from(document.querySelectorAll(".tab-bar > a")).map((link) => link.textContent),
+  ).toEqual(["History", "Reports", "", "Evidence", "Targets"]);
+  expect(
+    screen
+      .getAllByRole("link", { name: "Evidence" })
+      .every((link) => link.getAttribute("aria-current") === "page"),
+  ).toBe(true);
+  mounted.rerender(shell(true));
+  expect(document.querySelectorAll(".tab-bar > a")).toHaveLength(4);
+  expect(screen.queryByRole("link", { name: "New transaction" })).toBeNull();
 });
 
 test("scope loss removes a visible image and modal and revokes its URLs before a stale download completes", async () => {
-  await mount(); fireEvent.click(screen.getByRole("button", { name: "Open Synthetic evidence" })); await act(flush);
-  const delayed = deferred<Blob>(); control.env.request.mockImplementationOnce(() => delayed.promise as never);
-  fireEvent.click(screen.getByRole("button", { name: "Open file 1" })); await act(flush);
+  await mount();
+  fireEvent.click(screen.getByRole("button", { name: "Open Synthetic evidence" }));
+  await act(flush);
+  const delayed = deferred<Blob>();
+  control.env.request.mockImplementationOnce(() => delayed.promise as never);
+  fireEvent.click(screen.getByRole("button", { name: "Open file 1" }));
+  await act(flush);
   act(() => control.env.change({ tag: "closed" }));
-  expect(screen.queryByRole("dialog")).toBeNull(); expect(document.querySelector("img")).toBeNull(); expect(URL.revokeObjectURL).toHaveBeenCalled();
-  await act(async () => { delayed.resolve(new Blob(["private"])); await flush(); });
-  expect(document.querySelector("img")).toBeNull(); expect(screen.queryByText("Synthetic evidence")).toBeNull();
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(document.querySelector("img")).toBeNull();
+  expect(URL.revokeObjectURL).toHaveBeenCalled();
+  await act(async () => {
+    delayed.resolve(new Blob(["private"]));
+    await flush();
+  });
+  expect(document.querySelector("img")).toBeNull();
+  expect(screen.queryByText("Synthetic evidence")).toBeNull();
 });
 
 test("scrolling through multiple pages releases offscreen thumbnails and reloads them on return", async () => {
   const observers = new Map<Element, IntersectionObserverCallback>();
-  vi.stubGlobal("IntersectionObserver", class {
-    constructor(private readonly callback: IntersectionObserverCallback) {}
-    observe(element: Element) { observers.set(element, this.callback); }
-    disconnect() { for (const [element, callback] of observers) if (callback === this.callback) observers.delete(element); }
-  });
-  const first = { id: bundle.id, title: "First bundle", created_at: bundle.created_at, file_count: 1, first_file: bundle.files[0] };
-  control.env.request.mockImplementationOnce(async (options) => options.schema.parse({ items: [first], next_cursor: first.id }));
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      constructor(private readonly callback: IntersectionObserverCallback) {}
+      observe(element: Element) {
+        observers.set(element, this.callback);
+      }
+      disconnect() {
+        for (const [element, callback] of observers)
+          if (callback === this.callback) observers.delete(element);
+      }
+    },
+  );
+  const first = {
+    id: bundle.id,
+    title: "First bundle",
+    created_at: bundle.created_at,
+    file_count: 1,
+    first_file: bundle.files[0],
+  };
+  control.env.request.mockImplementationOnce(async (options) =>
+    options.schema.parse({ items: [first], next_cursor: first.id }),
+  );
   await mount();
   const visible = async (element: Element, isIntersecting: boolean) => {
-    await act(async () => { observers.get(element)!([{ target: element, isIntersecting } as IntersectionObserverEntry], {} as IntersectionObserver); await flush(); });
+    await act(async () => {
+      observers.get(element)!(
+        [{ target: element, isIntersecting } as IntersectionObserverEntry],
+        {} as IntersectionObserver,
+      );
+      await flush();
+    });
   };
-  const firstImage = document.querySelector(".evidence-image")!; const firstObserver = observers.get(firstImage)!; await visible(firstImage, true);
+  const firstImage = document.querySelector(".evidence-image")!;
+  const firstObserver = observers.get(firstImage)!;
+  await visible(firstImage, true);
   expect(URL.createObjectURL).toHaveBeenCalledOnce();
-  await visible(firstImage, false); expect(URL.revokeObjectURL).toHaveBeenCalledOnce(); expect(document.querySelector("img")).toBeNull();
-  control.env.request.mockImplementationOnce(async (options) => options.schema.parse({ items: [{ ...first, id: "00000000-0000-4000-8000-000000000099", title: "Second bundle", first_file: bundle.files[1] }], next_cursor: null }));
-  fireEvent.click(screen.getByRole("button", { name: "Load more evidence" })); await act(flush);
-  const secondImage = screen.getByRole("button", { name: "Open Second bundle" }).querySelector(".evidence-image")!;
-  await visible(secondImage, true); expect(URL.createObjectURL).toHaveBeenCalledTimes(2); expect(document.querySelectorAll("img")).toHaveLength(1);
-  await visible(secondImage, false); await visible(firstImage, true);
-  expect(URL.revokeObjectURL).toHaveBeenCalledTimes(2); expect(URL.createObjectURL).toHaveBeenCalledTimes(3); expect(document.querySelectorAll("img")).toHaveLength(1);
-  fireEvent.click(screen.getByRole("button", { name: "Open First bundle" })); await act(flush);
+  await visible(firstImage, false);
+  expect(URL.revokeObjectURL).toHaveBeenCalledOnce();
+  expect(document.querySelector("img")).toBeNull();
+  control.env.request.mockImplementationOnce(async (options) =>
+    options.schema.parse({
+      items: [
+        {
+          ...first,
+          id: "00000000-0000-4000-8000-000000000099",
+          title: "Second bundle",
+          first_file: bundle.files[1],
+        },
+      ],
+      next_cursor: null,
+    }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Load more evidence" }));
+  await act(flush);
+  const secondImage = screen
+    .getByRole("button", { name: "Open Second bundle" })
+    .querySelector(".evidence-image")!;
+  await visible(secondImage, true);
+  expect(URL.createObjectURL).toHaveBeenCalledTimes(2);
+  expect(document.querySelectorAll("img")).toHaveLength(1);
+  await visible(secondImage, false);
+  await visible(firstImage, true);
+  expect(URL.revokeObjectURL).toHaveBeenCalledTimes(2);
+  expect(URL.createObjectURL).toHaveBeenCalledTimes(3);
+  expect(document.querySelectorAll("img")).toHaveLength(1);
+  fireEvent.click(screen.getByRole("button", { name: "Open First bundle" }));
+  await act(flush);
   const calls = control.env.request.mock.calls.length;
-  await act(async () => { firstObserver([{ target: firstImage, isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver); await flush(); });
+  await act(async () => {
+    firstObserver(
+      [{ target: firstImage, isIntersecting: true } as IntersectionObserverEntry],
+      {} as IntersectionObserver,
+    );
+    await flush();
+  });
   expect(control.env.request).toHaveBeenCalledTimes(calls);
 });
 
 test("full-size viewer can load subsequent bounded file pages", async () => {
   const original = control.env.request.getMockImplementation()!;
   control.env.request.mockImplementation(async (options) => {
-    if (options.path.includes("after_file_order=-1")) return options.schema.parse({ ...bundle, files: [bundle.files[0]], next_file_order: 0 });
-    if (options.path.includes("after_file_order=0")) return options.schema.parse({ ...bundle, files: [bundle.files[1]], next_file_order: null });
+    if (options.path.includes("after_file_order=-1"))
+      return options.schema.parse({ ...bundle, files: [bundle.files[0]], next_file_order: 0 });
+    if (options.path.includes("after_file_order=0"))
+      return options.schema.parse({ ...bundle, files: [bundle.files[1]], next_file_order: null });
     return original(options);
   });
-  await mount(); fireEvent.click(screen.getByRole("button", { name: "Open Synthetic evidence" })); await act(flush);
-  fireEvent.click(screen.getByRole("button", { name: "Open file 1" })); await act(flush);
+  await mount();
+  fireEvent.click(screen.getByRole("button", { name: "Open Synthetic evidence" }));
+  await act(flush);
+  fireEvent.click(screen.getByRole("button", { name: "Open file 1" }));
+  await act(flush);
   const viewer = screen.getByRole("dialog", { name: "Evidence image" });
-  fireEvent.click(within(viewer).getByRole("button", { name: "Load more files" })); await act(flush);
-  expect(screen.getByRole("dialog", { name: "Evidence image" }).textContent).toContain("File 1 of 2");
-  expect(within(screen.getByRole("dialog", { name: "Evidence image" })).queryByRole("button", { name: "Load more files" })).toBeNull();
+  fireEvent.click(within(viewer).getByRole("button", { name: "Load more files" }));
+  await act(flush);
+  expect(screen.getByRole("dialog", { name: "Evidence image" }).textContent).toContain(
+    "File 1 of 2",
+  );
+  expect(
+    within(screen.getByRole("dialog", { name: "Evidence image" })).queryByRole("button", {
+      name: "Load more files",
+    }),
+  ).toBeNull();
 });
 
+test.each(["processed", "failed"])(
+  "pending bundle polls after 2s, preserves viewer and stops when %s",
+  async (result) => {
+    vi.useFakeTimers();
+    try {
+      await mount();
+      fireEvent.click(screen.getByRole("button", { name: "Open Synthetic evidence" }));
+      await act(flush);
+      expect(screen.getByText("Processing…")).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "Open file 1" }));
+      await act(flush);
+      const count = control.env.request.mock.calls.length;
+      const original = control.env.request.getMockImplementation()!;
+      control.env.request.mockImplementation(async (options) =>
+        options.path.includes("after_file_order")
+          ? options.schema.parse({
+              ...bundle,
+              files: bundle.files.map((file) =>
+                file.state === "not_processed" ? { ...file, state: result } : file,
+              ),
+            })
+          : original(options),
+      );
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1999);
+      });
+      expect(control.env.request).toHaveBeenCalledTimes(count);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1);
+        await flush();
+      });
+      expect(screen.queryByText("Processing…")).toBeNull();
+      expect(screen.getByRole("dialog").textContent).toContain("File 1 of 4");
+      const stopped = control.env.request.mock.calls.length;
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10_000);
+      });
+      expect(control.env.request).toHaveBeenCalledTimes(stopped);
+    } finally {
+      cleanup();
+      vi.useRealTimers();
+    }
+  },
+);
 
-test.each(["processed", "failed"])("pending bundle polls after 2s, preserves viewer and stops when %s", async (result) => {
-  vi.useFakeTimers();
-  try {
-    await mount(); fireEvent.click(screen.getByRole("button", { name: "Open Synthetic evidence" })); await act(flush);
-    expect(screen.getByText("Processing…")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Open file 1" })); await act(flush);
-    const count = control.env.request.mock.calls.length;
-    const original = control.env.request.getMockImplementation()!;
-    control.env.request.mockImplementation(async (options) => options.path.includes("after_file_order") ? options.schema.parse({ ...bundle, files: bundle.files.map((file) => file.state === "not_processed" ? { ...file, state: result } : file) }) : original(options));
-    await act(async () => { await vi.advanceTimersByTimeAsync(1999); });
-    expect(control.env.request).toHaveBeenCalledTimes(count);
-    await act(async () => { await vi.advanceTimersByTimeAsync(1); await flush(); });
-    expect(screen.queryByText("Processing…")).toBeNull();
-    expect(screen.getByRole("dialog").textContent).toContain("File 1 of 4");
-    const stopped = control.env.request.mock.calls.length;
-    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
-    expect(control.env.request).toHaveBeenCalledTimes(stopped);
-  } finally { cleanup(); vi.useRealTimers(); }
-});
-
-test.each(["close", "unmount", "scope", "route", "deadline"])("pending polling cancels requests/timers on %s", async (reason) => {
-  vi.useFakeTimers();
-  try {
-    const root = await mount(); fireEvent.click(screen.getByRole("button", { name: "Open Synthetic evidence" })); await act(flush);
-    const delayed = deferred<never>(); control.env.request.mockImplementationOnce(() => delayed.promise);
-    await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
-    const signal = control.env.request.mock.calls.at(-1)![0].signal;
-    if (reason === "close") fireEvent.click(screen.getByRole("button", { name: "Back to evidence" }));
-    if (reason === "unmount") root.unmount();
-    if (reason === "scope") act(() => control.env.change({ tag: "closed" }));
-    if (reason === "route") { control.pathname = "/transactions"; root.rerender(<EvidenceProvider><EvidenceView /></EvidenceProvider>); }
-    if (reason === "deadline") await act(async () => { await vi.advanceTimersByTimeAsync(118_000); });
-    expect(signal?.aborted).toBe(true);
-    const count = control.env.request.mock.calls.length;
-    await act(async () => { delayed.reject(new ApiFailure("cancelled")); await flush(); await vi.advanceTimersByTimeAsync(120_000); });
-    expect(control.env.request).toHaveBeenCalledTimes(count);
-  } finally { cleanup(); vi.useRealTimers(); }
-});
+test.each(["close", "unmount", "scope", "route", "deadline"])(
+  "pending polling cancels requests/timers on %s",
+  async (reason) => {
+    vi.useFakeTimers();
+    try {
+      const root = await mount();
+      fireEvent.click(screen.getByRole("button", { name: "Open Synthetic evidence" }));
+      await act(flush);
+      const delayed = deferred<never>();
+      control.env.request.mockImplementationOnce(() => delayed.promise);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2000);
+      });
+      const signal = control.env.request.mock.calls.at(-1)![0].signal;
+      if (reason === "close")
+        fireEvent.click(screen.getByRole("button", { name: "Back to evidence" }));
+      if (reason === "unmount") root.unmount();
+      if (reason === "scope") act(() => control.env.change({ tag: "closed" }));
+      if (reason === "route") {
+        control.pathname = "/transactions";
+        root.rerender(
+          <EvidenceProvider>
+            <EvidenceView />
+          </EvidenceProvider>,
+        );
+      }
+      if (reason === "deadline")
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(118_000);
+        });
+      expect(signal?.aborted).toBe(true);
+      const count = control.env.request.mock.calls.length;
+      await act(async () => {
+        delayed.reject(new ApiFailure("cancelled"));
+        await flush();
+        await vi.advanceTimersByTimeAsync(120_000);
+      });
+      expect(control.env.request).toHaveBeenCalledTimes(count);
+    } finally {
+      cleanup();
+      vi.useRealTimers();
+    }
+  },
+);

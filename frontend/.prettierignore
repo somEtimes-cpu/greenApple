@@ -1,0 +1,8 @@
+.next/
+node_modules/
+playwright-report/
+test-results/
+coverage/
+next-env.d.ts
+*.tsbuildinfo
+tests/e2e/zz-baseline-capture.spec.ts

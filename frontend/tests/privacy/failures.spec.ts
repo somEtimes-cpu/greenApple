@@ -7,7 +7,9 @@ test("synchronous failure stays private", async ({ page }) => {
 
 test("route callback failure stays private", async ({ page }) => {
   await page.setContent(`<input type="password" value="${PASSWORD}">`);
-  await page.route("https://privacy.example.invalid/**", () => { throw new Error(PASSWORD); });
+  await page.route("https://privacy.example.invalid/**", () => {
+    throw new Error(PASSWORD);
+  });
   await page.goto("https://privacy.example.invalid/").catch(() => undefined);
   expect(false).toBe(true);
 });

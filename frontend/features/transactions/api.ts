@@ -1,62 +1,162 @@
 import { ApiFailure, type ApiRequest } from "../../lib/api";
-import { CategoryListSchema, CursorSchema, PaymentMethodListSchema, TransactionDetailSchema, TransactionListSchema, UUIDSchema } from "./contracts";
+import {
+  CategoryListSchema,
+  CursorSchema,
+  PaymentMethodListSchema,
+  TransactionDetailSchema,
+  TransactionListSchema,
+  UUIDSchema,
+} from "./contracts";
 import { HistoryFiltersSchema, type HistoryFilters } from "./history-filters";
 
 export type ResourceRequest = <T>(options: ApiRequest<T>) => Promise<T>;
 function ledgerPath(ledgerId: string, transactionId?: string) {
-  if (!UUIDSchema.safeParse(ledgerId).success || (transactionId !== undefined && !UUIDSchema.safeParse(transactionId).success)) throw new ApiFailure("contract");
+  if (
+    !UUIDSchema.safeParse(ledgerId).success ||
+    (transactionId !== undefined && !UUIDSchema.safeParse(transactionId).success)
+  )
+    throw new ApiFailure("contract");
   return `/api/v1/ledgers/${ledgerId}${transactionId === undefined ? "" : `/transactions/${transactionId}`}`;
 }
-export async function listTransactions(request: ResourceRequest, ledgerId: string, signal?: AbortSignal, cursor?: string, filters: HistoryFilters = {}) {
-  if (cursor !== undefined && !CursorSchema.safeParse(cursor).success) throw new ApiFailure("contract");
+export async function listTransactions(
+  request: ResourceRequest,
+  ledgerId: string,
+  signal?: AbortSignal,
+  cursor?: string,
+  filters: HistoryFilters = {},
+) {
+  if (cursor !== undefined && !CursorSchema.safeParse(cursor).success)
+    throw new ApiFailure("contract");
   const parsed = HistoryFiltersSchema.safeParse(filters);
   if (!parsed.success) throw new ApiFailure("contract");
   const query = new URLSearchParams({ status: "all", limit: "50" });
-  for (const [key, value] of Object.entries(parsed.data)) if (value !== undefined) query.set(key, value);
+  for (const [key, value] of Object.entries(parsed.data))
+    if (value !== undefined) query.set(key, value);
   if (cursor !== undefined) query.set("cursor", cursor);
   const path = `${ledgerPath(ledgerId)}/transactions?${query}`;
   return request({ path, method: "GET", schema: TransactionListSchema, signal, cache: "no-store" });
 }
-export async function getTransaction(request: ResourceRequest, ledgerId: string, transactionId: string, signal?: AbortSignal) {
-  return request({ path: ledgerPath(ledgerId, transactionId), method: "GET", schema: TransactionDetailSchema, signal, cache: "no-store" });
+export async function getTransaction(
+  request: ResourceRequest,
+  ledgerId: string,
+  transactionId: string,
+  signal?: AbortSignal,
+) {
+  return request({
+    path: ledgerPath(ledgerId, transactionId),
+    method: "GET",
+    schema: TransactionDetailSchema,
+    signal,
+    cache: "no-store",
+  });
 }
-export async function createTransaction(request: ResourceRequest, ledgerId: string, json: Record<string, unknown>, signal?: AbortSignal) {
-  return request({ path: `${ledgerPath(ledgerId)}/transactions`, method: "POST", json, schema: TransactionDetailSchema, signal, cache: "no-store" });
+export async function createTransaction(
+  request: ResourceRequest,
+  ledgerId: string,
+  json: Record<string, unknown>,
+  signal?: AbortSignal,
+) {
+  return request({
+    path: `${ledgerPath(ledgerId)}/transactions`,
+    method: "POST",
+    json,
+    schema: TransactionDetailSchema,
+    signal,
+    cache: "no-store",
+  });
 }
-export async function patchTransaction(request: ResourceRequest, ledgerId: string, transactionId: string, json: Record<string, unknown>, signal?: AbortSignal) {
-  return request({ path: ledgerPath(ledgerId, transactionId), method: "PATCH", json, schema: TransactionDetailSchema, signal, cache: "no-store" });
+export async function patchTransaction(
+  request: ResourceRequest,
+  ledgerId: string,
+  transactionId: string,
+  json: Record<string, unknown>,
+  signal?: AbortSignal,
+) {
+  return request({
+    path: ledgerPath(ledgerId, transactionId),
+    method: "PATCH",
+    json,
+    schema: TransactionDetailSchema,
+    signal,
+    cache: "no-store",
+  });
 }
-export async function voidTransaction(request: ResourceRequest, ledgerId: string, transactionId: string, signal?: AbortSignal) {
-  return request({ path: `${ledgerPath(ledgerId, transactionId)}/void`, method: "POST", schema: TransactionDetailSchema, signal, cache: "no-store" });
+export async function voidTransaction(
+  request: ResourceRequest,
+  ledgerId: string,
+  transactionId: string,
+  signal?: AbortSignal,
+) {
+  return request({
+    path: `${ledgerPath(ledgerId, transactionId)}/void`,
+    method: "POST",
+    schema: TransactionDetailSchema,
+    signal,
+    cache: "no-store",
+  });
 }
-export async function listCategories(request: ResourceRequest, ledgerId: string, signal?: AbortSignal) {
-  return request({ path: `${ledgerPath(ledgerId)}/categories?status=all`, method: "GET", schema: CategoryListSchema, signal, cache: "no-store" });
+export async function listCategories(
+  request: ResourceRequest,
+  ledgerId: string,
+  signal?: AbortSignal,
+) {
+  return request({
+    path: `${ledgerPath(ledgerId)}/categories?status=all`,
+    method: "GET",
+    schema: CategoryListSchema,
+    signal,
+    cache: "no-store",
+  });
 }
-export async function listPaymentMethods(request: ResourceRequest, ledgerId: string, signal?: AbortSignal) {
-  return request({ path: `${ledgerPath(ledgerId)}/payment-methods?status=all`, method: "GET", schema: PaymentMethodListSchema, signal, cache: "no-store" });
+export async function listPaymentMethods(
+  request: ResourceRequest,
+  ledgerId: string,
+  signal?: AbortSignal,
+) {
+  return request({
+    path: `${ledgerPath(ledgerId)}/payment-methods?status=all`,
+    method: "GET",
+    schema: PaymentMethodListSchema,
+    signal,
+    cache: "no-store",
+  });
 }
 
 const rejectionCopy: Record<number, Record<string, string>> = {
   400: { invalid_request: "The request could not be processed. Review this transaction." },
-  401: { authentication_required: "Session verification is required. Signing out clears this tab's draft.", invalid_token: "Session verification is required. Signing out clears this tab's draft." },
+  401: {
+    authentication_required:
+      "Session verification is required. Signing out clears this tab's draft.",
+    invalid_token: "Session verification is required. Signing out clears this tab's draft.",
+  },
   403: { insufficient_ledger_role: "You do not have permission to save changes in this ledger." },
   404: { not_found: "This transaction or a selected reference is unavailable, or access changed." },
   409: {
     transaction_voided: "This transaction is voided. Load its current read-only detail.",
-    transaction_state_conflict: "Stored allocations or transaction state need review. Load the latest saved version.",
-    allocation_state_conflict: "Selected classifications cannot be used. Refresh Categories and review the allocations.",
+    transaction_state_conflict:
+      "Stored allocations or transaction state need review. Load the latest saved version.",
+    allocation_state_conflict:
+      "Selected classifications cannot be used. Refresh Categories and review the allocations.",
   },
-  413: { request_body_too_large: "The transaction is too large to save. Review its notes and allocations." },
+  413: {
+    request_body_too_large:
+      "The transaction is too large to save. Review its notes and allocations.",
+  },
   415: { unsupported_media_type: "The request format could not be processed." },
   422: {
     validation_error: "Review the fields, references and latest saved version before saving again.",
     allocation_total_mismatch: "Allocations must equal the transaction amount exactly.",
     allocation_category_ineligible: "Review the allocations after refreshing Categories.",
-    payment_method_ineligible: "The selected payment method cannot be used. Choose an active method or no method.",
+    payment_method_ineligible:
+      "The selected payment method cannot be used. Choose an active method or no method.",
   },
 };
 export function isDefiniteRejection(error: unknown): boolean {
-  return error instanceof ApiFailure && error.kind === "http" && !!rejectionCopy[error.status ?? 0]?.[error.code ?? ""];
+  return (
+    error instanceof ApiFailure &&
+    error.kind === "http" &&
+    !!rejectionCopy[error.status ?? 0]?.[error.code ?? ""]
+  );
 }
 export function transactionError(error: unknown): string {
   if (error instanceof ApiFailure) {

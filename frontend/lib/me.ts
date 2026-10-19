@@ -9,12 +9,19 @@ export const MeResponseSchema = z.strictObject({
     email: z.string().max(320).nullable(),
     display_name: z.string().max(255).nullable(),
   }),
-  ledgers: z.array(z.strictObject({
-    id: z.uuid(),
-    name: z.string().min(1).max(120),
-    role: z.enum(["owner", "editor", "viewer"]),
-    base_currency: z.string().regex(/^[A-Z]{3}$/),
-    timezone: z.string().min(1).max(64),
-  })).min(1).refine((ledgers) => new Set(ledgers.map(({ id }) => id.toLowerCase())).size === ledgers.length),
+  ledgers: z
+    .array(
+      z.strictObject({
+        id: z.uuid(),
+        name: z.string().min(1).max(120),
+        role: z.enum(["owner", "editor", "viewer"]),
+        base_currency: z.string().regex(/^[A-Z]{3}$/),
+        timezone: z.string().min(1).max(64),
+      }),
+    )
+    .min(1)
+    .refine(
+      (ledgers) => new Set(ledgers.map(({ id }) => id.toLowerCase())).size === ledgers.length,
+    ),
 });
 export type MeResponse = z.infer<typeof MeResponseSchema>;

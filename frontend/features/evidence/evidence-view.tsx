@@ -10,10 +10,23 @@ import { EmptyState } from "../../components/ui/empty-state";
 import { Field, Input } from "../../components/ui/field";
 import { InlineNotice } from "../../components/ui/inline-notice";
 import { imageKey } from "./controller";
-import { isReorderable, needsProcessingRecovery, type EvidenceFile, type EvidenceVariant } from "./contracts";
+import {
+  isReorderable,
+  needsProcessingRecovery,
+  type EvidenceFile,
+  type EvidenceVariant,
+} from "./contracts";
 import { useEvidence } from "./provider";
 
-export function EvidenceImage({ file, variant = "thumbnail", eager = false }: { file: EvidenceFile; variant?: EvidenceVariant; eager?: boolean }) {
+export function EvidenceImage({
+  file,
+  variant = "thumbnail",
+  eager = false,
+}: {
+  file: EvidenceFile;
+  variant?: EvidenceVariant;
+  eager?: boolean;
+}) {
   const { state, loadImage, releaseImage } = useEvidence();
   const ref = useRef<HTMLDivElement>(null);
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
@@ -21,7 +34,10 @@ export function EvidenceImage({ file, variant = "thumbnail", eager = false }: { 
   useEffect(() => {
     if (file.state !== "processed") return;
     const release = () => releaseImage(file.id, variant);
-    if (eager || typeof IntersectionObserver === "undefined") { void loadImage(file, variant); return release; }
+    if (eager || typeof IntersectionObserver === "undefined") {
+      void loadImage(file, variant);
+      return release;
+    }
     let observing = true;
     const observer = new IntersectionObserver((entries) => {
       if (!observing) return;
@@ -29,116 +45,360 @@ export function EvidenceImage({ file, variant = "thumbnail", eager = false }: { 
       else release();
     });
     if (ref.current) observer.observe(ref.current);
-    return () => { observing = false; observer.disconnect(); release(); };
+    return () => {
+      observing = false;
+      observer.disconnect();
+      release();
+    };
   }, [file, variant, eager, loadImage, releaseImage]);
-  return <div ref={ref} className={`evidence-image evidence-image-${variant}`}>
-    {file.state === "document" ? <span>PDF document</span> : file.state === "not_processed" ? <span role="status">Processing…</span> : file.state !== "processed" || image?.tag === "failed" || (image?.tag === "ready" && image.url === failedUrl) ? <span>Preview unavailable</span> :
-      image?.tag === "ready" ? <img src={image.url} alt={variant === "archival" ? `Evidence file ${file.file_order + 1}` : ""} loading={eager ? "eager" : "lazy"} onError={() => setFailedUrl(image.url)} /> : <span role="status">Loading preview…</span>}
-  </div>;
+  return (
+    <div ref={ref} className={`evidence-image evidence-image-${variant}`}>
+      {file.state === "document" ? (
+        <span>PDF document</span>
+      ) : file.state === "not_processed" ? (
+        <span role="status">Processing…</span>
+      ) : file.state !== "processed" ||
+        image?.tag === "failed" ||
+        (image?.tag === "ready" && image.url === failedUrl) ? (
+        <span>Preview unavailable</span>
+      ) : image?.tag === "ready" ? (
+        <img
+          src={image.url}
+          alt={variant === "archival" ? `Evidence file ${file.file_order + 1}` : ""}
+          loading={eager ? "eager" : "lazy"}
+          onError={() => setFailedUrl(image.url)}
+        />
+      ) : (
+        <span role="status">Loading preview…</span>
+      )}
+    </div>
+  );
 }
 function DateLabel({ value }: { value: string }) {
   const { state } = useEvidence();
-  return <time dateTime={value}>{new Intl.DateTimeFormat(undefined, { timeZone: state.timezone, dateStyle: "medium" }).format(new Date(value))}</time>;
+  return (
+    <time dateTime={value}>
+      {new Intl.DateTimeFormat(undefined, { timeZone: state.timezone, dateStyle: "medium" }).format(
+        new Date(value),
+      )}
+    </time>
+  );
 }
 function UploadCard() {
   const { state, upload } = useEvidence();
   const pending = state.upload.tag === "pending";
   if (state.readOnly) return null;
-  return <Card className="evidence-upload">
-    <Field label="Add evidence" hint="JPEG, PNG, WEBP or PDF · Up to 20 files">
-      <Input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" multiple capture="environment" disabled={pending || state.reorder.pending || state.processing.pending} onChange={(event) => {
-        const files = Array.from(event.currentTarget.files ?? []); event.currentTarget.value = "";
-        if (files.length) void upload(files);
-      }} />
-    </Field>
-    {pending && <div className="evidence-progress" role="status"><progress aria-label="Uploading evidence" /><span>Uploading evidence…</span></div>}
-    {state.upload.error && <InlineNotice tone={state.upload.tag === "uncertain" ? "warn" : "error"}>{state.upload.error}</InlineNotice>}
-    {state.upload.tag === "succeeded" && <InlineNotice>Evidence uploaded.</InlineNotice>}
-  </Card>;
+  return (
+    <Card className="evidence-upload">
+      <Field label="Add evidence" hint="JPEG, PNG, WEBP or PDF · Up to 20 files">
+        <Input
+          type="file"
+          accept="image/jpeg,image/png,image/webp,application/pdf"
+          multiple
+          capture="environment"
+          disabled={pending || state.reorder.pending || state.processing.pending}
+          onChange={(event) => {
+            const files = Array.from(event.currentTarget.files ?? []);
+            event.currentTarget.value = "";
+            if (files.length) void upload(files);
+          }}
+        />
+      </Field>
+      {pending && (
+        <div className="evidence-progress" role="status">
+          <progress aria-label="Uploading evidence" />
+          <span>Uploading evidence…</span>
+        </div>
+      )}
+      {state.upload.error && (
+        <InlineNotice tone={state.upload.tag === "uncertain" ? "warn" : "error"}>
+          {state.upload.error}
+        </InlineNotice>
+      )}
+      {state.upload.tag === "succeeded" && <InlineNotice>Evidence uploaded.</InlineNotice>}
+    </Card>
+  );
 }
-function ReorderControls({ file, index, count }: { file: EvidenceFile; index: number; count: number }) {
+function ReorderControls({
+  file,
+  index,
+  count,
+}: {
+  file: EvidenceFile;
+  index: number;
+  count: number;
+}) {
   const { state, moveFile } = useEvidence();
   const restore = useRef<HTMLButtonElement | null>(null);
   const pending = state.reorder.pending;
   useLayoutEffect(() => {
     const button = restore.current;
     if (pending || !button) return;
-    if (button.isConnected && (document.activeElement === button || document.activeElement === document.body)) button.focus();
+    if (
+      button.isConnected &&
+      (document.activeElement === button || document.activeElement === document.body)
+    )
+      button.focus();
     restore.current = null;
   }, [pending]);
-  const blocked = pending || state.processing.pending || state.more || state.upload.tag === "pending" || (state.bundle.tag === "ready" && state.bundle.data.next_file_order !== null);
-  return <div className="evidence-reorder-controls">{([-1, 1] as const).map((direction) => {
-    const disabled = blocked || (direction === -1 ? index === 0 : index === count - 1);
-    return <Button key={direction} variant="quiet" aria-label={`Move file ${index + 1} ${direction === -1 ? "earlier" : "later"}`} aria-disabled={disabled} onClick={(event) => {
-      if (disabled) return;
-      if (document.activeElement === event.currentTarget) restore.current = event.currentTarget;
-      void moveFile(file.id, direction);
-    }}>Move {direction === -1 ? "earlier" : "later"}</Button>;
-  })}</div>;
+  const blocked =
+    pending ||
+    state.processing.pending ||
+    state.more ||
+    state.upload.tag === "pending" ||
+    (state.bundle.tag === "ready" && state.bundle.data.next_file_order !== null);
+  return (
+    <div className="evidence-reorder-controls">
+      {([-1, 1] as const).map((direction) => {
+        const disabled = blocked || (direction === -1 ? index === 0 : index === count - 1);
+        return (
+          <Button
+            key={direction}
+            variant="quiet"
+            aria-label={`Move file ${index + 1} ${direction === -1 ? "earlier" : "later"}`}
+            aria-disabled={disabled}
+            onClick={(event) => {
+              if (disabled) return;
+              if (document.activeElement === event.currentTarget)
+                restore.current = event.currentTarget;
+              void moveFile(file.id, direction);
+            }}
+          >
+            Move {direction === -1 ? "earlier" : "later"}
+          </Button>
+        );
+      })}
+    </div>
+  );
 }
 export function ImageViewer() {
   const { state, select, openBundle } = useEvidence();
   if (state.bundle.tag !== "ready" || state.selected === null) return null;
   const { files } = state.bundle.data;
   const index = state.selected;
-  return <Dialog open title="Evidence image" onClose={() => select(null)} onKeyDown={(event) => {
-      if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
-        event.preventDefault(); const next = index + (event.key === "ArrowLeft" ? -1 : 1);
-        if (next >= 0 && next < files.length) select(next);
-      }
-    }}>
-    <div className="evidence-viewer">
-      <EvidenceImage key={files[index].id} file={files[index]} variant="archival" eager />
-      <div className="evidence-viewer-controls">
-        <Button aria-disabled={index === 0} onClick={() => { if (index > 0) select(index - 1); }}>Previous image</Button>
-        <span role="status">File {index + 1} of {files.length}</span>
-        <Button aria-disabled={index === files.length - 1} onClick={() => { if (index < files.length - 1) select(index + 1); }}>Next image</Button>
+  return (
+    <Dialog
+      open
+      title="Evidence image"
+      onClose={() => select(null)}
+      onKeyDown={(event) => {
+        if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+          event.preventDefault();
+          const next = index + (event.key === "ArrowLeft" ? -1 : 1);
+          if (next >= 0 && next < files.length) select(next);
+        }
+      }}
+    >
+      <div className="evidence-viewer">
+        <EvidenceImage key={files[index].id} file={files[index]} variant="archival" eager />
+        <div className="evidence-viewer-controls">
+          <Button
+            aria-disabled={index === 0}
+            onClick={() => {
+              if (index > 0) select(index - 1);
+            }}
+          >
+            Previous image
+          </Button>
+          <span role="status">
+            File {index + 1} of {files.length}
+          </span>
+          <Button
+            aria-disabled={index === files.length - 1}
+            onClick={() => {
+              if (index < files.length - 1) select(index + 1);
+            }}
+          >
+            Next image
+          </Button>
+        </div>
+        {state.bundle.data.next_file_order !== null && (
+          <Button
+            disabled={state.more}
+            onClick={async () => {
+              if (state.bundle.tag !== "ready") return;
+              if (await openBundle(state.bundle.data.id, true)) select(index);
+            }}
+          >
+            Load more files
+          </Button>
+        )}
+        {state.error && <InlineNotice tone="error">{state.error}</InlineNotice>}
       </div>
-      {state.bundle.data.next_file_order !== null && <Button disabled={state.more} onClick={async () => { if (state.bundle.tag !== "ready") return; if (await openBundle(state.bundle.data.id, true)) select(index); }}>Load more files</Button>}
-      {state.error && <InlineNotice tone="error">{state.error}</InlineNotice>}
-    </div>
-  </Dialog>;
+    </Dialog>
+  );
 }
 export function EvidenceView() {
   const { state, refresh, openBundle, closeBundle, select, retryProcessing } = useEvidence();
-  if (state.tag !== "ready") return <p role="status">Select an available ledger to view evidence.</p>;
+  if (state.tag !== "ready")
+    return <p role="status">Select an available ledger to view evidence.</p>;
   const showingBundle = state.bundle.tag !== "idle";
   const bundle = state.bundle.tag === "ready" ? state.bundle.data : null;
-  return <div className="evidence-workspace">
-    <div className="section-heading"><h1>Evidence</h1><Button variant="quiet" disabled={state.upload.tag === "pending" || state.reorder.pending || state.list.tag === "loading" || state.more} onClick={() => { void refresh(); }}>Refresh evidence</Button></div>
-    <UploadCard />
-    {state.error && <InlineNotice tone="error">{state.error}</InlineNotice>}
-    <p className="sr-only" aria-live="polite" aria-atomic="true">{state.reorder.announcement}</p>
-    {showingBundle ? <section aria-label="Evidence bundle" className="evidence-section">
-      <Button variant="quiet" onClick={closeBundle}>Back to evidence</Button>
-      {state.bundle.tag === "loading" && <p role="status">Loading files…</p>}
-      {state.bundle.tag === "failed" && <InlineNotice tone="error">{state.bundle.error}</InlineNotice>}
-      {bundle && <>
-        <div className="section-heading"><h2>{bundle.title || "Evidence bundle"}</h2><DateLabel value={bundle.created_at} /></div>
-        {!state.readOnly && (state.processing.pending || needsProcessingRecovery(bundle, state.processing.stalled)) && <div className="flex flex-wrap gap-2">
-          <Button variant="quiet" disabled={state.processing.pending || state.reorder.pending || state.more || state.upload.tag === "pending"} aria-busy={state.processing.pending} onClick={() => { void retryProcessing(); }}>Retry processing</Button>
-          <Link className="ui-button ui-button-quiet ui-button-md" href="/transactions/new">Add transaction manually</Link>
-        </div>}
-        {bundle.files.length === 0 ? <p>No files in this bundle.</p> : <ol className="evidence-grid" aria-label="Evidence files">{bundle.files.map((file, index) => <li key={file.id}>
-          <Card><button className="evidence-tile" aria-label={`Open file ${index + 1}`} onClick={() => select(index)}><EvidenceImage file={file} /><span className="evidence-tile-meta">File {index + 1}</span></button>
-            {!state.readOnly && isReorderable(bundle) && <ReorderControls file={file} index={index} count={bundle.files.length} />}
-          </Card>
-        </li>)}</ol>}
-        {bundle.next_file_order !== null && <Button disabled={state.more} onClick={() => { if (state.bundle.tag === "ready") void openBundle(bundle.id, true); }}>{state.more ? "Loading…" : "Load more files"}</Button>}
-      </>}
-    </section> : <section className="evidence-section" aria-label="Evidence library">
-      {state.list.tag === "loading" && <p role="status">Loading evidence…</p>}
-      {state.list.tag === "failed" && <InlineNotice tone="error">{state.list.error} <Button onClick={() => { void refresh(); }}>Retry</Button></InlineNotice>}
-      {state.list.tag === "ready" && (state.list.data.items.length === 0 ? <EmptyState action={null}>No evidence yet</EmptyState> : <>
-        <ul className="evidence-grid" aria-label="Evidence bundles">{state.list.data.items.map((bundle) => <li key={bundle.id}><Card>
-          <button className="evidence-tile" aria-label={`Open ${bundle.title || "evidence bundle"}`} onClick={() => { void openBundle(bundle.id); }}>
-            {bundle.first_file ? <EvidenceImage file={bundle.first_file} /> : <div className="evidence-image">No files</div>}
-            <span className="evidence-tile-meta"><strong>{bundle.title || "Evidence bundle"}</strong><span>{bundle.file_count} {bundle.file_count === 1 ? "file" : "files"} · <DateLabel value={bundle.created_at} /></span></span>
-          </button>
-        </Card></li>)}</ul>
-        {state.list.data.next_cursor && <Button disabled={state.more} onClick={() => { void refresh(true); }}>{state.more ? "Loading…" : "Load more evidence"}</Button>}
-      </>)}
-    </section>}
-    <ImageViewer />
-  </div>;
+  return (
+    <div className="evidence-workspace">
+      <div className="section-heading">
+        <h1>Evidence</h1>
+        <Button
+          variant="quiet"
+          disabled={
+            state.upload.tag === "pending" ||
+            state.reorder.pending ||
+            state.list.tag === "loading" ||
+            state.more
+          }
+          onClick={() => {
+            void refresh();
+          }}
+        >
+          Refresh evidence
+        </Button>
+      </div>
+      <UploadCard />
+      {state.error && <InlineNotice tone="error">{state.error}</InlineNotice>}
+      <p className="sr-only" aria-live="polite" aria-atomic="true">
+        {state.reorder.announcement}
+      </p>
+      {showingBundle ? (
+        <section aria-label="Evidence bundle" className="evidence-section">
+          <Button variant="quiet" onClick={closeBundle}>
+            Back to evidence
+          </Button>
+          {state.bundle.tag === "loading" && <p role="status">Loading files…</p>}
+          {state.bundle.tag === "failed" && (
+            <InlineNotice tone="error">{state.bundle.error}</InlineNotice>
+          )}
+          {bundle && (
+            <>
+              <div className="section-heading">
+                <h2>{bundle.title || "Evidence bundle"}</h2>
+                <DateLabel value={bundle.created_at} />
+              </div>
+              {!state.readOnly &&
+                (state.processing.pending ||
+                  needsProcessingRecovery(bundle, state.processing.stalled)) && (
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      variant="quiet"
+                      disabled={
+                        state.processing.pending ||
+                        state.reorder.pending ||
+                        state.more ||
+                        state.upload.tag === "pending"
+                      }
+                      aria-busy={state.processing.pending}
+                      onClick={() => {
+                        void retryProcessing();
+                      }}
+                    >
+                      Retry processing
+                    </Button>
+                    <Link
+                      className="ui-button ui-button-quiet ui-button-md"
+                      href="/transactions/new"
+                    >
+                      Add transaction manually
+                    </Link>
+                  </div>
+                )}
+              {bundle.files.length === 0 ? (
+                <p>No files in this bundle.</p>
+              ) : (
+                <ol className="evidence-grid" aria-label="Evidence files">
+                  {bundle.files.map((file, index) => (
+                    <li key={file.id}>
+                      <Card>
+                        <button
+                          className="evidence-tile"
+                          aria-label={`Open file ${index + 1}`}
+                          onClick={() => select(index)}
+                        >
+                          <EvidenceImage file={file} />
+                          <span className="evidence-tile-meta">File {index + 1}</span>
+                        </button>
+                        {!state.readOnly && isReorderable(bundle) && (
+                          <ReorderControls file={file} index={index} count={bundle.files.length} />
+                        )}
+                      </Card>
+                    </li>
+                  ))}
+                </ol>
+              )}
+              {bundle.next_file_order !== null && (
+                <Button
+                  disabled={state.more}
+                  onClick={() => {
+                    if (state.bundle.tag === "ready") void openBundle(bundle.id, true);
+                  }}
+                >
+                  {state.more ? "Loading…" : "Load more files"}
+                </Button>
+              )}
+            </>
+          )}
+        </section>
+      ) : (
+        <section className="evidence-section" aria-label="Evidence library">
+          {state.list.tag === "loading" && <p role="status">Loading evidence…</p>}
+          {state.list.tag === "failed" && (
+            <InlineNotice tone="error">
+              {state.list.error}{" "}
+              <Button
+                onClick={() => {
+                  void refresh();
+                }}
+              >
+                Retry
+              </Button>
+            </InlineNotice>
+          )}
+          {state.list.tag === "ready" &&
+            (state.list.data.items.length === 0 ? (
+              <EmptyState action={null}>No evidence yet</EmptyState>
+            ) : (
+              <>
+                <ul className="evidence-grid" aria-label="Evidence bundles">
+                  {state.list.data.items.map((bundle) => (
+                    <li key={bundle.id}>
+                      <Card>
+                        <button
+                          className="evidence-tile"
+                          aria-label={`Open ${bundle.title || "evidence bundle"}`}
+                          onClick={() => {
+                            void openBundle(bundle.id);
+                          }}
+                        >
+                          {bundle.first_file ? (
+                            <EvidenceImage file={bundle.first_file} />
+                          ) : (
+                            <div className="evidence-image">No files</div>
+                          )}
+                          <span className="evidence-tile-meta">
+                            <strong>{bundle.title || "Evidence bundle"}</strong>
+                            <span>
+                              {bundle.file_count} {bundle.file_count === 1 ? "file" : "files"} ·{" "}
+                              <DateLabel value={bundle.created_at} />
+                            </span>
+                          </span>
+                        </button>
+                      </Card>
+                    </li>
+                  ))}
+                </ul>
+                {state.list.data.next_cursor && (
+                  <Button
+                    disabled={state.more}
+                    onClick={() => {
+                      void refresh(true);
+                    }}
+                  >
+                    {state.more ? "Loading…" : "Load more evidence"}
+                  </Button>
+                )}
+              </>
+            ))}
+        </section>
+      )}
+      <ImageViewer />
+    </div>
+  );
 }

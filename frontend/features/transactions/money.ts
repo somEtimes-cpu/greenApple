@@ -31,13 +31,17 @@ export function formatMoneyUnits(units: bigint): string {
   return `${units / SCALE}.${(units % SCALE).toString().padStart(4, "0")}`;
 }
 
-export function allocationBalance(total: string, amounts: readonly string[]):
+export function allocationBalance(
+  total: string,
+  amounts: readonly string[],
+):
   | { tag: "incomplete" }
   | { tag: "remaining" | "over" | "balanced"; allocated: string; difference: string } {
   if (ZERO === null) return { tag: "incomplete" };
   const parent = parseDraftMoney(total);
   const rows = amounts.map(parseDraftMoney);
-  if (parent.tag !== "valid" || rows.some((row) => row.tag !== "valid")) return { tag: "incomplete" };
+  if (parent.tag !== "valid" || rows.some((row) => row.tag !== "valid"))
+    return { tag: "incomplete" };
   let allocated = ZERO;
   for (const row of rows) if (row.tag === "valid") allocated += row.units;
   const remaining = parent.units - allocated;

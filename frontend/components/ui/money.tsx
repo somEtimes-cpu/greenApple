@@ -11,6 +11,18 @@ type MoneyProps = Omit<ComponentPropsWithoutRef<"span">, "children"> & {
   signed?: boolean;
 };
 
-export function Money({ amount, currency, locale, direction = "neutral", signed = false, className = "", ...props }: MoneyProps) {
-  return <span {...props} className={`money money-${direction} ${className}`}>{formatMoney(amount, currency, locale, direction === "inflow" || signed)}</span>;
+export function Money({
+  amount,
+  currency,
+  locale,
+  direction = "neutral",
+  signed = false,
+  className = "",
+  ...props
+}: MoneyProps) {
+  return (
+    <span {...props} className={`money money-${direction} ${className}`}>
+      {formatMoney(amount, currency, locale, direction === "inflow" || signed)}
+    </span>
+  );
 }

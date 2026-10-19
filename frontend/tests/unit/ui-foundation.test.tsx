@@ -8,49 +8,103 @@ import { MoneyInput } from "../../components/ui/money-input";
 import { SegmentedControl } from "../../components/ui/segmented-control";
 import { Dialog, Sheet } from "../../components/ui/dialog";
 
-afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 test("fields associate labels, required state, hints and errors without losing native refs", () => {
   const input = createRef<HTMLInputElement>();
   const select = createRef<HTMLSelectElement>();
   const textarea = createRef<HTMLTextAreaElement>();
-  render(<><Field label="Amount" hint="Exact decimal" error="Review amount" required><MoneyInput ref={input} aria-describedby="existing" defaultValue="54.7525" /></Field>
-    <Field label="Category"><Select ref={select}><option>Unclassified</option></Select></Field><Field label="Notes"><Textarea ref={textarea} /></Field>
-    <Field label="Merchant"><Input /></Field></>);
+  render(
+    <>
+      <Field label="Amount" hint="Exact decimal" error="Review amount" required>
+        <MoneyInput ref={input} aria-describedby="existing" defaultValue="54.7525" />
+      </Field>
+      <Field label="Category">
+        <Select ref={select}>
+          <option>Unclassified</option>
+        </Select>
+      </Field>
+      <Field label="Notes">
+        <Textarea ref={textarea} />
+      </Field>
+      <Field label="Merchant">
+        <Input />
+      </Field>
+    </>,
+  );
   expect(screen.getByRole("textbox", { name: "Amount" })).toBe(input.current);
   expect(input.current?.required).toBe(true);
   expect(input.current?.value).toBe("54.7525");
   expect(input.current?.inputMode).toBe("decimal");
   expect(input.current?.getAttribute("aria-invalid")).toBe("true");
   expect(input.current?.getAttribute("aria-describedby")).toContain("existing");
-  const descriptions = input.current!.getAttribute("aria-describedby")!.split(" ").slice(1).map((id) => document.getElementById(id)?.textContent);
+  const descriptions = input
+    .current!.getAttribute("aria-describedby")!
+    .split(" ")
+    .slice(1)
+    .map((id) => document.getElementById(id)?.textContent);
   expect(descriptions).toEqual(["Exact decimal", "Review amount"]);
   expect(screen.getByLabelText("Category")).toBe(select.current);
   expect(screen.getByLabelText("Notes")).toBe(textarea.current);
 });
 
 test.each([
-  ["54.7500", "USD", "54.75", "$"], ["40.0000", "USD", "40.00", "$"],
-  ["54.7525", "EUR", "54.7525", "€"], ["54.0000", "JPY", "54", "¥"],
-  ["1.2000", "KWD", "1.200", "KWD"], ["999999999999999.9999", "USD", "999999999999999.9999", "$"],
-])("money input displays %s %s without changing the supplied decimal", (value, currency, expected, symbol) => {
-  const change = vi.fn(); const blur = vi.fn();
-  render(<Field label="Amount"><MoneyInput value={value} currency={currency} currencyPrefix placeholder="0.00" onChange={change} onBlur={blur} /></Field>);
-  const input = screen.getByLabelText("Amount") as HTMLInputElement;
-  expect(input.value).toBe(expected); expect(input.placeholder).toBe("0.00");
-  expect(document.querySelector(".money-input-prefix")?.textContent).toBe(symbol);
-  fireEvent.focus(input); fireEvent.blur(input);
-  expect(input.value).toBe(expected); expect(change).not.toHaveBeenCalled(); expect(blur).toHaveBeenCalledOnce();
-});
+  ["54.7500", "USD", "54.75", "$"],
+  ["40.0000", "USD", "40.00", "$"],
+  ["54.7525", "EUR", "54.7525", "€"],
+  ["54.0000", "JPY", "54", "¥"],
+  ["1.2000", "KWD", "1.200", "KWD"],
+  ["999999999999999.9999", "USD", "999999999999999.9999", "$"],
+])(
+  "money input displays %s %s without changing the supplied decimal",
+  (value, currency, expected, symbol) => {
+    const change = vi.fn();
+    const blur = vi.fn();
+    render(
+      <Field label="Amount">
+        <MoneyInput
+          value={value}
+          currency={currency}
+          currencyPrefix
+          placeholder="0.00"
+          onChange={change}
+          onBlur={blur}
+        />
+      </Field>,
+    );
+    const input = screen.getByLabelText("Amount") as HTMLInputElement;
+    expect(input.value).toBe(expected);
+    expect(input.placeholder).toBe("0.00");
+    expect(document.querySelector(".money-input-prefix")?.textContent).toBe(symbol);
+    fireEvent.focus(input);
+    fireEvent.blur(input);
+    expect(input.value).toBe(expected);
+    expect(change).not.toHaveBeenCalled();
+    expect(blur).toHaveBeenCalledOnce();
+  },
+);
 
 test("segmented direction uses a named native radio group and preserves disabled state", () => {
   const change = vi.fn();
-  const root = render(<SegmentedControl id="entry-direction" aria-invalid aria-describedby="direction-error" value="outflow" onChange={change} />);
+  const root = render(
+    <SegmentedControl
+      id="entry-direction"
+      aria-invalid
+      aria-describedby="direction-error"
+      value="outflow"
+      onChange={change}
+    />,
+  );
   const group = screen.getByRole("group", { name: "Direction" });
   expect(group.id).toBe("entry-direction");
   expect(group.getAttribute("aria-invalid")).toBe("true");
   expect(group.getAttribute("aria-describedby")).toBe("direction-error");
-  expect((within(group).getByRole("radio", { name: "Out" }) as HTMLInputElement).checked).toBe(true);
+  expect((within(group).getByRole("radio", { name: "Out" }) as HTMLInputElement).checked).toBe(
+    true,
+  );
   fireEvent.click(within(group).getByRole("radio", { name: "In" }));
   expect(change).toHaveBeenCalledWith("inflow");
   root.rerender(<SegmentedControl value="inflow" disabled onChange={change} />);
@@ -58,79 +112,159 @@ test("segmented direction uses a named native radio group and preserves disabled
 });
 
 test("shell owns navigation, ledger title, account actions and a single content landmark", () => {
-  render(<AppShell ledgerName="Synthetic ledger" activePath="/reports" accountAction={<Button>Sign out</Button>}><h1>Monthly cash flow</h1></AppShell>);
+  render(
+    <AppShell
+      ledgerName="Synthetic ledger"
+      activePath="/reports"
+      accountAction={<Button>Sign out</Button>}
+    >
+      <h1>Monthly cash flow</h1>
+    </AppShell>,
+  );
   expect(screen.getAllByRole("main")).toHaveLength(1);
   expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Monthly cash flow");
-  expect(screen.getByRole("link", { name: "Skip to content" }).getAttribute("href")).toBe("#main-content");
+  expect(screen.getByRole("link", { name: "Skip to content" }).getAttribute("href")).toBe(
+    "#main-content",
+  );
   expect(screen.getAllByRole("link", { name: "History" })).toHaveLength(2);
   expect(screen.getAllByRole("link", { name: "New transaction" })).toHaveLength(2);
-  expect(screen.getAllByRole("link", { name: "Reports" }).every((link) => link.getAttribute("aria-current") === "page")).toBe(true);
+  expect(
+    screen
+      .getAllByRole("link", { name: "Reports" })
+      .every((link) => link.getAttribute("aria-current") === "page"),
+  ).toBe(true);
   const account = screen.getByRole("button", { name: "Account" });
   const details = account.parentElement as HTMLDetailsElement;
-  act(() => { details.open = true; });
-  expect(within(details).getByRole("link", { name: "Choose ledger" }).getAttribute("href")).toBe("/");
+  act(() => {
+    details.open = true;
+  });
+  expect(within(details).getByRole("link", { name: "Choose ledger" }).getAttribute("href")).toBe(
+    "/",
+  );
   expect(within(details).getByRole("button", { name: "Sign out" })).toBeTruthy();
   fireEvent.keyDown(account, { key: "Escape" });
   expect(details.open).toBe(false);
   expect(document.activeElement).toBe(account);
 });
 
-test.each(["/transactions/new", "/transactions/00000000-0000-4000-8000-000000000001/edit"])("entry focus mode omits the mobile tab bar on %s", (activePath) => {
-  render(<AppShell ledgerName="Synthetic ledger" activePath={activePath} accountAction={<Button>Sign out</Button>}><h1>Transaction</h1></AppShell>);
-  expect(document.querySelector(".tab-bar")).toBeNull();
-  expect(document.querySelector(".side-nav")).toBeTruthy();
-});
+test.each(["/transactions/new", "/transactions/00000000-0000-4000-8000-000000000001/edit"])(
+  "entry focus mode omits the mobile tab bar on %s",
+  (activePath) => {
+    render(
+      <AppShell
+        ledgerName="Synthetic ledger"
+        activePath={activePath}
+        accountAction={<Button>Sign out</Button>}
+      >
+        <h1>Transaction</h1>
+      </AppShell>,
+    );
+    expect(document.querySelector(".tab-bar")).toBeNull();
+    expect(document.querySelector(".side-nav")).toBeTruthy();
+  },
+);
 
 test("read-only shell removes both creation entry points", () => {
-  render(<AppShell ledgerName="Viewer ledger" readOnly activePath="/targets" accountAction={<Button>Sign out</Button>}><h1>Targets</h1></AppShell>);
+  render(
+    <AppShell
+      ledgerName="Viewer ledger"
+      readOnly
+      activePath="/targets"
+      accountAction={<Button>Sign out</Button>}
+    >
+      <h1>Targets</h1>
+    </AppShell>,
+  );
   expect(screen.queryByRole("link", { name: "New transaction" })).toBeNull();
   expect(screen.getByText("Read-only")).toBeTruthy();
 });
 
 test("sheet uses a native modal, named close action, Escape callback and restored focus", () => {
-  const show = vi.fn(function (this: HTMLDialogElement) { this.open = true; });
-  Object.defineProperty(HTMLDialogElement.prototype, "showModal", { configurable: true, value: show });
-  const close = vi.fn(function (this: HTMLDialogElement) { this.open = false; });
+  const show = vi.fn(function (this: HTMLDialogElement) {
+    this.open = true;
+  });
+  Object.defineProperty(HTMLDialogElement.prototype, "showModal", {
+    configurable: true,
+    value: show,
+  });
+  const close = vi.fn(function (this: HTMLDialogElement) {
+    this.open = false;
+  });
   Object.defineProperty(HTMLDialogElement.prototype, "close", { configurable: true, value: close });
   const onClose = vi.fn();
-  const trigger = document.createElement("button"); document.body.append(trigger); trigger.focus();
-  const root = render(<Sheet open title="Filters" onClose={onClose}><Input aria-label="From date" /></Sheet>);
+  const trigger = document.createElement("button");
+  document.body.append(trigger);
+  trigger.focus();
+  const root = render(
+    <Sheet open title="Filters" onClose={onClose}>
+      <Input aria-label="From date" />
+    </Sheet>,
+  );
   const dialog = screen.getByRole("dialog", { name: "Filters" });
   expect(show).toHaveBeenCalledOnce();
-  fireEvent(dialog, new Event("cancel", { bubbles: true, cancelable: true })); expect(onClose).toHaveBeenCalledOnce();
-  root.rerender(<Sheet open={false} title="Filters" onClose={onClose}><Input aria-label="From date" /></Sheet>);
-  expect(close).toHaveBeenCalledOnce(); expect(document.activeElement).toBe(trigger);
+  fireEvent(dialog, new Event("cancel", { bubbles: true, cancelable: true }));
+  expect(onClose).toHaveBeenCalledOnce();
+  root.rerender(
+    <Sheet open={false} title="Filters" onClose={onClose}>
+      <Input aria-label="From date" />
+    </Sheet>,
+  );
+  expect(close).toHaveBeenCalledOnce();
+  expect(document.activeElement).toBe(trigger);
   trigger.remove();
 });
 
-test.each(["dialog", "sheet"] as const)("%s wraps Tab and Shift+Tab within rendered, enabled controls", (presentation) => {
-  Object.defineProperty(HTMLDialogElement.prototype, "showModal", { configurable: true, value: function (this: HTMLDialogElement) { this.open = true; } });
-  Object.defineProperty(HTMLDialogElement.prototype, "close", { configurable: true, value: function (this: HTMLDialogElement) { this.open = false; } });
-  // jsdom has no layout; supply rendered rectangles while testing focus and key events.
-  vi.spyOn(HTMLElement.prototype, "getClientRects").mockReturnValue({ length: 1 } as DOMRectList);
-  const Component = presentation === "dialog" ? Dialog : Sheet;
-  const onKeyDown = vi.fn();
-  render(<Component open title="Keyboard controls" onClose={() => {}} onKeyDown={onKeyDown}>
-    <Input aria-label="Middle control" />
-    <Button aria-disabled>Last control</Button>
-    <Button disabled>Disabled control</Button>
-    <Button tabIndex={-1}>Programmatic control</Button>
-    <div hidden><Button>Hidden control</Button></div>
-  </Component>);
-  const first = screen.getByRole("button", { name: "Close dialog" });
-  const last = screen.getByRole("button", { name: "Last control" });
-  last.focus();
-  const forward = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
-  fireEvent(last, forward);
-  expect(forward.defaultPrevented).toBe(true);
-  expect(document.activeElement).toBe(first);
-  const backward = new KeyboardEvent("keydown", { key: "Tab", shiftKey: true, bubbles: true, cancelable: true });
-  fireEvent(first, backward);
-  expect(backward.defaultPrevented).toBe(true);
-  expect(document.activeElement).toBe(last);
-  expect(onKeyDown).toHaveBeenCalledTimes(2);
-  const middle = screen.getByLabelText("Middle control"); middle.focus();
-  const interior = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
-  fireEvent(middle, interior);
-  expect(interior.defaultPrevented).toBe(false);
-});
+test.each(["dialog", "sheet"] as const)(
+  "%s wraps Tab and Shift+Tab within rendered, enabled controls",
+  (presentation) => {
+    Object.defineProperty(HTMLDialogElement.prototype, "showModal", {
+      configurable: true,
+      value: function (this: HTMLDialogElement) {
+        this.open = true;
+      },
+    });
+    Object.defineProperty(HTMLDialogElement.prototype, "close", {
+      configurable: true,
+      value: function (this: HTMLDialogElement) {
+        this.open = false;
+      },
+    });
+    // jsdom has no layout; supply rendered rectangles while testing focus and key events.
+    vi.spyOn(HTMLElement.prototype, "getClientRects").mockReturnValue({ length: 1 } as DOMRectList);
+    const Component = presentation === "dialog" ? Dialog : Sheet;
+    const onKeyDown = vi.fn();
+    render(
+      <Component open title="Keyboard controls" onClose={() => {}} onKeyDown={onKeyDown}>
+        <Input aria-label="Middle control" />
+        <Button aria-disabled>Last control</Button>
+        <Button disabled>Disabled control</Button>
+        <Button tabIndex={-1}>Programmatic control</Button>
+        <div hidden>
+          <Button>Hidden control</Button>
+        </div>
+      </Component>,
+    );
+    const first = screen.getByRole("button", { name: "Close dialog" });
+    const last = screen.getByRole("button", { name: "Last control" });
+    last.focus();
+    const forward = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
+    fireEvent(last, forward);
+    expect(forward.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(first);
+    const backward = new KeyboardEvent("keydown", {
+      key: "Tab",
+      shiftKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    fireEvent(first, backward);
+    expect(backward.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(last);
+    expect(onKeyDown).toHaveBeenCalledTimes(2);
+    const middle = screen.getByLabelText("Middle control");
+    middle.focus();
+    const interior = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
+    fireEvent(middle, interior);
+    expect(interior.defaultPrevented).toBe(false);
+  },
+);

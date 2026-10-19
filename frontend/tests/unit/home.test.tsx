@@ -8,12 +8,18 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn() }) }));
 afterEach(cleanup);
 
 test("renders only the neutral account bootstrap before client session restoration", () => {
-  render(<TransactionWorkspaceProvider><Home /></TransactionWorkspaceProvider>);
+  render(
+    <TransactionWorkspaceProvider>
+      <Home />
+    </TransactionWorkspaceProvider>,
+  );
   expect(screen.getByRole("main")).toBeDefined();
-  expect(screen.getByRole("heading", {
-    level: 1,
-    name: "Personal Expense Intelligence",
-  })).toBeDefined();
+  expect(
+    screen.getByRole("heading", {
+      level: 1,
+      name: "Personal Expense Intelligence",
+    }),
+  ).toBeDefined();
   expect(screen.getByRole("status").textContent).toBe("Connecting securely…");
   expect(screen.queryByRole("list", { name: "Ledgers" })).toBeNull();
 });

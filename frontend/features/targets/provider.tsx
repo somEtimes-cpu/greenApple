@@ -1,6 +1,15 @@
 "use client";
 
-import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 import { usePathname } from "next/navigation";
 import { useAuth } from "../../app/auth-provider";
 import { useWorkspaceScope } from "../transactions/workspace";
@@ -18,21 +27,36 @@ export function MonthlyTargetProvider({ children }: { children: ReactNode }) {
   const [controller] = useState(() => createMonthlyTargetController(auth, scope));
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot, serverSnapshot);
   useLayoutEffect(() => controller.connect(), [controller]);
-  useLayoutEffect(() => { controller.setNavigation(pathname); }, [controller, pathname]);
-  const warnOnClose = state.dirty || state.mutation.tag === "submitting" || state.mutation.tag === "uncertain";
+  useLayoutEffect(() => {
+    controller.setNavigation(pathname);
+  }, [controller, pathname]);
+  const warnOnClose =
+    state.dirty || state.mutation.tag === "submitting" || state.mutation.tag === "uncertain";
   useEffect(() => {
     if (!warnOnClose) return;
-    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [warnOnClose]);
-  const actions = useMemo(() => ({
-    getSnapshot: controller.getSnapshot, setNavigation: controller.setNavigation,
-    updateSelectionDraft: controller.updateSelectionDraft, applySelection: controller.applySelection,
-    updateDraft: controller.updateDraft, save: controller.save, clear: controller.clear,
-    checkSaved: controller.checkSaved, resumeReviewedDraft: controller.resumeReviewedDraft,
-    discardDraft: controller.discardDraft, refresh: controller.refresh,
-  }), [controller]);
+  const actions = useMemo(
+    () => ({
+      getSnapshot: controller.getSnapshot,
+      setNavigation: controller.setNavigation,
+      updateSelectionDraft: controller.updateSelectionDraft,
+      applySelection: controller.applySelection,
+      updateDraft: controller.updateDraft,
+      save: controller.save,
+      clear: controller.clear,
+      checkSaved: controller.checkSaved,
+      resumeReviewedDraft: controller.resumeReviewedDraft,
+      discardDraft: controller.discardDraft,
+      refresh: controller.refresh,
+    }),
+    [controller],
+  );
   return <TargetContext.Provider value={{ state, ...actions }}>{children}</TargetContext.Provider>;
 }
 export function useMonthlyTarget(): TargetContextValue {

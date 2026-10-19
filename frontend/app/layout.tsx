@@ -22,5 +22,18 @@ const exactMoneyGuard = `if(typeof BigInt!=="function"){const show=()=>{if(!docu
 export default async function RootLayout({ children }: { children: ReactNode }) {
   const nonce = (await headers()).get("x-nonce") ?? "";
   // Zod also requires BigInt at import time, so this fixed fallback precedes hydration.
-  return <html lang="en" className={geist.variable}><body><script nonce={nonce} dangerouslySetInnerHTML={{ __html: exactMoneyGuard }} /><AuthProvider><TransactionWorkspaceProvider><MonthlyReportProvider><MonthlyTargetProvider>{children}</MonthlyTargetProvider></MonthlyReportProvider></TransactionWorkspaceProvider></AuthProvider></body></html>;
+  return (
+    <html lang="en" className={geist.variable}>
+      <body>
+        <script nonce={nonce} dangerouslySetInnerHTML={{ __html: exactMoneyGuard }} />
+        <AuthProvider>
+          <TransactionWorkspaceProvider>
+            <MonthlyReportProvider>
+              <MonthlyTargetProvider>{children}</MonthlyTargetProvider>
+            </MonthlyReportProvider>
+          </TransactionWorkspaceProvider>
+        </AuthProvider>
+      </body>
+    </html>
+  );
 }

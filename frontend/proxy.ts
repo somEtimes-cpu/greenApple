@@ -9,8 +9,12 @@ export function proxy(request: NextRequest) {
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${development ? " 'unsafe-eval'" : ""}`,
     `style-src 'self' 'nonce-${nonce}'`,
     `connect-src 'self' ${readPublicAuthConfig().url}${development ? " ws: wss:" : ""}`,
-    "img-src 'self' data: blob:", "font-src 'self'", "object-src 'none'",
-    "base-uri 'none'", "frame-ancestors 'none'", "form-action 'self'",
+    "img-src 'self' data: blob:",
+    "font-src 'self'",
+    "object-src 'none'",
+    "base-uri 'none'",
+    "frame-ancestors 'none'",
+    "form-action 'self'",
   ].join("; ");
   const headers = new Headers(request.headers);
   headers.set("x-nonce", nonce);
@@ -19,4 +23,13 @@ export function proxy(request: NextRequest) {
   response.headers.set("Content-Security-Policy", policy);
   return response;
 }
-export const config = { matcher: ["/", "/login", "/transactions/:path*", "/reports/:path*", "/targets/:path*", "/evidence/:path*"] };
+export const config = {
+  matcher: [
+    "/",
+    "/login",
+    "/transactions/:path*",
+    "/reports/:path*",
+    "/targets/:path*",
+    "/evidence/:path*",
+  ],
+};
