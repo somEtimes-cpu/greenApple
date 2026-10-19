@@ -26,6 +26,8 @@ from test_category_http import HTTPSetup, direct_request, headers
 from test_category_http import category_http_setup as _setup
 from test_payment_method_support import ambiguity_setup as _ambiguity
 
+from app.http import session as http_session
+from app.http.errors import ApiError
 from app.models import PaymentMethod
 from app.payment_method_contracts import (
     PaymentMethodListResponse,
@@ -248,10 +250,10 @@ def test_stream_cap_before_append_and_no_overflow_drain(
         entries.append((b"content-length", declared.encode()))
     request = Request({"type": "http", "headers": entries}, receive)
     if size == 4096 and declared is None:
-        assert len(asyncio.run(module._read_payment_body(request))) == 4096
+        assert len(asyncio.run(module._read_body(request))) == 4096
     else:
-        with pytest.raises(module.PaymentMethodHTTPError) as caught:
-            asyncio.run(module._read_payment_body(request))
+        with pytest.raises(ApiError) as caught:
+            asyncio.run(module._read_body(request))
         assert caught.value.status_code == 413
     assert len(consumed) == (0 if declared and len(declared) > 4 else 2)
 
@@ -271,7 +273,7 @@ def test_stream_cancellation_and_disconnect_propagate(failure: str) -> None:
     with pytest.raises(
         asyncio.CancelledError if failure == "cancel" else ClientDisconnect
     ):
-        asyncio.run(module._read_payment_body(request))
+        asyncio.run(module._read_body(request))
 
 
 @private_failures
@@ -634,6 +636,6 @@ def test_worker_wait_cancellation_is_not_mapped_to_internal_error(
     async def cancelled(*args: Any, **kwargs: Any) -> Any:
         raise asyncio.CancelledError
 
-    monkeypatch.setattr(module, "run_in_threadpool", cancelled)
+    monkeypatch.setattr(http_session, "run_in_threadpool", cancelled)
     with pytest.raises(asyncio.CancelledError):
         asyncio.run(module._run(Request({"type": "http"}), lambda _: None))

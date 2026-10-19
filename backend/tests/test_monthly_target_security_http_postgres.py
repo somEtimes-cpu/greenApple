@@ -30,6 +30,7 @@ from transaction_api_support import AggregateSnapshot, snapshot_aggregate_databa
 from transaction_support import ensure, private_transaction_failures
 
 from app.auth.settings import AuthSettings
+from app.http import session as http_session
 from app.main import create_app
 from app.models import User
 from app.provisioning.settings import ProvisioningSettings
@@ -406,11 +407,11 @@ def test_target_auth_precedes_parsing(
 
     for name in (
         "_selection",
-        "_item_id",
-        "_no_query",
-        "_empty_body",
+        "path_uuid",
+        "no_query",
+        "read_empty_body",
         "_read_body",
-        "_parse",
+        "parse_json_body",
     ):
         monkeypatch.setattr(http, name, forbidden)
     owner = setup.base.token_for(subject=setup.base.pair.a.subject)
@@ -1047,7 +1048,7 @@ def test_target_transport_control_flow_propagates(
     async def interrupted(worker: Any) -> Any:
         raise error()
 
-    monkeypatch.setattr(http, "run_in_threadpool", interrupted)
+    monkeypatch.setattr(http_session, "run_in_threadpool", interrupted)
     with pytest.raises(error):
         asyncio.run(http._run(request, lambda session: b""))
 

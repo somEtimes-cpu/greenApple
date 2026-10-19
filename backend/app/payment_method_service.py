@@ -5,11 +5,11 @@ from contextlib import contextmanager
 from uuid import UUID, uuid4
 
 from sqlalchemy import Connection, RowMapping, case, func, insert, select, update
-from sqlalchemy.exc import DBAPIError, TimeoutError
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
 from app.auth.ledger import LedgerAccess, require_minimum_role
-from app.db.errors import database_unavailable
+from app.db.transaction import db_transaction
 from app.models import PaymentMethod
 from app.payment_method_contracts import (
     CardCreate,
@@ -52,34 +52,17 @@ def _cash_conflict(error: DBAPIError) -> bool:
 
 @contextmanager
 def _transaction(*, session: Session, read_only: bool) -> Iterator[Connection]:
-    if session.in_transaction() or session.new or session.dirty or session.deleted:
-        raise ValueError("Payment operations require an inactive, clean session")
-    bind = session.get_bind()
-    if isinstance(bind, Connection) and bind.in_transaction():
-        raise ValueError("Payment operations require an inactive bound connection")
     try:
-        with session.begin():
-            try:
-                connection = session.connection()
-            except TimeoutError:
-                raise PaymentMethodUnavailable from None
-            except DBAPIError as error:
-                if database_unavailable(error, during_acquisition=True):
-                    raise PaymentMethodUnavailable from None
-                raise
-            mode = "READ ONLY" if read_only else "READ WRITE"
-            connection.exec_driver_sql(
-                f"SET TRANSACTION ISOLATION LEVEL READ COMMITTED, {mode}"
-            )
-            connection.exec_driver_sql("SET LOCAL TIME ZONE 'UTC'")
-            connection.exec_driver_sql("SET LOCAL lock_timeout = '5s'")
-            connection.exec_driver_sql("SET LOCAL statement_timeout = '10s'")
+        with db_transaction(
+            session=session,
+            isolation="READ COMMITTED",
+            read_only=read_only,
+            unavailable=PaymentMethodUnavailable,
+        ) as connection:
             yield connection
     except DBAPIError as error:
         if _cash_conflict(error):
             raise PaymentMethodCashConflict from None
-        if database_unavailable(error):
-            raise PaymentMethodUnavailable from None
         raise
 
 

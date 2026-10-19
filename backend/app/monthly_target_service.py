@@ -7,14 +7,13 @@ from decimal import Decimal
 from typing import Literal, cast
 from uuid import UUID, uuid4
 
-import psycopg
 from pydantic import ValidationError
 from sqlalchemy import Connection, RowMapping, delete, func, insert, select, update
-from sqlalchemy.exc import DBAPIError, TimeoutError
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
 from app.auth.ledger import LedgerAccess, require_minimum_role
-from app.db.errors import database_unavailable
+from app.db.transaction import db_transaction
 from app.models import AuditEvent, MonthlyTarget
 from app.monthly_target_contracts import (
     InvalidMonthlyTargetRequest,
@@ -36,49 +35,13 @@ _PUBLIC_COLUMNS = tuple(c for c in MonthlyTarget.__table__.c if c.name != "ledge
 
 @contextmanager
 def _resource_transaction(*, session: Session, read_only: bool) -> Iterator[Connection]:
-    if (
-        not session.is_active
-        or session.in_transaction()
-        or session.new
-        or session.dirty
-        or session.deleted
-    ):
-        raise ValueError("Monthly target operations require an inactive, clean session")
-    bind = session.get_bind()
-    if isinstance(bind, Connection) and bind.in_transaction():
-        raise ValueError("Monthly target operations require an inactive connection")
-    acquiring = False
-    try:
-        with session.begin():
-            acquiring = True
-            connection = session.connection()
-            acquiring = False
-            driver = connection.connection.driver_connection
-            if (
-                connection.dialect.name != "postgresql"
-                or connection.dialect.driver != "psycopg"
-                or not isinstance(driver, psycopg.Connection)
-                or driver.autocommit
-            ):
-                raise ValueError(
-                    "Monthly target operations require PostgreSQL transactions"
-                )
-            mode = "READ ONLY" if read_only else "READ WRITE"
-            connection.exec_driver_sql(
-                f"SET TRANSACTION ISOLATION LEVEL READ COMMITTED, {mode}"
-            )
-            connection.exec_driver_sql("SET LOCAL TIME ZONE 'UTC'")
-            connection.exec_driver_sql("SET LOCAL lock_timeout = '5s'")
-            connection.exec_driver_sql("SET LOCAL statement_timeout = '10s'")
-            yield connection
-    except TimeoutError:
-        if acquiring:
-            raise MonthlyTargetUnavailable from None
-        raise
-    except DBAPIError as error:
-        if database_unavailable(error, during_acquisition=acquiring):
-            raise MonthlyTargetUnavailable from None
-        raise
+    with db_transaction(
+        session=session,
+        isolation="READ COMMITTED",
+        read_only=read_only,
+        unavailable=MonthlyTargetUnavailable,
+    ) as connection:
+        yield connection
 
 
 def _validated[T: TargetSelectionQuery | MonthlyTargetCreate | MonthlyTargetPatch](

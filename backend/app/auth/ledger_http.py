@@ -6,8 +6,7 @@ from collections.abc import Callable
 from typing import Annotated, cast
 from uuid import UUID, uuid4
 
-from fastapi import Depends, HTTPException, Path, Request
-from fastapi.responses import JSONResponse
+from fastapi import Depends, Path, Request
 from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 
@@ -23,6 +22,7 @@ from app.auth.ledger import (
     require_ledger_access,
     require_minimum_role,
 )
+from app.http.errors import ApiError
 
 logger = logging.getLogger(__name__)
 _UUID_PATTERN = re.compile(
@@ -30,11 +30,7 @@ _UUID_PATTERN = re.compile(
 )
 
 
-class LedgerAuthorizationHTTPError(HTTPException):
-    """Sanitized ledger dependency error; unrelated routes are unchanged."""
-
-
-def _error(error: Exception, started: float) -> LedgerAuthorizationHTTPError:
+def _error(error: Exception, started: float) -> ApiError:
     if isinstance(error, LedgerNotFound):
         status, code, message, outcome = 404, "not_found", "Not found.", "not_found"
     elif isinstance(error, InsufficientLedgerRole):
@@ -72,11 +68,7 @@ def _error(error: Exception, started: float) -> LedgerAuthorizationHTTPError:
     except Exception:
         # Diagnostics are not a permission source; logging failure preserves denial.
         pass
-    return LedgerAuthorizationHTTPError(
-        status_code=status,
-        detail={"error": {"code": code, "message": message, "details": {}}},
-        headers={"Retry-After": "1"} if status == 503 else None,
-    )
+    return ApiError(status, code, message)
 
 
 def _get_ledger_access(
@@ -121,14 +113,3 @@ def require_ledger_role(minimum_role: Role) -> Callable[..., LedgerAccess]:
             raise _error(error, started) from None
 
     return require_role
-
-
-async def ledger_authorization_error_response(
-    request: Request, exc: Exception
-) -> JSONResponse:
-    error = cast(LedgerAuthorizationHTTPError, exc)
-    return JSONResponse(
-        error.detail,
-        status_code=error.status_code,
-        headers={**(error.headers or {}), "Cache-Control": "no-store"},
-    )

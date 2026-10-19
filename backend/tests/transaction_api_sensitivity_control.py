@@ -21,6 +21,7 @@ from app import transaction_http as http
 from app import transaction_service as service
 from app.allocation_contracts import AllocationCategoryNotFound, AllocationInput
 from app.auth.ledger import InsufficientLedgerRole
+from app.http import inputs
 from app.models import (
     AllocationSource,
     AuditEvent,
@@ -412,11 +413,11 @@ def install(item: Any, state: Any) -> None:
             "        b'{}', status_code=201)\n    body = _detail(",
         )
     elif case == "stream_cap":
-        state.patch.setattr(http, "MAX_TRANSACTION_BODY_BYTES", 100000)
+        state.patch.setitem(http.read_transaction_body.keywords, "max_bytes", 100000)
     elif case in {"money_numeric", "money_scale"}:
-        original = http.parse_transaction_body
+        original = inputs.parse_json_body
 
-        def parse(raw: bytes, model: Any) -> Any:
+        def parse(raw: bytes, validate: Any, **kwargs: Any) -> Any:
             import json
 
             values = json.loads(raw)
@@ -428,9 +429,9 @@ def install(item: Any, state: Any) -> None:
                 values["amount"] = format(
                     Decimal(values["amount"]).quantize(Decimal("0.0001")), "f"
                 )
-            return original(json.dumps(values).encode(), model)
+            return original(json.dumps(values).encode(), validate, **kwargs)
 
-        state.patch.setattr(http, "parse_transaction_body", parse)
+        state.patch.setattr(http, "parse_json_body", parse)
     elif case == "receipt_ownership":
         replace(
             state,

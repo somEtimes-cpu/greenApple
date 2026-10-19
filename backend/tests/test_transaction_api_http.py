@@ -27,6 +27,8 @@ from transaction_api_support import (
 from transaction_support import ensure, private_transaction_failures
 
 from alembic import command
+from app.http import session as http_session
+from app.http.errors import ApiError
 from app.provisioning.settings import ProvisioningSettings
 
 pytest_plugins = ["transaction_support", "transaction_api_support"]
@@ -517,16 +519,18 @@ def test_streaming_count_early_stop_and_cancellation(case: str) -> None:
         if case == "disconnect"
         else asyncio.CancelledError
         if case == "cancel"
-        else http.TransactionHTTPError
+        else ApiError
     )
     with pytest.raises(expected) as caught:
         asyncio.run(
-            http.read_empty_body(request)
+            http.read_empty_body(request, invalid=http.INVALID_TRANSACTION)
             if case == "void"
             else http.read_transaction_body(request)
         )
     if case not in {"disconnect", "cancel"}:
-        ensure(caught.value.status_code == (422 if case == "void" else 413))
+        ensure(
+            cast(ApiError, caught.value).status_code == (422 if case == "void" else 413)
+        )
     ensure(
         receives[0]
         == (
@@ -802,7 +806,7 @@ def test_worker_task_cancellation_is_never_mapped_to_internal_error(
     async def cancelled(worker: Any) -> Any:
         raise asyncio.CancelledError()
 
-    monkeypatch.setattr(http, "run_in_threadpool", cancelled)
+    monkeypatch.setattr(http_session, "run_in_threadpool", cancelled)
     request = Request({"type": "http", "method": "GET", "path": "/", "headers": []})
     with pytest.raises(asyncio.CancelledError):
         asyncio.run(http.run_transaction_operation(request, lambda session: None))

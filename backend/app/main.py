@@ -13,47 +13,27 @@ from pydantic import BaseModel
 
 from app.auth.http import AuthHTTPError
 from app.auth.jwks import JwksCache
-from app.auth.ledger_http import (
-    LedgerAuthorizationHTTPError,
-    ledger_authorization_error_response,
-)
 from app.auth.settings import AuthSettings
 from app.auth.supabase import SupabaseIdentityVerifier
-from app.category_http import (
-    CategoryHTTPError,
-    category_error_response,
-)
 from app.category_http import (
     router as category_router,
 )
 from app.evidence_contracts import EvidenceUploadLimits
-from app.evidence_http import EvidenceHTTPError, evidence_error_response
 from app.evidence_http import router as evidence_router
-from app.monthly_target_http import (
-    MonthlyTargetHTTPError,
-    monthly_target_error_response,
-)
+from app.http.errors import ApiError, api_error_response
 from app.monthly_target_http import router as monthly_target_router
 from app.ocr import create_ocr_provider
-from app.payment_method_http import (
-    PaymentMethodHTTPError,
-    payment_method_error_response,
-)
 from app.payment_method_http import router as payment_method_router
 from app.proposal_http import router as proposal_router
 from app.provisioning.http import (
-    ProvisioningHTTPError,
     me_auth_error_response,
-    provisioning_error_response,
     router,
 )
 from app.provisioning.settings import ProvisioningSettings, make_engine
-from app.report_http import ReportHTTPError, report_error_response
 from app.report_http import router as report_router
 from app.storage import EvidenceStorage
 from app.storage.s3 import S3EvidenceStorage
 from app.storage.settings import EvidenceStorageSettings
-from app.transaction_http import TransactionHTTPError, transaction_error_response
 from app.transaction_http import router as transaction_router
 
 
@@ -128,29 +108,14 @@ def create_app(
     application = FastAPI(title="Personal Expense Intelligence", lifespan=lifespan)
     application.state.evidence_storage = None
     application.add_exception_handler(AuthHTTPError, me_auth_error_response)
-    application.add_exception_handler(
-        LedgerAuthorizationHTTPError, ledger_authorization_error_response
-    )
-    application.add_exception_handler(
-        ProvisioningHTTPError, provisioning_error_response
-    )
+    application.add_exception_handler(ApiError, api_error_response)
     application.include_router(router)
-    application.add_exception_handler(CategoryHTTPError, category_error_response)
     application.include_router(category_router)
-    application.add_exception_handler(
-        PaymentMethodHTTPError, payment_method_error_response
-    )
     application.include_router(payment_method_router)
-    application.add_exception_handler(TransactionHTTPError, transaction_error_response)
     application.include_router(transaction_router)
-    application.add_exception_handler(EvidenceHTTPError, evidence_error_response)
     application.include_router(evidence_router)
     application.include_router(proposal_router)
-    application.add_exception_handler(ReportHTTPError, report_error_response)
     application.include_router(report_router)
-    application.add_exception_handler(
-        MonthlyTargetHTTPError, monthly_target_error_response
-    )
     application.include_router(monthly_target_router)
     application.add_api_route("/health/live", live, response_model=LivenessResponse)
     return application

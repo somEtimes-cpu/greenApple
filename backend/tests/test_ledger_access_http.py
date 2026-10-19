@@ -31,6 +31,7 @@ from app.auth.ledger import (
 )
 from app.auth.ledger_http import require_ledger_role
 from app.auth.settings import AuthSettings
+from app.http.errors import ApiError
 from app.main import create_app
 from app.models import Ledger, LedgerMembership
 from app.provisioning.settings import ProvisioningSettings
@@ -626,7 +627,7 @@ def test_cancellation_is_not_internal_error(
     monkeypatch.setattr(ledger_http, "require_ledger_access", cancelled)
     with pytest.raises(BaseException) as caught:
         client.get(f"/_test/ledgers/{ledger_id}/viewer", headers=headers)
-    assert not isinstance(caught.value, ledger_http.LedgerAuthorizationHTTPError)
+    assert not isinstance(caught.value, ApiError)
 
 
 @pytest.mark.parametrize(

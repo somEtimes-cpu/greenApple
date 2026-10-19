@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 from test_provisioning_postgres import counts
 
 from app.auth.settings import AuthSettings
+from app.http.errors import ApiError
 from app.main import create_app
 from app.models import Ledger, LedgerMembership, User
 from app.provisioning import ProvisioningStateConflict, ProvisioningUnavailable
@@ -398,7 +399,7 @@ def test_me_cancellation_propagates(
     monkeypatch.setattr(boundary, "provision_me", cancelled)
     with pytest.raises(BaseException) as caught:
         client.get("/api/v1/me", headers=headers)
-    assert not isinstance(caught.value, boundary.ProvisioningHTTPError)
+    assert not isinstance(caught.value, ApiError)
 
 
 def test_real_pool_checkout_timeout_is_private_503(

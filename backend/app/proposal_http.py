@@ -4,11 +4,14 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request
-from fastapi.responses import JSONResponse, Response
-from sqlalchemy.orm import Session
+from fastapi.responses import Response
 
 from app.auth.ledger import LedgerAccess
 from app.auth.ledger_http import require_ledger_role
+from app.http.errors import GuardedRoute
+from app.http.inputs import no_query, parse_json_body, path_uuid, read_empty_body
+from app.http.schemas import request_schema
+from app.http.session import run_in_session
 from app.proposal_service import (
     ProposalNotFound,
     ProposalView,
@@ -16,64 +19,44 @@ from app.proposal_service import (
     get_proposal_for_ledger,
     reject_proposal,
 )
-from app.transaction_contracts import TransactionCreate, TransactionDetail, parse_uuid
+from app.transaction_contracts import TransactionCreate, TransactionDetail
 from app.transaction_http import (
-    TransactionRoute,
-    parse_transaction_body,
-    read_empty_body,
+    INVALID_TRANSACTION,
     read_transaction_body,
     run_transaction_operation,
-    transaction_failure,
-    transaction_request_schema,
 )
 
 router = APIRouter(
     prefix="/api/v1/ledgers/{ledger_id}/proposals",
     tags=["proposals"],
-    route_class=TransactionRoute,
+    route_class=GuardedRoute,
 )
 
 
 @router.get("/{proposal_id}", response_model=ProposalView)
-def get_proposal(
+async def get_proposal(
     request: Request,
     proposal_id: str,
     access: Annotated[LedgerAccess, Depends(require_ledger_role("viewer"))],
 ) -> Response:
-    try:
-        try:
-            if len(proposal_id) != 36:
-                raise ValueError
-            target = UUID(proposal_id)
-        except ValueError:
-            raise ProposalNotFound from None
-        with Session(request.app.state.provisioning_engine) as session:
-            result = get_proposal_for_ledger(
-                session=session, access=access, proposal_id=target
-            )
-        return Response(
-            result.model_dump_json(),
-            media_type="application/json",
-            headers={"Cache-Control": "no-store"},
-        )
-    except ProposalNotFound:
-        status, code, message = 404, "not_found", "Not found."
-    except Exception:
-        status, code, message = 500, "internal_error", "Internal error."
-    return JSONResponse(
-        {"error": {"code": code, "message": message, "details": {}}},
-        status_code=status,
+    target = path_uuid(proposal_id, canonical=False)
+    result = await run_in_session(
+        request,
+        lambda session: get_proposal_for_ledger(
+            session=session, access=access, proposal_id=target
+        ),
+        {ProposalNotFound: (404, "not_found", "Not found.")},
+    )
+    return Response(
+        result.model_dump_json(),
+        media_type="application/json",
         headers={"Cache-Control": "no-store"},
     )
 
 
 def _action_id(request: Request, proposal_id: str) -> UUID:
-    try:
-        target = parse_uuid(proposal_id)
-    except (ValueError, TypeError):
-        raise transaction_failure(404, "not_found", "Not found.") from None
-    if request.url.query:
-        raise transaction_failure(422, "validation_error", "Invalid proposal request.")
+    target = path_uuid(proposal_id)
+    no_query(request, invalid=(422, "validation_error", "Invalid proposal request."))
     return target
 
 
@@ -82,7 +65,7 @@ def _action_id(request: Request, proposal_id: str) -> UUID:
     response_model=TransactionDetail,
     status_code=201,
     responses={200: {"model": TransactionDetail, "description": "Already accepted."}},
-    openapi_extra=transaction_request_schema(TransactionCreate),
+    openapi_extra=request_schema(TransactionCreate.model_json_schema()),
 )
 async def post_accept_proposal(
     request: Request,
@@ -90,8 +73,10 @@ async def post_accept_proposal(
     access: Annotated[LedgerAccess, Depends(require_ledger_role("editor"))],
 ) -> Response:
     target = _action_id(request, proposal_id)
-    data = parse_transaction_body(
-        await read_transaction_body(request), TransactionCreate
+    data = parse_json_body(
+        await read_transaction_body(request),
+        TransactionCreate.model_validate,
+        invalid=INVALID_TRANSACTION,
     )
     body, created = await run_transaction_operation(
         request,
@@ -114,7 +99,7 @@ async def post_reject_proposal(
     access: Annotated[LedgerAccess, Depends(require_ledger_role("editor"))],
 ) -> Response:
     target = _action_id(request, proposal_id)
-    await read_empty_body(request)
+    await read_empty_body(request, invalid=INVALID_TRANSACTION)
     body = await run_transaction_operation(
         request,
         lambda session: reject_proposal(

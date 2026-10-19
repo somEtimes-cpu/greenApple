@@ -5,7 +5,7 @@ from contextlib import contextmanager
 from uuid import UUID, uuid4
 
 from sqlalchemy import Connection, RowMapping, func, insert, select, update
-from sqlalchemy.exc import DBAPIError, TimeoutError
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
 from app.auth.ledger import LedgerAccess, require_minimum_role
@@ -17,7 +17,7 @@ from app.category_contracts import (
     CategoryResponse,
     CategoryStatus,
 )
-from app.db.errors import database_unavailable
+from app.db.transaction import db_transaction
 from app.models import Category
 
 
@@ -59,34 +59,17 @@ def _name_conflict(error: DBAPIError) -> bool:
 
 @contextmanager
 def _transaction(*, session: Session, read_only: bool) -> Iterator[Connection]:
-    if session.in_transaction() or session.new or session.dirty or session.deleted:
-        raise ValueError("Category operations require an inactive, clean session")
-    bind = session.get_bind()
-    if isinstance(bind, Connection) and bind.in_transaction():
-        raise ValueError("Category operations require an inactive bound connection")
     try:
-        with session.begin():
-            try:
-                connection = session.connection()
-            except TimeoutError:
-                raise CategoryUnavailable from None
-            except DBAPIError as error:
-                if database_unavailable(error, during_acquisition=True):
-                    raise CategoryUnavailable from None
-                raise
-            mode = "READ ONLY" if read_only else "READ WRITE"
-            connection.exec_driver_sql(
-                f"SET TRANSACTION ISOLATION LEVEL READ COMMITTED, {mode}"
-            )
-            connection.exec_driver_sql("SET LOCAL TIME ZONE 'UTC'")
-            connection.exec_driver_sql("SET LOCAL lock_timeout = '5s'")
-            connection.exec_driver_sql("SET LOCAL statement_timeout = '10s'")
+        with db_transaction(
+            session=session,
+            isolation="READ COMMITTED",
+            read_only=read_only,
+            unavailable=CategoryUnavailable,
+        ) as connection:
             yield connection
     except DBAPIError as error:
         if _name_conflict(error):
             raise CategoryNameConflict from None
-        if database_unavailable(error):
-            raise CategoryUnavailable from None
         raise
 
 

@@ -7,7 +7,6 @@ from decimal import Context, Decimal, localcontext
 from typing import Any, Literal, cast
 from uuid import UUID, uuid4
 
-import psycopg
 from pydantic import ValidationError
 from sqlalchemy import (
     Connection,
@@ -19,7 +18,6 @@ from sqlalchemy import (
     tuple_,
     update,
 )
-from sqlalchemy.exc import DBAPIError, TimeoutError
 from sqlalchemy.orm import Session
 
 from app.allocation_contracts import (
@@ -32,7 +30,7 @@ from app.allocation_contracts import (
 )
 from app.allocation_service import replace_allocations_in_transaction
 from app.auth.ledger import LedgerAccess, LedgerNotFound, require_minimum_role
-from app.db.errors import database_unavailable
+from app.db.transaction import db_transaction
 from app.evidence_reads import EvidenceBundlePage, summarize_evidence_bundles_for_ledger
 from app.models import (
     AllocationSource,
@@ -70,54 +68,16 @@ from app.transaction_cursor import encode_cursor
 def transaction_resource(
     *, session: Session, mode: Literal["write", "list", "detail"]
 ) -> Iterator[Connection]:
+    """Keep each aggregate mode on its required snapshot and commit boundary."""
     if mode not in {"write", "list", "detail"}:
         raise ValueError("Invalid transaction resource mode")
-    if (
-        not session.is_active
-        or session.in_transaction()
-        or session.new
-        or session.dirty
-        or session.deleted
-    ):
-        raise ValueError("Transaction operations require an inactive, clean session")
-    bind = session.get_bind()
-    if isinstance(bind, Connection) and bind.in_transaction():
-        raise ValueError("Transaction operations require an inactive bound connection")
-    acquiring = False
-    try:
-        with session.begin():
-            acquiring = True
-            connection = session.connection()
-            acquiring = False
-            driver = connection.connection.driver_connection
-            # Reject before any resource SQL: logical BEGIN cannot make an
-            # autocommit driver safe, and the primitive must not repair it later.
-            if (
-                connection.dialect.name != "postgresql"
-                or connection.dialect.driver != "psycopg"
-                or not isinstance(driver, psycopg.Connection)
-                or driver.autocommit
-            ):
-                raise ValueError(
-                    "Transaction operations require PostgreSQL transactions"
-                )
-            isolation = "REPEATABLE READ" if mode == "detail" else "READ COMMITTED"
-            read_mode = "READ WRITE" if mode == "write" else "READ ONLY"
-            connection.exec_driver_sql(
-                f"SET TRANSACTION ISOLATION LEVEL {isolation}, {read_mode}"
-            )
-            connection.exec_driver_sql("SET LOCAL TIME ZONE 'UTC'")
-            connection.exec_driver_sql("SET LOCAL lock_timeout = '5s'")
-            connection.exec_driver_sql("SET LOCAL statement_timeout = '10s'")
-            yield connection
-    except TimeoutError:
-        if acquiring:
-            raise TransactionUnavailable from None
-        raise
-    except DBAPIError as error:
-        if database_unavailable(error, during_acquisition=acquiring):
-            raise TransactionUnavailable from None
-        raise
+    with db_transaction(
+        session=session,
+        isolation="REPEATABLE READ" if mode == "detail" else "READ COMMITTED",
+        read_only=mode != "write",
+        unavailable=TransactionUnavailable,
+    ) as connection:
+        yield connection
 
 
 def _validated[T: TransactionCreate | TransactionPatch | TransactionListQuery](
@@ -390,9 +350,7 @@ def create_transaction_in_transaction(
         event_type="transaction.created",
         request_id=correlation,
     )
-    body = _detail(
-        connection=connection, access=access, transaction_id=transaction_id
-    )
+    body = _detail(connection=connection, access=access, transaction_id=transaction_id)
     return CreatedTransaction(body=body, transaction_id=transaction_id)
 
 

@@ -1,20 +1,25 @@
 """Authorized, bounded payment metadata parsing; no request/exception logging."""
 
-import json
-import re
-from collections.abc import Callable
+from functools import partial
 from typing import Annotated, Any, cast
-from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import JSONResponse, Response
-from pydantic import TypeAdapter, ValidationError
-from sqlalchemy import Engine
-from sqlalchemy.orm import Session
-from starlette.concurrency import run_in_threadpool
+from fastapi import APIRouter, Depends, Request
+from fastapi.responses import Response
+from pydantic import TypeAdapter
 
 from app.auth.ledger import InsufficientLedgerRole, LedgerAccess
 from app.auth.ledger_http import require_ledger_role
+from app.http.errors import ApiError, ErrorMap
+from app.http.inputs import (
+    UUID_PATTERN,
+    parse_json_body,
+    path_uuid,
+    query_values,
+    read_empty_body,
+    read_json_body,
+)
+from app.http.schemas import request_schema
+from app.http.session import run_in_session
 from app.payment_method_contracts import (
     PaymentMethodCreate,
     PaymentMethodListResponse,
@@ -37,140 +42,46 @@ router = APIRouter(
     prefix="/api/v1/ledgers/{ledger_id}/payment-methods", tags=["payment-methods"]
 )
 MAX_PAYMENT_METHOD_BODY_BYTES = 4096
-_UUID = re.compile(
-    r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
-)
+
 _CREATE: TypeAdapter[PaymentMethodCreate] = TypeAdapter(PaymentMethodCreate)
 
 
-class PaymentMethodHTTPError(HTTPException):
-    """Fixed payload-free route errors."""
-
-
-def _failure(status: int, code: str, message: str) -> PaymentMethodHTTPError:
-    return PaymentMethodHTTPError(
-        status_code=status,
-        detail={"error": {"code": code, "message": message, "details": {}}},
-        headers={"Retry-After": "1"} if status == 503 else None,
-    )
-
-
-def _invalid() -> PaymentMethodHTTPError:
-    return _failure(422, "validation_error", "Invalid payment method request.")
-
-
-def _payment_method_id(request: Request) -> UUID:
-    raw = request.path_params["payment_method_id"]
-    if not isinstance(raw, str) or _UUID.fullmatch(raw) is None:
-        raise _failure(404, "not_found", "Not found.")
-    return UUID(raw)
+_INVALID = (422, "validation_error", "Invalid payment method request.")
+_read_body = partial(
+    read_json_body,
+    max_bytes=MAX_PAYMENT_METHOD_BODY_BYTES,
+    invalid=_INVALID,
+    too_large=(413, "request_body_too_large", "Payment method request too large."),
+    strict_headers=False,
+)
+_ERRORS: ErrorMap = {
+    PaymentMethodNotFound: (404, "not_found", "Not found."),
+    PaymentMethodCashConflict: (
+        409,
+        "payment_method_cash_conflict",
+        "Cash payment method already exists.",
+    ),
+    InvalidPaymentMethodRequest: _INVALID,
+    PaymentMethodUnavailable: (
+        503,
+        "payment_method_unavailable",
+        "Payment method operation unavailable.",
+    ),
+    InsufficientLedgerRole: (
+        403,
+        "insufficient_ledger_role",
+        "Insufficient ledger permission.",
+    ),
+}
+_run = partial(run_in_session, error_map=_ERRORS)
 
 
 def _query_status(request: Request, *, listing: bool) -> PaymentMethodStatus:
-    entries = request.query_params.multi_items()
-    if not entries:
-        return "active"
-    if (
-        not listing
-        or len(entries) != 1
-        or entries[0][0] != "status"
-        or entries[0][1] not in {"active", "inactive", "all"}
-    ):
-        raise _invalid()
-    return cast(PaymentMethodStatus, entries[0][1])
-
-
-async def _read_payment_body(request: Request) -> bytes:
-    media = request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
-    encoding = request.headers.get("content-encoding", "identity").strip().lower()
-    if media != "application/json" or encoding != "identity":
-        raise _failure(415, "unsupported_media_type", "JSON content required.")
-    declared = request.headers.get("content-length")
-    digits = declared.lstrip("0") if declared is not None else ""
-    if (
-        declared is not None
-        and re.fullmatch(r"[0-9]+", declared)
-        and (
-            len(digits) > 4 or (digits and int(digits) > MAX_PAYMENT_METHOD_BODY_BYTES)
-        )
-    ):
-        raise _failure(
-            413, "request_body_too_large", "Payment method request too large."
-        )
-    body = bytearray()
-    async for chunk in request.stream():
-        if len(body) + len(chunk) > MAX_PAYMENT_METHOD_BODY_BYTES:
-            raise _failure(
-                413, "request_body_too_large", "Payment method request too large."
-            )
-        body.extend(chunk)
-    return bytes(body)
-
-
-def _pairs(entries: list[tuple[str, Any]]) -> dict[str, Any]:
-    result: dict[str, Any] = {}
-    for key, value in entries:
-        if key in result:
-            raise ValueError("Invalid JSON")
-        result[key] = value
-    return result
-
-
-def _constant(value: str) -> Any:
-    raise ValueError("Invalid JSON")
-
-
-def _json(raw: bytes) -> Any:
-    try:
-        return json.loads(
-            raw.decode("utf-8"), object_pairs_hook=_pairs, parse_constant=_constant
-        )
-    except (ValueError, RecursionError):
-        raise _invalid() from None
-
-
-async def _run[T](request: Request, operation: Callable[[Session], T]) -> T:
-    def worker() -> T:
-        with Session(cast(Engine, request.app.state.provisioning_engine)) as session:
-            return operation(session)
-
-    try:
-        return await run_in_threadpool(worker)
-    except Exception as error:
-        if isinstance(error, PaymentMethodNotFound):
-            failure = _failure(404, "not_found", "Not found.")
-        elif isinstance(error, PaymentMethodCashConflict):
-            failure = _failure(
-                409,
-                "payment_method_cash_conflict",
-                "Cash payment method already exists.",
-            )
-        elif isinstance(error, InvalidPaymentMethodRequest):
-            failure = _invalid()
-        elif isinstance(error, PaymentMethodUnavailable):
-            failure = _failure(
-                503,
-                "payment_method_unavailable",
-                "Payment method operation unavailable.",
-            )
-        elif isinstance(error, InsufficientLedgerRole):
-            failure = _failure(
-                403, "insufficient_ledger_role", "Insufficient ledger permission."
-            )
-        else:
-            failure = _failure(500, "internal_error", "Internal error.")
-        raise failure from None
-
-
-async def payment_method_error_response(
-    request: Request, exc: Exception
-) -> JSONResponse:
-    error = cast(PaymentMethodHTTPError, exc)
-    return JSONResponse(
-        error.detail,
-        status_code=error.status_code,
-        headers={**(error.headers or {}), "Cache-Control": "no-store"},
-    )
+    values = query_values(request, {"status"} if listing else set(), invalid=_INVALID)
+    status = values.get("status", "active")
+    if status not in {"active", "inactive", "all"}:
+        raise ApiError(*_INVALID)
+    return cast(PaymentMethodStatus, status)
 
 
 _RESPONSES: dict[int | str, dict[str, Any]] = {
@@ -196,36 +107,10 @@ _ITEM_PARAMETERS = [
         "schema": {
             "type": "string",
             "format": "uuid",
-            "pattern": "^" + _UUID.pattern + "$",
+            "pattern": "^" + UUID_PATTERN + "$",
         },
     }
 ]
-
-
-def _request_schema(schema: dict[str, Any]) -> dict[str, Any]:
-    # Inline local $defs under components because FastAPI doesn't relocate them
-    # from a raw request schema. Resolve references without enabling body parsing.
-    defs = schema.pop("$defs", {})
-
-    def inline(value: Any) -> Any:
-        if isinstance(value, dict):
-            if "$ref" in value and value["$ref"].startswith("#/$defs/"):
-                return inline(defs[value["$ref"].split("/")[-1]])
-            return {
-                key: inline(item)
-                for key, item in value.items()
-                if key != "discriminator"
-            }
-        if isinstance(value, list):
-            return [inline(item) for item in value]
-        return value
-
-    return {
-        "requestBody": {
-            "required": True,
-            "content": {"application/json": {"schema": inline(schema)}},
-        }
-    }
 
 
 @router.get(
@@ -268,18 +153,17 @@ async def get_payment_methods(
     status_code=201,
     response_model=PaymentMethodResponse,
     responses=_RESPONSES,
-    openapi_extra=_request_schema(_CREATE.json_schema()),
+    openapi_extra=request_schema(_CREATE.json_schema()),
 )
 async def post_payment_method(
     request: Request,
     access: Annotated[LedgerAccess, Depends(require_ledger_role("editor"))],
 ) -> Response:
     _query_status(request, listing=False)
-    raw = await _read_payment_body(request)
-    try:
-        data = _CREATE.validate_python(_json(raw))
-    except ValidationError:
-        raise _invalid() from None
+    raw = await _read_body(request)
+    data = parse_json_body(
+        raw, _CREATE.validate_python, invalid=_INVALID, numbers="allow"
+    )
     body = await _run(
         request,
         lambda session: create_payment_method(
@@ -299,7 +183,7 @@ async def post_payment_method(
     response_model=PaymentMethodResponse,
     responses=_RESPONSES,
     openapi_extra={
-        **_request_schema(PaymentMethodPatch.model_json_schema()),
+        **request_schema(PaymentMethodPatch.model_json_schema()),
         "parameters": _ITEM_PARAMETERS,
     },
 )
@@ -307,13 +191,12 @@ async def patch_payment_method(
     request: Request,
     access: Annotated[LedgerAccess, Depends(require_ledger_role("editor"))],
 ) -> Response:
-    key = _payment_method_id(request)
+    key = path_uuid(request.path_params["payment_method_id"])
     _query_status(request, listing=False)
-    raw = await _read_payment_body(request)
-    try:
-        data = PaymentMethodPatch.model_validate(_json(raw))
-    except ValidationError:
-        raise _invalid() from None
+    raw = await _read_body(request)
+    data = parse_json_body(
+        raw, PaymentMethodPatch.model_validate, invalid=_INVALID, numbers="allow"
+    )
     body = await _run(
         request,
         lambda session: update_payment_method(
@@ -336,11 +219,9 @@ async def delete_payment_method(
     request: Request,
     access: Annotated[LedgerAccess, Depends(require_ledger_role("editor"))],
 ) -> Response:
-    key = _payment_method_id(request)
+    key = path_uuid(request.path_params["payment_method_id"])
     _query_status(request, listing=False)
-    async for chunk in request.stream():
-        if chunk:
-            raise _invalid()
+    await read_empty_body(request, invalid=_INVALID)
     await _run(
         request,
         lambda session: deactivate_payment_method(

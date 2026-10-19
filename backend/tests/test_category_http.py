@@ -20,6 +20,7 @@ from sqlalchemy import Connection, delete, event, func, select
 from starlette.types import Message
 from tenant_support import TenantPair, TenantScenario, assert_exact_ids
 
+from app.http import session as http_session
 from app.models import Category
 
 HTTPSetup = tuple[TenantScenario, TenantPair, TestClient, Callable[..., str]]
@@ -272,9 +273,9 @@ def test_authorization_precedes_category_validation(
         pytest.fail("Authorization must precede category parsing and resource SQL")
 
     with monkeypatch.context() as patch:
-        patch.setattr(boundary, "_read_category_body", forbidden)
+        patch.setattr(boundary, "_read_body", forbidden)
         patch.setattr(boundary, "_query_status", forbidden)
-        patch.setattr(boundary, "_category_id", forbidden)
+        patch.setattr(boundary, "path_uuid", forbidden)
         response = client.request(
             method,
             path(ledger, "not-a-uuid")
@@ -676,7 +677,7 @@ def test_cancellation_is_not_converted_to_500(
             )
 
     with monkeypatch.context() as patch:
-        patch.setattr(boundary, "run_in_threadpool", cancelled)
+        patch.setattr(http_session, "run_in_threadpool", cancelled)
         assert client.portal is not None
         client.portal.call(check)
 

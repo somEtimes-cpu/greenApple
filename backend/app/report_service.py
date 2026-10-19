@@ -1,21 +1,17 @@
 """Ledger-scoped NUMERIC aggregation in one read-only monthly snapshot."""
 
-from collections.abc import Iterator
-from contextlib import contextmanager
 from datetime import date
 from decimal import Context, Decimal, localcontext
 from uuid import UUID
 
-import psycopg
 from pydantic import ValidationError
 from sqlalchemy import Connection, Numeric, and_, func, or_, select, type_coerce
-from sqlalchemy.exc import DBAPIError, TimeoutError
 from sqlalchemy.orm import Session
 from sqlalchemy.sql.selectable import CTE
 
 from app.auth.ledger import LedgerAccess, require_minimum_role
 from app.categories import SYSTEM_FALLBACK
-from app.db.errors import database_unavailable
+from app.db.transaction import db_transaction
 from app.models import Category, Transaction, TransactionAllocation
 from app.report_contracts import (
     CategoryReport,
@@ -29,50 +25,6 @@ from app.report_contracts import (
 )
 
 _PARENT_MAX = Decimal("999999999999999.9999")
-
-
-@contextmanager
-def _report_transaction(*, session: Session) -> Iterator[Connection]:
-    if (
-        not session.is_active
-        or session.in_transaction()
-        or session.new
-        or session.dirty
-        or session.deleted
-    ):
-        raise ValueError("Report requires an inactive, clean session")
-    bind = session.get_bind()
-    if isinstance(bind, Connection) and bind.in_transaction():
-        raise ValueError("Report requires an inactive bound connection")
-    acquiring = False
-    try:
-        with session.begin():
-            acquiring = True
-            connection = session.connection()
-            acquiring = False
-            driver = connection.connection.driver_connection
-            if (
-                connection.dialect.name != "postgresql"
-                or connection.dialect.driver != "psycopg"
-                or not isinstance(driver, psycopg.Connection)
-                or driver.autocommit
-            ):
-                raise ValueError("Report requires PostgreSQL transactions")
-            connection.exec_driver_sql(
-                "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY"
-            )
-            connection.exec_driver_sql("SET LOCAL TIME ZONE 'UTC'")
-            connection.exec_driver_sql("SET LOCAL lock_timeout = '5s'")
-            connection.exec_driver_sql("SET LOCAL statement_timeout = '10s'")
-            yield connection
-    except TimeoutError:
-        if acquiring:
-            raise ReportUnavailable from None
-        raise
-    except DBAPIError as error:
-        if database_unavailable(error, during_acquisition=acquiring):
-            raise ReportUnavailable from None
-        raise
 
 
 def _parents(*, ledger_id: UUID, first: date, last: date) -> CTE:
@@ -332,7 +284,12 @@ def get_monthly_report(*, access: LedgerAccess, session: Session, month: str) ->
     first, last = month_bounds(valid)
     parents = _parents(ledger_id=access.ledger_id, first=first, last=last)
     try:
-        with _report_transaction(session=session) as connection:
+        with db_transaction(
+            session=session,
+            isolation="REPEATABLE READ",
+            read_only=True,
+            unavailable=ReportUnavailable,
+        ) as connection:
             _validate_parents(
                 connection=connection, parents=parents, ledger_id=access.ledger_id
             )

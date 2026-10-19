@@ -3,7 +3,6 @@
 import asyncio
 from datetime import date
 from decimal import Decimal
-from importlib import import_module
 from typing import Any, Literal, cast
 from uuid import UUID, uuid4
 
@@ -23,6 +22,7 @@ from test_transaction_api_writes_postgres import data, save
 from transaction_api_support import AggregateSetup, snapshot_aggregate_database
 from transaction_support import ensure, private_transaction_failures
 
+from app.http import session as http_session
 from app.models import Category
 
 pytest_plugins = ["transaction_support", "transaction_api_support"]
@@ -627,8 +627,6 @@ def test_report_preserves_service_role_denial(
 def test_report_connection_acquisition_mapping(
     transaction_api_setup: AggregateSetup, monkeypatch: pytest.MonkeyPatch, case: str
 ) -> None:
-    from app import report_http
-
     setup = transaction_api_setup
 
     class AcquisitionFailure(Session):
@@ -645,7 +643,7 @@ def test_report_connection_acquisition_mapping(
 
     before = snapshot_aggregate_database(setup.engine)
     with monkeypatch.context() as patch:
-        patch.setattr(report_http, "Session", AcquisitionFailure)
+        patch.setattr(http_session, "Session", AcquisitionFailure)
         response = setup.client.get(
             report_path(setup.pair.a.ledger_id),
             params={"month": "2026-09"},
@@ -721,7 +719,6 @@ def test_report_read_commit_failure_never_publishes(
 def test_report_worker_cancellation_propagates(
     transaction_api_setup: AggregateSetup, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    report_http = import_module("app.report_http")
     setup = transaction_api_setup
     token = setup.token_for(subject=setup.pair.a.subject)
     before = snapshot_aggregate_database(setup.engine)
@@ -741,7 +738,7 @@ def test_report_worker_cancellation_propagates(
             )
 
     with monkeypatch.context() as patch:
-        patch.setattr(report_http, "run_in_threadpool", cancelled)
+        patch.setattr(http_session, "run_in_threadpool", cancelled)
         with pytest.raises(asyncio.CancelledError):
             asyncio.run(request())
     ensure(snapshot_aggregate_database(setup.engine) == before)

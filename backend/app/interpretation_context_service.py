@@ -20,6 +20,7 @@ from sqlalchemy.sql import ColumnElement
 
 from app.auth.ledger import LedgerAccess, LedgerNotFound, require_minimum_role
 from app.categories import SYSTEM_FALLBACK
+from app.db.transaction import db_transaction
 from app.models import (
     Category,
     Ledger,
@@ -130,30 +131,13 @@ def build_interpretation_context(
     require_minimum_role(access=access, minimum_role="viewer")
     if now.utcoffset() != timedelta(0):
         raise ValueError("Interpretation context requires an aware UTC instant")
-    if (
-        not session.is_active
-        or session.in_transaction()
-        or session.new
-        or session.dirty
-        or session.deleted
-    ):
-        raise ValueError("Interpretation context requires an inactive, clean session")
-    bind = session.get_bind()
-    if isinstance(bind, Connection) and bind.in_transaction():
-        raise ValueError("Interpretation context requires an inactive bound connection")
     try:
-        with session.begin():
-            connection = session.connection()
-            if getattr(connection.connection.driver_connection, "autocommit", False):
-                raise ValueError(
-                    "Interpretation context requires a database transaction"
-                )
-            connection.exec_driver_sql(
-                "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY"
-            )
-            connection.exec_driver_sql("SET LOCAL TIME ZONE 'UTC'")
-            connection.exec_driver_sql("SET LOCAL lock_timeout = '5s'")
-            connection.exec_driver_sql("SET LOCAL statement_timeout = '10s'")
+        with db_transaction(
+            session=session,
+            isolation="REPEATABLE READ",
+            read_only=True,
+            unavailable=InterpretationContextUnavailable,
+        ) as connection:
             ledger = connection.execute(
                 select(Ledger.timezone, Ledger.base_currency)
                 .join(LedgerMembership, LedgerMembership.ledger_id == Ledger.id)
