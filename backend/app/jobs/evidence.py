@@ -1,9 +1,12 @@
-"""Bounded bundle orchestration around the authorized PEI-033 file stage."""
+"""Run-fenced preprocessing, extraction and interpretation for an evidence bundle."""
 
 import asyncio
 import json
 import logging
 from collections.abc import Iterator
+from dataclasses import dataclass
+from enum import Enum, auto
+from typing import Literal
 from uuid import UUID, uuid4, uuid5
 
 from rq import Retry, get_current_job
@@ -55,6 +58,76 @@ _TRANSIENT = (
 
 class EvidenceJobFailed(Exception):
     """Sanitized RQ failure; never retain source exception text."""
+
+
+class Outcome(Enum):
+    DONE = auto()
+    SKIPPED = auto()
+    RETRY = auto()
+    FAILED = auto()
+
+
+@dataclass(frozen=True)
+class _Failure:
+    outcome: Outcome
+    reason: str = "preprocessing_failed"
+    public_code: str = "preprocessing_failed"
+    event: str | None = None
+    interrupted: bool = False
+
+    def log(self, ledger_id: UUID, bundle_id: UUID) -> None:
+        if self.event is not None:
+            _log(self.event, ledger_id, bundle_id, self.reason)
+
+
+def _classify_error(
+    error: Exception,
+    final: bool,
+    boundary: Literal["file", "extract", "interpret", "attempt", "entry", "lock"],
+) -> _Failure:
+    """Preserve each boundary's public failure and logging contract in one policy."""
+    if boundary == "lock":
+        return _Failure(
+            Outcome.FAILED if final else Outcome.RETRY, public_code="processing_busy"
+        )
+    if boundary == "attempt" and isinstance(
+        error,
+        (
+            LedgerNotFound,
+            InsufficientLedgerRole,
+            EvidenceNotFound,
+            EvidenceTransitionConflict,
+        ),
+    ):
+        return _Failure(Outcome.DONE)
+    if boundary == "extract" and isinstance(error, ExtractionError):
+        return _Failure(
+            Outcome.FAILED,
+            "extraction_failed",
+            "extraction_failed",
+            "evidence_extraction_failed",
+        )
+    if boundary == "interpret" and isinstance(error, SemanticError):
+        return _Failure(
+            Outcome.FAILED,
+            "semantic_failed",
+            "semantic_failed",
+            "evidence_interpretation_failed",
+        )
+    transient = isinstance(error, _TRANSIENT)
+    outcome = Outcome.RETRY if transient and not final else Outcome.FAILED
+    if boundary == "file" or (boundary == "attempt" and transient):
+        return _Failure(
+            outcome,
+            reason=_reason(error),
+            event="evidence_preprocessing_retry"
+            if outcome == Outcome.RETRY
+            else "evidence_preprocessing_failed",
+            interrupted=boundary == "attempt" and final,
+        )
+    return _Failure(
+        outcome, event="evidence_job_failed" if outcome == Outcome.FAILED else None
+    )
 
 
 def _log(event: str, ledger_id: UUID, bundle_id: UUID, code: str) -> None:
@@ -149,76 +222,126 @@ def _reason(error: Exception) -> str:
     return "processing_failed"
 
 
-async def _process(
-    engine: Engine, ledger_id: UUID, bundle_id: UUID, run_id: UUID, final: bool
-) -> bool:
-    access = _load_access(engine, ledger_id, bundle_id)
-    if access is None:
-        return False
-    if _has_stored_extraction(engine, access, bundle_id, run_id):
-        await _interpret(engine, access, bundle_id, run_id)
-        return False
-    retry = False
-    storage = None
+async def _run_pipeline(
+    engine: Engine, ledger_id: UUID, bundle_id: UUID, run_id: UUID | None, final: bool
+) -> Outcome:
+    """Keep stage order visible while each service owns its short transactions."""
+    claimed = False
     try:
+        access = _load_access(engine, ledger_id, bundle_id)
+        if access is None:
+            return Outcome.DONE
+        run_id = _start_run(engine, access, bundle_id, run_id)
+        if run_id is None:
+            return Outcome.DONE
+        claimed = True
+        # Claiming releases the membership lock; a replacement editor may now own work.
+        access = _load_access(engine, ledger_id, bundle_id)
+        if access is None:
+            return Outcome.DONE
+        if _has_stored_extraction(engine, access, bundle_id, run_id):
+            return await _interpret(engine, access, bundle_id, run_id)
         storage = await S3EvidenceStorage.open(
             EvidenceStorageSettings.from_environment()
         )
-        for file_id in _pending_file_ids(engine, access, bundle_id):
-            try:
-                await preprocess_evidence_file(
-                    engine=engine, storage=storage, access=access, file_id=file_id
-                )
-            except (LedgerNotFound, InsufficientLedgerRole, EvidenceNotFound):
-                return False
-            except Exception as error:
-                code = _reason(error)
-                if isinstance(error, _TRANSIENT) and not final:
-                    retry = True
-                    _log("evidence_preprocessing_retry", ledger_id, bundle_id, code)
-                else:
+        try:
+            outcome = await _preprocess_files(
+                engine, storage, access, bundle_id, run_id, final
+            )
+            if outcome == Outcome.RETRY:
+                return outcome
+            await _extract(engine, storage, access, bundle_id, run_id)
+        finally:
+            await storage.aclose()
+        # Cleanup can overlap revocation; recheck before constructing the provider.
+        if _has_stored_extraction(engine, access, bundle_id, run_id):
+            await _interpret(engine, access, bundle_id, run_id)
+        return _finish_run(engine, access, bundle_id, run_id)
+    except EvidenceJobFailed:
+        raise
+    except Exception as error:
+        failure = _classify_error(error, final, "attempt")
+        failure.log(ledger_id, bundle_id)
+        if failure.interrupted and claimed and run_id is not None:
+            # Failure recovery also permits another current editor after revocation.
+            access = _load_access(engine, ledger_id, bundle_id)
+            if access is not None:
+                for file_id in _pending_file_ids(engine, access, bundle_id):
                     mark_preprocessing_failed(
                         engine=engine,
                         access=access,
                         file_id=file_id,
-                        code=code,
+                        code=failure.reason,
                         run_id=run_id,
                     )
-                    _log("evidence_preprocessing_failed", ledger_id, bundle_id, code)
-        if not retry and _prepare_extraction(engine, access, bundle_id, run_id):
-            try:
-                await extract_evidence_bundle(
+                _finish_run(engine, access, bundle_id, run_id, True)
+        return failure.outcome
+
+
+async def _preprocess_files(
+    engine: Engine,
+    storage: S3EvidenceStorage,
+    access: LedgerAccess,
+    bundle_id: UUID,
+    run_id: UUID,
+    final: bool,
+) -> Outcome:
+    """Continue independent files even when one file must retry or fail."""
+    outcome = Outcome.DONE
+    for file_id in _pending_file_ids(engine, access, bundle_id):
+        try:
+            await preprocess_evidence_file(
+                engine=engine, storage=storage, access=access, file_id=file_id
+            )
+        except (LedgerNotFound, InsufficientLedgerRole, EvidenceNotFound):
+            raise
+        except Exception as error:
+            failure = _classify_error(error, final, "file")
+            if failure.outcome == Outcome.RETRY:
+                outcome = Outcome.RETRY
+            else:
+                mark_preprocessing_failed(
                     engine=engine,
-                    storage=storage,
                     access=access,
-                    bundle_id=bundle_id,
+                    file_id=file_id,
+                    code=failure.reason,
                     run_id=run_id,
-                    provider=create_ocr_provider(),
                 )
-            except ExtractionError:
-                _finish_run(engine, access, bundle_id, run_id)
-                _log(
-                    "evidence_extraction_failed",
-                    ledger_id,
-                    bundle_id,
-                    "extraction_failed",
-                )
-                raise EvidenceJobFailed("extraction_failed") from None
-    finally:
-        if storage is not None:
-            await storage.aclose()
-    if retry:
-        return True
-    if _has_stored_extraction(engine, access, bundle_id, run_id):
-        await _interpret(engine, access, bundle_id, run_id)
-    if _finish_run(engine, access, bundle_id, run_id):
-        raise EvidenceJobFailed("preprocessing_failed")
-    return False
+            failure.log(access.ledger_id, bundle_id)
+    return outcome
+
+
+async def _extract(
+    engine: Engine,
+    storage: S3EvidenceStorage,
+    access: LedgerAccess,
+    bundle_id: UUID,
+    run_id: UUID,
+) -> Outcome:
+    """Skip ineligible bundles and persist extraction before closing storage."""
+    if not _prepare_extraction(engine, access, bundle_id, run_id):
+        return Outcome.SKIPPED
+    try:
+        await extract_evidence_bundle(
+            engine=engine,
+            storage=storage,
+            access=access,
+            bundle_id=bundle_id,
+            run_id=run_id,
+            provider=create_ocr_provider(),
+        )
+    except ExtractionError as error:
+        _finish_run(engine, access, bundle_id, run_id)
+        failure = _classify_error(error, False, "extract")
+        failure.log(access.ledger_id, bundle_id)
+        raise EvidenceJobFailed(failure.public_code) from None
+    return Outcome.DONE
 
 
 async def _interpret(
     engine: Engine, access: LedgerAccess, bundle_id: UUID, run_id: UUID
-) -> None:
+) -> Outcome:
+    """Publish only through the service's membership and processing-run fences."""
     try:
         await interpret_evidence_bundle(
             engine=engine,
@@ -227,15 +350,12 @@ async def _interpret(
             run_id=run_id,
             provider=create_semantic_provider(),
         )
-    except SemanticError:
+    except SemanticError as error:
         _finish_run(engine, access, bundle_id, run_id, True)
-        _log(
-            "evidence_interpretation_failed",
-            access.ledger_id,
-            bundle_id,
-            "semantic_failed",
-        )
-        raise EvidenceJobFailed("semantic_failed") from None
+        failure = _classify_error(error, False, "interpret")
+        failure.log(access.ledger_id, bundle_id)
+        raise EvidenceJobFailed(failure.public_code) from None
+    return Outcome.DONE
 
 
 def _start_run(
@@ -341,7 +461,8 @@ def _finish_run(
     bundle_id: UUID,
     run_id: UUID,
     interrupted: bool = False,
-) -> bool:
+) -> Outcome:
+    """Derive completion from durable state, never a stale per-file failure flag."""
     with Session(engine) as session, session.begin():
         bundle = lock_bundle(session, access, bundle_id)
         if bundle.processing_run_id != run_id or bundle.status not in {
@@ -349,7 +470,7 @@ def _finish_run(
             S.EXTRACTING,
             S.INTERPRETING,
         }:
-            return False
+            return Outcome.DONE
         if bundle.status == S.INTERPRETING:
             failed, code = True, "semantic_failed"
         elif bundle.status == S.EXTRACTING:
@@ -371,13 +492,13 @@ def _finish_run(
             run_id=run_id,
             failure_reason=code if failed else None,
         )
-        return failed
+        return Outcome.FAILED if failed else Outcome.DONE
 
 
 def preprocess_evidence(
     ledger_id: str, bundle_id: str, processing_run_id: str | None = None
 ) -> Retry | None:
-    """RQ entry point: three total attempts, only transient failures are retried."""
+    """Run the whole preprocessing, extraction and interpretation pipeline."""
     ledger, bundle = UUID(ledger_id), UUID(bundle_id)
     run_id = UUID(processing_run_id) if processing_run_id else None
     job = get_current_job()
@@ -399,9 +520,8 @@ def preprocess_evidence(
             )
             connection.commit()
             if not locked:
-                if final:
-                    raise EvidenceJobFailed("processing_busy")
-                return Retry(max=2, interval=[10, 30])
+                failure = _classify_error(EvidencePreprocessingBusy(), final, "lock")
+                return _rq_result(failure.outcome, failure.public_code)
             try:
                 return _run_attempt(engine, ledger, bundle, run_id, final)
             finally:
@@ -417,16 +537,12 @@ def preprocess_evidence(
                 except BaseException:
                     connection.invalidate()
                     raise
-    except _TRANSIENT:
-        if not final:
-            return Retry(max=2, interval=[10, 30])
-        _log("evidence_job_failed", ledger, bundle, "preprocessing_failed")
-        raise EvidenceJobFailed("preprocessing_failed") from None
     except EvidenceJobFailed:
         raise
-    except Exception:
-        _log("evidence_job_failed", ledger, bundle, "preprocessing_failed")
-        raise EvidenceJobFailed("preprocessing_failed") from None
+    except Exception as error:
+        failure = _classify_error(error, final, "entry")
+        failure.log(ledger, bundle)
+        return _rq_result(failure.outcome, failure.public_code)
     finally:
         engine.dispose()
 
@@ -434,53 +550,23 @@ def preprocess_evidence(
 def _run_attempt(
     engine: Engine, ledger: UUID, bundle: UUID, run_id: UUID | None, final: bool
 ) -> Retry | None:
-    claimed = False
+    """Sanitize recovery failures before they escape to RQ."""
     try:
-        try:
-            access = _load_access(engine, ledger, bundle)
-            if access is None:
-                return None
-            run_id = _start_run(engine, access, bundle, run_id)
-            if run_id is None:
-                return None
-            claimed = True
-            retry = asyncio.run(_process(engine, ledger, bundle, run_id, final))
-        except (
-            LedgerNotFound,
-            InsufficientLedgerRole,
-            EvidenceNotFound,
-            EvidenceTransitionConflict,
-        ):
-            return None
-        except _TRANSIENT as error:
-            code = _reason(error)
-            _log(
-                "evidence_preprocessing_failed"
-                if final
-                else "evidence_preprocessing_retry",
-                ledger,
-                bundle,
-                code,
-            )
-            if final:
-                access = _load_access(engine, ledger, bundle) if claimed else None
-                if access is not None and run_id is not None:
-                    for file_id in _pending_file_ids(engine, access, bundle):
-                        mark_preprocessing_failed(
-                            engine=engine,
-                            access=access,
-                            file_id=file_id,
-                            code=code,
-                            run_id=run_id,
-                        )
-                    _finish_run(engine, access, bundle, run_id, True)
-                raise EvidenceJobFailed("preprocessing_failed") from None
-            retry = True
-        if retry:
-            return Retry(max=2, interval=[10, 30])
-        return None
+        outcome = asyncio.run(_run_pipeline(engine, ledger, bundle, run_id, final))
     except EvidenceJobFailed:
         raise
-    except Exception:
-        _log("evidence_job_failed", ledger, bundle, "preprocessing_failed")
-        raise EvidenceJobFailed("preprocessing_failed") from None
+    except Exception as error:
+        # Recovery failures are terminal, as before; never retry failed cleanup.
+        failure = _classify_error(error, True, "entry")
+        failure.log(ledger, bundle)
+        return _rq_result(failure.outcome, failure.public_code)
+    return _rq_result(outcome)
+
+
+def _rq_result(outcome: Outcome, code: str = "preprocessing_failed") -> Retry | None:
+    """Translate named outcomes to the frozen RQ return and exception contract."""
+    if outcome == Outcome.RETRY:
+        return Retry(max=2, interval=[10, 30])
+    if outcome == Outcome.FAILED:
+        raise EvidenceJobFailed(code) from None
+    return None

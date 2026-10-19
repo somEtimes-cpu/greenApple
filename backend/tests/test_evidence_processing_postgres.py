@@ -589,9 +589,9 @@ def test_lost_failure_commit_ack_cannot_poison_new_retry_files(
     original_finish = evidence._finish_run
     committed, release = Event(), Event()
 
-    def lost_ack(*args: Any) -> bool:
+    def lost_ack(*args: Any) -> evidence.Outcome:
         failed = original_finish(*args)
-        if failed and not committed.is_set():
+        if failed == evidence.Outcome.FAILED and not committed.is_set():
             committed.set()
             assert release.wait(5)
             raise OperationalError(

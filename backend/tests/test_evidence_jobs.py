@@ -56,7 +56,9 @@ def job_setup(monkeypatch: pytest.MonkeyPatch) -> Any:
     monkeypatch.setattr(
         evidence,
         "_finish_run",
-        lambda *args: any(value != "processed" for value in state.values()),
+        lambda *args: evidence.Outcome.FAILED
+        if any(value != "processed" for value in state.values())
+        else evidence.Outcome.DONE,
     )
     job = SimpleNamespace(number_of_retries=0)
     monkeypatch.setattr(evidence, "get_current_job", lambda: job)

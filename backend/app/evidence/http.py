@@ -11,9 +11,9 @@ from sqlalchemy import Engine
 from starlette.formparsers import MultiPartException
 from starlette.requests import ClientDisconnect
 
-from app.evidence import processing as evidence_processing
 from app.auth.ledger import InsufficientLedgerRole, LedgerAccess, LedgerNotFound
 from app.auth.ledger_http import require_ledger_role
+from app.evidence import processing as evidence_processing
 from app.evidence.contracts import (
     EvidenceReorder,
     EvidenceReorderError,
