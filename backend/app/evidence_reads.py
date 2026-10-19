@@ -21,7 +21,7 @@ class EvidenceFileView(BaseModel):
     id: UUID
     file_order: int
     media_type: str
-    state: Literal["processed", "not_processed", "document"]
+    state: Literal["processed", "not_processed", "document", "failed"]
 
 
 class EvidenceBundleSummary(BaseModel):
@@ -48,7 +48,9 @@ class EvidenceBundleView(BaseModel):
 
 def file_view(row: EvidenceFile) -> EvidenceFileView:
     if row.media_type == "application/pdf":
-        state: Literal["processed", "not_processed", "document"] = "document"
+        state: Literal["processed", "not_processed", "document", "failed"] = "document"
+    elif row.preprocessing_failure_code is not None:
+        state = "failed"
     elif row.original_storage_key is None and all(
         (
             row.archival_storage_key,

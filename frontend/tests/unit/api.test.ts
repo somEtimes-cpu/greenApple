@@ -136,7 +136,7 @@ test.each([
   expect(String(result).includes("private-sentinel")).toBe(false);
 });
 
-test("multipart keeps the browser boundary, current credential and fixed 30-minute deadline without replay", async () => {
+test("multipart keeps the browser boundary, current credential and fixed 8-minute deadline without replay", async () => {
   vi.useFakeTimers(); const multipart = new FormData(); multipart.append("files", new File(["synthetic"], "receipt.png", { type: "image/png" }));
   const delayed = gate<Response>(); vi.mocked(fetch).mockReturnValueOnce(delayed.promise);
   let settled = false;
@@ -146,7 +146,7 @@ test("multipart keeps the browser boundary, current credential and fixed 30-minu
   const init = vi.mocked(fetch).mock.calls[0][1]!;
   expect(init.body).toBe(multipart); expect(new Headers(init.headers).get("Content-Type")).toBeNull();
   expect(init.cache).toBe("no-store");
-  await vi.advanceTimersByTimeAsync(30 * 60_000 - 20_000);
+  await vi.advanceTimersByTimeAsync(8 * 60_000 - 20_000);
   expect(await pending).toMatchObject({ kind: "unavailable" }); expect(fetch).toHaveBeenCalledTimes(1);
   delayed.resolve(Response.json({ ok: true })); await vi.advanceTimersByTimeAsync(0);
   expect(vi.getTimerCount()).toBe(0);

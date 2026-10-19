@@ -9,6 +9,7 @@ test("three synthetic images reorder persistently with responsive keyboard viewi
   const images = [syntheticPng(47, 93, 80), syntheticPng(154, 107, 18), syntheticPng(179, 65, 46)];
   const bundleId = "00000000-0000-4000-8000-000000000101";
   const files = images.map((_, index) => ({ id: `00000000-0000-4000-8000-00000000011${index}`, file_order: index, media_type: "image/png", state: "processed" }));
+  let bundleReads = 0;
   let orderedFiles = [...files];
   const metadata = { id: bundleId, title: null, created_at: "2026-10-18T12:00:00Z" };
   const controls = { uploaded: false, uploads: 0, reorders: 0, downloads: 0, archival: [] as string[], bearer: true, cookies: 0, multipart: true };
@@ -34,7 +35,10 @@ test("three synthetic images reorder persistently with responsive keyboard viewi
       const index = files.findIndex((file) => url.pathname.includes(file.id)); controls.downloads += 1;
       if (url.searchParams.get("variant") === "archival") controls.archival.push(files[index].id);
       await route.fulfill({ headers: { ...headers, "content-type": "image/png", "content-length": String(images[index].length) }, body: images[index] });
-    } else if (url.pathname.endsWith(bundleId)) await route.fulfill({ headers, json: { ...metadata, status: "uploaded", files: orderedFiles, next_file_order: null } });
+    } else if (url.pathname.endsWith(bundleId)) {
+      bundleReads += 1;
+      await route.fulfill({ headers, json: { ...metadata, status: "uploaded", files: bundleReads === 1 ? orderedFiles.map((file) => ({ ...file, state: "not_processed" })) : orderedFiles, next_file_order: null } });
+    }
     else await route.fulfill({ headers, json: { items: controls.uploaded ? [{ ...metadata, file_count: 3, first_file: orderedFiles[0] }] : [], next_cursor: null } });
   });
   await page.goto("/login"); await login(page);
@@ -46,6 +50,9 @@ test("three synthetic images reorder persistently with responsive keyboard viewi
   await upload.setInputFiles(images.map((buffer, index) => ({ name: ["synthetic-front.png", "synthetic-back.png", "synthetic-third.png"][index], mimeType: "image/png", buffer })));
   await expect(page.getByText("Evidence uploaded.", { exact: true })).toBeVisible();
   await expect(page.getByRole("list", { name: "Evidence files" })).toBeVisible();
+  await expect(page.getByText("Processing…", { exact: true })).toHaveCount(3);
+  await expect(page.getByText("Processing…", { exact: true })).toHaveCount(0);
+  expect(bundleReads).toBeGreaterThanOrEqual(2);
   await expect(page.getByRole("button", { name: "Move file 1 earlier", exact: true })).toBeDisabled();
   await expect(page.getByRole("button", { name: "Move file 3 later", exact: true })).toBeDisabled();
   const last = page.getByRole("button", { name: "Move file 3 earlier", exact: true });

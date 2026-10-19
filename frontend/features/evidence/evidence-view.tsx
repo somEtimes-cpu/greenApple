@@ -31,7 +31,7 @@ export function EvidenceImage({ file, variant = "thumbnail", eager = false }: { 
     return () => { observing = false; observer.disconnect(); release(); };
   }, [file, variant, eager, loadImage, releaseImage]);
   return <div ref={ref} className={`evidence-image evidence-image-${variant}`}>
-    {file.state === "document" ? <span>PDF document</span> : file.state !== "processed" || image?.tag === "failed" || (image?.tag === "ready" && image.url === failedUrl) ? <span>Preview unavailable</span> :
+    {file.state === "document" ? <span>PDF document</span> : file.state === "not_processed" ? <span role="status">Processing…</span> : file.state !== "processed" || image?.tag === "failed" || (image?.tag === "ready" && image.url === failedUrl) ? <span>Preview unavailable</span> :
       image?.tag === "ready" ? <img src={image.url} alt={variant === "archival" ? `Evidence file ${file.file_order + 1}` : ""} loading={eager ? "eager" : "lazy"} onError={() => setFailedUrl(image.url)} /> : <span role="status">Loading preview…</span>}
   </div>;
 }
@@ -50,7 +50,7 @@ function UploadCard() {
         if (files.length) void upload(files);
       }} />
     </Field>
-    {pending && <div className="evidence-progress" role="status"><progress aria-label="Uploading and preparing evidence" /><span>Uploading and preparing evidence… This may take a few minutes.</span></div>}
+    {pending && <div className="evidence-progress" role="status"><progress aria-label="Uploading evidence" /><span>Uploading evidence…</span></div>}
     {state.upload.error && <InlineNotice tone={state.upload.tag === "uncertain" ? "warn" : "error"}>{state.upload.error}</InlineNotice>}
     {state.upload.tag === "succeeded" && <InlineNotice>Evidence uploaded.</InlineNotice>}
   </Card>;

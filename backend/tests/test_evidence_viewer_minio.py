@@ -3,7 +3,7 @@
 import httpx
 from test_evidence_storage_minio import minio_settings
 from test_evidence_upload_http_postgres import PNG, UploadSetup, code, upload_setup
-from test_evidence_viewer_http_postgres import get, viewer_setup
+from test_evidence_viewer_http_postgres import get, process_upload, viewer_setup
 
 from app.storage.s3 import S3EvidenceStorage
 from app.storage.settings import EvidenceStorageSettings
@@ -11,7 +11,7 @@ from app.storage.settings import EvidenceStorageSettings
 __all__ = ["minio_settings", "upload_setup", "viewer_setup"]
 
 
-def test_inline_upload_and_authorized_stream_over_private_minio(
+def test_queued_stage_upload_and_authorized_stream_over_private_minio(
     viewer_setup: UploadSetup, minio_settings: EvidenceStorageSettings
 ) -> None:
     import asyncio
@@ -20,6 +20,7 @@ def test_inline_upload_and_authorized_stream_over_private_minio(
     storage = asyncio.run(S3EvidenceStorage.open(minio_settings))
     setup.app.state.evidence_storage = storage
     receipt = setup.post([PNG, PNG + b"second"]).json()
+    process_upload(setup, receipt)
     bundle_id = receipt["id"]
     detail = get(setup, f"bundles/{bundle_id}").json()
     assert [file["state"] for file in detail["files"]] == ["processed"] * 2

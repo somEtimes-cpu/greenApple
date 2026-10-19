@@ -149,3 +149,42 @@ test("bundle load reports false when navigation cancels it, so callers cannot re
   expect(await loading).toBe(false);
   expect(controller.getSnapshot()).toBe(closedEvidence);
 });
+
+test("a late poll cannot discard a newly loaded bundle page", async () => {
+  const { controller, request } = await mount();
+  const first = { ...bundle, files: [bundle.files[0]], next_file_order: 0 };
+  request.mockImplementationOnce(async (options) => options.schema.parse(first));
+  await controller.openBundle(bundle.id);
+  const delayed = deferred<typeof first>(); request.mockImplementationOnce(async () => delayed.promise as never);
+  const polling = controller.pollBundle(bundle.id);
+  const signal = request.mock.calls.at(-1)![0].signal;
+  request.mockImplementationOnce(async (options) => options.schema.parse({ ...bundle, files: [bundle.files[1]], next_file_order: null }));
+  await controller.openBundle(bundle.id, true);
+  delayed.resolve(first); await polling;
+  expect(signal?.aborted).toBe(true);
+  const current = controller.getSnapshot().bundle;
+  expect(current.tag === "ready" && current.data.files.map((file) => file.id)).toEqual(bundle.files.slice(0, 2).map((file) => file.id));
+  expect(current.tag === "ready" && current.data.next_file_order).toBeNull();
+});
+
+test("polling preserves loaded pages and rejects identities repeated across pages", async () => {
+  const { controller, request } = await mount();
+  const files = Array.from({ length: 101 }, (_, index) => ({ id: `00000000-0000-4000-8000-${(index + 1000).toString(16).padStart(12, "0")}`, file_order: index, media_type: "image/png" as const, state: "not_processed" as const }));
+  const first = { ...bundle, files: files.slice(0, 100), next_file_order: 99 };
+  const last = { ...bundle, files: files.slice(100), next_file_order: null };
+  request.mockImplementationOnce(async (options) => options.schema.parse(first));
+  await controller.openBundle(bundle.id);
+  request.mockImplementationOnce(async (options) => options.schema.parse(last));
+  await controller.openBundle(bundle.id, true); controller.select(100);
+  request.mockImplementationOnce(async (options) => options.schema.parse({ ...first, files: first.files.map((file) => ({ ...file, state: "processed" })) }));
+  request.mockImplementationOnce(async (options) => options.schema.parse({ ...last, files: last.files.map((file) => ({ ...file, state: "processed" })) }));
+  await controller.pollBundle(bundle.id);
+  const previous = controller.getSnapshot().bundle;
+  expect(previous.tag === "ready" && previous.data.files).toHaveLength(101);
+  expect(previous.tag === "ready" && previous.data.files.every((file) => file.state === "processed")).toBe(true);
+  expect(controller.getSnapshot().selected).toBe(100);
+  request.mockImplementationOnce(async (options) => options.schema.parse(first));
+  request.mockImplementationOnce(async (options) => options.schema.parse({ ...last, files: [{ ...files[0], file_order: 100 }] }));
+  await controller.pollBundle(bundle.id);
+  expect(controller.getSnapshot().bundle).toBe(previous);
+});

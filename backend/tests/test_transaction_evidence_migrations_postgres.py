@@ -66,9 +66,13 @@ def test_link_migration_preserves_parents_and_enforces_structure(
                 return [
                     list(
                         conn.execute(
-                            select(Base.metadata.tables[name]).order_by(
-                                *Base.metadata.tables[name].primary_key
-                            )
+                            select(
+                                *(
+                                    column
+                                    for column in Base.metadata.tables[name].columns
+                                    if column.name != "preprocessing_failure_code"
+                                )
+                            ).order_by(*Base.metadata.tables[name].primary_key)
                         )
                     )
                     for name in names

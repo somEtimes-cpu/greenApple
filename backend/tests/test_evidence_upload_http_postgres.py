@@ -98,11 +98,13 @@ def upload_setup(
     token_for: Callable[..., str],
     monkeypatch: pytest.MonkeyPatch,
 ) -> Iterator[UploadSetup]:
-    async def defer_preprocessing(**kwargs: Any) -> None:
+    def defer_preprocessing(**kwargs: Any) -> None:
         # Keep upload/stage failure-injection tests at their own boundary.
         pass
 
-    monkeypatch.setattr(evidence_http, "preprocess_evidence_file", defer_preprocessing)
+    monkeypatch.setattr(
+        evidence_http, "enqueue_preprocess_evidence", defer_preprocessing
+    )
     with Session(postgres_engine) as session, session.begin():
         a, ledger = owner(session)
         b, other = owner(session)

@@ -1,4 +1,4 @@
-# Local infrastructure only. Application containers belong to PEI-090.
+# Local infrastructure plus the opt-in PEI-040 worker; remaining app services belong to PEI-090.
 services:
   postgres:
     image: postgres:17.6-bookworm@sha256:f3bd19c606e442c3d7bdfa8002e03fe260a1023351e0ea4598032022b68dd6e3
@@ -43,6 +43,29 @@ services:
       interval: 5s
       timeout: 5s
       retries: 12
+    networks: [infrastructure]
+
+  worker:
+    profiles: [worker]
+    image: pei-backend:local
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    command: ["python", "-m", "app.jobs.worker"]
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-}
+      DEFAULT_LEDGER_TIMEZONE: ${DEFAULT_LEDGER_TIMEZONE:-UTC}
+      REDIS_URL: redis://redis:6379/0
+      S3_ENDPOINT_URL: http://minio:9000
+      S3_REGION: ${S3_REGION:-us-east-1}
+      S3_BUCKET: ${S3_BUCKET:-evidence}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:?Set S3_ACCESS_KEY_ID in .env}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?Set S3_SECRET_ACCESS_KEY in .env}
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+      minio: {condition: service_healthy}
     networks: [infrastructure]
 
 networks:

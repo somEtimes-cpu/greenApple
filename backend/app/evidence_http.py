@@ -28,7 +28,6 @@ from app.evidence_multipart import (
     check_multipart_headers,
     prepare_evidence_form,
 )
-from app.evidence_preprocessing_service import preprocess_evidence_file
 from app.evidence_reads import (
     EvidenceBundlePage,
     EvidenceBundleView,
@@ -40,6 +39,7 @@ from app.evidence_reads import (
 from app.evidence_reorder import reorder_evidence_files_for_ledger
 from app.evidence_service import EvidenceNotFound
 from app.evidence_upload import upload_evidence_bundle
+from app.jobs.queue import enqueue_preprocess_evidence
 from app.storage import MAX_OBJECT_BYTES, EvidenceObjectNotFound, EvidenceStorage
 
 logger = logging.getLogger(__name__)
@@ -177,19 +177,17 @@ async def post_evidence_bundle(
             raise EvidenceUploadError("insufficient_ledger_role") from None
         except Exception:
             raise EvidenceUploadError("evidence_upload_unavailable") from None
-        # shortcut: inline until PEI-040 queues this stage; upload is already durable.
-        for file in UploadedEvidenceBundle.model_validate_json(body).files:
-            if file.media_type == "application/pdf":
-                continue
-            try:
-                await preprocess_evidence_file(
-                    engine=cast(Engine, request.app.state.provisioning_engine),
-                    storage=storage,
-                    access=access,
-                    file_id=file.id,
-                )
-            except Exception:
-                logger.warning("evidence_preview_unavailable file_id=%s", file.id)
+        uploaded = UploadedEvidenceBundle.model_validate_json(body)
+        try:
+            await asyncio.to_thread(
+                enqueue_preprocess_evidence,
+                ledger_id=access.ledger_id,
+                bundle_id=uploaded.id,
+            )
+        except Exception:
+            logger.warning(
+                '{"event":"evidence_enqueue_failed","bundle_id":"%s"}', uploaded.id
+            )
     finally:
         parser.close_spools()
     return Response(

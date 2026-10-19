@@ -12,6 +12,7 @@ from test_evidence_media_validation import pdf
 from test_evidence_schema_postgres import file as seed_file
 from test_evidence_upload_http_postgres import PNG, UploadSetup, code, upload_setup
 
+from app.auth.ledger import LedgerAccess
 from app.evidence_preprocessing_service import preprocess_evidence_file
 from app.models import EvidenceBundle, EvidenceFile, LedgerMembership
 
@@ -19,15 +20,22 @@ __all__ = ["upload_setup"]
 
 
 @pytest.fixture
-def viewer_setup(
-    upload_setup: UploadSetup, monkeypatch: pytest.MonkeyPatch
-) -> Iterator[UploadSetup]:
-    monkeypatch.setattr(
-        "app.evidence_http.preprocess_evidence_file",
-        preprocess_evidence_file,
-        raising=False,
-    )
+def viewer_setup(upload_setup: UploadSetup) -> Iterator[UploadSetup]:
     yield upload_setup
+
+
+def process_upload(
+    setup: UploadSetup, receipt: Any, access: LedgerAccess | None = None
+) -> None:
+    for file in receipt["files"]:
+        asyncio.run(
+            preprocess_evidence_file(
+                engine=setup.engine,
+                storage=setup.app.state.evidence_storage,
+                access=access or setup.access,
+                file_id=UUID(file["id"]),
+            )
+        )
 
 
 def get(setup: UploadSetup, suffix: str, *, other: bool = False) -> Any:
@@ -40,13 +48,16 @@ def get(setup: UploadSetup, suffix: str, *, other: bool = False) -> Any:
     )
 
 
-def test_upload_inline_ordered_preview_and_full_content(
+def test_upload_pending_then_ordered_preview_and_full_content(
     viewer_setup: UploadSetup,
 ) -> None:
     setup = viewer_setup
     receipt = setup.post([PNG, PNG + b"second"])
     assert receipt.status_code == 201
     bundle_id = receipt.json()["id"]
+    pending = get(setup, f"bundles/{bundle_id}").json()
+    assert [file["state"] for file in pending["files"]] == ["not_processed"] * 2
+    process_upload(setup, receipt.json())
     detail = get(setup, f"bundles/{bundle_id}")
     assert detail.status_code == 200
     files = detail.json()["files"]
@@ -79,41 +90,32 @@ def test_upload_inline_ordered_preview_and_full_content(
         assert session.scalar(select(EvidenceFile.original_storage_key)) is None
 
 
-def test_processing_failure_retains_upload_and_continues_files(
+def test_enqueue_failure_retains_upload_and_originals(
     viewer_setup: UploadSetup,
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     setup = viewer_setup
-    calls: list[UUID] = []
 
-    async def fail_first(**kwargs: Any) -> None:
-        calls.append(kwargs["file_id"])
-        if len(calls) == 1:
-            raise RuntimeError("private-processing-sentinel")
-        await preprocess_evidence_file(**kwargs)
-
-    monkeypatch.setattr("app.evidence_http.preprocess_evidence_file", fail_first)
-    receipt = setup.post([PNG, PNG + b"second"])
-    assert receipt.status_code == 201 and len(calls) == 2
-    detail = get(setup, f"bundles/{receipt.json()['id']}")
-    assert [f["state"] for f in detail.json()["files"]] == [
-        "not_processed",
-        "processed",
-    ]
-    with Session(setup.engine) as session:
-        row = session.get(EvidenceFile, calls[0])
-        assert row is not None and row.original_storage_key
-        assert (
-            asyncio.run(
-                setup.storage.get(access=setup.access, key=row.original_storage_key)
+    def fail(**kwargs: Any) -> None:
+        # A separate connection proves enqueue happens after commit.
+        with Session(setup.engine) as session:
+            assert session.scalar(
+                select(EvidenceBundle.id).where(
+                    EvidenceBundle.id == kwargs["bundle_id"]
+                )
             )
-            == PNG
-        )
-    for variant in ("thumbnail", "processing", "archival"):
-        code(
-            get(setup, f"files/{calls[0]}/download?variant={variant}"), 404, "not_found"
-        )
+        raise RuntimeError("private-processing-sentinel")
+
+    monkeypatch.setattr("app.evidence_http.enqueue_preprocess_evidence", fail)
+    receipt = setup.post([PNG, PNG + b"second"])
+    assert receipt.status_code == 201
+    detail = get(setup, f"bundles/{receipt.json()['id']}")
+    assert [f["state"] for f in detail.json()["files"]] == ["not_processed"] * 2
+    with Session(setup.engine) as session:
+        assert all(session.scalars(select(EvidenceFile.original_storage_key)))
+    assert len(setup.storage._objects) == 2
+    assert "evidence_enqueue_failed" in caplog.text
     assert "private-processing-sentinel" not in caplog.text + detail.text + receipt.text
 
 
@@ -138,6 +140,8 @@ def test_retirement_failure_stays_not_processed_with_original(
     monkeypatch.setattr(setup.storage, "delete", fail_delete)
     receipt = setup.post([PNG])
     assert receipt.status_code == 201
+    with pytest.raises(RuntimeError):
+        process_upload(setup, receipt.json())
     file_id = receipt.json()["files"][0]["id"]
     detail = get(setup, f"bundles/{receipt.json()['id']}").json()
     assert detail["files"][0]["state"] == "not_processed"
@@ -155,6 +159,7 @@ def test_role_matrix_foreign_children_and_revocation(
 ) -> None:
     setup = viewer_setup
     a = setup.post([PNG]).json()
+    process_upload(setup, a)
     b = setup.post(
         [PNG + b"other"],
         ledger=setup.other.ledger_id,
@@ -163,6 +168,7 @@ def test_role_matrix_foreign_children_and_revocation(
             + setup.token_for(subject=str(setup.other.user_id))
         },
     ).json()
+    process_upload(setup, b, setup.other)
     with setup.engine.begin() as connection:
         connection.execute(
             update(LedgerMembership)
@@ -281,6 +287,7 @@ def test_content_key_tampering_and_storage_failure_are_private(
 ) -> None:
     setup = viewer_setup
     receipt = setup.post([PNG, PNG + b"2"]).json()
+    process_upload(setup, receipt)
     first, second = [UUID(f["id"]) for f in receipt["files"]]
     with Session(setup.engine) as session, session.begin():
         a, b = session.get(EvidenceFile, first), session.get(EvidenceFile, second)
@@ -362,6 +369,7 @@ def test_content_failures_do_not_leak_or_cache(
 
     setup = viewer_setup
     receipt = setup.post([PNG]).json()
+    process_upload(setup, receipt)
     file_id = receipt["files"][0]["id"]
 
     async def fail(**kwargs: Any) -> bytes:

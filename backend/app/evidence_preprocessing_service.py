@@ -210,7 +210,11 @@ async def _preprocess_locked(
     row = _read_file(connection, access, file_id)
     if row.media_type == "application/pdf":
         return
+    if row.preprocessing_failure_code is not None:
+        return
     published = [getattr(row, field) is not None for field in _FIELDS.values()]
+    if all(published) and row.original_storage_key is None:
+        return
     if any(published) and not all(published):
         raise EvidencePreprocessingError
     if not all(published):
@@ -280,3 +284,30 @@ async def preprocess_evidence_file(
     """PEI-040 stage: cancellation stops waiting, not an in-flight file operation."""
     require_minimum_role(access=access, minimum_role="editor")
     await asyncio.to_thread(_run, engine, storage, access, file_id)
+
+
+def mark_preprocessing_failed(
+    *, engine: Engine, access: LedgerAccess, file_id: UUID, code: str
+) -> None:
+    """Serialize terminal failure with preprocessing; never overwrite completion."""
+    with (
+        engine.connect() as connection,
+        Session(connection) as session,
+        session.begin(),
+    ):
+        row = _authorized_file(session, access, file_id)
+        session.execute(
+            select(
+                func.pg_advisory_xact_lock(
+                    cast(file_id.int & ((1 << 63) - 1), BigInteger)
+                )
+            )
+        )
+        session.expire_all()
+        row = _authorized_file(session, access, file_id)
+        completed = row.original_storage_key is None and all(
+            getattr(row, field) for field in _FIELDS.values()
+        )
+        if not completed and row.preprocessing_failure_code is None:
+            row.preprocessing_failure_code = code
+            row.updated_at = func.now()

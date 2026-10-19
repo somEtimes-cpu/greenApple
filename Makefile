@@ -56,3 +56,7 @@ infra-down:
 
 infra-check:
 	COMPOSE='$(COMPOSE)' python3 scripts/check-infra.py
+
+.PHONY: dev-worker
+dev-worker:
+	uv run --frozen --package personal-expense-intelligence-backend python -m app.jobs.worker

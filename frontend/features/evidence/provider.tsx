@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { useAuth } from "../../app/auth-provider";
 import { useWorkspaceScope } from "../transactions/workspace";
@@ -14,6 +14,13 @@ export function EvidenceProvider({ children, transactionId }: { children: ReactN
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot, () => closedEvidence);
   useLayoutEffect(() => controller.connect(), [controller]);
   useLayoutEffect(() => { controller.setNavigation(transactionId ? "/evidence" : pathname); }, [controller, pathname, transactionId]);
+  const pendingBundleId = state.bundle.tag === "ready" && state.bundle.data.files.some((file) => file.state === "not_processed") ? state.bundle.data.id : null;
+  useEffect(() => {
+    if (!pendingBundleId) return;
+    const interval = setInterval(() => { void controller.pollBundle(pendingBundleId); }, 2000);
+    const deadline = setTimeout(() => { clearInterval(interval); controller.stopPolling(); }, 120_000);
+    return () => { clearInterval(interval); clearTimeout(deadline); controller.stopPolling(); };
+  }, [controller, pendingBundleId]);
   return <Context.Provider value={{ ...controller, state }}>{children}</Context.Provider>;
 }
 export function useEvidence() {

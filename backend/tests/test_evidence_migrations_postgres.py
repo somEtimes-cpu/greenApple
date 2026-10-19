@@ -1,10 +1,11 @@
 from datetime import date
 from decimal import Decimal
+from uuid import uuid4
 
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
 from conftest import migration_config
-from sqlalchemy import Engine, inspect, select
+from sqlalchemy import Engine, MetaData, Table, insert, inspect, select
 from sqlalchemy.orm import Session
 from test_categories_postgres import owner
 from test_payment_method_schema_postgres import inventory, owned_database
@@ -15,7 +16,6 @@ from app.models import (
     AuditEvent,
     Category,
     EvidenceBundle,
-    EvidenceFile,
     MonthlyTarget,
     PaymentMethod,
     Transaction,
@@ -93,6 +93,7 @@ def test_evidence_migration_preserves_populated_predecessor(
         assert len(before_rows) == 9 and all(before_rows)
         command.upgrade(config, "20261018_0008")
         assert rows() == before_rows
+        legacy_file = Table("evidence_files", MetaData(), autoload_with=engine)
         after_schema = inventory(engine)
         assert all(item in after_schema for item in before_schema)
         with engine.connect() as connection:
@@ -105,7 +106,11 @@ def test_evidence_migration_preserves_populated_predecessor(
                             name,
                             kind,
                             reflected,
-                            compared: name != "transaction_evidence"
+                            compared: name
+                            not in {
+                                "transaction_evidence",
+                                "preprocessing_failure_code",
+                            }
                         },
                     ),
                     Base.metadata,
@@ -113,15 +118,16 @@ def test_evidence_migration_preserves_populated_predecessor(
                 == []
             )
             assert list(connection.execute(select(EvidenceBundle))) == []
-            assert list(connection.execute(select(EvidenceFile))) == []
+            assert list(connection.execute(select(legacy_file))) == []
         with Session(engine) as session, session.begin():
             parent = EvidenceBundle(
                 ledger_id=ledger_id, created_by_user_id=user_id, source_type="pdf"
             )
             session.add(parent)
             session.flush()
-            session.add(
-                EvidenceFile(
+            session.execute(
+                insert(legacy_file).values(
+                    id=uuid4(),
                     ledger_id=ledger_id,
                     evidence_bundle_id=parent.id,
                     file_order=0,
@@ -140,4 +146,4 @@ def test_evidence_migration_preserves_populated_predecessor(
         assert rows() == before_rows and inventory(engine) == after_schema
         with engine.connect() as connection:
             assert list(connection.execute(select(EvidenceBundle))) == []
-            assert list(connection.execute(select(EvidenceFile))) == []
+            assert list(connection.execute(select(legacy_file))) == []

@@ -368,15 +368,18 @@ Requirements:
 
 Receipt processing is asynchronous, so proxy timeouts should not need to accommodate model execution.
 
-Interim PEI-034 exception ([ADR-0013](docs/adr/0013-pei-034-interim-inline-preprocessing-and-evidence-screen.md)):
-bounded image preprocessing runs inside upload requests until PEI-040 adds the
-queue. The existing Next rewrite allows 100 MiB + 64 KiB multipart bodies and a
-30-minute upload response window; browser JSON/image calls still stop at 20s.
-Any outer proxy used for this interim flow must allow the same upload body/window.
-The backend still enforces per-file, bundle, MIME and decoder limits. PEI-040
-should restore short upload timeouts; no model execution belongs in a request.
-Next's rewrite clone can retain about 100 MiB per concurrent upload before
-backend authorization completes; budget Node memory for that interim bound.
+PEI-040 ([ADR-0015](docs/adr/0015-pei-040-rq-worker.md)) queues preprocessing
+on the existing private Redis after upload commit. Start `docker compose --profile
+worker up --build -d worker` after applying migrations; it shares the backend
+image with a different command. Host runs use `make dev-worker` with DATABASE_URL,
+DEFAULT_LEDGER_TIMEZONE, REDIS_URL and the existing S3_* configuration. Host URLs
+must point to privately reachable infrastructure (no public port requirement).
+The worker includes RQ's delayed-retry scheduler; no separate service/cron.
+Next and the browser allow 8 minutes for the default 100 MiB + 64 KiB upload:
+2 Mbit/s transfer (~420s) plus 60s bounded validation/storage margin. JSON/images
+retain 20s deadlines. Outer proxies must allow that upload size/window. Next's
+rewrite can buffer ~100 MiB per concurrent upload; budget Node memory accordingly.
+Enqueue failure preserves pending files; PEI-041 owns recovery/re-enqueue UI.
 
 ---
 

@@ -37,7 +37,7 @@ def reorder(
 
 
 @pytest.mark.parametrize("role", ["owner", "editor"])
-def test_reverse_three_after_inline_preprocessing_persists_and_audits(
+def test_reverse_three_after_upload_persists_and_audits(
     viewer_setup: UploadSetup, role: str
 ) -> None:
     setup = viewer_setup
@@ -68,7 +68,7 @@ def test_reverse_three_after_inline_preprocessing_persists_and_audits(
     assert set(result) == set(before)
     assert [f["id"] for f in result["files"]] == ids
     assert [f["file_order"] for f in result["files"]] == [0, 1, 2]
-    assert all(f["state"] == "processed" for f in result["files"])
+    assert all(f["state"] == "not_processed" for f in result["files"])
     assert get(setup, f"bundles/{receipt['id']}").json() == result
     assert any("evidence_bundles" in s and "FOR UPDATE" in s for s in statements)
     for statement in statements:

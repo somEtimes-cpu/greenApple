@@ -7,7 +7,7 @@ const order = z.number().int().min(0).max(2_147_483_647);
 const metadata = { id: UUIDSchema, title: z.string().max(255).nullable(), created_at: z.iso.datetime() };
 export const EvidenceFileSchema = z.strictObject({
   id: UUIDSchema, file_order: order, media_type: mediaType,
-  state: z.enum(["processed", "not_processed", "document"]),
+  state: z.enum(["processed", "not_processed", "document", "failed"]),
 }).refine((file) => (file.media_type === "application/pdf") === (file.state === "document"));
 export const EvidenceListSchema = z.strictObject({
   items: z.array(z.strictObject({ ...metadata, file_count: z.number().int().nonnegative(), first_file: EvidenceFileSchema.nullable() })).max(50),

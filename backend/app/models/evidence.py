@@ -106,6 +106,11 @@ class EvidenceFile(Base):
             "evidence_bundle_id", "file_order", name="uq_evidence_files_bundle_order"
         ),
         Index("ix_evidence_files_ledger_bundle", "ledger_id", "evidence_bundle_id"),
+        CheckConstraint(
+            "preprocessing_failure_code IN ('invalid_content', 'storage_unavailable', "
+            "'database_unavailable', 'processing_busy', 'processing_failed')",
+            name="ck_evidence_files_preprocessing_failure_code",
+        ),
         CheckConstraint("file_order >= 0", name="ck_evidence_files_order_nonnegative"),
         CheckConstraint(
             f"length(sha256) = 64 AND length({_sha256_remainder}) = 0",
@@ -145,6 +150,7 @@ class EvidenceFile(Base):
     processing_storage_key: Mapped[str | None] = mapped_column(String(1024))
     thumbnail_storage_key: Mapped[str | None] = mapped_column(String(1024))
     sha256: Mapped[str] = mapped_column(CHAR(64))
+    preprocessing_failure_code: Mapped[str | None] = mapped_column(String(32))
     perceptual_hash: Mapped[str | None] = mapped_column(String(128))
     byte_size_original: Mapped[int] = mapped_column(BigInteger)
     byte_size_archival: Mapped[int | None] = mapped_column(BigInteger)

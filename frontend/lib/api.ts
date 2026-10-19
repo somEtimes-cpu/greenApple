@@ -50,7 +50,7 @@ export async function requestApi<T>(request: ApiRequest<T>, wiring: Wiring): Pro
     controller.abort();
     rejectStop(new ApiFailure("unavailable"));
   // PEI-034 preprocesses up to 20 files inline; never replay an uncertain upload.
-  }, request.multipart ? 30 * 60_000 : 20_000);
+  }, request.multipart ? 8 * 60_000 : 20_000);
   const signals = [request.signal, wiring.signal].filter((signal): signal is AbortSignal => !!signal);
   for (const signal of signals) {
     signal.addEventListener("abort", cancel, { once: true });

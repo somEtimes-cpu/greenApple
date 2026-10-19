@@ -1,6 +1,6 @@
 # ADR-0013: Interim inline preprocessing and Evidence screen
 
-Status: accepted (supervisor decisions D1/D2, 2026-10-18).
+Status: D1 superseded by [ADR-0015](0015-pei-040-rq-worker.md); D2 remains accepted.
 
 PEI-032 stores originals, PEI-033 provides a callable preprocessing stage, and
 PEI-040 will add the queue. A viewer needs derivatives and an upload entry point.

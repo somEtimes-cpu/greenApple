@@ -25,9 +25,9 @@ test("missing public config fails before build", async () => {
   await expect(import("../../next.config")).rejects.toThrow("auth_configuration_invalid");
 });
 
-test("upstream transport allows the bounded evidence body and inline preprocessing duration", async () => {
+test("upstream transport allows the bounded evidence body and slow-connection upload duration", async () => {
   const { default: config } = await import("../../next.config");
-  expect(config.experimental?.proxyTimeout).toBe(30 * 60_000);
+  expect(config.experimental?.proxyTimeout).toBe(8 * 60_000);
   expect(config.experimental?.proxyClientMaxBodySize).toBe(100 * 1024 * 1024 + 64 * 1024);
 });
 

@@ -71,7 +71,7 @@ export function createEvidenceController(auth: Pick<ReturnType<typeof useAuth>, 
     if (append && !cursor) return;
     const operation = begin("list"); if (!operation) return;
     const previous = append && state.list.tag === "ready" ? state.list.data.items : [];
-    if (!append) { cancel("bundle"); if (!transactionId) clearImages(); }
+    if (!append) { cancel("poll"); cancel("bundle"); if (!transactionId) clearImages(); }
     publish({ ...state, list: append ? state.list : { tag: "loading" }, bundle: { tag: "idle" }, selected: null, more: append, error: null });
     try {
       const result = await listEvidence(auth.request, operation.scope.ledgerId, operation.controller.signal, cursor ?? undefined);
@@ -91,6 +91,7 @@ export function createEvidenceController(auth: Pick<ReturnType<typeof useAuth>, 
     const previous = append && state.bundle.tag === "ready" ? state.bundle.data : null;
     if (append && (previous?.id !== bundleId || previous.next_file_order === null || state.more)) return false;
     const operation = begin("bundle"); if (!operation) return false;
+    cancel("poll");
     if (!append) { cancel("list"); clearImages(transactionId ? "archival" : undefined); }
     publish({ ...state, bundle: previous ? state.bundle : { tag: "loading" }, selected: null, more: append, error: null, reorder: closedEvidence.reorder });
     try {
@@ -104,6 +105,33 @@ export function createEvidenceController(auth: Pick<ReturnType<typeof useAuth>, 
       publish({ ...state, more: false, ...(previous ? { error: "More files could not be loaded." } : { bundle: { tag: "failed", error: "This evidence bundle could not be loaded." } as const }) });
       return false;
     } finally { if (operations.get("bundle") === operation) operations.delete("bundle"); }
+  }
+  async function pollBundle(bundleId: string) {
+    if (operations.has("poll") || operations.has("bundle") || state.reorder.pending || state.more || state.bundle.tag !== "ready" || state.bundle.data.id !== bundleId) return;
+    const previous = state.bundle.data;
+    const operation = begin("poll"); if (!operation) return;
+    try {
+      let bundle = await getEvidenceBundle(auth.request, operation.scope.ledgerId, bundleId, operation.controller.signal);
+      const files = [...bundle.files];
+      // Refresh only the prefix already loaded by the user, at most 100 files per request.
+      for (let page = 1; page < Math.ceil(previous.files.length / 100) && bundle.next_file_order !== null; page += 1) {
+        bundle = await getEvidenceBundle(auth.request, operation.scope.ledgerId, bundleId, operation.controller.signal, bundle.next_file_order);
+        files.push(...bundle.files);
+      }
+      if (!current("poll", operation) || state.bundle.tag !== "ready" || state.bundle.data.id !== bundleId) return;
+      if (new Set(files.map((file) => file.id)).size !== files.length) throw new ApiFailure("contract");
+      const prior = new Map(state.bundle.data.files.map((file) => [file.id, file]));
+      const selectedId = state.selected === null ? null : state.bundle.data.files[state.selected]?.id;
+      const merged = files.map((file) => {
+        const old = prior.get(file.id);
+        return old && old.state === file.state && old.file_order === file.file_order && old.media_type === file.media_type ? old : file;
+      });
+      const index = selectedId ? merged.findIndex((file) => file.id === selectedId) : -1;
+      publish({ ...state, bundle: { tag: "ready", data: { ...bundle, files: merged } }, selected: index < 0 ? null : index });
+    } catch (error) {
+      if (!current("poll", operation) || reject(error, operation)) return;
+      // A temporary polling failure keeps the durable upload and current preview visible.
+    } finally { if (operations.get("poll") === operation) operations.delete("poll"); }
   }
   async function loadImage(file: EvidenceFile, variant: EvidenceVariant) {
     const key = imageKey(file.id, variant);
@@ -142,6 +170,7 @@ export function createEvidenceController(auth: Pick<ReturnType<typeof useAuth>, 
     const operation = begin("reorder"); if (!operation) return;
     const ids = previous.files.map((file) => file.id);
     [ids[index], ids[target]] = [ids[target], ids[index]];
+    cancel("poll");
     publish({ ...state, reorder: { pending: true, announcement: "" }, error: null });
     try {
       const bundle = await reorderEvidence(auth.request, operation.scope.ledgerId, previous.id, ids, operation.controller.signal);
@@ -231,7 +260,8 @@ export function createEvidenceController(auth: Pick<ReturnType<typeof useAuth>, 
     connect: () => { connected = true; const off = scope.subscribe(reconcile); reconcile(); return () => { connected = false; off(); purge(); }; },
     setNavigation: (path: string) => { if (path !== navigation) { navigation = path; reconcile(); } },
     refreshAttachments, attachBundle, detachBundle,
+    pollBundle, stopPolling: () => cancel("poll"),
     refresh, openBundle, loadImage, releaseImage, select, upload, moveFile,
-    closeBundle: () => { cancel("bundle"); cancel("reorder"); clearImages(transactionId ? "archival" : undefined); publish({ ...state, bundle: { tag: "idle" }, selected: null, more: false, error: null, reorder: closedEvidence.reorder }); },
+    closeBundle: () => { cancel("poll"); cancel("bundle"); cancel("reorder"); clearImages(transactionId ? "archival" : undefined); publish({ ...state, bundle: { tag: "idle" }, selected: null, more: false, error: null, reorder: closedEvidence.reorder }); },
   };
 }

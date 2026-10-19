@@ -444,6 +444,11 @@ Acceptance:
 
 Create background worker image/process.
 
+Status: done (2026-10-18); Redis burst-job/retry/failure, focused backend and
+frontend validation and independent security/code review passed. Browser execution
+and image-build sandbox limits: [PEI-040 validation](docs/validation/pei-040.md).
+[ADR-0015](docs/adr/0015-pei-040-rq-worker.md) supersedes interim inline processing.
+
 Acceptance:
 - queued test job executes;
 - retry/failure visible.
