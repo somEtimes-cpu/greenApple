@@ -1,5 +1,6 @@
 from datetime import date
 from decimal import Decimal
+from uuid import uuid4
 
 import pytest
 from alembic.autogenerate import compare_metadata
@@ -34,8 +35,14 @@ def test_link_migration_preserves_parents_and_enforces_structure(
                 currency="USD",
                 occurred_on=date(2026, 10, 18),
             )
-            bundle = EvidenceBundle(
-                ledger_id=ledger, created_by_user_id=user, source_type="other"
+            bundle_id = uuid4()
+            session.execute(
+                insert(EvidenceBundle).values(
+                    id=bundle_id,
+                    ledger_id=ledger,
+                    created_by_user_id=user,
+                    source_type="other",
+                )
             )
             other_tx = Transaction(
                 ledger_id=other_ledger,
@@ -46,18 +53,20 @@ def test_link_migration_preserves_parents_and_enforces_structure(
                 currency="USD",
                 occurred_on=date(2026, 10, 18),
             )
-            other_bundle = EvidenceBundle(
-                ledger_id=other_ledger,
-                created_by_user_id=other_user,
-                source_type="other",
+            other_bundle_id = uuid4()
+            session.execute(
+                insert(EvidenceBundle).values(
+                    id=other_bundle_id,
+                    ledger_id=other_ledger,
+                    created_by_user_id=other_user,
+                    source_type="other",
+                )
             )
-            session.add_all([tx, bundle, other_tx, other_bundle])
+            session.add_all([tx, other_tx])
             session.flush()
-            tx_id, bundle_id, other_tx_id, other_bundle_id = (
+            tx_id, other_tx_id = (
                 tx.id,
-                bundle.id,
                 other_tx.id,
-                other_bundle.id,
             )
         names = sorted(set(inspect(engine).get_table_names()) - {"alembic_version"})
 
@@ -70,7 +79,11 @@ def test_link_migration_preserves_parents_and_enforces_structure(
                                 *(
                                     column
                                     for column in Base.metadata.tables[name].columns
-                                    if column.name != "preprocessing_failure_code"
+                                    if column.name
+                                    not in {
+                                        "preprocessing_failure_code",
+                                        "processing_run_id",
+                                    }
                                 )
                             ).order_by(*Base.metadata.tables[name].primary_key)
                         )

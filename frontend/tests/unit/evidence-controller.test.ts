@@ -14,6 +14,29 @@ async function mount(role: "owner" | "viewer" = "owner") {
   return { ...env, controller };
 }
 
+test("viewer cannot retry and a stale retry response cannot mutate a new scope", async () => {
+  const viewer = await mount("viewer"); await viewer.controller.openBundle(bundle.id);
+  await viewer.controller.retryProcessing();
+  expect(viewer.request.mock.calls.some(([options]) => options.path.endsWith("/process"))).toBe(false);
+  const { controller, request, change, scope } = await mount(); await controller.openBundle(bundle.id);
+  const delayed = deferred<never>(); request.mockImplementationOnce(() => delayed.promise);
+  const retry = controller.retryProcessing();
+  const signal = request.mock.calls.at(-1)![0].signal;
+  change({ tag: "closed" }); expect(signal?.aborted).toBe(true);
+  delayed.reject(new ApiFailure("http", 403)); await retry;
+  expect(controller.getSnapshot()).toBe(closedEvidence); expect(scope.reject).not.toHaveBeenCalled();
+});
+
+test("closing a bundle aborts retry without reopening it on a late success", async () => {
+  const { controller, request } = await mount(); await controller.openBundle(bundle.id);
+  const delayed = deferred<unknown>(); request.mockImplementationOnce(() => delayed.promise);
+  const retry = controller.retryProcessing(); const signal = request.mock.calls.at(-1)![0].signal;
+  controller.closeBundle(); expect(signal?.aborted).toBe(true);
+  delayed.resolve({ id: bundle.id, status: "queued" }); await retry;
+  expect(controller.getSnapshot().bundle).toEqual({ tag: "idle" });
+  expect(controller.getSnapshot().processing.pending).toBe(false);
+});
+
 test("list, ordered bundle and image bytes remain private and all URLs are revoked synchronously on scope closure", async () => {
   const { controller, change, request } = await mount();
   expect(controller.getSnapshot().list).toEqual({ tag: "ready", data: list });

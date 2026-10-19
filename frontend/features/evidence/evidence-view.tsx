@@ -2,6 +2,7 @@
 /* eslint-disable @next/next/no-img-element -- Private authenticated bytes use temporary blob URLs, without an image proxy. */
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { Button } from "../../components/ui/button";
 import { Card } from "../../components/ui/card";
 import { Dialog } from "../../components/ui/dialog";
@@ -9,7 +10,7 @@ import { EmptyState } from "../../components/ui/empty-state";
 import { Field, Input } from "../../components/ui/field";
 import { InlineNotice } from "../../components/ui/inline-notice";
 import { imageKey } from "./controller";
-import { isReorderable, type EvidenceFile, type EvidenceVariant } from "./contracts";
+import { isReorderable, needsProcessingRecovery, type EvidenceFile, type EvidenceVariant } from "./contracts";
 import { useEvidence } from "./provider";
 
 export function EvidenceImage({ file, variant = "thumbnail", eager = false }: { file: EvidenceFile; variant?: EvidenceVariant; eager?: boolean }) {
@@ -45,7 +46,7 @@ function UploadCard() {
   if (state.readOnly) return null;
   return <Card className="evidence-upload">
     <Field label="Add evidence" hint="JPEG, PNG, WEBP or PDF · Up to 20 files">
-      <Input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" multiple capture="environment" disabled={pending || state.reorder.pending} onChange={(event) => {
+      <Input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" multiple capture="environment" disabled={pending || state.reorder.pending || state.processing.pending} onChange={(event) => {
         const files = Array.from(event.currentTarget.files ?? []); event.currentTarget.value = "";
         if (files.length) void upload(files);
       }} />
@@ -65,7 +66,7 @@ function ReorderControls({ file, index, count }: { file: EvidenceFile; index: nu
     if (button.isConnected && (document.activeElement === button || document.activeElement === document.body)) button.focus();
     restore.current = null;
   }, [pending]);
-  const blocked = pending || state.more || state.upload.tag === "pending" || (state.bundle.tag === "ready" && state.bundle.data.next_file_order !== null);
+  const blocked = pending || state.processing.pending || state.more || state.upload.tag === "pending" || (state.bundle.tag === "ready" && state.bundle.data.next_file_order !== null);
   return <div className="evidence-reorder-controls">{([-1, 1] as const).map((direction) => {
     const disabled = blocked || (direction === -1 ? index === 0 : index === count - 1);
     return <Button key={direction} variant="quiet" aria-label={`Move file ${index + 1} ${direction === -1 ? "earlier" : "later"}`} aria-disabled={disabled} onClick={(event) => {
@@ -99,7 +100,7 @@ export function ImageViewer() {
   </Dialog>;
 }
 export function EvidenceView() {
-  const { state, refresh, openBundle, closeBundle, select } = useEvidence();
+  const { state, refresh, openBundle, closeBundle, select, retryProcessing } = useEvidence();
   if (state.tag !== "ready") return <p role="status">Select an available ledger to view evidence.</p>;
   const showingBundle = state.bundle.tag !== "idle";
   const bundle = state.bundle.tag === "ready" ? state.bundle.data : null;
@@ -114,6 +115,10 @@ export function EvidenceView() {
       {state.bundle.tag === "failed" && <InlineNotice tone="error">{state.bundle.error}</InlineNotice>}
       {bundle && <>
         <div className="section-heading"><h2>{bundle.title || "Evidence bundle"}</h2><DateLabel value={bundle.created_at} /></div>
+        {!state.readOnly && (state.processing.pending || needsProcessingRecovery(bundle, state.processing.stalled)) && <div className="flex flex-wrap gap-2">
+          <Button variant="quiet" disabled={state.processing.pending || state.reorder.pending || state.more || state.upload.tag === "pending"} aria-busy={state.processing.pending} onClick={() => { void retryProcessing(); }}>Retry processing</Button>
+          <Link className="ui-button ui-button-quiet ui-button-md" href="/transactions/new">Add transaction manually</Link>
+        </div>}
         {bundle.files.length === 0 ? <p>No files in this bundle.</p> : <ol className="evidence-grid" aria-label="Evidence files">{bundle.files.map((file, index) => <li key={file.id}>
           <Card><button className="evidence-tile" aria-label={`Open file ${index + 1}`} onClick={() => select(index)}><EvidenceImage file={file} /><span className="evidence-tile-meta">File {index + 1}</span></button>
             {!state.readOnly && isReorderable(bundle) && <ReorderControls file={file} index={index} count={bundle.files.length} />}

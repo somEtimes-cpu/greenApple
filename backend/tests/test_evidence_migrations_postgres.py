@@ -110,6 +110,7 @@ def test_evidence_migration_preserves_populated_predecessor(
                             not in {
                                 "transaction_evidence",
                                 "preprocessing_failure_code",
+                                "processing_run_id",
                             }
                         },
                     ),
@@ -117,19 +118,23 @@ def test_evidence_migration_preserves_populated_predecessor(
                 )
                 == []
             )
-            assert list(connection.execute(select(EvidenceBundle))) == []
+            assert list(connection.execute(select(EvidenceBundle.id))) == []
             assert list(connection.execute(select(legacy_file))) == []
         with Session(engine) as session, session.begin():
-            parent = EvidenceBundle(
-                ledger_id=ledger_id, created_by_user_id=user_id, source_type="pdf"
+            parent_id = uuid4()
+            session.execute(
+                insert(EvidenceBundle).values(
+                    id=parent_id,
+                    ledger_id=ledger_id,
+                    created_by_user_id=user_id,
+                    source_type="pdf",
+                )
             )
-            session.add(parent)
-            session.flush()
             session.execute(
                 insert(legacy_file).values(
                     id=uuid4(),
                     ledger_id=ledger_id,
-                    evidence_bundle_id=parent.id,
+                    evidence_bundle_id=parent_id,
                     file_order=0,
                     media_type="application/pdf",
                     sha256="0" * 64,
@@ -145,5 +150,5 @@ def test_evidence_migration_preserves_populated_predecessor(
         )  # Retrying an applied revision is a no-op.
         assert rows() == before_rows and inventory(engine) == after_schema
         with engine.connect() as connection:
-            assert list(connection.execute(select(EvidenceBundle))) == []
+            assert list(connection.execute(select(EvidenceBundle.id))) == []
             assert list(connection.execute(select(legacy_file))) == []

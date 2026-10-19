@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from test_evidence_upload_http_postgres import PNG, UploadSetup, upload_setup
 from test_evidence_viewer_http_postgres import get
 
+from app.evidence_processing import request_evidence_processing
 from app.jobs import evidence, queue
 from app.models import AuditEvent, EvidenceFile, LedgerMembership
 from app.storage import EvidenceStorageUnavailable
@@ -119,7 +120,9 @@ def test_storage_open_exhaustion_marks_pending_file_failed(
 
     monkeypatch.setattr(S3EvidenceStorage, "open", fail)
     monkeypatch.setattr(
-        evidence, "get_current_job", lambda: type("Job", (), {"number_of_retries": 2})()
+        evidence,
+        "get_current_job",
+        lambda: type("Job", (), {"number_of_retries": 2, "id": "synthetic-job"})(),
     )
     with pytest.raises(evidence.EvidenceJobFailed):
         evidence.preprocess_evidence(str(setup.access.ledger_id), receipt["id"])
@@ -129,8 +132,12 @@ def test_storage_open_exhaustion_marks_pending_file_failed(
 
 
 @pytest.mark.parametrize("outcome", ["processed", "retry_exhausted", "deterministic"])
+@pytest.mark.parametrize("legacy", [False, True])
 def test_enqueue_and_burst_worker_execute_real_preprocessing(
-    job_runtime: UploadSetup, monkeypatch: pytest.MonkeyPatch, outcome: str
+    job_runtime: UploadSetup,
+    monkeypatch: pytest.MonkeyPatch,
+    outcome: str,
+    legacy: bool,
 ) -> None:
     raw_url = os.environ.get("PEI_TEST_REDIS_URL")
     if not raw_url:
@@ -145,18 +152,27 @@ def test_enqueue_and_burst_worker_execute_real_preprocessing(
             "pei-test-" + uuid4().hex, connection=connection, serializer=JSONSerializer
         )
         monkeypatch.setattr(queue, "evidence_queue", lambda _: work)
-        monkeypatch.setattr(
-            "app.evidence_http.enqueue_preprocess_evidence",
-            queue.enqueue_preprocess_evidence,
-        )
+        if not legacy:
+            monkeypatch.setattr(
+                "app.evidence_http.request_evidence_processing",
+                request_evidence_processing,
+            )
         job_ids: list[str] = []
         try:
             receipt = setup.post([PNG]).json()
+            if legacy:
+                work.enqueue(
+                    "app.jobs.evidence.preprocess_evidence",
+                    str(setup.access.ledger_id),
+                    receipt["id"],
+                )
             job_ids = work.job_ids
             assert len(job_ids) == 1
             job = work.fetch_job(job_ids[0])
             assert job is not None
-            assert list(job.args) == [str(setup.access.ledger_id), receipt["id"]]
+            assert list(job.args)[:2] == [str(setup.access.ledger_id), receipt["id"]]
+            if not legacy:
+                UUID(job.args[2])
             assert not job.kwargs
             assert (
                 get(setup, f"bundles/{receipt['id']}").json()["files"][0]["state"]

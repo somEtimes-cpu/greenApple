@@ -16,6 +16,7 @@ from app.evidence_preprocessing import (
     generate_image_derivatives,
 )
 from app.evidence_service import EvidenceNotFound
+from app.evidence_state import lock_bundle
 from app.models import AuditEvent, EvidenceFile, LedgerMembership
 from app.storage import (
     MAX_OBJECT_BYTES,
@@ -287,9 +288,9 @@ async def preprocess_evidence_file(
 
 
 def mark_preprocessing_failed(
-    *, engine: Engine, access: LedgerAccess, file_id: UUID, code: str
+    *, engine: Engine, access: LedgerAccess, file_id: UUID, code: str, run_id: UUID
 ) -> None:
-    """Serialize terminal failure with preprocessing; never overwrite completion."""
+    """Serialize with completion and run changes; never poison a newer retry."""
     with (
         engine.connect() as connection,
         Session(connection) as session,
@@ -305,6 +306,9 @@ def mark_preprocessing_failed(
         )
         session.expire_all()
         row = _authorized_file(session, access, file_id)
+        bundle = lock_bundle(session, access, row.evidence_bundle_id)
+        if bundle.processing_run_id != run_id or bundle.status != "preprocessing":
+            return
         completed = row.original_storage_key is None and all(
             getattr(row, field) for field in _FIELDS.values()
         )

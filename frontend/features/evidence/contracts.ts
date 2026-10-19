@@ -5,6 +5,8 @@ z.config({ jitless: true });
 const mediaType = z.enum(["image/jpeg", "image/png", "image/webp", "application/pdf"]);
 const order = z.number().int().min(0).max(2_147_483_647);
 const metadata = { id: UUIDSchema, title: z.string().max(255).nullable(), created_at: z.iso.datetime() };
+const bundleStatus = z.enum(["uploaded", "queued", "preprocessing", "extracting", "interpreting", "review_required", "ready", "saved", "failed"]);
+export const EvidenceProcessingSchema = z.strictObject({ id: UUIDSchema, status: bundleStatus });
 export const EvidenceFileSchema = z.strictObject({
   id: UUIDSchema, file_order: order, media_type: mediaType,
   state: z.enum(["processed", "not_processed", "document", "failed"]),
@@ -15,7 +17,7 @@ export const EvidenceListSchema = z.strictObject({
 }).refine((page) => new Set(page.items.map((item) => item.id)).size === page.items.length &&
   (page.next_cursor === null || page.items.at(-1)?.id === page.next_cursor));
 export const EvidenceBundleSchema = z.strictObject({
-  ...metadata, status: z.enum(["uploaded", "queued", "preprocessing", "extracting", "interpreting", "review_required", "ready", "saved", "failed"]),
+  ...metadata, status: bundleStatus,
   files: z.array(EvidenceFileSchema).max(100), next_file_order: order.nullable(),
 }).refine((bundle) => new Set(bundle.files.map((file) => file.id)).size === bundle.files.length &&
   bundle.files.every((file, index) => index === 0 || file.file_order > bundle.files[index - 1].file_order) &&
@@ -32,6 +34,11 @@ export type EvidenceFile = z.infer<typeof EvidenceFileSchema>;
 export type EvidenceList = z.infer<typeof EvidenceListSchema>;
 export type EvidenceBundle = z.infer<typeof EvidenceBundleSchema>;
 export type EvidenceVariant = "thumbnail" | "archival";
+export function needsProcessingRecovery(bundle: EvidenceBundle, stalled: boolean) {
+  return bundle.status === "failed" || bundle.files.some((file) => file.state === "failed") ||
+    (stalled && ["queued", "preprocessing"].includes(bundle.status)) ||
+    ((stalled || bundle.status === "uploaded") && bundle.files.some((file) => file.state === "not_processed"));
+}
 export function isReorderable(bundle: EvidenceBundle) {
   return bundle.status === "uploaded" || bundle.status === "queued" || bundle.status === "preprocessing";
 }

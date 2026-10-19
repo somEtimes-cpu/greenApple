@@ -71,6 +71,7 @@ class EvidenceBundle(Base):
     user_notes: Mapped[str | None] = mapped_column(Text)
     model_summary: Mapped[str | None] = mapped_column(Text)
     failure_reason: Mapped[str | None] = mapped_column(Text)
+    processing_run_id: Mapped[UUID | None] = mapped_column(Uuid)
     processing_started_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True)
     )

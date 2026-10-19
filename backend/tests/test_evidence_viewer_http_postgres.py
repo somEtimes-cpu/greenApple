@@ -107,7 +107,7 @@ def test_enqueue_failure_retains_upload_and_originals(
             )
         raise RuntimeError("private-processing-sentinel")
 
-    monkeypatch.setattr("app.evidence_http.enqueue_preprocess_evidence", fail)
+    monkeypatch.setattr("app.evidence_http.request_evidence_processing", fail)
     receipt = setup.post([PNG, PNG + b"second"])
     assert receipt.status_code == 201
     detail = get(setup, f"bundles/{receipt.json()['id']}")

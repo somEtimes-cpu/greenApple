@@ -4,10 +4,10 @@ import asyncio
 import json
 import logging
 from collections.abc import Iterator
-from uuid import UUID
+from uuid import UUID, uuid4, uuid5
 
 from rq import Retry, get_current_job
-from sqlalchemy import Engine, select
+from sqlalchemy import BigInteger, Engine, cast, func, select
 from sqlalchemy.exc import InterfaceError, OperationalError, TimeoutError
 from sqlalchemy.orm import Session
 
@@ -18,8 +18,11 @@ from app.evidence_preprocessing_service import (
     mark_preprocessing_failed,
     preprocess_evidence_file,
 )
+from app.evidence_processing import files_need_processing
 from app.evidence_service import EvidenceNotFound
+from app.evidence_state import bundle_lock_key, lock_bundle, transition_bundle
 from app.models import EvidenceBundle, EvidenceFile, LedgerMembership
+from app.models import EvidenceBundleStatus as S
 from app.provisioning.settings import ProvisioningSettings, make_engine
 from app.storage import (
     EvidenceHashMismatch,
@@ -61,17 +64,22 @@ def _load_access(
 ) -> LedgerAccess | None:
     with Session(engine) as session:
         row = session.execute(
-            select(EvidenceBundle.created_by_user_id, LedgerMembership.role)
+            select(LedgerMembership.user_id, LedgerMembership.role)
+            .select_from(EvidenceBundle)
             .join(
                 LedgerMembership,
-                (LedgerMembership.ledger_id == EvidenceBundle.ledger_id)
-                & (LedgerMembership.user_id == EvidenceBundle.created_by_user_id),
+                LedgerMembership.ledger_id == EvidenceBundle.ledger_id,
             )
             .where(
                 EvidenceBundle.ledger_id == ledger_id,
                 EvidenceBundle.id == bundle_id,
                 LedgerMembership.role.in_(("owner", "editor")),
             )
+            .order_by(
+                (LedgerMembership.user_id != EvidenceBundle.created_by_user_id),
+                LedgerMembership.user_id,
+            )
+            .limit(1)
         ).one_or_none()
         return (
             LedgerAccess(user_id=row[0], ledger_id=ledger_id, role=row[1])
@@ -123,13 +131,12 @@ def _reason(error: Exception) -> str:
 
 
 async def _process(
-    engine: Engine, ledger_id: UUID, bundle_id: UUID, final: bool
+    engine: Engine, ledger_id: UUID, bundle_id: UUID, run_id: UUID, final: bool
 ) -> bool:
     access = _load_access(engine, ledger_id, bundle_id)
     if access is None:
         return False
     retry = False
-    failed = False
     storage = None
     try:
         storage = await S3EvidenceStorage.open(
@@ -149,29 +156,162 @@ async def _process(
                     _log("evidence_preprocessing_retry", ledger_id, bundle_id, code)
                 else:
                     mark_preprocessing_failed(
-                        engine=engine, access=access, file_id=file_id, code=code
+                        engine=engine,
+                        access=access,
+                        file_id=file_id,
+                        code=code,
+                        run_id=run_id,
                     )
-                    failed = True
                     _log("evidence_preprocessing_failed", ledger_id, bundle_id, code)
     finally:
         if storage is not None:
             await storage.aclose()
     if retry:
         return True
-    if failed:
+    if _finish_run(engine, access, bundle_id, run_id):
         raise EvidenceJobFailed("preprocessing_failed")
     return False
 
 
-def preprocess_evidence(ledger_id: str, bundle_id: str) -> Retry | None:
+def _start_run(
+    engine: Engine, access: LedgerAccess, bundle_id: UUID, run_id: UUID | None
+) -> UUID | None:
+    with Session(engine) as session, session.begin():
+        bundle = lock_bundle(session, access, bundle_id)
+        if run_id is None:
+            # PEI-040 jobs have two IDs and may predate the additive run column.
+            if bundle.status != S.UPLOADED or not files_need_processing(
+                session, access.ledger_id, bundle_id
+            ):
+                return None
+            run_id = uuid4()
+            transition_bundle(
+                session=session,
+                access=access,
+                bundle_id=bundle_id,
+                expected=S.UPLOADED,
+                target=S.QUEUED,
+                run_id=bundle.processing_run_id,
+                new_run_id=run_id,
+            )
+        elif bundle.processing_run_id != run_id:
+            if bundle.processing_run_id is not None or bundle.status != S.UPLOADED:
+                return None
+            if not files_need_processing(session, access.ledger_id, bundle_id):
+                return None
+            transition_bundle(
+                session=session,
+                access=access,
+                bundle_id=bundle_id,
+                expected=S.UPLOADED,
+                target=S.QUEUED,
+                run_id=None,
+                new_run_id=run_id,
+            )
+        elif bundle.status == S.PREPROCESSING:
+            return run_id
+        elif bundle.status != S.QUEUED:
+            return None
+        transition_bundle(
+            session=session,
+            access=access,
+            bundle_id=bundle_id,
+            expected=S.QUEUED,
+            target=S.PREPROCESSING,
+            run_id=run_id,
+        )
+        return run_id
+
+
+def _finish_run(
+    engine: Engine, access: LedgerAccess, bundle_id: UUID, run_id: UUID
+) -> bool:
+    with Session(engine) as session, session.begin():
+        bundle = lock_bundle(session, access, bundle_id)
+        if bundle.processing_run_id != run_id or bundle.status != S.PREPROCESSING:
+            return False
+        failed = files_need_processing(session, access.ledger_id, bundle_id)
+        transition_bundle(
+            session=session,
+            access=access,
+            bundle_id=bundle_id,
+            expected=S.PREPROCESSING,
+            target=S.FAILED if failed else S.UPLOADED,
+            run_id=run_id,
+            failure_reason="preprocessing_failed" if failed else None,
+        )
+        return failed
+
+
+def preprocess_evidence(
+    ledger_id: str, bundle_id: str, processing_run_id: str | None = None
+) -> Retry | None:
     """RQ entry point: three total attempts, only transient failures are retried."""
     ledger, bundle = UUID(ledger_id), UUID(bundle_id)
+    run_id = UUID(processing_run_id) if processing_run_id else None
     job = get_current_job()
+    if run_id is None and job is not None:
+        # Old two-ID RQ jobs need the same fence on every scheduled retry.
+        run_id = uuid5(bundle, job.id)
     final = job is not None and (job.number_of_retries or 0) >= 2
     engine = make_engine(ProvisioningSettings.from_environment())
     try:
+        with engine.connect() as connection:
+            locked = bool(
+                connection.scalar(
+                    select(
+                        func.pg_try_advisory_lock(
+                            cast(bundle_lock_key(bundle), BigInteger)
+                        )
+                    )
+                )
+            )
+            connection.commit()
+            if not locked:
+                if final:
+                    raise EvidenceJobFailed("processing_busy")
+                return Retry(max=2, interval=[10, 30])
+            try:
+                return _run_attempt(engine, ledger, bundle, run_id, final)
+            finally:
+                try:
+                    connection.scalar(
+                        select(
+                            func.pg_advisory_unlock(
+                                cast(bundle_lock_key(bundle), BigInteger)
+                            )
+                        )
+                    )
+                    connection.commit()
+                except BaseException:
+                    connection.invalidate()
+                    raise
+    except _TRANSIENT:
+        if not final:
+            return Retry(max=2, interval=[10, 30])
+        _log("evidence_job_failed", ledger, bundle, "preprocessing_failed")
+        raise EvidenceJobFailed("preprocessing_failed") from None
+    except Exception:
+        _log("evidence_job_failed", ledger, bundle, "preprocessing_failed")
+        raise EvidenceJobFailed("preprocessing_failed") from None
+    finally:
+        engine.dispose()
+
+
+def _run_attempt(
+    engine: Engine, ledger: UUID, bundle: UUID, run_id: UUID | None, final: bool
+) -> Retry | None:
+    claimed = False
+    try:
         try:
-            retry = asyncio.run(_process(engine, ledger, bundle, final))
+            access = _load_access(engine, ledger, bundle)
+            if access is None:
+                return None
+            run_id = _start_run(engine, access, bundle, run_id)
+            if run_id is None:
+                return None
+            claimed = True
+            retry = asyncio.run(_process(engine, ledger, bundle, run_id, final))
         except (LedgerNotFound, InsufficientLedgerRole, EvidenceNotFound):
             return None
         except _TRANSIENT as error:
@@ -185,12 +325,17 @@ def preprocess_evidence(ledger_id: str, bundle_id: str) -> Retry | None:
                 code,
             )
             if final:
-                access = _load_access(engine, ledger, bundle)
-                if access is not None:
+                access = _load_access(engine, ledger, bundle) if claimed else None
+                if access is not None and run_id is not None:
                     for file_id in _pending_file_ids(engine, access, bundle):
                         mark_preprocessing_failed(
-                            engine=engine, access=access, file_id=file_id, code=code
+                            engine=engine,
+                            access=access,
+                            file_id=file_id,
+                            code=code,
+                            run_id=run_id,
                         )
+                    _finish_run(engine, access, bundle, run_id)
                 raise EvidenceJobFailed("preprocessing_failed") from None
             retry = True
         if retry:
@@ -199,5 +344,3 @@ def preprocess_evidence(ledger_id: str, bundle_id: str) -> Retry | None:
     except Exception:
         _log("evidence_job_failed", ledger, bundle, "preprocessing_failed")
         raise EvidenceJobFailed("preprocessing_failed") from None
-    finally:
-        engine.dispose()

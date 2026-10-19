@@ -5,6 +5,8 @@ from uuid import UUID
 
 from redis import Redis
 from rq import Queue
+from rq.exceptions import DuplicateJobError
+from rq.job import JobStatus
 from rq.serializers import JSONSerializer
 
 
@@ -21,13 +23,33 @@ def evidence_queue(connection: Redis) -> Queue:
     return Queue("evidence", connection=connection, serializer=JSONSerializer)
 
 
-def enqueue_preprocess_evidence(*, ledger_id: UUID, bundle_id: UUID) -> None:
+def enqueue_preprocess_evidence(
+    *, ledger_id: UUID, bundle_id: UUID, run_id: UUID
+) -> bool:
+    """Ensure one delivery per durable DB run; False means a terminal RQ job."""
     with redis_connection() as connection:
-        evidence_queue(connection).enqueue(
-            "app.jobs.evidence.preprocess_evidence",
-            str(ledger_id),
-            str(bundle_id),
-            job_timeout=1200,
-            result_ttl=3600,
-            failure_ttl=7 * 86400,
-        )
+        queue = evidence_queue(connection)
+        job_id = f"evidence-{bundle_id}-{run_id}"
+        existing = queue.fetch_job(job_id)
+        if existing is not None:
+            return existing.get_status(refresh=True) not in {
+                JobStatus.FINISHED,
+                JobStatus.FAILED,
+                JobStatus.STOPPED,
+                JobStatus.CANCELED,
+            }
+        try:
+            queue.enqueue(
+                "app.jobs.evidence.preprocess_evidence",
+                str(ledger_id),
+                str(bundle_id),
+                str(run_id),
+                job_id=job_id,
+                unique=True,
+                job_timeout=1200,
+                result_ttl=3600,
+                failure_ttl=7 * 86400,
+            )
+        except DuplicateJobError:
+            pass
+        return True

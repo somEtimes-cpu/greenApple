@@ -1,6 +1,6 @@
 import { ApiFailure, type ApiRequest } from "../../lib/api";
 import { UUIDSchema } from "../transactions/contracts";
-import { EvidenceBundleSchema, EvidenceImageSchema, EvidenceListSchema, EvidenceReorderSchema, EvidenceUploadSchema, type EvidenceVariant } from "./contracts";
+import { EvidenceBundleSchema, EvidenceImageSchema, EvidenceListSchema, EvidenceProcessingSchema, EvidenceReorderSchema, EvidenceUploadSchema, type EvidenceVariant } from "./contracts";
 
 export type EvidenceRequest = <T>(options: ApiRequest<T>) => Promise<T>;
 function root(ledgerId: string) {
@@ -23,6 +23,11 @@ export async function getEvidenceBundle(request: EvidenceRequest, ledgerId: stri
 export function getEvidenceImage(request: EvidenceRequest, ledgerId: string, fileId: string, variant: EvidenceVariant, signal: AbortSignal) {
   if (variant !== "thumbnail" && variant !== "archival") throw new ApiFailure("contract");
   return request({ path: `${root(ledgerId)}/files/${id(fileId)}/download?variant=${variant}`, responseType: "image", schema: EvidenceImageSchema, signal, cache: "no-store" });
+}
+export async function processEvidence(request: EvidenceRequest, ledgerId: string, bundleId: string, signal: AbortSignal) {
+  const result = await request({ path: `${root(ledgerId)}/bundles/${id(bundleId)}/process`, method: "POST", schema: EvidenceProcessingSchema, signal, cache: "no-store" });
+  if (result.id !== bundleId) throw new ApiFailure("contract");
+  return result;
 }
 export async function reorderEvidence(request: EvidenceRequest, ledgerId: string, bundleId: string, fileIds: string[], signal: AbortSignal) {
   const body = EvidenceReorderSchema.safeParse({ file_ids: fileIds });

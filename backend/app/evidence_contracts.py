@@ -11,6 +11,10 @@ from starlette.datastructures import UploadFile
 from app.storage import MAX_OBJECT_BYTES
 
 
+class EvidenceNotFound(Exception):
+    """No evidence exists in the authorized ledger."""
+
+
 class EvidenceUploadError(Exception):
     def __init__(self, code: str) -> None:
         self.code = code

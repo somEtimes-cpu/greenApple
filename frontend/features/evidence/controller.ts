@@ -1,10 +1,10 @@
 import type { useAuth } from "../../app/auth-provider";
 import { ApiFailure } from "../../lib/api";
 import type { WorkspaceScope, WorkspaceScopeSource } from "../transactions/workspace";
-import { evidenceUploadError, getEvidenceBundle, getEvidenceImage, listEvidence, reorderEvidence, uploadEvidence, uploadSelectionError } from "./api";
+import { evidenceUploadError, getEvidenceBundle, getEvidenceImage, listEvidence, processEvidence, reorderEvidence, uploadEvidence, uploadSelectionError } from "./api";
 import { attachTransactionEvidence, detachTransactionEvidence, listTransactionEvidence } from "./transaction-api";
 import type { EvidenceSummary } from "./contracts";
-import { isReorderable } from "./contracts";
+import { isReorderable, needsProcessingRecovery } from "./contracts";
 import type { EvidenceBundle, EvidenceFile, EvidenceList, EvidenceVariant } from "./contracts";
 
 type Resource<T> = { tag: "idle" | "loading" } | { tag: "ready"; data: T } | { tag: "failed"; error: string };
@@ -15,8 +15,9 @@ export type EvidenceState = {
   upload: { tag: "idle" | "pending" | "succeeded" | "rejected" | "uncertain"; error?: string }; error: string | null;
   attachments: Resource<EvidenceList>; attachmentMore: boolean; linkPending: boolean; attachedIds: string[];
   reorder: { pending: boolean; announcement: string };
+  processing: { pending: boolean; stalled: boolean; version: number };
 };
-export const closedEvidence: EvidenceState = { tag: "closed", readOnly: true, timezone: "UTC", list: { tag: "idle" }, bundle: { tag: "idle" }, images: {}, selected: null, more: false, upload: { tag: "idle" }, error: null, attachments: { tag: "idle" }, attachmentMore: false, linkPending: false, attachedIds: [], reorder: { pending: false, announcement: "" } };
+export const closedEvidence: EvidenceState = { tag: "closed", readOnly: true, timezone: "UTC", list: { tag: "idle" }, bundle: { tag: "idle" }, images: {}, selected: null, more: false, upload: { tag: "idle" }, error: null, attachments: { tag: "idle" }, attachmentMore: false, linkPending: false, attachedIds: [], reorder: { pending: false, announcement: "" }, processing: { pending: false, stalled: false, version: 0 } };
 type ReadyScope = Extract<WorkspaceScope, { tag: "ready" }>;
 export function imageKey(fileId: string, variant: EvidenceVariant) { return `${fileId}/${variant}`; }
 
@@ -66,7 +67,7 @@ export function createEvidenceController(auth: Pick<ReturnType<typeof useAuth>, 
     scope.reject(operation.scope, reason); purge(); return true;
   }
   async function refresh(append = false) {
-    if (state.more || state.upload.tag === "pending" || state.reorder.pending) return;
+    if (state.more || state.upload.tag === "pending" || state.reorder.pending || state.processing.pending) return;
     const cursor = append && state.list.tag === "ready" ? state.list.data.next_cursor : undefined;
     if (append && !cursor) return;
     const operation = begin("list"); if (!operation) return;
@@ -87,13 +88,13 @@ export function createEvidenceController(auth: Pick<ReturnType<typeof useAuth>, 
     } finally { if (operations.get("list") === operation) operations.delete("list"); }
   }
   async function openBundle(bundleId: string, append = false): Promise<boolean> {
-    if (state.reorder.pending) return false;
+    if (state.reorder.pending || state.processing.pending) return false;
     const previous = append && state.bundle.tag === "ready" ? state.bundle.data : null;
     if (append && (previous?.id !== bundleId || previous.next_file_order === null || state.more)) return false;
     const operation = begin("bundle"); if (!operation) return false;
     cancel("poll");
     if (!append) { cancel("list"); clearImages(transactionId ? "archival" : undefined); }
-    publish({ ...state, bundle: previous ? state.bundle : { tag: "loading" }, selected: null, more: append, error: null, reorder: closedEvidence.reorder });
+    publish({ ...state, bundle: previous ? state.bundle : { tag: "loading" }, selected: null, more: append, error: null, reorder: closedEvidence.reorder, processing: previous ? state.processing : closedEvidence.processing });
     try {
       const bundle = await getEvidenceBundle(auth.request, operation.scope.ledgerId, bundleId, operation.controller.signal, previous?.next_file_order ?? -1);
       if (!current("bundle", operation)) return false;
@@ -107,7 +108,7 @@ export function createEvidenceController(auth: Pick<ReturnType<typeof useAuth>, 
     } finally { if (operations.get("bundle") === operation) operations.delete("bundle"); }
   }
   async function pollBundle(bundleId: string) {
-    if (operations.has("poll") || operations.has("bundle") || state.reorder.pending || state.more || state.bundle.tag !== "ready" || state.bundle.data.id !== bundleId) return;
+    if (operations.has("poll") || operations.has("bundle") || state.reorder.pending || state.processing.pending || state.more || state.bundle.tag !== "ready" || state.bundle.data.id !== bundleId) return;
     const previous = state.bundle.data;
     const operation = begin("poll"); if (!operation) return;
     try {
@@ -148,6 +149,26 @@ export function createEvidenceController(auth: Pick<ReturnType<typeof useAuth>, 
       publish({ ...state, images: { ...state.images, [key]: { tag: "failed" } } });
     } finally { if (operations.get(key) === operation) operations.delete(key); }
   }
+  async function retryProcessing() {
+    if (state.readOnly || state.processing.pending || state.reorder.pending || state.more || state.upload.tag === "pending" || state.bundle.tag !== "ready" || !needsProcessingRecovery(state.bundle.data, state.processing.stalled)) return;
+    const bundleId = state.bundle.data.id;
+    const operation = begin("process"); if (!operation) return;
+    cancel("poll");
+    publish({ ...state, processing: { ...state.processing, pending: true }, error: null });
+    try {
+      const result = await processEvidence(auth.request, operation.scope.ledgerId, bundleId, operation.controller.signal);
+      if (!current("process", operation) || state.bundle.tag !== "ready" || state.bundle.data.id !== bundleId) return;
+      publish({ ...state, bundle: { tag: "ready", data: { ...state.bundle.data, status: result.status } }, processing: { pending: false, stalled: false, version: state.processing.version + 1 } });
+      await pollBundle(bundleId);
+    } catch (error) {
+      if (!current("process", operation) || reject(error, operation)) return;
+      publish({ ...state, processing: { ...state.processing, pending: false }, error: "Processing could not be started. Try again." });
+    } finally { if (operations.get("process") === operation) operations.delete("process"); }
+  }
+  function processingStalled(bundleId: string) {
+    if (state.bundle.tag !== "ready" || state.bundle.data.id !== bundleId) return;
+    cancel("poll"); publish({ ...state, processing: { ...state.processing, stalled: true } });
+  }
   function releaseImage(fileId: string, variant: EvidenceVariant) {
     const key = imageKey(fileId, variant); cancel(key);
     const image = state.images[key];
@@ -161,7 +182,7 @@ export function createEvidenceController(auth: Pick<ReturnType<typeof useAuth>, 
     clearImages("archival"); publish({ ...state, selected: index });
   }
   async function moveFile(fileId: string, direction: -1 | 1) {
-    if (state.readOnly || state.reorder.pending || state.upload.tag === "pending" || state.more || state.bundle.tag !== "ready") return;
+    if (state.readOnly || state.reorder.pending || state.processing.pending || state.upload.tag === "pending" || state.more || state.bundle.tag !== "ready") return;
     const previous = state.bundle.data;
     if (!isReorderable(previous) || previous.next_file_order !== null) return;
     const index = previous.files.findIndex((file) => file.id === fileId);
@@ -185,7 +206,7 @@ export function createEvidenceController(auth: Pick<ReturnType<typeof useAuth>, 
     } finally { if (operations.get("reorder") === operation) operations.delete("reorder"); }
   }
   async function upload(files: readonly File[]) {
-    if (state.readOnly || state.upload.tag === "pending" || state.reorder.pending) return;
+    if (state.readOnly || state.upload.tag === "pending" || state.reorder.pending || state.processing.pending) return;
     const error = uploadSelectionError(files);
     if (error) { publish({ ...state, upload: { tag: "rejected", error } }); return; }
     const operation = begin("upload"); if (!operation) return;
@@ -261,7 +282,7 @@ export function createEvidenceController(auth: Pick<ReturnType<typeof useAuth>, 
     setNavigation: (path: string) => { if (path !== navigation) { navigation = path; reconcile(); } },
     refreshAttachments, attachBundle, detachBundle,
     pollBundle, stopPolling: () => cancel("poll"),
-    refresh, openBundle, loadImage, releaseImage, select, upload, moveFile,
-    closeBundle: () => { cancel("poll"); cancel("bundle"); cancel("reorder"); clearImages(transactionId ? "archival" : undefined); publish({ ...state, bundle: { tag: "idle" }, selected: null, more: false, error: null, reorder: closedEvidence.reorder }); },
+    refresh, openBundle, loadImage, releaseImage, select, upload, moveFile, retryProcessing, processingStalled,
+    closeBundle: () => { cancel("poll"); cancel("bundle"); cancel("reorder"); cancel("process"); clearImages(transactionId ? "archival" : undefined); publish({ ...state, bundle: { tag: "idle" }, selected: null, more: false, error: null, reorder: closedEvidence.reorder, processing: closedEvidence.processing }); },
   };
 }

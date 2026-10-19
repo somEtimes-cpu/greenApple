@@ -457,6 +457,12 @@ Acceptance:
 
 Implement statuses and idempotent transitions.
 
+Status: done (2026-10-18); explicit transitions, run-fenced idempotent processing,
+tenant recovery, and retry UI implemented. Focused backend/frontend validation and
+independent security review passed; browser/build supervisor steps remain in
+[PEI-041 validation](docs/validation/pei-041.md).
+[ADR-0016](docs/adr/0016-pei-041-evidence-state-machine.md) records D1–D6.
+
 Acceptance:
 - duplicate process call does not create duplicate transaction.
 

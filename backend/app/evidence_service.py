@@ -14,11 +14,11 @@ from app.evidence_contracts import (
     StoredEvidenceFile,
     UploadedEvidenceBundle,
 )
+from app.evidence_contracts import (
+    EvidenceNotFound as EvidenceNotFound,
+)
+from app.evidence_state import INITIAL_STATUS
 from app.models import AuditEvent, EvidenceBundle, EvidenceFile, LedgerMembership
-
-
-class EvidenceNotFound(Exception):
-    """No evidence bundle exists in the authorized ledger."""
 
 
 def persist_uploaded_bundle(
@@ -73,6 +73,7 @@ def persist_uploaded_bundle(
                 id=bundle_id,
                 ledger_id=access.ledger_id,
                 created_by_user_id=access.user_id,
+                status=INITIAL_STATUS,
                 **metadata.model_dump(),
             )
         )

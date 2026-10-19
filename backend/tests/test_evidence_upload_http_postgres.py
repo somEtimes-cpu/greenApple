@@ -103,7 +103,7 @@ def upload_setup(
         pass
 
     monkeypatch.setattr(
-        evidence_http, "enqueue_preprocess_evidence", defer_preprocessing
+        evidence_http, "request_evidence_processing", defer_preprocessing
     )
     with Session(postgres_engine) as session, session.begin():
         a, ledger = owner(session)

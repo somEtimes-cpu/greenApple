@@ -3,6 +3,47 @@ import { syntheticPng } from "./evidence-support";
 import { actor, expect, login, mockMe, observeErrors, provider, test } from "./auth-support";
 import { financialResources } from "./transaction-support";
 
+test("failed evidence retries processing and reaches a processed preview", async ({ page, context }) => {
+  const auth = await provider(context); await mockMe(context, auth); await financialResources(context, auth);
+  const bundleId = "00000000-0000-4000-8000-000000000201";
+  const file = { id: "00000000-0000-4000-8000-000000000202", file_order: 0, media_type: "image/png" };
+  const metadata = { id: bundleId, title: "Retry evidence", created_at: "2026-10-18T12:00:00Z" };
+  const image = syntheticPng(47, 93, 80);
+  let retries = 0; let reads = 0;
+  const errors = observeErrors(page);
+  await context.route(/\/api\/v1\/ledgers\/[^/]+\/evidence\//, async (route) => {
+    const request = route.request(); const url = new URL(request.url());
+    expect(auth.issuedTokens.has((request.headers().authorization ?? "").slice(7))).toBe(true);
+    expect(request.headers().cookie).toBeUndefined();
+    const headers = { "cache-control": "no-store", "x-content-type-options": "nosniff" };
+    if (url.pathname.endsWith("/process")) {
+      expect(request.method()).toBe("POST"); retries += 1;
+      await route.fulfill({ status: 202, headers, json: { id: bundleId, status: "queued" } });
+    } else if (url.pathname.includes("/files/")) {
+      await route.fulfill({ headers: { ...headers, "content-type": "image/png" }, body: image });
+    } else if (url.pathname.endsWith(bundleId)) {
+      if (retries) reads += 1;
+      const state = !retries ? "failed" : reads >= 2 ? "processed" : "not_processed";
+      await route.fulfill({ headers, json: { ...metadata, status: !retries ? "failed" : state === "processed" ? "uploaded" : "preprocessing", files: [{ ...file, state }], next_file_order: null } });
+    } else {
+      await route.fulfill({ headers, json: { items: [{ ...metadata, file_count: 1, first_file: { ...file, state: "failed" } }], next_cursor: null } });
+    }
+  });
+  await page.goto("/login"); await login(page);
+  await page.getByRole("button", { name: `Open ledger: ${actor.ledgerName}`, exact: true }).click();
+  await page.getByRole("link", { name: "Evidence", exact: true }).click();
+  await page.getByRole("button", { name: "Open Retry evidence", exact: true }).click();
+  await expect(page.getByRole("link", { name: "Add transaction manually", exact: true })).toHaveAttribute("href", "/transactions/new");
+  const retry = page.getByRole("button", { name: "Retry processing", exact: true });
+  await retry.focus(); await page.keyboard.press("Enter");
+  await expect(page.getByText("Processing…", { exact: true })).toBeVisible();
+  const preview = page.getByRole("button", { name: "Open file 1", exact: true }).locator("img");
+  await expect.poll(async () => preview.evaluateAll((images) => images.length === 1 && (images[0] as HTMLImageElement).naturalWidth === 2)).toBe(true);
+  await expect(retry).toHaveCount(0);
+  expect(retries).toBe(1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  expect(errors.page + errors.csp).toBe(0); expect(errors.sensitive).toBe(false);
+});
 
 test("three synthetic images reorder persistently with responsive keyboard viewing", async ({ page, context }) => {
   const auth = await provider(context); await mockMe(context, auth); await financialResources(context, auth);

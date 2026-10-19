@@ -7,6 +7,7 @@ from uuid import uuid4
 
 import pytest
 from rq import Retry
+from sqlalchemy.exc import OperationalError
 
 from app.auth.ledger import LedgerAccess
 from app.evidence_preprocessing import EvidencePreprocessingError
@@ -49,15 +50,33 @@ def job_setup(monkeypatch: pytest.MonkeyPatch) -> Any:
     monkeypatch.setattr(evidence, "_pending_file_ids", pending)
     monkeypatch.setattr(evidence, "preprocess_evidence_file", process)
     monkeypatch.setattr(evidence, "mark_preprocessing_failed", fail)
+    monkeypatch.setattr(evidence, "_start_run", lambda *args: uuid4())
+    monkeypatch.setattr(
+        evidence,
+        "_finish_run",
+        lambda *args: any(value != "processed" for value in state.values()),
+    )
     job = SimpleNamespace(number_of_retries=0)
     monkeypatch.setattr(evidence, "get_current_job", lambda: job)
     return SimpleNamespace(
-        access=access, bundle=uuid4(), files=files, state=state, calls=calls, job=job
+        access=access,
+        bundle=uuid4(),
+        files=files,
+        state=state,
+        calls=calls,
+        job=job,
+        engine=engine,
     )
 
 
 def run(setup: Any) -> Any:
-    return evidence.preprocess_evidence(str(setup.access.ledger_id), str(setup.bundle))
+    return evidence._run_attempt(
+        setup.engine,
+        setup.access.ledger_id,
+        setup.bundle,
+        None,
+        setup.job.number_of_retries >= 2,
+    )
 
 
 def test_job_rerun_skips_completed_files(job_setup: Any) -> None:
@@ -106,4 +125,35 @@ def test_cross_ledger_or_missing_bundle_has_no_file_io(
 ) -> None:
     monkeypatch.setattr(evidence, "_load_access", lambda *args: None)
     assert run(job_setup) is None
+    assert job_setup.calls == []
+
+
+@pytest.mark.parametrize("boundary", ["_load_access", "_start_run"])
+def test_transient_claim_database_failure_is_retried(
+    job_setup: Any, monkeypatch: pytest.MonkeyPatch, boundary: str
+) -> None:
+    def unavailable(*args: Any) -> None:
+        raise OperationalError(None, None, RuntimeError("private database sentinel"))
+
+    monkeypatch.setattr(evidence, boundary, unavailable)
+    assert isinstance(run(job_setup), Retry)
+    assert job_setup.calls == []
+
+
+def test_final_preclaim_failure_cannot_poison_another_runs_files(
+    job_setup: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def unavailable(*args: Any) -> None:
+        raise OperationalError(None, None, RuntimeError("private database sentinel"))
+
+    monkeypatch.setattr(evidence, "_start_run", unavailable)
+    with pytest.raises(evidence.EvidenceJobFailed):
+        evidence._run_attempt(
+            job_setup.engine,
+            job_setup.access.ledger_id,
+            job_setup.bundle,
+            uuid4(),
+            True,
+        )
+    assert set(job_setup.state.values()) == {"pending"}
     assert job_setup.calls == []

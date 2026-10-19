@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from starlette.formparsers import MultiPartException
 from starlette.requests import ClientDisconnect
 
+from app import evidence_processing
 from app.auth.ledger import InsufficientLedgerRole, LedgerAccess, LedgerNotFound
 from app.auth.ledger_http import require_ledger_role
 from app.evidence_contracts import (
@@ -28,6 +29,11 @@ from app.evidence_multipart import (
     check_multipart_headers,
     prepare_evidence_form,
 )
+from app.evidence_processing import (
+    EvidenceProcessingResult,
+    EvidenceProcessingUnavailable,
+    request_evidence_processing,
+)
 from app.evidence_reads import (
     EvidenceBundlePage,
     EvidenceBundleView,
@@ -38,8 +44,8 @@ from app.evidence_reads import (
 )
 from app.evidence_reorder import reorder_evidence_files_for_ledger
 from app.evidence_service import EvidenceNotFound
+from app.evidence_state import EvidenceTransitionError
 from app.evidence_upload import upload_evidence_bundle
-from app.jobs.queue import enqueue_preprocess_evidence
 from app.storage import MAX_OBJECT_BYTES, EvidenceObjectNotFound, EvidenceStorage
 
 logger = logging.getLogger(__name__)
@@ -56,6 +62,8 @@ _ERRORS = {
     "duplicate_evidence_file": (409, "Duplicate evidence file in bundle."),
     "evidence_upload_unavailable": (503, "Evidence upload unavailable."),
     "evidence_unavailable": (503, "Evidence unavailable."),
+    "evidence_processing_unavailable": (503, "Evidence processing unavailable."),
+    "evidence_transition_conflict": (409, "Evidence processing changed. Try again."),
     "evidence_bundle_not_reorderable": (409, "Evidence can no longer be reordered."),
     "not_found": (404, "Not found."),
     "insufficient_ledger_role": (403, "Insufficient ledger permission."),
@@ -85,7 +93,12 @@ class _EvidenceRoute(APIRoute):
                 return await original(request)
             except (HTTPException, ClientDisconnect):
                 raise
-            except (EvidenceUploadError, EvidenceReorderError) as error:
+            except (
+                EvidenceUploadError,
+                EvidenceReorderError,
+                EvidenceTransitionError,
+                EvidenceProcessingUnavailable,
+            ) as error:
                 raise _failure(error.code) from None
             except (EvidenceNotFound, EvidenceObjectNotFound, LedgerNotFound):
                 raise _failure("not_found") from None
@@ -180,8 +193,9 @@ async def post_evidence_bundle(
         uploaded = UploadedEvidenceBundle.model_validate_json(body)
         try:
             await asyncio.to_thread(
-                enqueue_preprocess_evidence,
-                ledger_id=access.ledger_id,
+                request_evidence_processing,
+                engine=cast(Engine, request.app.state.provisioning_engine),
+                access=access,
                 bundle_id=uploaded.id,
             )
         except Exception:
@@ -204,6 +218,29 @@ def _query(request: Request, allowed: set[str]) -> dict[str, str]:
     if len(pairs) != len(values) or values.keys() - allowed:
         raise EvidenceUploadError("validation_error")
     return values
+
+
+@router.post("/bundles/{bundle_id}/process", response_model=EvidenceProcessingResult)
+def process_bundle(
+    request: Request,
+    response: Response,
+    bundle_id: str,
+    access: Annotated[LedgerAccess, Depends(require_ledger_role("editor"))],
+) -> EvidenceProcessingResult:
+    _query(request, set())
+    if (
+        request.headers.get("content-length", "0") != "0"
+        or "transfer-encoding" in request.headers
+    ):
+        raise EvidenceUploadError("validation_error")
+    result = evidence_processing.request_evidence_processing(
+        engine=cast(Engine, request.app.state.provisioning_engine),
+        access=access,
+        bundle_id=_uuid(bundle_id),
+    )
+    response.status_code = 200 if result.complete else 202
+    response.headers["Cache-Control"] = "no-store"
+    return result
 
 
 def _uuid(value: str) -> UUID:
