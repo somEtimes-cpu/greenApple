@@ -38,7 +38,7 @@ from app.auth import ledger_http
 from app.auth.identity import AuthenticationError
 from app.auth.ledger import LedgerAccess, Role, require_minimum_role
 from app.auth.ledger_http import require_ledger_role
-from app.categories import DEFAULT_CATEGORIES
+from app.categories.defaults import DEFAULT_CATEGORIES
 from app.main import create_app
 from app.models import Category, Ledger, LedgerMembership, User
 from app.provisioning.service import MeResponse

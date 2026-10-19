@@ -10,9 +10,9 @@ from sqlalchemy import update
 from test_evidence_preprocessing_postgres import audits, file_row, preprocess, uploaded
 from test_evidence_upload_http_postgres import UploadSetup, upload_setup
 
-from app import evidence_preprocessing_service as service
 from app.auth.ledger import InsufficientLedgerRole
-from app.evidence_preprocessing import ProcessedImage, generate_image_derivatives
+from app.evidence import preprocessing_service as service
+from app.evidence.preprocessing import ProcessedImage, generate_image_derivatives
 from app.models import LedgerMembership
 from app.storage import EvidenceHashMismatch, EvidenceStorageUnavailable
 

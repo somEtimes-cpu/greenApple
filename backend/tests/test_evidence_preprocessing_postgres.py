@@ -13,7 +13,7 @@ from test_evidence_preprocessing import synthetic_image
 from test_evidence_upload_http_postgres import PNG, UploadSetup, upload_setup
 
 from app.auth.ledger import InsufficientLedgerRole, LedgerNotFound
-from app.evidence_service import EvidenceNotFound
+from app.evidence.service import EvidenceNotFound
 from app.models import AuditEvent, EvidenceFile, LedgerMembership
 from app.storage import EvidenceHashMismatch, EvidenceStorageUnavailable
 
@@ -53,7 +53,7 @@ def audits(setup: UploadSetup, file_id: UUID) -> list[AuditEvent]:
 
 
 async def preprocess(setup: UploadSetup, file_id: UUID) -> None:
-    from app.evidence_preprocessing_service import preprocess_evidence_file
+    from app.evidence.preprocessing_service import preprocess_evidence_file
 
     await preprocess_evidence_file(
         engine=setup.engine, storage=setup.storage, access=setup.access, file_id=file_id
@@ -231,7 +231,7 @@ def test_denied_membership_or_file_does_no_storage_io(
 
 
 def test_original_key_from_another_file_is_rejected(upload_setup: UploadSetup) -> None:
-    from app.evidence_preprocessing import EvidencePreprocessingError
+    from app.evidence.preprocessing import EvidencePreprocessingError
 
     setup = upload_setup
     row, other = uploaded(setup), uploaded(setup, PNG)

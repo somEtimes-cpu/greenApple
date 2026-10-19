@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from test_evidence_upload_http_postgres import PNG, UploadSetup, upload_setup
 from test_evidence_viewer_http_postgres import get
 
-from app.evidence_processing import request_evidence_processing
+from app.evidence.processing import request_evidence_processing
 from app.jobs import evidence, queue
 from app.models import AuditEvent, EvidenceFile, LedgerMembership
 from app.storage import EvidenceStorageUnavailable
@@ -154,7 +154,7 @@ def test_enqueue_and_burst_worker_execute_real_preprocessing(
         monkeypatch.setattr(queue, "evidence_queue", lambda _: work)
         if not legacy:
             monkeypatch.setattr(
-                "app.evidence_http.request_evidence_processing",
+                "app.evidence.http.request_evidence_processing",
                 request_evidence_processing,
             )
         job_ids: list[str] = []

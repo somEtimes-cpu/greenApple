@@ -69,10 +69,10 @@ at the inspected baseline; creating them is part of later authorized execution.
 |---|---|---|
 | 1 | New `backend/app/models/transaction_allocation.py`; modify `backend/app/models/{category,transaction,__init__}.py` | Model/source enum, exports, two parent pair indexes only. |
 | 1 | New `backend/alembic/versions/20261006_0005_transaction_allocations.py` | Historical self-contained DDL and exact downgrade. |
-| 1 | New `backend/app/allocation_contracts.py` | Immutable strict internal inputs/results and fixed domain errors; no HTTP DTOs. |
+| 1 | New `backend/app/transactions/allocations_contracts.py` | Immutable strict internal inputs/results and fixed domain errors; no HTTP DTOs. |
 | 1 | New `backend/tests/allocation_support.py`, `test_allocation_support.py`, `test_allocation_contracts.py`, `test_allocation_models.py`, `test_allocation_schema_postgres.py` | Private complete snapshots, exact test ownership, validation and row/schema proofs. |
 | 1 | Modify `backend/tests/test_transaction_models.py`, `test_migrations.py`, `test_identity_postgres.py` | Explicit current-head table/index/revision expectations only. |
-| 2 | New `backend/app/allocation_service.py`; new `backend/tests/test_allocation_service_postgres.py`, `test_allocation_composition_postgres.py` | One replacement primitive, caller contract and rollback/commit tests. |
+| 2 | New `backend/app/transactions/allocations.py`; new `backend/tests/test_allocation_service_postgres.py`, `test_allocation_composition_postgres.py` | One replacement primitive, caller contract and rollback/commit tests. |
 | 3 | New `backend/tests/test_allocation_relationships_postgres.py`, `test_allocation_isolation_postgres.py`, `test_allocation_concurrency_postgres.py`, `test_allocation_migrations_postgres.py` | Actual FK, fresh authorization, locking and migration preservation proofs. |
 | 4 | New `backend/tests/allocation_privacy_control.py`, `test_allocation_privacy.py`, `test_allocation_sensitivity.py` | Native child-process privacy and actual production mutation controls. |
 | 4 | New `docs/adr/0008-pei-023-transaction-allocation.md`, `docs/validation/pei-023.md`; modify `docs/testing/transactions.md`, `DESIGN.md`, `V1_ENGINEERING_SPEC.md`, `CODEX_START_HERE.md`, `IMPLEMENTATION_PLAN.md` | Approved decisions, concise author contract, narrow authority reconciliation and actual validation evidence. |
@@ -189,7 +189,7 @@ uv run --frozen --package personal-expense-intelligence-backend pytest backend/t
 
 ## Task 2: Replacement primitive and caller-owned atomicity
 
-**Files:** `backend/app/allocation_service.py`, Task 2 test files; extend only the
+**Files:** `backend/app/transactions/allocations.py`, Task 2 test files; extend only the
 Task 1 allocation-local support/contracts as needed by these concrete proofs.
 
 **Interface:**

@@ -36,8 +36,8 @@ pytest_plugins = ["transaction_support", "transaction_api_support"]
 
 
 def boundary() -> Any:
-    ensure(util.find_spec("app.transaction_http") is not None)
-    return import_module("app.transaction_http")
+    ensure(util.find_spec("app.transactions.http") is not None)
+    return import_module("app.transactions.http")
 
 
 def resource_engine(setup: AggregateSetup) -> Engine:
@@ -364,8 +364,8 @@ def test_raw_query_is_bounded_strict_and_scoped(
     if case == "cursor_other_ledger":
         from datetime import date
 
-        from app.transaction_contracts import TransactionListQuery
-        from app.transaction_cursor import encode_cursor
+        from app.transactions.contracts import TransactionListQuery
+        from app.transactions.cursor import encode_cursor
 
         token = encode_cursor(
             access=setup.access("b"),

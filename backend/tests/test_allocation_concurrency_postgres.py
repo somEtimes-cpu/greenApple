@@ -24,14 +24,14 @@ from test_allocation_service_postgres import desired
 from test_category_http import path
 from transaction_support import ensure, private_transaction_failures
 
-from app.allocation_contracts import (
+from app.auth.ledger import LedgerAccess
+from app.models import Category, Transaction, TransactionAllocation
+from app.transactions.allocations import replace_allocations_in_transaction
+from app.transactions.allocations_contracts import (
     AllocationCategoryIneligible,
     AllocationInput,
     AllocationTotalMismatch,
 )
-from app.allocation_service import replace_allocations_in_transaction
-from app.auth.ledger import LedgerAccess
-from app.models import Category, Transaction, TransactionAllocation
 
 allocation_setup = _allocation_setup
 pytest_plugins = ["transaction_support", "allocation_support"]

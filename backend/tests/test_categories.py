@@ -3,7 +3,7 @@ from uuid import uuid4
 from sqlalchemy import DateTime, create_engine
 from sqlalchemy.orm import Session
 
-from app.categories import DEFAULT_CATEGORIES
+from app.categories.defaults import DEFAULT_CATEGORIES
 from app.db.base import Base
 from app.models import Category, Ledger
 

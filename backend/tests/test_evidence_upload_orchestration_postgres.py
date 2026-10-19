@@ -12,14 +12,14 @@ from starlette.datastructures import UploadFile
 from test_evidence_upload_http_postgres import PNG, UploadSetup
 from test_evidence_upload_http_postgres import upload_setup as upload_setup
 
-from app import evidence_upload
-from app.evidence_contracts import (
+from app.evidence import upload as evidence_upload
+from app.evidence.contracts import (
     EvidenceCommitUnknown,
     EvidenceUploadMetadata,
     PreparedEvidenceFile,
     UploadedEvidenceBundle,
 )
-from app.evidence_upload import upload_evidence_bundle
+from app.evidence.upload import upload_evidence_bundle
 from app.storage import EvidenceStorageUnavailable
 
 __all__ = ["upload_setup"]

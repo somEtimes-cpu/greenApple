@@ -83,11 +83,11 @@ authorization. Do not use `git add .` or mix unrelated changes into these commit
 | 1 | New `backend/app/models/audit_event.py`; modify `backend/app/models/__init__.py`; new `backend/alembic/versions/20261007_0006_audit_events.py` | Exact V1 audit schema/registration/migration. |
 | 1 | New `backend/tests/transaction_api_support.py`, `test_transaction_api_support.py`, `test_audit_event_models.py`, `test_audit_events_postgres.py` | Private eight-table snapshots, direct setup/ownership, schema and migration proofs. |
 | 1 | Modify `backend/tests/test_migrations.py`, `test_identity_postgres.py`, `test_transaction_models.py` | Current-head table/revision inventories only; retain historical revision assertions. |
-| 2 | New `backend/app/transaction_contracts.py`, `transaction_currency.py`, `transaction_cursor.py`; new `backend/app/data/iso4217_codes.json`, `backend/app/data/README.md` | Strict public inputs/detached responses, versioned offline catalog and bounded navigation cursor. |
+| 2 | New `backend/app/transactions/contracts.py`, `transactions/currency.py`, `transactions/cursor.py`; new `backend/app/data/iso4217_codes.json`, `backend/app/data/README.md` | Strict public inputs/detached responses, versioned offline catalog and bounded navigation cursor. |
 | 2 | New `backend/tests/test_transaction_api_contracts.py`, `test_transaction_currency.py`, `test_transaction_cursor.py` | Exact parsing, catalog packaging and cursor tests. |
-| 3 | New `backend/app/transaction_service.py`; extend `transaction_contracts.py` and API support; new `backend/tests/test_transaction_api_writes_postgres.py` | Aggregate owner, scoped writes, fixed errors, audit/rollback, actual no-op predicate, commit witnesses. |
-| 4 | Extend `transaction_service.py`; new `backend/tests/test_transaction_api_reads_postgres.py` | Snapshot detail and scoped summary pagination. |
-| 5 | New `backend/app/transaction_http.py`; modify `backend/app/main.py`; new `backend/tests/test_transaction_api_http.py` | Authorized bounded parsing, five routes, fixed errors, OpenAPI, post-commit responses. |
+| 3 | New `backend/app/transactions/service.py`; extend `transactions/contracts.py` and API support; new `backend/tests/test_transaction_api_writes_postgres.py` | Aggregate owner, scoped writes, fixed errors, audit/rollback, actual no-op predicate, commit witnesses. |
+| 4 | Extend `transactions/service.py`; new `backend/tests/test_transaction_api_reads_postgres.py` | Snapshot detail and scoped summary pagination. |
+| 5 | New `backend/app/transactions/http.py`; modify `backend/app/main.py`; new `backend/tests/test_transaction_api_http.py` | Authorized bounded parsing, five routes, fixed errors, OpenAPI, post-commit responses. |
 | 5 | Modify `backend/tests/test_transaction_models.py`, `test_tenant_harness_http.py` | Add only the five real operations to exact current route/OpenAPI inventories. |
 | 6 | Extend API support; new `backend/tests/test_transaction_api_isolation_postgres.py`, `test_transaction_api_concurrency_postgres.py` | Real-JWT A/B/shared roles, actual HTTP races/snapshots, exact ownership controls. |
 | 7 | New `backend/tests/transaction_api_privacy_control.py`, `transaction_api_fixture_privacy_control.py`, `transaction_api_sensitivity_control.py`, `test_transaction_api_privacy.py`, `test_transaction_api_sensitivity.py` | Native failure artifacts and disposable production-source defects. |
@@ -267,7 +267,7 @@ unaccepted allocation fixture correction or weaken existing guarded fixtures.
   "transaction.updated", "transaction.voided"], request_id: str) -> None`;
   `_request_correlation_id() -> str` generates one server UUID string per operation.
   These are narrow local helpers, not a public event framework or test flag.
-- Fixed exceptions in transaction_contracts: `InvalidTransactionRequest`,
+- Fixed exceptions in transactions.contracts: `InvalidTransactionRequest`,
   `TransactionNotFound`, `TransactionPaymentMethodNotFound`,
   `TransactionPaymentMethodIneligible`, `TransactionVoided`,
   `TransactionStateConflict`, `TransactionUnavailable`. Preserve approved allocation
@@ -367,7 +367,7 @@ unaccepted allocation fixture correction or weaken existing guarded fixtures.
   transaction_id: UUID) -> bytes`.
 - `list_transactions(*, access: LedgerAccess, session: Session,
   query: TransactionListQuery) -> bytes`.
-- Share only private scoped row/materialization helpers within transaction_service;
+- Share only private scoped row/materialization helpers within transactions.service;
   never call the write allocation primitive to read, or use an independent Session
   for children. Explicit public response fields, no ORM/lazy attributes escape.
 
@@ -403,7 +403,7 @@ unaccepted allocation fixture correction or weaken existing guarded fixtures.
 
 **Interfaces:**
 
-- `transaction_http.router`, `TransactionHTTPError`,
+- `transactions.http.router`, `TransactionHTTPError`,
   `transaction_error_response(request, exc) -> JSONResponse` registered by create_app.
 - Raw async readers/parsers private to this resource; validated DTOs/query passed
   to service operations in one threadpool worker opening/closing a fresh Session

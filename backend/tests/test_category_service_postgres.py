@@ -23,13 +23,13 @@ from tenant_support import TenantPair, TenantScenario
 from test_category_http import assert_ordered_category_ids
 
 from app.auth.ledger import InsufficientLedgerRole, LedgerAccess, require_ledger_access
-from app.category_contracts import CategoryResponse
+from app.categories.contracts import CategoryResponse
 from app.models import Category, User
 
 
 @pytest.fixture
 def category_service() -> ModuleType:
-    return import_module("app.category_service")
+    return import_module("app.categories.service")
 
 
 @pytest.fixture
@@ -73,7 +73,7 @@ def test_sql_order_and_mixed_unique_patch_rollback(
     category_service: ModuleType,
     service_setup: tuple[TenantScenario, TenantPair, Callable[..., LedgerAccess]],
 ) -> None:
-    contracts = import_module("app.category_contracts")
+    contracts = import_module("app.categories.contracts")
     scenario, pair, resolve = service_setup
     access = resolve(pair.a.subject, pair.a.ledger_id)
     with scenario.engine.begin() as connection:
@@ -281,7 +281,7 @@ def test_service_lifecycle_scope_system_and_noops(
     category_service: ModuleType,
     service_setup: tuple[TenantScenario, TenantPair, Callable[..., LedgerAccess]],
 ) -> None:
-    contracts = import_module("app.category_contracts")
+    contracts = import_module("app.categories.contracts")
     scenario, pair, resolve = service_setup
     access = resolve(pair.a.subject, pair.a.ledger_id)
     with scenario.engine.begin() as connection:
@@ -418,7 +418,7 @@ def test_minimum_roles_and_settings(
 
     from app.models import LedgerMembership
 
-    contracts = import_module("app.category_contracts")
+    contracts = import_module("app.categories.contracts")
     scenario, pair, resolve = service_setup
     with scenario.engine.begin() as connection:
         connection.execute(
@@ -548,7 +548,7 @@ def test_mutation_failures_do_not_escape(
     phase: str,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    contracts = import_module("app.category_contracts")
+    contracts = import_module("app.categories.contracts")
     scenario, pair, resolve = service_setup
     access = resolve(pair.a.subject, pair.a.ledger_id)
     with scenario.engine.begin() as connection:
@@ -630,7 +630,7 @@ def test_prepared_result_waits_for_actual_commit(
     service_setup: tuple[TenantScenario, TenantPair, Callable[..., LedgerAccess]],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    contracts = import_module("app.category_contracts")
+    contracts = import_module("app.categories.contracts")
     scenario, pair, resolve = service_setup
     access = resolve(pair.a.subject, pair.a.ledger_id)
     prepared, entered, release = threading.Event(), threading.Event(), threading.Event()

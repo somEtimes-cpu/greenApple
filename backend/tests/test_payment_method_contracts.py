@@ -10,10 +10,10 @@ from pydantic import ValidationError
 
 
 def require_contracts() -> ModuleType:
-    assert importlib.util.find_spec("app.payment_method_contracts") is not None, (
+    assert importlib.util.find_spec("app.payment_methods.contracts") is not None, (
         "Payment metadata contracts must exist"
     )
-    return importlib.import_module("app.payment_method_contracts")
+    return importlib.import_module("app.payment_methods.contracts")
 
 
 @pytest.mark.parametrize(

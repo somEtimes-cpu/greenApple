@@ -10,7 +10,7 @@ from test_evidence_preprocessing_postgres import file_row, uploaded
 from test_evidence_storage_minio import minio_settings
 from test_evidence_upload_http_postgres import UploadSetup, upload_setup
 
-from app.evidence_preprocessing_service import preprocess_evidence_file
+from app.evidence.preprocessing_service import preprocess_evidence_file
 from app.storage import EvidenceObjectNotFound
 from app.storage.s3 import S3EvidenceStorage
 from app.storage.settings import EvidenceStorageSettings

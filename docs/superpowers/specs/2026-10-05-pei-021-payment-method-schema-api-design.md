@@ -39,9 +39,9 @@ The current [model exports](../../../backend/app/models/__init__.py) contain
 User, Ledger, LedgerMembership and Category only. There is **no PaymentMethod
 model, table, migration, seeder, service, route or frontend management flow**.
 The migration head is `20260930_0002`. Inspected resource references include
-[category contracts](../../../backend/app/category_contracts.py),
-[service](../../../backend/app/category_service.py),
-[HTTP boundary](../../../backend/app/category_http.py),
+[category contracts](../../../backend/app/categories/contracts.py),
+[service](../../../backend/app/categories/service.py),
+[HTTP boundary](../../../backend/app/categories/http.py),
 [isolation tests](../../../backend/tests/test_category_isolation_postgres.py) and
 [concurrency tests](../../../backend/tests/test_category_concurrency_postgres.py).
 Reuse their proven behavior, not category-specific system/default/name policies.

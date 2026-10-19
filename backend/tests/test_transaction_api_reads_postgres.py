@@ -20,14 +20,14 @@ from app.models import (
     Transaction,
     TransactionAllocation,
 )
-from app.transaction_contracts import (
+from app.transactions.contracts import (
     TransactionDetail,
     TransactionListQuery,
     TransactionNotFound,
     TransactionPatch,
     TransactionStateConflict,
 )
-from app.transaction_cursor import decode_cursor
+from app.transactions.cursor import decode_cursor
 
 pytest_plugins = ["transaction_support", "transaction_api_support"]
 

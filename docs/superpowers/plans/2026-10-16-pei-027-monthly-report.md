@@ -43,13 +43,13 @@ Keep isolated Mac checkout, `codex/pei-027-monthly-report`, original Mac `4b5de7
 
 ### Task 1: Authorized exact monthly aggregate
 
-**Files:** Create `backend/app/report_contracts.py`, `backend/app/report_service.py`, `backend/app/report_http.py`; modify only router/error registration in `backend/app/main.py`. Independent tests: the three backend files assigned above. Reuse `transaction_api_setup`, `AggregateSetup`, `snapshot_aggregate_database`, `tenant_support.auth_headers` and private assertion helpers; issue report GETs directly through the existing test client, not the transaction-path-only `call()` helper.
+**Files:** Create `backend/app/reports/contracts.py`, `backend/app/reports/service.py`, `backend/app/reports/http.py`; modify only router/error registration in `backend/app/main.py`. Independent tests: the three backend files assigned above. Reuse `transaction_api_setup`, `AggregateSetup`, `snapshot_aggregate_database`, `tenant_support.auth_headers` and private assertion helpers; issue report GETs directly through the existing test client, not the transaction-path-only `call()` helper.
 
 **Interfaces:**
 
-- `report_contracts.py`: `MonthString`, `CountString`, `AggregateMagnitude`, `AggregateSignedMoney` are strict validated string aliases; frozen/private-repr/extra-forbid Pydantic models `CategoryReport`, `CurrencyReport`, `MonthlyReport`. Export `parse_month(value: object) -> str`, `month_bounds(month: str) -> tuple[date, date]`, `format_report_money(value: Decimal, *, signed: bool = False) -> str`, and payload-free `InvalidReportRequest`, `ReportStateConflict`, `ReportUnavailable` exceptions. Invalid month input raises `InvalidReportRequest`; invalid stored money passed to the formatter raises `ReportStateConflict`.
-- `report_service.py`: `get_monthly_report(*, access: LedgerAccess, session: Session, month: str) -> bytes`, revalidating month and viewer minimum role. Consumes existing `Transaction`, `TransactionAllocation`, `Category`, `LedgerAccess`, `require_minimum_role` and `database_unavailable` public modules; no private transaction-resource imports.
-- `report_http.py`: export `router`, `ReportHTTPError`, `report_error_response(request: Request, exc: Exception) -> JSONResponse` (async), following current threadpool/session/error-unwind conventions.
+- `reports/contracts.py`: `MonthString`, `CountString`, `AggregateMagnitude`, `AggregateSignedMoney` are strict validated string aliases; frozen/private-repr/extra-forbid Pydantic models `CategoryReport`, `CurrencyReport`, `MonthlyReport`. Export `parse_month(value: object) -> str`, `month_bounds(month: str) -> tuple[date, date]`, `format_report_money(value: Decimal, *, signed: bool = False) -> str`, and payload-free `InvalidReportRequest`, `ReportStateConflict`, `ReportUnavailable` exceptions. Invalid month input raises `InvalidReportRequest`; invalid stored money passed to the formatter raises `ReportStateConflict`.
+- `reports/service.py`: `get_monthly_report(*, access: LedgerAccess, session: Session, month: str) -> bytes`, revalidating month and viewer minimum role. Consumes existing `Transaction`, `TransactionAllocation`, `Category`, `LedgerAccess`, `require_minimum_role` and `database_unavailable` public modules; no private transaction-resource imports.
+- `reports/http.py`: export `router`, `ReportHTTPError`, `report_error_response(request: Request, exc: Exception) -> JSONResponse` (async), following current threadpool/session/error-unwind conventions.
 
 **Exact shared wire contract** (frontend Task 2 consumes identically):
 

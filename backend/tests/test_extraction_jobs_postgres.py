@@ -21,14 +21,16 @@ from sqlalchemy.orm import Session
 from test_evidence_jobs_postgres import job_runtime
 from test_evidence_upload_http_postgres import PNG, UploadSetup, upload_setup
 
-from app import extraction_service, ocr
 from app.auth.ledger import InsufficientLedgerRole
-from app.evidence_preprocessing import generate_image_derivatives
-from app.evidence_preprocessing_service import preprocess_evidence_file
-from app.evidence_processing import request_evidence_processing
-from app.evidence_state import EvidenceTransitionConflict, transition_bundle
-from app.extraction_contracts import DocumentExtraction, ProcessedEvidenceFile
-from app.extraction_service import get_latest_extraction_for_bundle
+from app.evidence.preprocessing import generate_image_derivatives
+from app.evidence.preprocessing_service import preprocess_evidence_file
+from app.evidence.processing import request_evidence_processing
+from app.evidence.state import EvidenceTransitionConflict, transition_bundle
+from app.extraction import ocr
+from app.extraction import service as extraction_service
+from app.extraction.contracts import DocumentExtraction, ProcessedEvidenceFile
+from app.extraction.ocr import ExtractionResult, MockOCRProvider
+from app.extraction.service import get_latest_extraction_for_bundle
 from app.jobs import evidence
 from app.models import (
     AuditEvent,
@@ -38,7 +40,6 @@ from app.models import (
     LedgerMembership,
 )
 from app.models import EvidenceBundleStatus as S
-from app.ocr import ExtractionResult, MockOCRProvider
 from app.storage import EvidenceStorageUnavailable
 from app.storage.s3 import S3EvidenceStorage
 
@@ -125,7 +126,7 @@ def extraction_setup(
     )
     monkeypatch.setattr(evidence, "create_ocr_provider", lambda: provider)
     monkeypatch.setattr(
-        "app.evidence_processing.enqueue_preprocess_evidence", lambda **kwargs: True
+        "app.evidence.processing.enqueue_preprocess_evidence", lambda **kwargs: True
     )
     request_evidence_processing(
         engine=setup.engine, access=setup.access, bundle_id=bundle_id
@@ -229,7 +230,7 @@ def test_job_persists_raw_observations_and_resolved_overlap(
         evidence, "create_ocr_provider", lambda: MockOCRProvider({signature: result})
     )
     monkeypatch.setattr(
-        "app.evidence_processing.enqueue_preprocess_evidence", lambda **kwargs: True
+        "app.evidence.processing.enqueue_preprocess_evidence", lambda **kwargs: True
     )
     request_evidence_processing(
         engine=setup.engine, access=setup.access, bundle_id=bundle_id
@@ -628,7 +629,7 @@ def test_process_recovers_terminal_extraction_without_skipping_result(
         calls.append(kwargs["run_id"])
         return bool(kwargs["run_id"] != case.run_id)
 
-    monkeypatch.setattr("app.evidence_processing.enqueue_preprocess_evidence", enqueue)
+    monkeypatch.setattr("app.evidence.processing.enqueue_preprocess_evidence", enqueue)
     result = request_evidence_processing(
         engine=case.upload.engine, access=case.upload.access, bundle_id=case.bundle_id
     )

@@ -15,7 +15,8 @@ from allocation_support import allocation_setup as _allocation_setup
 from sqlalchemy import event, insert, select, update
 from transaction_support import ensure, private_transaction_failures
 
-from app.allocation_contracts import (
+from app.models import AllocationSource, Category, Transaction, TransactionAllocation
+from app.transactions.allocations_contracts import (
     AllocationCategoryIneligible,
     AllocationCategoryNotFound,
     AllocationInput,
@@ -24,7 +25,6 @@ from app.allocation_contracts import (
     AllocationTransactionContractError,
     InvalidAllocationInput,
 )
-from app.models import AllocationSource, Category, Transaction, TransactionAllocation
 
 allocation_setup = _allocation_setup
 pytest_plugins = ["transaction_support", "allocation_support"]
@@ -157,7 +157,7 @@ def test_exact_balance_zero_and_ambient_context(
             setup, desired(setup, "182.1723", "500", indexes=(0, 4))
         )
         ensure(full.changed)
-    service = import_module("app.allocation_service")
+    service = import_module("app.transactions.allocations")
     access = setup.access()
     with setup.scenario.engine.begin() as connection:
         configure_owner(connection)
@@ -211,7 +211,7 @@ def test_category_selection_and_retention(
         "confidence": Decimal("0.7312"),
         "user_confirmed": True,
     }
-    service = import_module("app.allocation_service")
+    service = import_module("app.transactions.allocations")
     access = setup.access()
     with (
         pytest.raises(AllocationCategoryIneligible),
@@ -312,7 +312,7 @@ def test_connection_contract_and_no_transaction_ownership(
     allocation_setup: AllocationSetup, fault: str
 ) -> None:
     setup = allocation_setup
-    service = import_module("app.allocation_service")
+    service = import_module("app.transactions.allocations")
     access = setup.access()
     values = desired(setup, "682.1723")
     with setup.scenario.engine.connect() as connection:
@@ -370,7 +370,7 @@ def test_valid_connection_is_not_reconfigured(
     allocation_setup: AllocationSetup,
 ) -> None:
     setup = allocation_setup
-    service = import_module("app.allocation_service")
+    service = import_module("app.transactions.allocations")
     access = setup.access()
     commands: list[str] = []
     lifecycle: list[str] = []
@@ -417,7 +417,7 @@ def test_many_rows_and_overlarge_sum_are_context_independent(
     allocation_setup: AllocationSetup,
 ) -> None:
     setup = allocation_setup
-    service = import_module("app.allocation_service")
+    service = import_module("app.transactions.allocations")
     access = setup.access()
     with setup.scenario.engine.connect() as connection, connection.begin():
         configure_owner(connection)
@@ -484,7 +484,7 @@ def test_scope_for_all_legal_kinds_and_statuses(
     allocation_setup: AllocationSetup, kind: str, direction: str, status: str
 ) -> None:
     setup = allocation_setup
-    service = import_module("app.allocation_service")
+    service = import_module("app.transactions.allocations")
     access = setup.access()
     for index in (0, 2, 3):
         supplied = desired(setup, "682.1723", indexes=(index,))

@@ -15,26 +15,26 @@ from app.auth.http import AuthHTTPError
 from app.auth.jwks import JwksCache
 from app.auth.settings import AuthSettings
 from app.auth.supabase import SupabaseIdentityVerifier
-from app.category_http import (
+from app.categories.http import (
     router as category_router,
 )
-from app.evidence_contracts import EvidenceUploadLimits
-from app.evidence_http import router as evidence_router
+from app.evidence.contracts import EvidenceUploadLimits
+from app.evidence.http import router as evidence_router
+from app.extraction.ocr import create_ocr_provider
 from app.http.errors import ApiError, api_error_response
-from app.monthly_target_http import router as monthly_target_router
-from app.ocr import create_ocr_provider
-from app.payment_method_http import router as payment_method_router
-from app.proposal_http import router as proposal_router
+from app.monthly_targets.http import router as monthly_target_router
+from app.payment_methods.http import router as payment_method_router
+from app.proposals.http import router as proposal_router
 from app.provisioning.http import (
     me_auth_error_response,
     router,
 )
 from app.provisioning.settings import ProvisioningSettings, make_engine
-from app.report_http import router as report_router
+from app.reports.http import router as report_router
 from app.storage import EvidenceStorage
 from app.storage.s3 import S3EvidenceStorage
 from app.storage.settings import EvidenceStorageSettings
-from app.transaction_http import router as transaction_router
+from app.transactions.http import router as transaction_router
 
 
 class LivenessResponse(BaseModel):

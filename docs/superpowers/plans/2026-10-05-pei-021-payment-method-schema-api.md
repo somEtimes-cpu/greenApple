@@ -49,9 +49,9 @@
 |---|---|
 | Create `backend/app/models/payment_method.py`; modify `backend/app/models/__init__.py` | Typed PaymentMethod and model registration. |
 | Create `backend/alembic/versions/20261005_0003_payment_methods.py` | Empty-table/index migration; down_revision `20260930_0002`, no backfill. |
-| Create `backend/app/payment_method_contracts.py` | Strict input/output DTOs, descriptor validation and shared merged-digit rule. |
-| Create `backend/app/payment_method_service.py` | Four LedgerAccess-required operations; scoped SQL, explicit transaction/commit boundary and fixed domain errors. |
-| Create `backend/app/payment_method_http.py`; modify `backend/app/main.py` | Four authorized routes, bounded JSON parsing, safe errors/OpenAPI and post-commit responses. |
+| Create `backend/app/payment_methods/contracts.py` | Strict input/output DTOs, descriptor validation and shared merged-digit rule. |
+| Create `backend/app/payment_methods/service.py` | Four LedgerAccess-required operations; scoped SQL, explicit transaction/commit boundary and fixed domain errors. |
+| Create `backend/app/payment_methods/http.py`; modify `backend/app/main.py` | Four authorized routes, bounded JSON parsing, safe errors/OpenAPI and post-commit responses. |
 | Create `backend/tests/test_payment_method_models.py`, `test_payment_method_schema_postgres.py`, `test_payment_method_contracts.py` | Portable shape, authoritative constraints/migration compatibility and pure validation. |
 | Modify `backend/tests/test_migrations.py`, `test_identity_postgres.py` | Update exact table/head expectations for the additive revision; retain all predecessor assertions. |
 | Create `backend/tests/payment_method_support.py` | Small resource-local committed row/receipt/witness and private assertion support; no base-harness expansion. |
@@ -92,7 +92,7 @@ regression set. Record tests already green honestly rather than inventing red.
 ## Task 1: Add the schema and strict metadata contracts
 
 **Files:** Model/registration, migration, schema/model/contracts tests and existing
-migration/head assertions; `payment_method_contracts.py`; ownership ADR/index and
+migration/head assertions; `payment_methods/contracts.py`; ownership ADR/index and
 the narrow DESIGN §19.2 clarification from the file map.
 
 **Interfaces:**
@@ -165,7 +165,7 @@ the narrow DESIGN §19.2 clarification from the file map.
 
 ## Task 2: Implement scoped transactional services
 
-**Files:** `payment_method_service.py`, `test_payment_method_service_postgres.py`;
+**Files:** `payment_methods/service.py`, `test_payment_method_service_postgres.py`;
 initial small direct-row/private-snapshot utilities in `payment_method_support.py`.
 
 **Interfaces:** Keyword-only:
@@ -227,7 +227,7 @@ initial small direct-row/private-snapshot utilities in `payment_method_support.p
 
 ## Task 3: Add bounded real-auth HTTP routes and trustworthy request support
 
-**Files:** `payment_method_http.py`, `main.py`, `test_payment_method_http.py`,
+**Files:** `payment_methods/http.py`, `main.py`, `test_payment_method_http.py`,
 `test_payment_method_support.py`, `payment_method_support.py`; production route
 inventory in `test_ledger_access_http.py`.
 

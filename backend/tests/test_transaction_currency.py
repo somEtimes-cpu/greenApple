@@ -13,8 +13,8 @@ pytest_plugins = ["transaction_support"]
 
 @private_transaction_failures
 def test_currency_catalog_and_packaging(tmp_path: Path) -> None:
-    ensure(util.find_spec("app.transaction_currency") is not None)
-    module = import_module("app.transaction_currency")
+    ensure(util.find_spec("app.transactions.currency") is not None)
+    module = import_module("app.transactions.currency")
     for code in ("USD", "EUR", "JPY", "BGN", "DEM", "AFA", "XAU", "XDR"):
         ensure(module.validate_currency(code) == code)
     for code in ("XXX", "XTS", "ZZZ", "usd", " USD", "USD ", "US", "USDX", "ＵＳＤ"):
@@ -58,7 +58,7 @@ def test_currency_catalog_and_packaging(tmp_path: Path) -> None:
             "-S",
             "-c",
             "import sys; sys.path.insert(0, sys.argv[1]); "
-            "from app.transaction_currency import validate_currency; "
+            "from app.transactions.currency import validate_currency; "
             "assert validate_currency('DEM') == 'DEM'; print('offline-catalog-ok')",
             str(wheels[0]),
         ],
@@ -74,8 +74,8 @@ def test_currency_catalog_and_packaging(tmp_path: Path) -> None:
 def test_currency_missing_or_corrupt_fails_closed(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    ensure(util.find_spec("app.transaction_currency") is not None)
-    module = import_module("app.transaction_currency")
+    ensure(util.find_spec("app.transactions.currency") is not None)
+    module = import_module("app.transactions.currency")
     module._load_catalog.cache_clear()
     monkeypatch.setattr(module, "files", lambda _: tmp_path)
     try:
@@ -91,7 +91,7 @@ def test_currency_missing_or_corrupt_fails_closed(
 def test_currency_valid_json_corruption_fails_closed(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    module = import_module("app.transaction_currency")
+    module = import_module("app.transactions.currency")
     original = json.loads(
         (Path(__file__).parents[1] / "app/data/iso4217_codes.json").read_text()
     )

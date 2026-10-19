@@ -398,7 +398,7 @@ def test_target_auth_precedes_parsing(
     monthly_target_setup: TargetSetup, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     setup = monthly_target_setup
-    http = import_module("app.monthly_target_http")
+    http = import_module("app.monthly_targets.http")
     parsed: list[str] = []
 
     def forbidden(*args: Any, **kwargs: Any) -> Any:
@@ -1027,7 +1027,7 @@ def test_target_transport_control_flow_propagates(
 ) -> None:
     from starlette.requests import Request
 
-    http = import_module("app.monthly_target_http")
+    http = import_module("app.monthly_targets.http")
     error = ClientDisconnect if case == "disconnect" else asyncio.CancelledError
 
     async def receive() -> dict[str, Any]:

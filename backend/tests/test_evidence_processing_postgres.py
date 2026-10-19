@@ -18,8 +18,8 @@ from sqlalchemy.orm import Session
 from test_evidence_jobs_postgres import job_runtime
 from test_evidence_upload_http_postgres import PNG, UploadSetup, code, upload_setup
 
-from app.evidence_preprocessing_service import preprocess_evidence_file
-from app.evidence_state import EvidenceTransitionConflict, transition_bundle
+from app.evidence.preprocessing_service import preprocess_evidence_file
+from app.evidence.state import EvidenceTransitionConflict, transition_bundle
 from app.jobs import evidence, queue
 from app.models import (
     EvidenceBundle,
@@ -66,7 +66,7 @@ def test_process_authorized_and_idempotent(
         jobs.add(kwargs["run_id"])
         return True
 
-    monkeypatch.setattr("app.evidence_processing.enqueue_preprocess_evidence", enqueue)
+    monkeypatch.setattr("app.evidence.processing.enqueue_preprocess_evidence", enqueue)
     first = process(setup, receipt["id"])
     second = process(setup, receipt["id"])
     assert first.status_code == second.status_code == 202
@@ -89,7 +89,7 @@ def test_process_tenant_and_role_denials_precede_queue(
     def enqueue(**kwargs: Any) -> bool:
         pytest.fail("denied request reached queue")
 
-    monkeypatch.setattr("app.evidence_processing.enqueue_preprocess_evidence", enqueue)
+    monkeypatch.setattr("app.evidence.processing.enqueue_preprocess_evidence", enqueue)
     code(process(setup, receipt["id"], actor=setup.other), 404, "not_found")
     code(process(setup, str(uuid4()), actor=setup.other), 404, "not_found")
     code(
@@ -259,7 +259,7 @@ def test_failed_retry_resets_only_failed_files_then_requires_review(
         jobs.add(kwargs["run_id"])
         return True
 
-    monkeypatch.setattr("app.evidence_processing.enqueue_preprocess_evidence", enqueue)
+    monkeypatch.setattr("app.evidence.processing.enqueue_preprocess_evidence", enqueue)
     assert process(setup, receipt["id"]).status_code == 202
     original = dict(setup.storage._objects)
     key = next(iter(original))
@@ -325,7 +325,7 @@ def test_demoted_uploader_does_not_strand_current_editor(
             )
         )
     monkeypatch.setattr(
-        "app.evidence_processing.enqueue_preprocess_evidence", lambda **kwargs: True
+        "app.evidence.processing.enqueue_preprocess_evidence", lambda **kwargs: True
     )
     response = process(
         setup, receipt["id"], actor=setup.other, ledger=setup.access.ledger_id
@@ -348,7 +348,7 @@ def test_job_and_process_race_reuses_running_claim(
         jobs.add(kwargs["run_id"])
         return True
 
-    monkeypatch.setattr("app.evidence_processing.enqueue_preprocess_evidence", enqueue)
+    monkeypatch.setattr("app.evidence.processing.enqueue_preprocess_evidence", enqueue)
     assert process(setup, receipt["id"]).status_code == 202
     run_id = current_run(setup, receipt["id"])
     started, release = Event(), Event()
@@ -371,7 +371,7 @@ def test_job_and_process_race_reuses_running_claim(
             )
             # Even a misleading terminal RQ observation cannot replace a live worker.
             monkeypatch.setattr(
-                "app.evidence_processing.enqueue_preprocess_evidence",
+                "app.evidence.processing.enqueue_preprocess_evidence",
                 lambda **kwargs: False,
             )
             assert process(setup, receipt["id"]).json()["status"] == "preprocessing"
@@ -394,7 +394,7 @@ def test_queue_failure_is_retryable_and_sanitized(
     def fail(**kwargs: Any) -> bool:
         raise RuntimeError("private queue credential sentinel")
 
-    monkeypatch.setattr("app.evidence_processing.enqueue_preprocess_evidence", fail)
+    monkeypatch.setattr("app.evidence.processing.enqueue_preprocess_evidence", fail)
     response = process(setup, receipt["id"])
     code(response, 503, "evidence_processing_unavailable")
     assert "private queue" not in response.text
@@ -403,7 +403,7 @@ def test_queue_failure_is_retryable_and_sanitized(
         assert bundle and bundle.status == S.FAILED
         assert session.scalar(select(EvidenceFile.original_storage_key))
     monkeypatch.setattr(
-        "app.evidence_processing.enqueue_preprocess_evidence", lambda **kwargs: True
+        "app.evidence.processing.enqueue_preprocess_evidence", lambda **kwargs: True
     )
     assert process(setup, receipt["id"]).status_code == 202
 
@@ -419,7 +419,7 @@ def test_missing_delivery_reuses_run_and_terminal_job_gets_fresh_run(
         deliveries.append(kwargs["run_id"])
         return len(deliveries) != 3
 
-    monkeypatch.setattr("app.evidence_processing.enqueue_preprocess_evidence", ensure)
+    monkeypatch.setattr("app.evidence.processing.enqueue_preprocess_evidence", ensure)
     assert process(setup, receipt["id"]).status_code == 202
     assert process(setup, receipt["id"]).status_code == 202
     assert deliveries[0] == deliveries[1]  # A crash before enqueue is repairable.
@@ -444,7 +444,7 @@ def test_delayed_enqueue_failure_cannot_overwrite_a_new_retry(
             raise RuntimeError("lost enqueue reply")
         return True
 
-    monkeypatch.setattr("app.evidence_processing.enqueue_preprocess_evidence", enqueue)
+    monkeypatch.setattr("app.evidence.processing.enqueue_preprocess_evidence", enqueue)
     with ThreadPoolExecutor(1) as executor:
         first = executor.submit(process, setup, receipt["id"])
         try:
@@ -472,7 +472,7 @@ def test_terminal_queue_state_reconciles_already_preprocessed_files(
     setup = job_runtime
     receipt = setup.post([PNG]).json()
     monkeypatch.setattr(
-        "app.evidence_processing.enqueue_preprocess_evidence", lambda **kwargs: True
+        "app.evidence.processing.enqueue_preprocess_evidence", lambda **kwargs: True
     )
     assert process(setup, receipt["id"]).status_code == 202
     run_id = current_run(setup, receipt["id"])
@@ -485,7 +485,7 @@ def test_terminal_queue_state_reconciles_already_preprocessed_files(
             .values(status=S.PREPROCESSING, processing_completed_at=None)
         )
     monkeypatch.setattr(
-        "app.evidence_processing.enqueue_preprocess_evidence",
+        "app.evidence.processing.enqueue_preprocess_evidence",
         lambda **kwargs: str(kwargs["run_id"]) != run_id,
     )
     response = process(setup, receipt["id"])
@@ -499,12 +499,12 @@ def test_busy_bundle_retries_without_finishing_or_resetting_run(
     from rq import Retry
     from sqlalchemy import text
 
-    from app.evidence_state import bundle_lock_key
+    from app.evidence.state import bundle_lock_key
 
     setup = job_runtime
     receipt = setup.post([PNG]).json()
     monkeypatch.setattr(
-        "app.evidence_processing.enqueue_preprocess_evidence", lambda **kwargs: True
+        "app.evidence.processing.enqueue_preprocess_evidence", lambda **kwargs: True
     )
     assert process(setup, receipt["id"]).status_code == 202
     run_id = current_run(setup, receipt["id"])
@@ -541,7 +541,7 @@ def test_failed_retry_queues_while_previous_worker_releases_lock(
     from rq import Retry
     from sqlalchemy import text
 
-    from app.evidence_state import bundle_lock_key
+    from app.evidence.state import bundle_lock_key
 
     setup = job_runtime
     receipt = setup.post([PNG]).json()
@@ -553,7 +553,7 @@ def test_failed_retry_queues_while_previous_worker_releases_lock(
             .values(status=S.FAILED, processing_run_id=old_run)
         )
     monkeypatch.setattr(
-        "app.evidence_processing.enqueue_preprocess_evidence", lambda **kwargs: True
+        "app.evidence.processing.enqueue_preprocess_evidence", lambda **kwargs: True
     )
     key = bundle_lock_key(UUID(receipt["id"]))
     with setup.engine.connect() as connection:
@@ -579,7 +579,7 @@ def test_lost_failure_commit_ack_cannot_poison_new_retry_files(
     setup = job_runtime
     receipt = setup.post([PNG]).json()
     monkeypatch.setattr(
-        "app.evidence_processing.enqueue_preprocess_evidence", lambda **kwargs: True
+        "app.evidence.processing.enqueue_preprocess_evidence", lambda **kwargs: True
     )
     process(setup, receipt["id"])
     run_id = current_run(setup, receipt["id"])
@@ -641,7 +641,7 @@ def test_later_success_states_are_noop(
         pytest.fail("terminal success reached queue")
 
     monkeypatch.setattr(
-        "app.evidence_processing.enqueue_preprocess_evidence", forbidden
+        "app.evidence.processing.enqueue_preprocess_evidence", forbidden
     )
     response = process(setup, receipt["id"])
     assert response.status_code == 200 and response.json()["status"] == status

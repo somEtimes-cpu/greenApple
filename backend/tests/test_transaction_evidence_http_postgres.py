@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from test_evidence_upload_http_postgres import PNG, UploadSetup, code, upload_setup
 
 from app.models import AuditEvent, LedgerMembership, Transaction
-from app.transaction_contracts import TransactionEvidenceLink
+from app.transactions.contracts import TransactionEvidenceLink
 
 __all__ = ["upload_setup"]
 
@@ -210,7 +210,7 @@ def test_service_rechecks_stale_write_membership(
     links: UploadSetup, role: str | None
 ) -> None:
     from app.auth.ledger import InsufficientLedgerRole, LedgerNotFound
-    from app.transaction_service import change_transaction_evidence
+    from app.transactions.service import change_transaction_evidence
 
     setup = links
     tx = transaction(setup)["id"]
@@ -241,8 +241,8 @@ def test_concurrent_attach_is_idempotent_and_void_serializes(
     from concurrent.futures import ThreadPoolExecutor
     from threading import Barrier, Event
 
-    from app.transaction_contracts import TransactionVoided
-    from app.transaction_service import change_transaction_evidence
+    from app.transactions.contracts import TransactionVoided
+    from app.transactions.service import change_transaction_evidence
 
     setup = links
     tx = UUID(transaction(setup)["id"])

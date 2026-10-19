@@ -32,7 +32,7 @@ pytest_plugins = ["transaction_support"]
 )
 @private_transaction_failures
 def test_month_bounds_extremes(month: str, first: date, last: date) -> None:
-    contracts = import_module("app.report_contracts")
+    contracts = import_module("app.reports.contracts")
     ensure(contracts.parse_month(month) == month)
     ensure(contracts.month_bounds(month) == (first, last))
     ensure(TypeAdapter(contracts.MonthString).validate_python(month) == month)
@@ -62,7 +62,7 @@ def test_month_bounds_extremes(month: str, first: date, last: date) -> None:
 )
 @private_transaction_failures
 def test_month_rejects_noncanonical_input(value: object) -> None:
-    contracts = import_module("app.report_contracts")
+    contracts = import_module("app.reports.contracts")
     with pytest.raises(contracts.InvalidReportRequest):
         contracts.parse_month(value)
     with pytest.raises(ValidationError):
@@ -95,7 +95,7 @@ def test_month_rejects_noncanonical_input(value: object) -> None:
 def test_report_money_exact_and_large(
     raw: str, signed: bool, expected: str, rounding: str
 ) -> None:
-    contracts = import_module("app.report_contracts")
+    contracts = import_module("app.reports.contracts")
     with localcontext() as ambient:
         ambient.prec = 2
         ambient.rounding = rounding
@@ -125,7 +125,7 @@ def test_report_money_exact_and_large(
 )
 @private_transaction_failures
 def test_report_money_rejects_loss_or_overflow(raw: str, signed: bool) -> None:
-    contracts = import_module("app.report_contracts")
+    contracts = import_module("app.reports.contracts")
     with pytest.raises(contracts.ReportStateConflict):
         contracts.format_report_money(Decimal(raw), signed=signed)
 
@@ -173,7 +173,7 @@ def test_report_money_rejects_loss_or_overflow(raw: str, signed: bool) -> None:
 def test_report_wire_numbers_are_strict_strings(
     alias: str, valid: list[str], invalid: list[str]
 ) -> None:
-    contracts = import_module("app.report_contracts")
+    contracts = import_module("app.reports.contracts")
     adapter = TypeAdapter(getattr(contracts, alias))
     for value in valid:
         ensure(adapter.validate_python(value) == value)
@@ -197,7 +197,7 @@ def category_values() -> dict[str, Any]:
 
 @private_transaction_failures
 def test_report_records_require_all_fields_and_hide_values() -> None:
-    contracts = import_module("app.report_contracts")
+    contracts = import_module("app.reports.contracts")
     category = category_values()
     currency = {
         "currency": "ZZZ",
@@ -247,7 +247,7 @@ def test_report_records_require_all_fields_and_hide_values() -> None:
 )
 @private_transaction_failures
 def test_category_report_rejects_invalid_metadata(field: str, invalid: object) -> None:
-    contracts = import_module("app.report_contracts")
+    contracts = import_module("app.reports.contracts")
     with pytest.raises(ValidationError):
         contracts.CategoryReport.model_validate({**category_values(), field: invalid})
 
@@ -255,7 +255,7 @@ def test_category_report_rejects_invalid_metadata(field: str, invalid: object) -
 @pytest.mark.parametrize("currency", ["usd", "US", "USDD", "ＵＳＤ", "USD\n"])
 @private_transaction_failures
 def test_currency_report_rejects_noncanonical_code(currency: str) -> None:
-    contracts = import_module("app.report_contracts")
+    contracts = import_module("app.reports.contracts")
     with pytest.raises(ValidationError):
         contracts.CurrencyReport.model_validate(
             {

@@ -54,14 +54,14 @@ The following is the sole checklist plan, not a second tasks/todo file.
 
 | Deliverable | Cohesive new source | Existing integration seams |
 |---|---|---|
-| T1 scoped persistence/service | `backend/app/models/monthly_target.py`, `backend/app/monthly_target_contracts.py`, `backend/app/monthly_target_service.py`, `backend/alembic/versions/20261016_0007_monthly_targets.py` | `backend/app/models/__init__.py`; public LedgerAccess/role/currency/database-error helpers |
-| T2 authenticated HTTP | `backend/app/monthly_target_http.py` | `backend/app/main.py` router/error registration; existing JWT/ledger dependency |
+| T1 scoped persistence/service | `backend/app/models/monthly_target.py`, `backend/app/monthly_targets/contracts.py`, `backend/app/monthly_targets/service.py`, `backend/alembic/versions/20261016_0007_monthly_targets.py` | `backend/app/models/__init__.py`; public LedgerAccess/role/currency/database-error helpers |
+| T2 authenticated HTTP | `backend/app/monthly_targets/http.py` | `backend/app/main.py` router/error registration; existing JWT/ledger dependency |
 | T3 strict client/controller | `frontend/features/targets/contracts.ts`, `api.ts`, `controller.ts` | public `useAuth`, `WorkspaceScopeSource`, `MonthStringSchema`/`monthForLedger`, `UUIDSchema`, `frontend/lib/api.ts` allowlist |
 | T4 rendered flow | `frontend/features/targets/provider.tsx`, `monthly-targets.tsx`, `confirmation.tsx`, `frontend/app/targets/layout.tsx`, `page.tsx` | root provider nesting, Home/Transactions/Reports navigation, CSS, proxy matcher/exact test |
 | T5 evidence | `docs/validation/pei-028.md` | PEI-028 status and spec/plan status only after actual gates |
 
 Reuse existing public `LedgerAccess`, `require_minimum_role`, `require_ledger_role`,
-`database_unavailable`, `transaction_currency.validate_currency`; follow owner
+`database_unavailable`, `transactions.currency.validate_currency`; follow owner
 patterns in payment_method_service/transaction_service without importing private
 parsers/owners/audit producers. Do not reuse the permissive transaction
 `parseDraftMoney` for strict target input, nor report aggregate money bounds.
@@ -155,8 +155,8 @@ not a setup-only task/review gate.
 **Interfaces:**
 
 - Model `MonthlyTarget` exposes exactly spec §3 columns, no created_by/value history/soft-delete column. Local `TargetAmount` typed binder in model enforces Decimal-only finite exact nonnegative 19,4 writes; no cross-resource private import.
-- `monthly_target_contracts.py`: strict/frozen/extra-forbid/private-repr/input-hidden `TargetSelectionQuery(month,currency)`, `MonthlyTargetCreate(month,currency,target_amount,notes=None)`, nonempty `MonthlyTargetPatch(target_amount?,notes?)`, `MonthlyTargetResponse`, `TargetSelectionResponse(month,currency,target)` and `TargetCleared(cleared: Literal[True])`. PATCH presence uses model_fields_set; amount explicit null forbidden, notes nullable. Export `parse_target_month(value: object) -> str`, `parse_target_amount(value: object) -> str` (canonical fixed4 after strict input validation), `format_target_money(value: Decimal) -> str`. Exceptions: `InvalidMonthlyTargetRequest`, `MonthlyTargetNotFound`, `MonthlyTargetConflict`, `MonthlyTargetStateConflict`, `MonthlyTargetUnavailable`, payload-free. Invalid formatter/stored state→StateConflict, not user-input errors.
-- `monthly_target_service.py`: `get_monthly_target(*, access: LedgerAccess, session: Session, selection: TargetSelectionQuery) -> bytes`; `create_monthly_target(*, access, session, data: MonthlyTargetCreate) -> bytes`; `update_monthly_target(*, access, session, target_id: UUID, data: MonthlyTargetPatch) -> bytes`; `clear_monthly_target(*, access, session, target_id: UUID) -> bytes`. All access/session types as GET; service revalidates DTOs/current minimum role before resource work. T2 consumes detached bytes only.
+- `monthly_targets/contracts.py`: strict/frozen/extra-forbid/private-repr/input-hidden `TargetSelectionQuery(month,currency)`, `MonthlyTargetCreate(month,currency,target_amount,notes=None)`, nonempty `MonthlyTargetPatch(target_amount?,notes?)`, `MonthlyTargetResponse`, `TargetSelectionResponse(month,currency,target)` and `TargetCleared(cleared: Literal[True])`. PATCH presence uses model_fields_set; amount explicit null forbidden, notes nullable. Export `parse_target_month(value: object) -> str`, `parse_target_amount(value: object) -> str` (canonical fixed4 after strict input validation), `format_target_money(value: Decimal) -> str`. Exceptions: `InvalidMonthlyTargetRequest`, `MonthlyTargetNotFound`, `MonthlyTargetConflict`, `MonthlyTargetStateConflict`, `MonthlyTargetUnavailable`, payload-free. Invalid formatter/stored state→StateConflict, not user-input errors.
+- `monthly_targets/service.py`: `get_monthly_target(*, access: LedgerAccess, session: Session, selection: TargetSelectionQuery) -> bytes`; `create_monthly_target(*, access, session, data: MonthlyTargetCreate) -> bytes`; `update_monthly_target(*, access, session, target_id: UUID, data: MonthlyTargetPatch) -> bytes`; `clear_monthly_target(*, access, session, target_id: UUID) -> bytes`. All access/session types as GET; service revalidates DTOs/current minimum role before resource work. T2 consumes detached bytes only.
 - Shared wire for T2–4: `MonthlyTarget = {id,month,currency,target_amount,notes,created_at,updated_at}`; `TargetSelection = {month,currency,target:MonthlyTarget|null}`; clear exactly `{cleared:true}`. UUID canonical lowercase; times UTC six-fraction Z; every response field required/extras forbidden. Month/currency/amount/notes strict values are in Global Constraints; no ledger/user authority fields.
 
 DTO month/currency/target_amount fields are validated strings, notes `str|None`;
@@ -200,7 +200,7 @@ predicates are tested independently of HTTP.
 
 **Dependencies:** T1 GREEN/review. **Deliverable:** four real authenticated operations with tenant/privacy proofs.
 
-**Files:** create `backend/app/monthly_target_http.py`; modify only registration in
+**Files:** create `backend/app/monthly_targets/http.py`; modify only registration in
 `backend/app/main.py`. Implementer adds exact two new route/method entries to
 existing inventories `backend/tests/test_transaction_models.py` and
 `backend/tests/test_ledger_access_http.py`, without changing old entries/assertion

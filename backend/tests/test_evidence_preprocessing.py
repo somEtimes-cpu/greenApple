@@ -10,7 +10,7 @@ import pytest
 from PIL import Image, ImageCms
 from test_evidence_upload_http_postgres import PNG, png_chunk
 
-from app.evidence_media_worker import ImageVariant
+from app.evidence.media_worker import ImageVariant
 
 
 def synthetic_image(
@@ -32,7 +32,7 @@ def synthetic_image(
 def test_orientation_pixels_metadata_color_and_no_crop(
     orientation: int, top: tuple[int, int, int]
 ) -> None:
-    from app.evidence_preprocessing import generate_image_derivatives
+    from app.evidence.preprocessing import generate_image_derivatives
 
     data, icc = synthetic_image(orientation=orientation)
     result = generate_image_derivatives(data=data, media_type="image/jpeg")
@@ -53,7 +53,7 @@ def test_orientation_pixels_metadata_color_and_no_crop(
 
 
 def test_dimensions_and_thumbnail_are_bounded_without_upscaling() -> None:
-    from app.evidence_preprocessing import generate_image_derivatives
+    from app.evidence.preprocessing import generate_image_derivatives
 
     data, _ = synthetic_image(size=(3000, 1500))
     result = generate_image_derivatives(data=data, media_type="image/jpeg")
@@ -71,7 +71,7 @@ def test_dimensions_and_thumbnail_are_bounded_without_upscaling() -> None:
 def test_alpha_and_png_text_metadata() -> None:
     from PIL.PngImagePlugin import PngInfo
 
-    from app.evidence_preprocessing import generate_image_derivatives
+    from app.evidence.preprocessing import generate_image_derivatives
 
     stream = BytesIO()
     metadata = PngInfo()
@@ -86,7 +86,7 @@ def test_alpha_and_png_text_metadata() -> None:
 
 
 def test_16_bit_grayscale_preserves_tones_instead_of_clipping_to_white() -> None:
-    from app.evidence_preprocessing import generate_image_derivatives
+    from app.evidence.preprocessing import generate_image_derivatives
 
     source = Image.frombytes(
         "I;16", (80, 40), struct.pack("<80H", *([1000] * 40 + [50000] * 40)) * 40
@@ -106,7 +106,7 @@ def test_16_bit_grayscale_preserves_tones_instead_of_clipping_to_white() -> None
 
 @pytest.mark.parametrize("pixels", [25_000_001, 50_000_001])
 def test_decompression_bomb_rejected(pixels: int) -> None:
-    from app.evidence_preprocessing import (
+    from app.evidence.preprocessing import (
         EvidencePreprocessingError,
         generate_image_derivatives,
     )
@@ -124,7 +124,7 @@ def test_decompression_bomb_rejected(pixels: int) -> None:
     "kind", ["corrupt", "wrong_mime", "oversize", "animated", "icc"]
 )
 def test_unprocessable_rasters_fail_closed(kind: str) -> None:
-    from app.evidence_preprocessing import (
+    from app.evidence.preprocessing import (
         EvidencePreprocessingError,
         generate_image_derivatives,
     )
@@ -158,7 +158,7 @@ def test_unprocessable_rasters_fail_closed(kind: str) -> None:
 def test_worker_failure_cleans_private_spools(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, failure: str
 ) -> None:
-    from app.evidence_preprocessing import (
+    from app.evidence.preprocessing import (
         EvidencePreprocessingError,
         generate_image_derivatives,
     )
@@ -168,7 +168,7 @@ def test_worker_failure_cleans_private_spools(
             raise subprocess.TimeoutExpired("synthetic worker", 10)
         raise OSError("synthetic failure")
 
-    monkeypatch.setattr("app.evidence_preprocessing.subprocess.run", fail)
+    monkeypatch.setattr("app.evidence.preprocessing.subprocess.run", fail)
     monkeypatch.setattr("tempfile.tempdir", str(tmp_path))
     with pytest.raises(EvidencePreprocessingError):
         generate_image_derivatives(data=PNG, media_type="image/png")

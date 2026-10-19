@@ -10,7 +10,7 @@ from rq import Retry
 from sqlalchemy.exc import OperationalError
 
 from app.auth.ledger import LedgerAccess
-from app.evidence_preprocessing import EvidencePreprocessingError
+from app.evidence.preprocessing import EvidencePreprocessingError
 from app.jobs import evidence
 from app.provisioning.settings import ProvisioningSettings
 from app.storage import EvidenceStorageUnavailable

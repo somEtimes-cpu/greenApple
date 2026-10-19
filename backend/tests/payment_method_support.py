@@ -16,9 +16,9 @@ from pydantic import ValidationError
 from sqlalchemy import Engine, delete, event, insert, select
 from tenant_support import TenantScenario
 
-from app import payment_method_service
 from app.models import Category, Ledger, LedgerMembership, PaymentMethod, User
-from app.payment_method_contracts import PaymentMethodResponse
+from app.payment_methods import service as payment_method_service
+from app.payment_methods.contracts import PaymentMethodResponse
 
 
 class PrivateFailure(AssertionError):

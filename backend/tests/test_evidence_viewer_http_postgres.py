@@ -13,7 +13,7 @@ from test_evidence_schema_postgres import file as seed_file
 from test_evidence_upload_http_postgres import PNG, UploadSetup, code, upload_setup
 
 from app.auth.ledger import LedgerAccess
-from app.evidence_preprocessing_service import preprocess_evidence_file
+from app.evidence.preprocessing_service import preprocess_evidence_file
 from app.models import EvidenceBundle, EvidenceFile, LedgerMembership
 
 __all__ = ["upload_setup"]
@@ -110,7 +110,7 @@ def test_enqueue_failure_retains_upload_and_originals(
             )
         raise RuntimeError("private-processing-sentinel")
 
-    monkeypatch.setattr("app.evidence_http.request_evidence_processing", fail)
+    monkeypatch.setattr("app.evidence.http.request_evidence_processing", fail)
     receipt = setup.post([PNG, PNG + b"second"])
     assert receipt.status_code == 201
     detail = get(setup, f"bundles/{receipt.json()['id']}")

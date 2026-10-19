@@ -19,7 +19,6 @@ from transaction_api_support import AggregateSetup, snapshot_aggregate_database
 from transaction_support import ensure, private_transaction_failures
 
 from alembic import command
-from app.allocation_contracts import AllocationCategoryNotFound, AllocationTotalMismatch
 from app.auth.ledger import InsufficientLedgerRole
 from app.models import (
     AuditEvent,
@@ -29,7 +28,11 @@ from app.models import (
     TransactionAllocation,
     User,
 )
-from app.transaction_contracts import (
+from app.transactions.allocations_contracts import (
+    AllocationCategoryNotFound,
+    AllocationTotalMismatch,
+)
+from app.transactions.contracts import (
     InvalidTransactionRequest,
     TransactionCreate,
     TransactionDetail,
@@ -46,8 +49,8 @@ pytest_plugins = ["transaction_support", "transaction_api_support"]
 
 
 def services() -> Any:
-    ensure(util.find_spec("app.transaction_service") is not None)
-    return import_module("app.transaction_service")
+    ensure(util.find_spec("app.transactions.service") is not None)
+    return import_module("app.transactions.service")
 
 
 def data(setup: AggregateSetup, actor: str = "a", **changes: Any) -> TransactionCreate:

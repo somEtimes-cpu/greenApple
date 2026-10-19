@@ -24,7 +24,7 @@ from transaction_support import ensure, private_transaction_failures
 from alembic import command
 from app.auth.ledger import InsufficientLedgerRole, LedgerAccess
 from app.models import AuditEvent, User
-from app.monthly_target_contracts import (
+from app.monthly_targets.contracts import (
     MonthlyTargetResponse,
     TargetCleared,
     TargetSelectionResponse,
@@ -41,8 +41,8 @@ def mutate(
     data: Any = None,
     access: LedgerAccess | None = None,
 ) -> MonthlyTargetResponse | TargetCleared:
-    api = import_module("app.monthly_target_contracts")
-    service = import_module("app.monthly_target_service")
+    api = import_module("app.monthly_targets.contracts")
+    service = import_module("app.monthly_targets.service")
     authorized = access if access is not None else setup.base.access()
     event_type: Literal[
         "monthly_target.created", "monthly_target.updated", "monthly_target.cleared"
@@ -102,8 +102,8 @@ def read(
     month: str = "2026-09",
     currency: str = "USD",
 ) -> TargetSelectionResponse:
-    api = import_module("app.monthly_target_contracts")
-    service = import_module("app.monthly_target_service")
+    api = import_module("app.monthly_targets.contracts")
+    service = import_module("app.monthly_targets.service")
     authorized = access if access is not None else setup.base.access()
     with Session(setup.base.engine) as session:
         result = service.get_monthly_target(
@@ -133,7 +133,7 @@ def test_target_service_zero_absence_and_noop(
     monthly_target_setup: TargetSetup,
 ) -> None:
     setup = monthly_target_setup
-    api = import_module("app.monthly_target_contracts")
+    api = import_module("app.monthly_targets.contracts")
     before = snapshot_aggregate_database(setup.base.engine)
     ensure(
         (read(setup)).model_dump(mode="json")
@@ -195,7 +195,7 @@ def test_target_service_zero_absence_and_noop(
 @private_transaction_failures
 def test_target_audit_atomicity_and_clear(monthly_target_setup: TargetSetup) -> None:
     setup = monthly_target_setup
-    api = import_module("app.monthly_target_contracts")
+    api = import_module("app.monthly_targets.contracts")
     before = snapshot_aggregate_database(setup.base.engine)
     saved = (mutate(setup)).model_dump(mode="json")
     key = UUID(saved["id"])
@@ -250,7 +250,7 @@ def test_target_clear_recreate_rejects_old_uuid(
     monthly_target_setup: TargetSetup,
 ) -> None:
     setup = monthly_target_setup
-    api = import_module("app.monthly_target_contracts")
+    api = import_module("app.monthly_targets.contracts")
     old = UUID((mutate(setup)).model_dump(mode="json")["id"])
     mutate(setup, "clear", key=old)
     replacement = (mutate(setup)).model_dump(mode="json")
@@ -276,7 +276,7 @@ def test_target_duplicate_create_is_conflict_without_audit_or_upsert(
     monthly_target_setup: TargetSetup,
 ) -> None:
     setup = monthly_target_setup
-    api = import_module("app.monthly_target_contracts")
+    api = import_module("app.monthly_targets.contracts")
     mutate(setup)
     targets = snapshot_targets(setup.base.engine)
     before = snapshot_aggregate_database(setup.base.engine)
@@ -300,7 +300,7 @@ def test_target_incompatible_stored_state_fails_without_repair(
     monthly_target_setup: TargetSetup, operation: str
 ) -> None:
     setup = monthly_target_setup
-    api = import_module("app.monthly_target_contracts")
+    api = import_module("app.monthly_targets.contracts")
     key = UUID((mutate(setup)).model_dump(mode="json")["id"])
     with setup.base.engine.begin() as connection:
         connection.execute(
@@ -370,7 +370,7 @@ def test_target_database_failure_mapping_is_narrow(
     monthly_target_setup: TargetSetup, case: str
 ) -> None:
     setup = monthly_target_setup
-    api = import_module("app.monthly_target_contracts")
+    api = import_module("app.monthly_targets.contracts")
     access = setup.base.access()
     targets = snapshot_targets(setup.base.engine)
     before = snapshot_aggregate_database(setup.base.engine)
@@ -410,8 +410,8 @@ def test_target_service_viewer_reads_editor_writes_and_checks_role_first(
     monthly_target_setup: TargetSetup,
 ) -> None:
     setup = monthly_target_setup
-    api = import_module("app.monthly_target_contracts")
-    service = import_module("app.monthly_target_service")
+    api = import_module("app.monthly_targets.contracts")
+    service = import_module("app.monthly_targets.service")
     shared = setup.base.pair.shared_ledger_id
     ensure(shared is not None)
     assert shared is not None
@@ -474,7 +474,7 @@ def test_target_service_scopes_selected_query_and_item_mutations(
     monthly_target_setup: TargetSetup,
 ) -> None:
     setup = monthly_target_setup
-    api = import_module("app.monthly_target_contracts")
+    api = import_module("app.monthly_targets.contracts")
     own = (mutate(setup)).model_dump(mode="json")
     foreign_access = setup.base.access("b")
     foreign = (mutate(setup, access=foreign_access)).model_dump(mode="json")
@@ -582,7 +582,7 @@ def test_target_service_owns_one_root_with_local_postgres_settings(
     monthly_target_setup: TargetSetup, operation: str
 ) -> None:
     setup = monthly_target_setup
-    api = import_module("app.monthly_target_contracts")
+    api = import_module("app.monthly_targets.contracts")
     key = (
         UUID((mutate(setup)).model_dump(mode="json")["id"])
         if operation in {"patch", "clear"}
@@ -635,7 +635,7 @@ def test_target_service_owns_one_root_with_local_postgres_settings(
         finally:
             event.remove(setup.base.engine, "before_cursor_execute", capture)
     else:
-        service = import_module("app.monthly_target_service")
+        service = import_module("app.monthly_targets.service")
         event_type: Literal[
             "monthly_target.created", "monthly_target.updated", "monthly_target.cleared"
         ]
@@ -701,8 +701,8 @@ def test_target_service_rejects_unclean_owner_without_repair(
     monthly_target_setup: TargetSetup, case: str, operation: str
 ) -> None:
     setup = monthly_target_setup
-    api = import_module("app.monthly_target_contracts")
-    service = import_module("app.monthly_target_service")
+    api = import_module("app.monthly_targets.contracts")
+    service = import_module("app.monthly_targets.service")
     access = setup.base.access()
     before = snapshot_aggregate_database(setup.base.engine)
     targets = snapshot_targets(setup.base.engine)
@@ -806,8 +806,8 @@ def test_target_service_revalidates_untrusted_dto_before_checkout(
     monthly_target_setup: TargetSetup, operation: str
 ) -> None:
     setup = monthly_target_setup
-    api = import_module("app.monthly_target_contracts")
-    service = import_module("app.monthly_target_service")
+    api = import_module("app.monthly_targets.contracts")
+    service = import_module("app.monthly_targets.service")
     access = setup.base.access()
     checkouts = [0]
 
@@ -861,7 +861,7 @@ def test_target_failures_roll_back_reference_and_audit(
     failure: str,
 ) -> None:
     setup = monthly_target_setup
-    api = import_module("app.monthly_target_contracts")
+    api = import_module("app.monthly_targets.contracts")
     key = (
         UUID((mutate(setup)).model_dump(mode="json")["id"])
         if operation != "create"
@@ -970,8 +970,8 @@ def test_target_lost_ack_preserves_uncertainty(
     monthly_target_setup: TargetSetup, phase: str
 ) -> None:
     template = monthly_target_setup
-    api = import_module("app.monthly_target_contracts")
-    service = import_module("app.monthly_target_service")
+    api = import_module("app.monthly_targets.contracts")
+    service = import_module("app.monthly_targets.service")
     # Unknown rows stay exclusively inside this operation-owned disposable DB.
     with owned_database(template.base.engine) as engine:
         command.upgrade(migration_config(engine), "head")

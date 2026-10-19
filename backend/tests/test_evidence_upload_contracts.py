@@ -1,7 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
-from app.evidence_contracts import EvidenceUploadLimits, EvidenceUploadMetadata
+from app.evidence.contracts import EvidenceUploadLimits, EvidenceUploadMetadata
 from app.storage import MAX_OBJECT_BYTES
 
 

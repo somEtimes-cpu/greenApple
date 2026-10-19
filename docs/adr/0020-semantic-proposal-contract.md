@@ -3,7 +3,7 @@
 Status: accepted · 2026-10-19 · PEI-050 · FULL; this ADR is the spec.
 
 ## Contract and boundaries
-- Add `semantic_contracts.py` and `semantic.py`; no persistence, routes, worker
+- Add `proposals/semantic_contracts.py` and `proposals/semantic.py`; no persistence, routes, worker
   wiring, vendor SDK, network calls, prompt, UI or database changes.
 - Reuse PEI-042's strict `_ExtractionModel`, Decimal parser and confidence type;
   models forbid extras, hide input in errors/repr, and revalidate instances.

@@ -16,10 +16,6 @@ from test_transaction_api_writes_postgres import data, save
 from transaction_api_support import AggregateSetup
 from transaction_support import ensure, private_transaction_failures
 
-from app import allocation_service as primitive
-from app import transaction_http as http
-from app import transaction_service as service
-from app.allocation_contracts import AllocationCategoryNotFound, AllocationInput
 from app.auth.ledger import InsufficientLedgerRole
 from app.http import inputs
 from app.http import responses as http_responses
@@ -30,7 +26,13 @@ from app.models import (
     Transaction,
     TransactionAllocation,
 )
-from app.transaction_contracts import (
+from app.transactions import allocations as primitive
+from app.transactions import http, service
+from app.transactions.allocations_contracts import (
+    AllocationCategoryNotFound,
+    AllocationInput,
+)
+from app.transactions.contracts import (
     TransactionDetail,
     TransactionPaymentMethodNotFound,
 )
@@ -780,7 +782,7 @@ def test_native_detector(
         )
         ensure(response.status_code == 201)
     elif case == "wrong_actor":
-        from app.transaction_contracts import TransactionPatch
+        from app.transactions.contracts import TransactionPatch
 
         shared = setup.pair.shared_ledger_id
         assert shared is not None
@@ -797,7 +799,7 @@ def test_native_detector(
             desired=TransactionPatch(notes="Private shared audit change"),
         )
     elif case == "ignore_allocation_change":
-        from app.transaction_contracts import TransactionPatch
+        from app.transactions.contracts import TransactionPatch
 
         key = save(setup).id
         expected_events[0] = 2

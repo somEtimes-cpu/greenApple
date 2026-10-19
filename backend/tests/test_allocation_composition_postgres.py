@@ -23,14 +23,14 @@ from test_payment_method_schema_postgres import owned_database
 from transaction_support import Transactions, ensure, private_transaction_failures
 
 from alembic import command
-from app.allocation_contracts import (
+from app.models import Transaction
+from app.transactions.allocations_contracts import (
     AllocationCategoryNotFound,
     AllocationInvariantError,
     AllocationTotalMismatch,
     AllocationTransactionNotFound,
     InvalidAllocationInput,
 )
-from app.models import Transaction
 
 allocation_setup = _allocation_setup
 pytest_plugins = ["transaction_support", "allocation_support"]
@@ -52,7 +52,7 @@ def aggregate(setup: AllocationSetup) -> Any:
 @private_transaction_failures
 def test_parent_and_allocations_commit_once(allocation_setup: AllocationSetup) -> None:
     setup = allocation_setup
-    service = import_module("app.allocation_service")
+    service = import_module("app.transactions.allocations")
     access = setup.access()
     commits = [0]
 
@@ -107,7 +107,7 @@ def test_new_parent_and_set_have_one_publication_boundary(
     allocation_setup: AllocationSetup,
 ) -> None:
     setup = allocation_setup
-    service = import_module("app.allocation_service")
+    service = import_module("app.transactions.allocations")
     access = setup.access()
     key = uuid4()
     pending = replace(setup, parents={"a": key})
@@ -158,7 +158,7 @@ def test_allocation_failure_escapes_and_rolls_back_parent(
     allocation_setup: AllocationSetup, case: str, parent: str
 ) -> None:
     setup = allocation_setup
-    service = import_module("app.allocation_service")
+    service = import_module("app.transactions.allocations")
     access = setup.access()
     before = snapshot_allocation_database(setup.scenario.engine)
     error: type[Exception] | None = None
@@ -248,7 +248,7 @@ def test_pure_failure_requires_outer_rollback(
     # A domain error does not abort PostgreSQL. The outer context, not an implicit
     # SQL error, must undo earlier valid writes. Sensitivity mutates this owner.
     setup = allocation_setup
-    service = import_module("app.allocation_service")
+    service = import_module("app.transactions.allocations")
     access = setup.access()
     before = snapshot_allocation_database(setup.scenario.engine)
     failed = False
@@ -290,7 +290,7 @@ def test_postwrite_and_lock_failures_rollback_parent(
     allocation_setup: AllocationSetup, fault: str, parent: str
 ) -> None:
     setup = allocation_setup
-    service = import_module("app.allocation_service")
+    service = import_module("app.transactions.allocations")
     access = setup.access()
     before = snapshot_allocation_database(setup.scenario.engine)
     holder = setup.scenario.engine.connect()
@@ -450,7 +450,7 @@ def test_commit_failure_never_publishes_or_claims_ids(
             )
             before = snapshot_allocation_database(engine)
             access = setup.access()
-            service = import_module("app.allocation_service")
+            service = import_module("app.transactions.allocations")
             original = engine.dialect.do_commit
 
             def fail_commit(dbapi: Any) -> None:

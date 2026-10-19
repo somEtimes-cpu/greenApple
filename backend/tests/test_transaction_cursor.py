@@ -14,9 +14,9 @@ pytest_plugins = ["transaction_support"]
 
 @private_transaction_failures
 def test_cursor_context_and_limits() -> None:
-    ensure(util.find_spec("app.transaction_cursor") is not None)
-    contracts = import_module("app.transaction_contracts")
-    cursor = import_module("app.transaction_cursor")
+    ensure(util.find_spec("app.transactions.cursor") is not None)
+    contracts = import_module("app.transactions.contracts")
+    cursor = import_module("app.transactions.cursor")
     access = LedgerAccess(user_id=uuid4(), ledger_id=uuid4(), role="viewer")
     query = contracts.TransactionListQuery()
     key = uuid4()

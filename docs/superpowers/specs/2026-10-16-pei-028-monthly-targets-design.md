@@ -103,7 +103,7 @@ PostgreSQL raw NUMERIC rounding is not original-input fidelity or an API guarant
 `month` is exact ASCII `YYYY-MM`, year 0001–9999, month 01–12; normalize to first
 day only for storage. No instants, FX, rollover date arithmetic or report-period
 inference. Currency full-matches `[A-Z]{3}` and must pass existing public
-`transaction_currency.validate_currency` (pinned current/historical ISO catalog,
+`transactions.currency.validate_currency` (pinned current/historical ISO catalog,
 excluding XTS/XXX); no runtime lookup, lowercase conversion or currency rounding.
 Client validation is advisory; backend catalog validation is authoritative.
 

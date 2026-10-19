@@ -14,7 +14,7 @@ from transaction_api_support import AggregateSetup, snapshot_aggregate_database
 from transaction_support import ensure, private_transaction_failures
 
 from app.models import Category, Ledger, TransactionAllocation
-from app.report_contracts import MonthlyReport
+from app.reports.contracts import MonthlyReport
 
 pytest_plugins = ["transaction_support", "transaction_api_support"]
 
@@ -50,7 +50,7 @@ def seed(
 def report(
     setup: AggregateSetup, month: str = "2026-09", actor: str = "a"
 ) -> dict[str, Any]:
-    service = import_module("app.report_service")
+    service = import_module("app.reports.service")
     access = setup.access(actor)
     with Session(setup.engine) as session:
         detached = service.get_monthly_report(
@@ -349,7 +349,7 @@ def test_inconsistent_parent_fails_whole_report(
     transaction_api_setup: AggregateSetup, case: str
 ) -> None:
     setup = transaction_api_setup
-    contracts = import_module("app.report_contracts")
+    contracts = import_module("app.reports.contracts")
     key = setup.categories["a"][0]
     seed(setup, currency="EUR", amount=Decimal("3"), allocations=((key, "3"),))
     if case == "missing":
@@ -373,7 +373,7 @@ def test_incompatible_protected_fallback_fails_whole_report(
     transaction_api_setup: AggregateSetup, case: str
 ) -> None:
     setup = transaction_api_setup
-    contracts = import_module("app.report_contracts")
+    contracts = import_module("app.reports.contracts")
     fallback = setup.categories["a"][3]
     seed(setup, amount=Decimal("1"), allocations=((fallback, "1"),))
     changes_by_case: dict[str, dict[str, str | bool]] = {
@@ -451,7 +451,7 @@ def test_report_uses_inclusive_business_dates(
 @private_transaction_failures
 def test_report_snapshot_and_bounds(transaction_api_setup: AggregateSetup) -> None:
     setup = transaction_api_setup
-    service = import_module("app.report_service")
+    service = import_module("app.reports.service")
     shared = setup.categories["a"][0]
     seed(setup, amount=Decimal("1"), allocations=((shared, "1"),))
     access = setup.access()
@@ -554,7 +554,7 @@ def test_report_scoped_sql_and_constant_query_count(
     transaction_api_setup: AggregateSetup,
 ) -> None:
     setup = transaction_api_setup
-    service = import_module("app.report_service")
+    service = import_module("app.reports.service")
     access = setup.access()
     key = setup.categories["a"][0]
     seed(setup, amount=Decimal("1"), allocations=((key, "1"),))
@@ -646,8 +646,8 @@ def test_report_service_revalidates_month(
     transaction_api_setup: AggregateSetup,
 ) -> None:
     setup = transaction_api_setup
-    contracts = import_module("app.report_contracts")
-    service = import_module("app.report_service")
+    contracts = import_module("app.reports.contracts")
+    service = import_module("app.reports.service")
     access = setup.access()
     before = snapshot_aggregate_database(setup.engine)
     with (

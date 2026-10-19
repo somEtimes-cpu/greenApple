@@ -85,10 +85,10 @@ No automatic backfill, bulk deletion or later destructive contraction.
 ## Implementation plan and proof
 
 1. Add synthetic tests in `backend/tests/test_evidence_preprocessing.py` before
-   extending `evidence_media_worker.py` and adding `evidence_preprocessing.py`.
+   extending `evidence/media_worker.py` and adding `evidence/preprocessing.py`.
    Cover EXIF 6/8 pixel orientation, GPS stripping, ICC/color, crop identity,
    bounded sizes, alpha, invalid/oversize/bomb/animated inputs, worker failure.
-2. Add PostgreSQL service tests before `evidence_preprocessing_service.py`:
+2. Add PostgreSQL service tests before `evidence/preprocessing_service.py`:
    published metadata/audit,
    deletion ordering, failed verification/write/commit retains original, retry
    after interrupted deletion, no-op reruns, live membership/foreign ledger and

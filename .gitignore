@@ -34,6 +34,9 @@ private-data/
 user-data/
 uploads/
 evidence/
+!/backend/app/evidence/
+/backend/app/evidence/*
+!/backend/app/evidence/*.py
 local-evidence/
 !/frontend/features/evidence/
 !/frontend/app/evidence/

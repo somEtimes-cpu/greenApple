@@ -13,8 +13,8 @@ pytest_plugins = ["transaction_support"]
 
 
 def contracts() -> Any:
-    ensure(util.find_spec("app.transaction_contracts") is not None)
-    return import_module("app.transaction_contracts")
+    ensure(util.find_spec("app.transactions.contracts") is not None)
+    return import_module("app.transactions.contracts")
 
 
 def create_data(**changes: Any) -> dict[str, Any]:

@@ -929,7 +929,7 @@ def test_real_resource_pool_timeout_is_unavailable(
     from fastapi import FastAPI
     from sqlalchemy import create_engine
 
-    import app.category_http as boundary
+    import app.categories.http as boundary
 
     scenario, pair, client, token = category_http_setup
     assert isinstance(client.app, FastAPI)

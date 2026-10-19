@@ -8,8 +8,8 @@ from starlette import formparsers
 from starlette.types import Message
 from test_evidence_upload_http_postgres import PNG, UploadSetup, upload_setup
 
-from app import evidence_multipart
-from app.evidence_contracts import EvidenceUploadLimits
+from app.evidence import multipart as evidence_multipart
+from app.evidence.contracts import EvidenceUploadLimits
 
 __all__ = ["upload_setup"]
 

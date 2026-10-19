@@ -446,7 +446,8 @@ _driver_spies: dict[Engine, _DriverSpy] = {}
 
 @contextmanager
 def observe_mutation(engine: Engine) -> Iterator[CreationWitness]:
-    from app import allocation_service, transaction_service
+    from app.transactions import allocations as allocation_service
+    from app.transactions import service as transaction_service
 
     global _allocator_users
     witness = CreationWitness(_engine_id=id(engine))

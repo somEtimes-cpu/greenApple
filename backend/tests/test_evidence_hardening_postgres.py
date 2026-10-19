@@ -16,12 +16,13 @@ from test_evidence_upload_http_postgres import PNG, UploadSetup, code, upload_se
 from test_evidence_viewer_http_postgres import get, process_upload
 from test_extraction_jobs_postgres import ExtractionSetup, extraction_setup
 
-from app import evidence_http, extraction_service
 from app.auth.ledger import LedgerAccess
-from app.evidence_reads import EvidenceContent
+from app.evidence import http as evidence_http
+from app.evidence.reads import EvidenceContent
+from app.extraction import service as extraction_service
+from app.extraction.ocr import ExtractionError
 from app.jobs.evidence import EvidenceJobFailed
 from app.models import AuditEvent, EvidenceBundle, EvidenceFile
-from app.ocr import ExtractionError
 
 __all__ = ["upload_setup", "job_runtime", "extraction_setup"]
 
@@ -225,7 +226,7 @@ def test_failure_logs_contain_only_fixed_codes_and_resource_ids(
 
     if stage == "decode":
         monkeypatch.setattr(
-            "app.evidence_preprocessing_service.generate_image_derivatives",
+            "app.evidence.preprocessing_service.generate_image_derivatives",
             failed_decode,
         )
     else:
@@ -238,7 +239,7 @@ def test_failure_logs_contain_only_fixed_codes_and_resource_ids(
     for record in messages:
         assert record.exc_info is None and record.stack_info is None
         message = record.getMessage()
-        if record.name == "app.evidence_preprocessing_service":
+        if record.name == "app.evidence.preprocessing_service":
             assert message.startswith("evidence_preprocessing_failed file_id=")
             UUID(message.removeprefix("evidence_preprocessing_failed file_id="))
         else:

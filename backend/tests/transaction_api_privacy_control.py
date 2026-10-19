@@ -157,7 +157,7 @@ def pytest_runtest_call(item: pytest.Function) -> None:
         return
     import transaction_api_support as support
 
-    from app import transaction_service as service
+    from app.transactions import service
 
     module = getattr(item, "module")
     setup = getattr(item, "funcargs").get("transaction_api_setup")

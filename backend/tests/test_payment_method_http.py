@@ -30,7 +30,7 @@ from app.http import responses as http_responses
 from app.http import session as http_session
 from app.http.errors import ApiError
 from app.models import PaymentMethod
-from app.payment_method_contracts import (
+from app.payment_methods.contracts import (
     PaymentMethodListResponse,
     PaymentMethodResponse,
 )
@@ -47,10 +47,10 @@ def payment_path(ledger: UUID, key: UUID | str | None = None) -> str:
 
 
 def require_http() -> ModuleType:
-    assert importlib.util.find_spec("app.payment_method_http") is not None, (
+    assert importlib.util.find_spec("app.payment_methods.http") is not None, (
         "Payment routes must exist"
     )
-    return importlib.import_module("app.payment_method_http")
+    return importlib.import_module("app.payment_methods.http")
 
 
 @private_failures
@@ -312,7 +312,7 @@ def test_http_success_waits_for_confirmed_commit(
     failure: str,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    import app.payment_method_http as boundary
+    import app.payment_methods.http as boundary
 
     scenario, pair, client, token_for = ambiguity_setup
     assert isinstance(client.app, FastAPI)

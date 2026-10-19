@@ -15,14 +15,14 @@ from ocr_fixtures import (
 from pydantic import ValidationError
 from test_ocr import ResultProvider
 
-from app import ocr
-from app.extraction_contracts import (
+from app.extraction import ocr
+from app.extraction.contracts import (
     DocumentExtraction,
     ExtractedItemSource,
     ExtractionOverlap,
 )
-from app.extraction_overlap import resolve_overlaps
-from app.ocr import ExtractionError, extract_document
+from app.extraction.ocr import ExtractionError, extract_document
+from app.extraction.overlap import resolve_overlaps
 
 
 def resolve(document: DocumentExtraction, file_count: int) -> DocumentExtraction:

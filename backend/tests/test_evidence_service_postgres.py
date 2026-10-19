@@ -60,7 +60,7 @@ def evidence_setup(postgres_engine: Engine) -> Iterator[EvidenceSetup]:
 def test_members_read_scoped_ordered_pages_and_deny_unrelated(
     evidence_setup: EvidenceSetup, role: str
 ) -> None:
-    from app.evidence_service import (
+    from app.evidence.service import (
         EvidenceNotFound,
         get_evidence_bundle_for_ledger,
         list_evidence_files_for_bundle,
@@ -121,7 +121,7 @@ def test_members_read_scoped_ordered_pages_and_deny_unrelated(
 def test_invalid_page_bounds(
     evidence_setup: EvidenceSetup, after: int, limit: int
 ) -> None:
-    from app.evidence_service import list_evidence_files_for_bundle
+    from app.evidence.service import list_evidence_files_for_bundle
 
     setup = evidence_setup
     access = authorize(setup.engine, str(setup.user_id), setup.ledger_id)

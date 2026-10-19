@@ -30,7 +30,7 @@ from transaction_support import ensure, private_transaction_failures
 from alembic import command
 from app.auth.ledger import InsufficientLedgerRole, LedgerAccess, LedgerNotFound
 from app.models import AuditEvent
-from app.monthly_target_contracts import MonthlyTargetResponse, TargetCleared
+from app.monthly_targets.contracts import MonthlyTargetResponse, TargetCleared
 
 pytest_plugins = [
     "transaction_support",
@@ -44,8 +44,8 @@ _phase: ContextVar[str] = ContextVar("monthly_target_test_phase", default="obser
 def modules() -> tuple[Any, Any, Any]:
     # No future product import runs during initial schema-RED collection.
     return (
-        import_module("app.monthly_target_service"),
-        import_module("app.monthly_target_contracts"),
+        import_module("app.monthly_targets.service"),
+        import_module("app.monthly_targets.contracts"),
         import_module("app.models.monthly_target").MonthlyTarget,
     )
 

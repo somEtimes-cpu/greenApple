@@ -74,8 +74,8 @@ the implemented API:
 | PEI-020 | [Design](2026-10-04-pei-020-category-schema-api-design.md), [ADR-0005](../../adr/0005-pei-020-customizable-defaults.md), [guide](../../testing/categories.md); category contracts/HTTP/service and fallback manifest | [Validation](../../validation/pei-020.md): final recorded backend 695 tests, category privacy corrections, separate browser regression; no Category frontend. |
 | PEI-021 | [Design](2026-10-05-pei-021-payment-method-schema-api-design.md), [ADR-0006](../../adr/0006-pei-021-ledger-payment-methods.md), [guide](../../testing/payment-methods.md); PaymentMethod contracts/HTTP/service | [Validation](../../validation/pei-021.md): 881 backend tests, separate browser acceptance; optional Cash and finite descriptor defenses, no PaymentMethod frontend. |
 | PEI-022 | [Design](2026-10-06-pei-022-transaction-schema-design.md), [ADR-0007](../../adr/0007-pei-022-transaction-schema.md), [schema guide](../../testing/transactions.md) | [Validation](../../validation/pei-022.md): 1005 backend tests; stored versus typed money boundaries and a retained predecessor coverage limitation. |
-| PEI-023 | [Design](2026-10-06-pei-023-transaction-allocation-design.md), [ADR-0008](../../adr/0008-pei-023-transaction-allocation.md), allocation guide; `allocation_service.py` eligibility/balance/replacement | [Validation](../../validation/pei-023.md): 1238 backend tests; exact-set primitive and inactive retention, no public allocation-row API. |
-| PEI-024 | [Design](2026-10-07-pei-024-transaction-crud-api-design.md), [ADR-0009](../../adr/0009-pei-024-transaction-api-audit.md), [API guide](../../testing/transaction-api.md); `transaction_{contracts,http,service,cursor,currency}.py` | [Validation](../../validation/pei-024.md): final correction records 1586 backend tests and seven locked-state PATCH regressions. No manual-entry browser acceptance, idempotency or stale-edit protection. |
+| PEI-023 | [Design](2026-10-06-pei-023-transaction-allocation-design.md), [ADR-0008](../../adr/0008-pei-023-transaction-allocation.md), allocation guide; `transactions/allocations.py` eligibility/balance/replacement | [Validation](../../validation/pei-023.md): 1238 backend tests; exact-set primitive and inactive retention, no public allocation-row API. |
+| PEI-024 | [Design](2026-10-07-pei-024-transaction-crud-api-design.md), [ADR-0009](../../adr/0009-pei-024-transaction-api-audit.md), [API guide](../../testing/transaction-api.md); `transactions/{contracts,http,service,cursor,currency}.py` | [Validation](../../validation/pei-024.md): final correction records 1586 backend tests and seven locked-state PATCH regressions. No manual-entry browser acceptance, idempotency or stale-edit protection. |
 
 Historical documents retain “awaiting acceptance” language. The exact baseline
 acceptance in this assignment supplies the current acceptance boundary; this
@@ -177,8 +177,8 @@ ledger functionality or persistent preference is added.
 ## 3. Accepted API contract to preserve
 
 **Required.** Source of truth is the accepted implementation, particularly
-`backend/app/transaction_contracts.py`, `transaction_http.py`,
-`transaction_service.py` and the resource guides linked above.
+`backend/app/transactions/contracts.py`, `transactions/http.py`,
+`transactions/service.py` and the resource guides linked above.
 
 ### Operations and DTOs
 

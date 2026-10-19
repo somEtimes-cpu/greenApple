@@ -15,9 +15,9 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 from test_provisioning_postgres import counts
 
-from app import categories
 from app.auth.settings import AuthSettings
-from app.categories import seed_default_categories
+from app.categories import defaults as categories
+from app.categories.defaults import seed_default_categories
 from app.main import create_app
 from app.models import Category, Ledger, LedgerMembership, User
 from app.provisioning import http as boundary

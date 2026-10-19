@@ -9,14 +9,14 @@ from sqlalchemy.orm import Session
 from test_evidence_upload_http_postgres import PNG, UploadSetup, upload_setup
 
 from app.auth.ledger import InsufficientLedgerRole, LedgerNotFound
-from app.evidence_contracts import (
+from app.evidence.contracts import (
     EvidenceCommitUnknown,
     EvidenceUploadMetadata,
     StoredEvidenceFile,
     UploadedEvidenceBundle,
     UploadedEvidenceFile,
 )
-from app.evidence_service import persist_uploaded_bundle
+from app.evidence.service import persist_uploaded_bundle
 from app.models import LedgerMembership
 from app.storage import evidence_key
 

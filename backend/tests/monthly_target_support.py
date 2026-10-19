@@ -240,7 +240,7 @@ def observe_mutation(
     target_id: UUID | None = None,
     event_type: TargetEvent,
 ) -> Iterator[TargetMutationWitness]:
-    service = import_module("app.monthly_target_service")
+    service = import_module("app.monthly_targets.service")
     global _allocator_users, _original_uuid
     if _operation.get() is not None:
         raise ValueError("Monthly target observation cannot nest")

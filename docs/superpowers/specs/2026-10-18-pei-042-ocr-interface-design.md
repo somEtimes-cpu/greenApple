@@ -3,7 +3,7 @@
 2026-10-18. Light tier; supervisor D1–D5 from the ticket request.
 
 ## Contract and ownership
-- D1: `app.extraction_contracts` implements V1 §7 objective models and the
+- D1: `app.extraction.contracts` implements V1 §7 objective models and the
   §8.1 async `OCRProvider.extract(*, bundle_id, files)` protocol.
   `ProcessedEvidenceFile` contains only UUID file_id, nonnegative file_order,
   allowed media_type, and processing_bytes. No storage/DB/network dependencies.

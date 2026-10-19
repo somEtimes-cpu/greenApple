@@ -23,10 +23,10 @@ from test_category_http import HTTPSetup, headers
 from test_category_http import category_http_setup as _setup
 from test_payment_method_schema_postgres import owned_database
 
-from app import payment_method_service
 from app.auth.settings import AuthSettings
 from app.main import create_app
 from app.models import PaymentMethod
+from app.payment_methods import service as payment_method_service
 from app.provisioning.settings import ProvisioningSettings
 
 category_http_setup = _setup

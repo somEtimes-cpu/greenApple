@@ -10,7 +10,10 @@ from sqlalchemy.orm import Session
 
 from app.auth.identity import ExternalIdentity
 from app.auth.ledger import Role
-from app.categories import check_system_fallback_category, seed_default_categories
+from app.categories.defaults import (
+    check_system_fallback_category,
+    seed_default_categories,
+)
 from app.db.errors import database_unavailable
 from app.models import Ledger, LedgerMembership, User
 from app.provisioning import ProvisioningStateConflict, ProvisioningUnavailable

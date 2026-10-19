@@ -15,10 +15,9 @@ from test_evidence_upload_http_postgres import upload_setup
 from test_extraction_jobs_postgres import ExtractionSetup, extraction_setup
 from test_proposal_http_postgres import published
 
-from app import proposal_service, transaction_service
 from app.auth.ledger import InsufficientLedgerRole, LedgerNotFound
-from app.categories import seed_default_categories
-from app.evidence_processing import request_evidence_processing
+from app.categories.defaults import seed_default_categories
+from app.evidence.processing import request_evidence_processing
 from app.models import (
     AuditEvent,
     Category,
@@ -31,8 +30,10 @@ from app.models import (
     TransactionProposal,
 )
 from app.models import EvidenceBundleStatus as S
-from app.proposal_service import accept_proposal
-from app.transaction_contracts import (
+from app.proposals import service as proposal_service
+from app.proposals.service import accept_proposal
+from app.transactions import service as transaction_service
+from app.transactions.contracts import (
     TransactionCreate,
     TransactionDetail,
     TransactionEvidenceLink,
@@ -348,7 +349,7 @@ def test_late_failure_rolls_back(
             link_then_fail,
         )
     elif failure == "transition":
-        from app.evidence_state import transition_bundle
+        from app.evidence.state import transition_bundle
 
         original_transition = transition_bundle
 

@@ -26,10 +26,8 @@ from test_extraction_jobs_postgres import (
 )
 from test_semantic import PRIVATE_TEXT, ResultProvider, proposal
 
-from app import proposal_service, semantic
-from app.evidence_processing import request_evidence_processing
-from app.extraction_service import extract_evidence_bundle
-from app.interpretation_context_service import build_interpretation_context
+from app.evidence.processing import request_evidence_processing
+from app.extraction.service import extract_evidence_bundle
 from app.jobs import evidence
 from app.models import (
     EvidenceBundle,
@@ -38,9 +36,12 @@ from app.models import (
 )
 from app.models import EvidenceBundleStatus as S
 from app.models import TransactionProposal as P
-from app.proposal_service import get_proposal_for_ledger, interpret_evidence_bundle
-from app.semantic import MockSemanticProvider
-from app.semantic_contracts import SemanticProposal
+from app.proposals import semantic
+from app.proposals import service as proposal_service
+from app.proposals.context import build_interpretation_context
+from app.proposals.semantic import MockSemanticProvider
+from app.proposals.semantic_contracts import SemanticProposal
+from app.proposals.service import get_proposal_for_ledger, interpret_evidence_bundle
 
 __all__ = ["upload_setup", "job_runtime", "extraction_setup"]
 
@@ -334,7 +335,7 @@ def test_transient_context_failure_retries_and_marks_terminal(
     extraction_setup: ExtractionSetup,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from app.interpretation_context_service import InterpretationContextUnavailable
+    from app.proposals.context import InterpretationContextUnavailable
 
     case = extraction_setup
 

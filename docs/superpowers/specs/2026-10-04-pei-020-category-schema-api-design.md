@@ -66,7 +66,7 @@ approved change to those checks; it does not silently redefine provisioning.
 
 The source of truth is [Category](../../../backend/app/models/category.py),
 [migration 20260930_0002](../../../backend/alembic/versions/20260930_0002_categories.py),
-[the manifest/seeder](../../../backend/app/categories.py),
+[the manifest/seeder](../../../backend/app/categories/defaults.py),
 [portable model tests](../../../backend/tests/test_categories.py) and
 [PostgreSQL category tests](../../../backend/tests/test_categories_postgres.py).
 

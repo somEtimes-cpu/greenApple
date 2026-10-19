@@ -13,7 +13,7 @@ No git writes, deployment or approval pauses. Existing staged files are unrelate
 - New `backend/app/models/evidence.py`: bundle/file records and status enum.
 - Modify `backend/app/models/__init__.py`: export/register models.
 - New `backend/alembic/versions/20261018_0008_evidence.py`: expand/rollback.
-- New `backend/app/evidence_service.py`: authorized scoped reads and bounds.
+- New `backend/app/evidence/service.py`: authorized scoped reads and bounds.
 - New `backend/tests/test_evidence_schema_postgres.py`: raw constraint tests.
 - New `backend/tests/test_evidence_service_postgres.py`: real membership/read tests.
 - New `backend/tests/test_evidence_migrations_postgres.py`: owned migration cycle.

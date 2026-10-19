@@ -9,7 +9,7 @@ from sqlalchemy.exc import DBAPIError, IntegrityError, OperationalError, Timeout
 from sqlalchemy.orm import Session
 
 from app.auth.identity import ExternalIdentity
-from app.categories import seed_default_categories
+from app.categories.defaults import seed_default_categories
 from app.db.errors import database_unavailable
 from app.models import Category, Ledger, LedgerMembership, User
 from app.provisioning import ProvisioningStateConflict, ProvisioningUnavailable, service

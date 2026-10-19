@@ -18,9 +18,9 @@ from sqlalchemy.orm import Session
 from starlette.types import Message
 from test_categories_postgres import owner
 
-from app import evidence_http
 from app.auth.ledger import LedgerAccess
-from app.evidence_contracts import EvidenceUploadLimits
+from app.evidence import http as evidence_http
+from app.evidence.contracts import EvidenceUploadLimits
 from app.models import (
     AuditEvent,
     Category,
@@ -423,7 +423,7 @@ def test_denied_upload_does_not_call_asgi_receive(
 def test_upload_uses_typed_result_without_revalidating(
     upload_setup: UploadSetup, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from app.evidence_contracts import UploadedEvidenceBundle
+    from app.evidence.contracts import UploadedEvidenceBundle
 
     def no_revalidation(*args: Any, **kwargs: Any) -> None:
         raise AssertionError("Upload response must not be parsed again")
@@ -437,7 +437,7 @@ def test_upload_uses_typed_result_without_revalidating(
 def test_upload_serialization_failure_retains_committed_originals(
     upload_setup: UploadSetup, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from app.evidence_contracts import UploadedEvidenceBundle
+    from app.evidence.contracts import UploadedEvidenceBundle
 
     def fail(*args: Any, **kwargs: Any) -> str:
         raise ValueError("Synthetic private serialization failure")

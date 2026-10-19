@@ -6,8 +6,8 @@ from uuid import UUID
 
 from PIL import Image, ImageDraw
 
-from app.extraction_contracts import DocumentExtraction, ProcessedEvidenceFile
-from app.ocr import MockOCRProvider
+from app.extraction.contracts import DocumentExtraction, ProcessedEvidenceFile
+from app.extraction.ocr import MockOCRProvider
 
 FILE_ID = UUID("00000000-0000-0000-0000-000000000042")
 BUNDLE_ID = UUID("00000000-0000-0000-0000-000000000043")

@@ -13,7 +13,7 @@ from ocr_fixtures import ADVERSARIAL_TEXT, BUNDLE_ID, FILE_ID, synthetic_fixture
 from pydantic import ValidationError
 
 from app.auth.settings import AuthSettings
-from app.extraction_contracts import (
+from app.extraction.contracts import (
     ConfidenceField,
     DocumentExtraction,
     ExtractedItem,
@@ -22,13 +22,13 @@ from app.extraction_contracts import (
     OCRProvider,
     ProcessedEvidenceFile,
 )
-from app.main import create_app
-from app.ocr import (
+from app.extraction.ocr import (
     ExtractionError,
     MockOCRProvider,
     create_ocr_provider,
     extract_document,
 )
+from app.main import create_app
 
 
 class ResultProvider(MockOCRProvider):

@@ -21,14 +21,14 @@ from test_proposal_pipeline_postgres import next_run, rows
 from test_proposal_validation import allocation, candidate
 from test_semantic import PRIVATE_TEXT, ResultProvider
 
-from app import proposal_service
 from app.auth.ledger import LedgerNotFound
 from app.jobs import evidence
 from app.models import Category, Ledger, PaymentMethod
 from app.models import EvidenceBundleStatus as S
-from app.proposal_service import load_proposal_references
-from app.proposal_validation import validate_proposal
-from app.semantic_contracts import ProposedItem, SemanticProposal
+from app.proposals import service as proposal_service
+from app.proposals.semantic_contracts import ProposedItem, SemanticProposal
+from app.proposals.service import load_proposal_references
+from app.proposals.validation import validate_proposal
 
 __all__ = ["upload_setup", "job_runtime", "extraction_setup"]
 

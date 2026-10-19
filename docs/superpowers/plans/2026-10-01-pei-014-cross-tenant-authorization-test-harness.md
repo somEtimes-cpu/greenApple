@@ -342,7 +342,7 @@ actor-bound client, token cache, resource protocol, or expected-policy function.
     direct scenario alive. Invoke this helper with a fresh subject, inspect real
     200/no-store and the validated MeResponse, then independently assert one user,
     one Personal ledger, one owner membership, USD, configured timezone, and the
-    21 rows from `app.categories.DEFAULT_CATEGORIES`. Close the provisioned
+    21 rows from `app.categories.defaults.DEFAULT_CATEGORIES`. Close the provisioned
     scenario and prove only its captured rows disappear.
   - `test_me_setup_captures_rows_after_response_loss`: locally wrap only this
     client's request call so it executes the real `/me` request to completion,

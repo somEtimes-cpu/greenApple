@@ -767,7 +767,7 @@ def test_http_selection_and_real_deactivation_serialize_before_fk_assignment(
 
         monkeypatch.setattr(service, "_payment", payment)
     else:
-        primitive = import_module("app.allocation_service")
+        primitive = import_module("app.transactions.allocations")
         original_category = primitive._check_category
 
         def category(*args: Any, **kwargs: Any) -> None:

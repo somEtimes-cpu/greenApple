@@ -47,12 +47,12 @@
 
 | File | Responsibility |
 |---|---|
-| Modify `backend/app/categories.py` | Add narrowly named read-only system fallback checker; preserve existing full-manifest entry points. |
+| Modify `backend/app/categories/defaults.py` | Add narrowly named read-only system fallback checker; preserve existing full-manifest entry points. |
 | Modify `backend/app/provisioning/service.py` | Substitute system-only work in existing established-ledger branches; preserve graph classification. |
 | Modify `backend/tests/test_categories_postgres.py`, `test_provisioning_postgres.py`, `test_me_http.py` | Fallback/graph/default-edit compatibility tests and explicitly revised ordinary-manifest expectations. |
-| Create `backend/app/category_contracts.py` | Strict request/public response DTOs and fixed domain errors. |
-| Create `backend/app/category_service.py` | Four LedgerAccess-required operations, scoped SQL, role/transaction/system checks and detached response preparation. |
-| Create `backend/app/category_http.py`; modify `backend/app/main.py` | Production router, bounded body reader, fixed error mapping/OpenAPI and post-commit HTTP response construction. |
+| Create `backend/app/categories/contracts.py` | Strict request/public response DTOs and fixed domain errors. |
+| Create `backend/app/categories/service.py` | Four LedgerAccess-required operations, scoped SQL, role/transaction/system checks and detached response preparation. |
+| Create `backend/app/categories/http.py`; modify `backend/app/main.py` | Production router, bounded body reader, fixed error mapping/OpenAPI and post-commit HTTP response construction. |
 | Create `backend/tests/test_category_contracts.py`, `test_category_service_postgres.py` | Pure DTO/classification checks and real service/transaction/rollback tests. |
 | Create `backend/tests/test_category_http.py` | Actual route contracts, stream/response gates, auth ordering, OpenAPI and privacy tests; small test-local helpers reusable by category tests. |
 | Create `backend/tests/test_category_isolation_postgres.py`, `test_category_concurrency_postgres.py` | Production A/B/shared-role/freshness, unique/edit races and sensitivity proof. |
@@ -228,7 +228,7 @@ do not introduce a new topology policy or generic classifier framework.
 
 ## Task 3: Expose real-auth HTTP routes with bounded streaming input
 
-**Files:** `category_http.py`, `main.py`, `test_category_http.py`.
+**Files:** `categories/http.py`, `main.py`, `test_category_http.py`.
 
 **Interfaces:**
 

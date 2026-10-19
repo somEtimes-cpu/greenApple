@@ -29,10 +29,10 @@ from sqlalchemy.exc import DBAPIError, StatementError
 from test_payment_method_schema_postgres import inventory, owned_database
 from transaction_privacy_control import Control
 
-from app import allocation_contracts as contracts
-from app import allocation_service as service
 from app.db.transaction_amount import TransactionAmount
 from app.models import Transaction, TransactionAllocation
+from app.transactions import allocations as service
+from app.transactions import allocations_contracts as contracts
 
 ROOT = Path(__file__).resolve().parents[2]
 PREFIX = "backend/tests/test_allocation_"

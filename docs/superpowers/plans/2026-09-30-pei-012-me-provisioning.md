@@ -51,7 +51,7 @@
 | `backend/app/provisioning/__init__.py` | Two shared typed failures: `ProvisioningStateConflict`, `ProvisioningUnavailable`. No package registry or service framework. |
 | `backend/app/provisioning/settings.py` | Validated provisioning configuration, strict timezone validation, and synchronous engine construction. |
 | `backend/app/models/category.py` | Engineering-spec Category mapping and structural constraints. |
-| `backend/app/categories.py` | Fixed manifest and internal seed/compatibility checks. |
+| `backend/app/categories/defaults.py` | Fixed manifest and internal seed/compatibility checks. |
 | `backend/app/provisioning/service.py` | Strict `/me` response models and atomic provisioning/recovery operation. |
 | `backend/app/provisioning/http.py` | One router/handler, scoped error mapping, safe diagnostics, route-specific no-store handling. |
 | `backend/app/main.py` | Lifespan configuration/engine ownership and router/error-handler registration. |
@@ -153,7 +153,7 @@ only as needed; do not introduce a general tenant test framework.
 
 **Files:**
 - Create: `backend/app/models/category.py`
-- Create: `backend/app/categories.py`
+- Create: `backend/app/categories/defaults.py`
 - Create: `backend/alembic/versions/20260930_0002_categories.py`
 - Create: `backend/tests/test_categories.py`
 - Create: `backend/tests/test_categories_postgres.py`

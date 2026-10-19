@@ -10,7 +10,7 @@ pytest_plugins = ["transaction_support"]
 
 
 def input_values() -> dict[str, object]:
-    contracts = import_module("app.allocation_contracts")
+    contracts = import_module("app.transactions.allocations_contracts")
     return dict(
         category_id=uuid4(),
         amount=Decimal("682.1723"),
@@ -22,7 +22,7 @@ def input_values() -> dict[str, object]:
 
 @private_transaction_failures
 def test_strict_allocation_input() -> None:
-    contracts = import_module("app.allocation_contracts")
+    contracts = import_module("app.transactions.allocations_contracts")
     values = input_values()
     accepted = contracts.AllocationInput(**values)
     ensure(accepted.confidence is None and not accepted.user_confirmed)
@@ -79,7 +79,7 @@ def test_strict_allocation_input() -> None:
 )
 @private_transaction_failures
 def test_confidence_exactness(case: str) -> None:
-    contracts = import_module("app.allocation_contracts")
+    contracts = import_module("app.transactions.allocations_contracts")
     values = input_values()
     cases = {
         "none": None,

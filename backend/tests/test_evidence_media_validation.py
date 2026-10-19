@@ -18,9 +18,9 @@ from pypdf.generic import (
 from starlette.datastructures import UploadFile
 from test_evidence_upload_http_postgres import PNG, png_chunk
 
-from app.evidence_contracts import EvidenceUploadError
-from app.evidence_media import validate_evidence_media
-from app.evidence_media_worker import MAX_IMAGE_PIXELS
+from app.evidence.contracts import EvidenceUploadError
+from app.evidence.media import validate_evidence_media
+from app.evidence.media_worker import MAX_IMAGE_PIXELS
 
 
 def test_pdf_parser_runs_only_in_bounded_subprocess(
@@ -38,15 +38,15 @@ def test_pdf_parser_runs_only_in_bounded_subprocess(
         assert args == [
             sys.executable,
             "-m",
-            "app.evidence_media_worker",
+            "app.evidence.media_worker",
             "application/pdf",
         ]
         assert kwargs["timeout"] == 10
         assert kwargs["stdout"] == kwargs["stderr"] == subprocess.DEVNULL
         return run(args, **kwargs)
 
-    monkeypatch.setattr("app.evidence_media_worker.PdfReader", forbidden)
-    monkeypatch.setattr("app.evidence_media.subprocess.run", checked_run)
+    monkeypatch.setattr("app.evidence.media_worker.PdfReader", forbidden)
+    monkeypatch.setattr("app.evidence.media.subprocess.run", checked_run)
     assert validate(pdf()) == "application/pdf"
     with pytest.raises(EvidenceUploadError):
         validate(b"%PDF-1.7\nprivate-filename.pdf OCR 54.7525 ledgers/private-key")

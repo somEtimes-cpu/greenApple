@@ -9,21 +9,21 @@ import pytest
 from pydantic import ValidationError
 from test_semantic import proposal
 
-from app.category_contracts import DirectionScope
-from app.extraction_contracts import (
+from app.categories.contracts import DirectionScope
+from app.extraction.contracts import (
     ConfidenceField,
     DocumentExtraction,
     ExtractedItem,
     Money,
 )
-from app.proposal_validation import ProposalReferences, validate_proposal
-from app.semantic_contracts import (
+from app.proposals.semantic_contracts import (
     AllocationCandidate,
     ContextPaymentMethod,
     ProposedItem,
     SemanticProposal,
 )
-from app.transaction_contracts import Direction
+from app.proposals.validation import ProposalReferences, validate_proposal
+from app.transactions.contracts import Direction
 
 TODAY = date(2026, 10, 19)
 FOOD, RENT, FALLBACK, FOREIGN = (UUID(int=i) for i in range(1, 5))

@@ -37,7 +37,7 @@ Authority inspected:
 - PEI-023 [design](2026-10-06-pei-023-transaction-allocation-design.md),
   [plan](../plans/2026-10-06-pei-023-transaction-allocation.md),
   [ADR-0008](../../adr/0008-pei-023-transaction-allocation.md),
-  [primitive](../../../backend/app/allocation_service.py), contracts/model,
+  [primitive](../../../backend/app/transactions/allocations.py), contracts/model,
   composition/concurrency/isolation/sensitivity tests, and accepted validation record.
 - PEI-013 [design](2026-09-30-pei-013-ledger-authorization-design.md), actual
   LedgerAccess/HTTP dependency; PEI-014 [design](2026-10-01-pei-014-cross-tenant-authorization-test-harness-design.md)

@@ -17,10 +17,6 @@ from sqlalchemy.orm import Session
 from tenant_support import Tenant, TenantPair, TenantScenario
 
 from app.auth.ledger import LedgerAccess, LedgerNotFound
-from app.interpretation_context_service import (
-    InterpretationContextUnavailable,
-    build_interpretation_context,
-)
 from app.models import (
     AllocationSource,
     Category,
@@ -34,7 +30,11 @@ from app.models import (
     TransactionStatus,
     User,
 )
-from app.semantic_contracts import InterpretationContext, MerchantHistoryEntry
+from app.proposals.context import (
+    InterpretationContextUnavailable,
+    build_interpretation_context,
+)
+from app.proposals.semantic_contracts import InterpretationContext, MerchantHistoryEntry
 
 NOW = datetime(2026, 10, 19, 2, tzinfo=UTC)
 Setup = tuple[TenantScenario, TenantPair, Callable[..., LedgerAccess]]

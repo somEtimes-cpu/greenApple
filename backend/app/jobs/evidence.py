@@ -12,28 +12,28 @@ from sqlalchemy.exc import InterfaceError, OperationalError, TimeoutError
 from sqlalchemy.orm import Session
 
 from app.auth.ledger import InsufficientLedgerRole, LedgerAccess, LedgerNotFound
-from app.evidence_preprocessing import EvidencePreprocessingError
-from app.evidence_preprocessing_service import (
+from app.evidence.preprocessing import EvidencePreprocessingError
+from app.evidence.preprocessing_service import (
     EvidencePreprocessingBusy,
     mark_preprocessing_failed,
     preprocess_evidence_file,
 )
-from app.evidence_processing import files_need_processing
-from app.evidence_service import EvidenceNotFound
-from app.evidence_state import (
+from app.evidence.processing import files_need_processing
+from app.evidence.service import EvidenceNotFound
+from app.evidence.state import (
     EvidenceTransitionConflict,
     bundle_lock_key,
     lock_bundle,
     transition_bundle,
 )
-from app.extraction_service import extract_evidence_bundle, has_extraction_for_run
-from app.interpretation_context_service import InterpretationContextUnavailable
+from app.extraction.ocr import ExtractionError, create_ocr_provider
+from app.extraction.service import extract_evidence_bundle, has_extraction_for_run
 from app.models import EvidenceBundle, EvidenceFile, LedgerMembership
 from app.models import EvidenceBundleStatus as S
-from app.ocr import ExtractionError, create_ocr_provider
-from app.proposal_service import interpret_evidence_bundle
+from app.proposals.context import InterpretationContextUnavailable
+from app.proposals.semantic import SemanticError, create_semantic_provider
+from app.proposals.service import interpret_evidence_bundle
 from app.provisioning.settings import ProvisioningSettings, make_engine
-from app.semantic import SemanticError, create_semantic_provider
 from app.storage import (
     EvidenceHashMismatch,
     EvidenceObjectNotFound,

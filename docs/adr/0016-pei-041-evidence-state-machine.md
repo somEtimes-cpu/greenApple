@@ -4,7 +4,7 @@ Status: accepted — PEI-041 supervisor D1–D6, 2026-10-18.
 
 ## Contract and decisions
 
-- **D1:** `app.evidence_state` owns initial status, explicit allowed edges,
+- **D1:** `app.evidence.state` owns initial status, explicit allowed edges,
   conditional status writes, and the reorder guard. Updates compare ledger,
   bundle, expected status, and processing-run UUID. Membership is read-locked
   and checked at every write; callers own short transactions. Invalid edges

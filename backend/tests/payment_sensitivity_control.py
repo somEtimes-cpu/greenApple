@@ -15,10 +15,10 @@ from pydantic import ConfigDict, Field, TypeAdapter
 from sqlalchemy import select
 from test_payment_method_schema_postgres import inventory
 
-from app import payment_method_http as boundary
-from app import payment_method_service as service
 from app.models import PaymentMethod
-from app.payment_method_contracts import CardCreate, CashCreate
+from app.payment_methods import http as boundary
+from app.payment_methods import service
+from app.payment_methods.contracts import CardCreate, CashCreate
 
 
 class Unscoped(ast.NodeTransformer):

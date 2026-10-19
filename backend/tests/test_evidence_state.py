@@ -2,7 +2,7 @@
 
 import pytest
 
-from app.evidence_state import TRANSITIONS, EvidenceTransitionError, validate_transition
+from app.evidence.state import TRANSITIONS, EvidenceTransitionError, validate_transition
 from app.models import EvidenceBundleStatus as S
 
 

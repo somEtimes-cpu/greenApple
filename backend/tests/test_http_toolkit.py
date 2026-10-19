@@ -8,7 +8,7 @@ import pytest
 from fastapi import HTTPException, Request
 from pydantic import BaseModel, ConfigDict
 
-from app.evidence_http import _ERROR_MAP as EVIDENCE_ERRORS
+from app.evidence.http import _ERROR_MAP as EVIDENCE_ERRORS
 from app.http.errors import ApiError, api_error_response, mapped_error
 from app.http.inputs import (
     no_query,
@@ -18,7 +18,7 @@ from app.http.inputs import (
     query_values,
     read_json_body,
 )
-from app.transaction_http import TRANSACTION_ERRORS
+from app.transactions.http import TRANSACTION_ERRORS
 
 INVALID = (422, "validation_error", "Invalid request.")
 TOO_LARGE = (413, "request_body_too_large", "Request too large.")
@@ -140,7 +140,7 @@ def test_json_response_preserves_bytes_without_revalidating(
     from datetime import UTC, date, datetime
 
     from app.http.responses import json_response
-    from app.transaction_contracts import TransactionDetail
+    from app.transactions.contracts import TransactionDetail
 
     key = UUID("11111111-1111-4111-8111-111111111111")
     stamp = datetime(2026, 10, 19, 1, 2, 3, 4, tzinfo=UTC)
@@ -190,7 +190,7 @@ def test_json_response_preserves_bytes_without_revalidating(
 def test_json_response_keeps_processing_exclusion_and_frozen_result() -> None:
     from pydantic import ValidationError
 
-    from app.evidence_processing import EvidenceProcessingResult
+    from app.evidence.processing import EvidenceProcessingResult
     from app.http.responses import json_response
     from app.models import EvidenceBundleStatus
 

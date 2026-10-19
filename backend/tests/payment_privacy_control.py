@@ -13,7 +13,7 @@ from _pytest.logging import LogCaptureHandler
 from sqlalchemy import select, update
 
 from app.models import PaymentMethod
-from app.payment_method_contracts import PaymentMethodResponse
+from app.payment_methods.contracts import PaymentMethodResponse
 
 
 def save_secrets(values: list[str]) -> None:

@@ -24,7 +24,7 @@ from test_category_service_postgres import service_setup as _setup
 
 from app.auth.ledger import InsufficientLedgerRole, LedgerAccess
 from app.models import PaymentMethod, User
-from app.payment_method_contracts import (
+from app.payment_methods.contracts import (
     CardCreate,
     CashCreate,
     PaymentMethodPatch,
@@ -36,10 +36,10 @@ Setup = tuple[TenantScenario, TenantPair, Callable[..., LedgerAccess]]
 
 
 def require_service() -> ModuleType:
-    assert importlib.util.find_spec("app.payment_method_service") is not None, (
+    assert importlib.util.find_spec("app.payment_methods.service") is not None, (
         "Payment services must exist"
     )
-    return importlib.import_module("app.payment_method_service")
+    return importlib.import_module("app.payment_methods.service")
 
 
 @private_failures

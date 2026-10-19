@@ -8,10 +8,10 @@ from pydantic import ValidationError
 
 @pytest.fixture
 def contracts() -> ModuleType:
-    assert importlib.util.find_spec("app.category_contracts") is not None, (
+    assert importlib.util.find_spec("app.categories.contracts") is not None, (
         "Category contracts must exist"
     )
-    return importlib.import_module("app.category_contracts")
+    return importlib.import_module("app.categories.contracts")
 
 
 @pytest.mark.parametrize("name", ["  Food  ", "é", "e\u0301", "A  B", "a" * 100])
@@ -102,7 +102,7 @@ def test_only_exact_database_name_conflicts(
 ) -> None:
     from sqlalchemy.exc import DBAPIError
 
-    from app.category_service import _name_conflict
+    from app.categories.service import _name_conflict
 
     original = Exception("synthetic-private-sentinel")
     original.sqlstate = state  # type: ignore[attr-defined]

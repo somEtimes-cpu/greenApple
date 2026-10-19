@@ -1,7 +1,7 @@
 import pytest
 
-from app.evidence_contracts import EvidenceUploadError
-from app.evidence_media import sniff_media_type
+from app.evidence.contracts import EvidenceUploadError
+from app.evidence.media import sniff_media_type
 
 
 @pytest.mark.parametrize(

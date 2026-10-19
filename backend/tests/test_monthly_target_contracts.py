@@ -15,7 +15,7 @@ pytest_plugins = ["transaction_support"]
 
 
 def contracts() -> Any:
-    return import_module("app.monthly_target_contracts")
+    return import_module("app.monthly_targets.contracts")
 
 
 @pytest.mark.parametrize(

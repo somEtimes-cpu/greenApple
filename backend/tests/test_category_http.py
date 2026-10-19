@@ -253,7 +253,7 @@ def test_authorization_precedes_category_validation(
     expected: int,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    import app.category_http as boundary
+    import app.categories.http as boundary
 
     scenario, pair, client, token = category_http_setup
     if actor == "viewer" and method == "GET":
@@ -664,7 +664,7 @@ def test_cancellation_is_not_converted_to_500(
 
     from starlette.requests import Request
 
-    import app.category_http as boundary
+    import app.categories.http as boundary
 
     _, _, client, _ = category_http_setup
 
@@ -694,8 +694,8 @@ def test_http_success_construction_and_emission_follow_commit(
     import psycopg
     from sqlalchemy.exc import DBAPIError
 
-    import app.category_http as boundary
-    from app.category_contracts import CategoryListResponse, CategoryResponse
+    import app.categories.http as boundary
+    from app.categories.contracts import CategoryListResponse, CategoryResponse
 
     scenario, pair, client, token = category_http_setup
     assert isinstance(client.app, FastAPI)

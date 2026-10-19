@@ -10,8 +10,8 @@ from test_evidence_upload_http_postgres import PNG, UploadSetup, code
 from test_evidence_viewer_http_postgres import get, upload_setup, viewer_setup
 
 from app.auth.ledger import InsufficientLedgerRole, LedgerNotFound
-from app.evidence_contracts import EvidenceReorder
-from app.evidence_reorder import reorder_evidence_files_for_ledger
+from app.evidence.contracts import EvidenceReorder
+from app.evidence.reorder import reorder_evidence_files_for_ledger
 from app.models import (
     AuditEvent,
     EvidenceBundle,

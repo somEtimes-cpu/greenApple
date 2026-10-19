@@ -13,20 +13,20 @@ import httpx
 import pytest
 from pydantic import ValidationError
 
-from app import semantic
-from app.extraction_contracts import (
+from app.extraction.contracts import (
     ConfidenceField,
     DocumentExtraction,
     ExtractedItemSource,
     Money,
 )
-from app.semantic import (
+from app.proposals import semantic
+from app.proposals.semantic import (
     MockSemanticProvider,
     SemanticError,
     create_semantic_provider,
     interpret,
 )
-from app.semantic_contracts import (
+from app.proposals.semantic_contracts import (
     AllocationCandidate,
     ContextCategory,
     ContextPaymentMethod,
@@ -436,7 +436,7 @@ def test_factory_defaults_and_rejects_unknown_values(
 def test_result_retains_private_raw_snapshot_and_bounds_json(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from app.semantic import SemanticResult, validate_semantic_result
+    from app.proposals.semantic import SemanticResult, validate_semantic_result
 
     source = proposal()
     result = asyncio.run(

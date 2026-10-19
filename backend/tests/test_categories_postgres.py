@@ -5,8 +5,8 @@ from sqlalchemy import Engine, delete, func, insert, select, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
-from app import categories
-from app.categories import check_default_categories, seed_default_categories
+from app.categories import defaults as categories
+from app.categories.defaults import check_default_categories, seed_default_categories
 from app.models import Category, Ledger, LedgerMembership, User
 from app.provisioning import ProvisioningStateConflict
 

@@ -20,7 +20,6 @@ from test_category_http import HTTPSetup
 from test_category_http import category_http_setup as _category_http_setup
 from transaction_support import Transactions, transaction_snapshot_rows, transactions
 
-from app.allocation_contracts import AllocationInput, AllocationSetResult
 from app.auth.ledger import LedgerAccess, require_ledger_access
 from app.models import (
     Category,
@@ -33,6 +32,7 @@ from app.models import (
     TransactionKind,
     User,
 )
+from app.transactions.allocations_contracts import AllocationInput, AllocationSetResult
 
 category_http_setup = _category_http_setup
 
@@ -198,7 +198,7 @@ def configure_owner(connection: Any) -> None:
 def commit_replacement(
     setup: AllocationSetup, desired: tuple[AllocationInput, ...], *, actor: str = "a"
 ) -> AllocationSetResult:
-    from app.allocation_service import replace_allocations_in_transaction
+    from app.transactions.allocations import replace_allocations_in_transaction
 
     access = setup.access(actor)
     with setup.scenario.engine.begin() as connection:

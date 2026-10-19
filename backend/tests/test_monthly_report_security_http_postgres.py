@@ -595,8 +595,8 @@ def test_report_failure_privacy(
 def test_report_preserves_service_role_denial(
     transaction_api_setup: AggregateSetup, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from app import report_http
     from app.auth.ledger import InsufficientLedgerRole
+    from app.reports import http as report_http
 
     setup = transaction_api_setup
 
