@@ -27,6 +27,7 @@ from transaction_api_support import (
 from transaction_support import ensure, private_transaction_failures
 
 from alembic import command
+from app.http import responses as http_responses
 from app.http import session as http_session
 from app.http.errors import ApiError
 from app.provisioning.settings import ProvisioningSettings
@@ -743,13 +744,13 @@ def test_http_response_construction_waits_for_commit(
     transaction_api_setup: AggregateSetup, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     setup = transaction_api_setup
-    http = boundary()
+    boundary()
     entered, resume = Event(), Event()
     constructed: list[int] = []
     sent: list[int] = []
     original_commit, original_response = (
         resource_engine(setup).dialect.do_commit,
-        http.Response,
+        getattr(http_responses, "Response"),
     )
 
     def commit(driver: Any) -> None:
@@ -765,7 +766,7 @@ def test_http_response_construction_waits_for_commit(
         return original_response(*args, **kwargs)
 
     monkeypatch.setattr(resource_engine(setup).dialect, "do_commit", commit)
-    monkeypatch.setattr(http, "Response", response)
+    monkeypatch.setattr(http_responses, "Response", response)
     transport = setup.client._transport
     original_app = cast(Any, transport).app
 
@@ -818,13 +819,13 @@ def test_post_commit_response_defect_is_safe_and_does_not_compensate(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     setup = transaction_api_setup
-    http = boundary()
+    boundary()
 
     def fail(*args: Any, **kwargs: Any) -> Any:
         raise RuntimeError("Synthetic private response defect")
 
     with monkeypatch.context() as patch:
-        patch.setattr(http, "Response", fail)
+        patch.setattr(http_responses, "Response", fail)
         response = call(setup, "POST", json=data(setup).model_dump(mode="json"))
     ensure(
         response.status_code == 500

@@ -123,7 +123,7 @@ def test_report_roles_and_private_denials(
                 {"category_id": setup.categories["a"][1], "amount": "5.0000"},
             ],
         ),
-    ).transaction_id
+    ).id
     foreign = save(
         setup,
         actor="b",
@@ -136,7 +136,7 @@ def test_report_roles_and_private_denials(
                 {"category_id": setup.categories["b"][0], "amount": "91.0002"},
             ],
         ),
-    ).transaction_id
+    ).id
     with setup.engine.begin() as connection:
         for actor, name in (("a", "Private report A"), ("b", "Private report B")):
             connection.execute(

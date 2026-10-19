@@ -22,6 +22,7 @@ from app.http.inputs import (
     read_empty_body,
     read_json_body,
 )
+from app.http.responses import json_response
 from app.http.schemas import request_schema
 from app.http.session import run_in_session
 from app.monthly_target_contracts import (
@@ -139,15 +140,13 @@ async def get_monthly_target_response(
 ) -> Response:
     selection = _selection(request)
     await read_empty_body(request, invalid=_INVALID)
-    body = await _run(
+    result = await _run(
         request,
         lambda session: get_monthly_target(
             access=access, session=session, selection=selection
         ),
     )
-    return Response(
-        body, media_type="application/json", headers={"Cache-Control": "no-store"}
-    )
+    return json_response(result)
 
 
 @router.post(
@@ -164,18 +163,13 @@ async def post_monthly_target(
     data = parse_json_body(
         await _read_body(request), MonthlyTargetCreate.model_validate, invalid=_INVALID
     )
-    body = await _run(
+    result = await _run(
         request,
         lambda session: create_monthly_target(
             access=access, session=session, data=data
         ),
     )
-    return Response(
-        body,
-        status_code=201,
-        media_type="application/json",
-        headers={"Cache-Control": "no-store"},
-    )
+    return json_response(result, status=201)
 
 
 @router.patch(
@@ -195,15 +189,13 @@ async def patch_monthly_target(
     data = parse_json_body(
         await _read_body(request), MonthlyTargetPatch.model_validate, invalid=_INVALID
     )
-    body = await _run(
+    result = await _run(
         request,
         lambda session: update_monthly_target(
             access=access, session=session, target_id=target_id, data=data
         ),
     )
-    return Response(
-        body, media_type="application/json", headers={"Cache-Control": "no-store"}
-    )
+    return json_response(result)
 
 
 @router.delete(
@@ -218,12 +210,10 @@ async def delete_monthly_target(
     target_id = path_uuid(request.path_params["target_id"])
     no_query(request, invalid=_INVALID)
     await read_empty_body(request, invalid=_INVALID)
-    body = await _run(
+    result = await _run(
         request,
         lambda session: clear_monthly_target(
             access=access, session=session, target_id=target_id
         ),
     )
-    return Response(
-        body, media_type="application/json", headers={"Cache-Control": "no-store"}
-    )
+    return json_response(result)

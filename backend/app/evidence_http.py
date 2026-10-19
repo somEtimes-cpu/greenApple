@@ -49,6 +49,7 @@ from app.http.inputs import (
     query_values,
     read_body,
 )
+from app.http.responses import json_response
 from app.http.schemas import request_schema
 from app.http.session import run_in_session
 from app.storage import MAX_OBJECT_BYTES, EvidenceObjectNotFound, EvidenceStorage
@@ -210,7 +211,7 @@ async def post_evidence_bundle(
         except (MultiPartException, ValueError, KeyError):
             raise EvidenceUploadError("validation_error") from None
         try:
-            body = await upload_evidence_bundle(
+            uploaded = await upload_evidence_bundle(
                 engine=cast(Engine, request.app.state.provisioning_engine),
                 storage=storage,
                 access=access,
@@ -223,7 +224,6 @@ async def post_evidence_bundle(
             raise EvidenceUploadError("insufficient_ledger_role") from None
         except Exception:
             raise EvidenceUploadError("evidence_upload_unavailable") from None
-        uploaded = UploadedEvidenceBundle.model_validate_json(body)
         try:
             await asyncio.to_thread(
                 request_evidence_processing,
@@ -237,21 +237,15 @@ async def post_evidence_bundle(
             )
     finally:
         parser.close_spools()
-    return Response(
-        body,
-        status_code=201,
-        media_type="application/json",
-        headers={"Cache-Control": "no-store"},
-    )
+    return json_response(uploaded, status=201)
 
 
 @router.post("/bundles/{bundle_id}/process", response_model=EvidenceProcessingResult)
 def process_bundle(
     request: Request,
-    response: Response,
     bundle_id: str,
     access: Annotated[LedgerAccess, Depends(require_ledger_role("editor"))],
-) -> EvidenceProcessingResult:
+) -> Response:
     query_values(request, set(), invalid=_INVALID)
     if (
         request.headers.get("content-length", "0") != "0"
@@ -263,17 +257,14 @@ def process_bundle(
         access=access,
         bundle_id=path_uuid(bundle_id, canonical=False),
     )
-    response.status_code = 200 if result.complete else 202
-    response.headers["Cache-Control"] = "no-store"
-    return result
+    return json_response(result, status=200 if result.complete else 202)
 
 
 @router.get("/bundles", response_model=EvidenceBundlePage)
 async def get_bundles(
     request: Request,
-    response: Response,
     access: Annotated[LedgerAccess, Depends(require_ledger_role("viewer"))],
-) -> EvidenceBundlePage:
+) -> Response:
     values = query_values(request, {"limit", "cursor"}, invalid=_INVALID)
     try:
         raw = values.get("limit", "20")
@@ -292,17 +283,15 @@ async def get_bundles(
         ),
         _ERROR_MAP,
     )
-    response.headers["Cache-Control"] = "no-store"
-    return result
+    return json_response(result)
 
 
 @router.get("/bundles/{bundle_id}", response_model=EvidenceBundleView)
 async def get_bundle(
     request: Request,
-    response: Response,
     bundle_id: str,
     access: Annotated[LedgerAccess, Depends(require_ledger_role("viewer"))],
-) -> EvidenceBundleView:
+) -> Response:
     values = query_values(request, {"after_file_order"}, invalid=_INVALID)
     raw = values.get("after_file_order", "-1")
     try:
@@ -323,8 +312,7 @@ async def get_bundle(
         ),
         _ERROR_MAP,
     )
-    response.headers["Cache-Control"] = "no-store"
-    return result
+    return json_response(result)
 
 
 @router.put(
@@ -334,10 +322,9 @@ async def get_bundle(
 )
 async def reorder_bundle(
     request: Request,
-    response: Response,
     bundle_id: str,
     access: Annotated[LedgerAccess, Depends(require_ledger_role("editor"))],
-) -> EvidenceBundleView:
+) -> Response:
     query_values(request, set(), invalid=_INVALID)
     target = path_uuid(bundle_id, canonical=False)
     if (
@@ -356,8 +343,7 @@ async def reorder_bundle(
         ),
         _ERROR_MAP,
     )
-    response.headers["Cache-Control"] = "no-store"
-    return result
+    return json_response(result)
 
 
 @router.get("/files/{file_id}/download")

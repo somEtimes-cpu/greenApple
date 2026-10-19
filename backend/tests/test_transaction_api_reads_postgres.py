@@ -1,4 +1,3 @@
-import json
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from decimal import Decimal
@@ -22,6 +21,7 @@ from app.models import (
     TransactionAllocation,
 )
 from app.transaction_contracts import (
+    TransactionDetail,
     TransactionListQuery,
     TransactionNotFound,
     TransactionPatch,
@@ -40,11 +40,11 @@ def reads() -> Any:
     return service
 
 
-def detail(setup: AggregateSetup, key: UUID, actor: str = "a") -> bytes:
+def detail(setup: AggregateSetup, key: UUID, actor: str = "a") -> TransactionDetail:
     service, access = reads(), setup.access(actor)
     with Session(setup.engine) as session:
         return cast(
-            bytes,
+            TransactionDetail,
             service.get_transaction(access=access, session=session, transaction_id=key),
         )
 
@@ -62,9 +62,9 @@ def listing(
     with Session(setup.engine) as session:
         return cast(
             dict[str, Any],
-            json.loads(
+            (
                 service.list_transactions(access=access, session=session, query=query)
-            ),
+            ).model_dump(mode="json"),
         )
 
 
@@ -92,13 +92,13 @@ def test_detail_is_one_repeatable_read_snapshot(
                 raise RuntimeError("Synthetic detail gate timed out")
         return row
 
-    def read() -> bytes:
+    def read() -> TransactionDetail:
         reader.append(get_ident())
         with Session(setup.engine) as session:
             return cast(
-                bytes,
+                TransactionDetail,
                 service.get_transaction(
-                    access=access, session=session, transaction_id=old.transaction_id
+                    access=access, session=session, transaction_id=old.id
                 ),
             )
 
@@ -110,7 +110,7 @@ def test_detail_is_one_repeatable_read_snapshot(
                 ensure(loaded.wait(3) and not future.done())
                 changed = save(
                     setup,
-                    key=old.transaction_id,
+                    key=old.id,
                     desired=TransactionPatch.model_validate(
                         {
                             "amount": "13",
@@ -132,8 +132,14 @@ def test_detail_is_one_repeatable_read_snapshot(
                 )
             finally:
                 resume.set()
-            ensure(json.loads(future.result(timeout=12)) == json.loads(old.body))
-    ensure(json.loads(detail(setup, old.transaction_id)) == json.loads(changed))
+            ensure(
+                (future.result(timeout=12)).model_dump(mode="json")
+                == old.model_dump(mode="json")
+            )
+    ensure(
+        (detail(setup, old.id)).model_dump(mode="json")
+        == changed.model_dump(mode="json")
+    )
 
 
 @pytest.mark.parametrize(
@@ -171,7 +177,7 @@ def test_reads_preserve_representable_history_without_writes(
                 payment_method_id=method,
                 **extra,
             ),
-        ).transaction_id
+        ).id
         if case == "voided":
             save(setup, key=key)
         elif case == "unbalanced":
@@ -194,7 +200,7 @@ def test_reads_preserve_representable_history_without_writes(
                     .values(active=False)
                 )
     before = snapshot_aggregate_database(setup.engine)
-    body, page = json.loads(detail(setup, key)), listing(setup)
+    body, page = (detail(setup, key)).model_dump(mode="json"), listing(setup)
     ensure(body["id"] == str(key) and len(page["transactions"]) == 1)
     ensure(
         body["allocations"]
@@ -231,10 +237,10 @@ def test_list_keyset_and_effective_filters(
                 direction="inflow" if index == 0 else "outflow",
                 transaction_kind="transfer" if index == 0 else "purchase",
             ),
-        ).transaction_id
+        ).id
         for index in range(5)
     ]
-    foreign = save(setup, actor="b").transaction_id
+    foreign = save(setup, actor="b").id
     save(setup, key=keys[1])
     expected = sorted(
         keys,
@@ -306,7 +312,7 @@ def test_cursor_anchor_can_be_deleted_and_page_limit_changed(
 ) -> None:
     setup = transaction_api_setup
     reads()
-    keys = [save(setup).transaction_id for _ in range(3)]
+    keys = [save(setup).id for _ in range(3)]
     first = listing(setup, limit=1)
     anchor = UUID(first["transactions"][0]["id"])
     with setup.engine.begin() as connection:
@@ -333,7 +339,7 @@ def test_read_settings_and_bounded_scoped_query_shape(
 ) -> None:
     setup = transaction_api_setup
     service = reads()
-    key = save(setup).transaction_id
+    key = save(setup).id
     if mode == "list":
         for index in range(40):
             setup.commit_parent(occurred_on=date(2026, 2, 1 + index % 20))
@@ -419,7 +425,7 @@ def test_read_known_state_conflict_is_not_arbitrary_defect_conversion(
 ) -> None:
     setup = transaction_api_setup
     service = reads()
-    key = save(setup).transaction_id
+    key = save(setup).id
     original = service._public_parent
 
     def altered(row: Any) -> Any:

@@ -99,7 +99,7 @@ def _target(
 
 def list_categories(
     *, access: LedgerAccess, session: Session, status: CategoryStatus
-) -> bytes:
+) -> CategoryListResponse:
     require_minimum_role(access=access, minimum_role="viewer")
     if status not in {"active", "inactive", "all"}:
         raise ValueError("Invalid category status")
@@ -117,19 +117,15 @@ def list_categories(
                 Category.id,
             )
         ).mappings()
-        body = (
-            CategoryListResponse(
-                categories=[CategoryResponse.model_validate(dict(row)) for row in rows]
-            )
-            .model_dump_json()
-            .encode("utf-8")
+        result = CategoryListResponse(
+            categories=[CategoryResponse.model_validate(dict(row)) for row in rows]
         )
-    return body
+    return result
 
 
 def create_category(
     *, access: LedgerAccess, session: Session, data: CategoryCreate
-) -> bytes:
+) -> CategoryResponse:
     require_minimum_role(access=access, minimum_role="editor")
     with _transaction(session=session, read_only=False) as connection:
         _reserved_name(connection, data.name)
@@ -150,15 +146,13 @@ def create_category(
             .mappings()
             .one()
         )
-        body = (
-            CategoryResponse.model_validate(dict(row)).model_dump_json().encode("utf-8")
-        )
-    return body
+        result = CategoryResponse.model_validate(dict(row))
+    return result
 
 
 def update_category(
     *, access: LedgerAccess, session: Session, category_id: UUID, data: CategoryPatch
-) -> bytes:
+) -> CategoryResponse:
     require_minimum_role(access=access, minimum_role="editor")
     with _transaction(session=session, read_only=False) as connection:
         row = _target(connection, access, category_id)
@@ -184,10 +178,8 @@ def update_category(
                 .mappings()
                 .one()
             )
-        body = (
-            CategoryResponse.model_validate(dict(row)).model_dump_json().encode("utf-8")
-        )
-    return body
+        result = CategoryResponse.model_validate(dict(row))
+    return result
 
 
 def deactivate_category(

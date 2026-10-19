@@ -87,6 +87,8 @@ class UploadedEvidenceFile(BaseModel):
 
 
 class UploadedEvidenceBundle(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
     id: UUID
     status: Literal["uploaded"] = "uploaded"
     files: list[UploadedEvidenceFile]

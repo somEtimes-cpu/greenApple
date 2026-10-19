@@ -1,4 +1,4 @@
-"""Scoped reference owner; detached bytes escape only an acknowledged commit."""
+"""Scoped reference owner; detached models escape only an acknowledged commit."""
 
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -99,10 +99,6 @@ def _response(row: RowMapping) -> MonthlyTargetResponse:
     return result
 
 
-def _body(row: RowMapping) -> bytes:
-    return _response(row).model_dump_json().encode("utf-8")
-
-
 def _audit(
     *,
     connection: Connection,
@@ -128,7 +124,7 @@ def _audit(
 
 def get_monthly_target(
     *, access: LedgerAccess, session: Session, selection: TargetSelectionQuery
-) -> bytes:
+) -> TargetSelectionResponse:
     require_minimum_role(access=access, minimum_role="viewer")
     selection = _validated(selection, TargetSelectionQuery)
     with _resource_transaction(session=session, read_only=True) as connection:
@@ -143,21 +139,17 @@ def get_monthly_target(
             .mappings()
             .one_or_none()
         )
-        body = (
-            TargetSelectionResponse(
-                month=selection.month,
-                currency=selection.currency,
-                target=None if row is None else _response(row),
-            )
-            .model_dump_json()
-            .encode("utf-8")
+        result = TargetSelectionResponse(
+            month=selection.month,
+            currency=selection.currency,
+            target=None if row is None else _response(row),
         )
-    return body
+    return result
 
 
 def create_monthly_target(
     *, access: LedgerAccess, session: Session, data: MonthlyTargetCreate
-) -> bytes:
+) -> MonthlyTargetResponse:
     require_minimum_role(access=access, minimum_role="editor")
     data = _validated(data, MonthlyTargetCreate)
     target_id = uuid4()
@@ -185,7 +177,7 @@ def create_monthly_target(
                 target_id=target_id,
                 event_type="monthly_target.created",
             )
-            body = _body(row)
+            result = _response(row)
     except DBAPIError as error:
         if (
             getattr(error.orig, "sqlstate", None) == "23505"
@@ -194,7 +186,7 @@ def create_monthly_target(
         ):
             raise MonthlyTargetConflict from None
         raise
-    return body
+    return result
 
 
 def update_monthly_target(
@@ -203,7 +195,7 @@ def update_monthly_target(
     session: Session,
     target_id: UUID,
     data: MonthlyTargetPatch,
-) -> bytes:
+) -> MonthlyTargetResponse:
     require_minimum_role(access=access, minimum_role="editor")
     data = _validated(data, MonthlyTargetPatch)
     if not isinstance(target_id, UUID):
@@ -238,13 +230,13 @@ def update_monthly_target(
                 target_id=target_id,
                 event_type="monthly_target.updated",
             )
-        body = _body(row)
-    return body
+        result = _response(row)
+    return result
 
 
 def clear_monthly_target(
     *, access: LedgerAccess, session: Session, target_id: UUID
-) -> bytes:
+) -> TargetCleared:
     require_minimum_role(access=access, minimum_role="editor")
     if not isinstance(target_id, UUID):
         raise MonthlyTargetNotFound
@@ -263,5 +255,5 @@ def clear_monthly_target(
             target_id=target_id,
             event_type="monthly_target.cleared",
         )
-        body = TargetCleared(cleared=True).model_dump_json().encode("utf-8")
-    return body
+        result = TargetCleared(cleared=True)
+    return result

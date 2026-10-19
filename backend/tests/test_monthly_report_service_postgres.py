@@ -1,4 +1,3 @@
-import json
 import re
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime
@@ -15,6 +14,7 @@ from transaction_api_support import AggregateSetup, snapshot_aggregate_database
 from transaction_support import ensure, private_transaction_failures
 
 from app.models import Category, Ledger, TransactionAllocation
+from app.report_contracts import MonthlyReport
 
 pytest_plugins = ["transaction_support", "transaction_api_support"]
 
@@ -56,8 +56,8 @@ def report(
         detached = service.get_monthly_report(
             access=access, session=session, month=month
         )
-        ensure(type(detached) is bytes and not session.in_transaction())
-    return cast(dict[str, Any], json.loads(detached))
+        ensure(isinstance(detached, MonthlyReport) and not session.in_transaction())
+    return cast(dict[str, Any], detached.model_dump(mode="json"))
 
 
 def category(
@@ -490,14 +490,14 @@ def test_report_snapshot_and_bounds(transaction_api_setup: AggregateSetup) -> No
             if not resume.wait(5):
                 raise RuntimeError("Synthetic report snapshot gate timed out")
 
-    def read() -> bytes:
+    def read() -> MonthlyReport:
         reader.append(get_ident())
         with Session(setup.engine) as session:
             result = service.get_monthly_report(
                 access=access, session=session, month="2026-09"
             )
             ensure(not session.in_transaction())
-            return cast(bytes, result)
+            return cast(MonthlyReport, result)
 
     event.listen(setup.engine, "after_cursor_execute", selected)
     try:
@@ -516,7 +516,7 @@ def test_report_snapshot_and_bounds(transaction_api_setup: AggregateSetup) -> No
                     )
             finally:
                 resume.set()
-            old = json.loads(future.result(timeout=15))
+            old = (future.result(timeout=15)).model_dump(mode="json")
     finally:
         event.remove(setup.engine, "after_cursor_execute", selected)
     ensure(bool(settings_ok) and all(settings_ok) and len(roots) == 1)
@@ -623,11 +623,11 @@ def test_report_scoped_sql_and_constant_query_count(
                     seed(setup, amount=Decimal("1"), allocations=((key, "1"),))
             counts.append(0)
             with Session(setup.engine) as session:
-                body = json.loads(
+                body = (
                     service.get_monthly_report(
                         access=access, session=session, month="2026-09"
                     )
-                )
+                ).model_dump(mode="json")
             ensure(body["transaction_count"] == str(size))
             ensure(
                 body["currencies"][0]["outflows"]

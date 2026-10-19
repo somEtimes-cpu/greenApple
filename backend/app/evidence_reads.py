@@ -30,6 +30,8 @@ class EvidenceFileView(BaseModel):
 
 
 class EvidenceBundleSummary(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
     id: UUID
     title: str | None
     created_at: datetime
@@ -38,11 +40,15 @@ class EvidenceBundleSummary(BaseModel):
 
 
 class EvidenceBundlePage(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
     items: list[EvidenceBundleSummary]
     next_cursor: UUID | None
 
 
 class EvidenceBundleView(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
     id: UUID
     status: EvidenceBundleStatus
     title: str | None

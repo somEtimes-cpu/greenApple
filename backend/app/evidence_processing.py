@@ -2,7 +2,7 @@
 
 from uuid import UUID, uuid4
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import Engine, or_, select, update
 from sqlalchemy.orm import Session
 
@@ -18,6 +18,8 @@ class EvidenceProcessingUnavailable(Exception):
 
 
 class EvidenceProcessingResult(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
     id: UUID
     status: S
     complete: bool = Field(default=False, exclude=True)

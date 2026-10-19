@@ -67,7 +67,7 @@ its first nonempty chunk. Cancellation/disconnect signals are not converted to50
 Services reject caller-owned transactions/dirty Sessions. Resource transactions
 use READ COMMITTED, read-only GET/read-write mutations, UTC and local 5s lock/10s
 statement bounds. PATCH/DELETE lock only the scoped row; both SELECT and UPDATE
-contain id and ledger_id. DTO/bytes preparation occurs inside the transaction;
+contain id and ledger_id. Validated, frozen response models are built inside the transaction;
 no result or success Response/ASGI start escapes before confirmed commit. Failed
 confirmation may mean a whole write committed: return safe failure, never replay
 or compensate by deleting a candidate.

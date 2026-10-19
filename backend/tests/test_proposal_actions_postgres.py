@@ -32,7 +32,11 @@ from app.models import (
 )
 from app.models import EvidenceBundleStatus as S
 from app.proposal_service import accept_proposal
-from app.transaction_contracts import TransactionCreate
+from app.transaction_contracts import (
+    TransactionCreate,
+    TransactionDetail,
+    TransactionEvidenceLink,
+)
 
 __all__ = ["upload_setup", "job_runtime", "extraction_setup"]
 
@@ -334,7 +338,7 @@ def test_late_failure_rolls_back(
     elif failure == "link":
         original = transaction_service.change_transaction_evidence_in_transaction
 
-        def link_then_fail(**kwargs: Any) -> bytes:
+        def link_then_fail(**kwargs: Any) -> TransactionEvidenceLink:
             original(**kwargs)
             raise RuntimeError("PRIVATE FAILURE")
 
@@ -366,7 +370,7 @@ def test_concurrent_accept_serializes_two_sessions(
     case, proposal, body = action_case
     gate = Barrier(2)
 
-    def accept() -> tuple[bytes, bool]:
+    def accept() -> tuple[TransactionDetail, bool]:
         with Session(case.upload.engine) as session:
             gate.wait(timeout=5)
             return accept_proposal(

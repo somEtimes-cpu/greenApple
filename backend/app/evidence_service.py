@@ -28,7 +28,7 @@ def persist_uploaded_bundle(
     bundle_id: UUID,
     metadata: EvidenceUploadMetadata,
     files: list[StoredEvidenceFile],
-) -> bytes:
+) -> UploadedEvidenceBundle:
     """Own a short transaction after storage IO; publish only acknowledged commit."""
     require_minimum_role(access=access, minimum_role="editor")
     if session.in_transaction() or session.new or session.dirty or session.deleted:
@@ -36,11 +36,6 @@ def persist_uploaded_bundle(
     bind = session.get_bind()
     if isinstance(bind, Connection) and bind.in_transaction():
         raise ValueError("Evidence upload requires an inactive bound connection")
-    body = (
-        UploadedEvidenceBundle(id=bundle_id, files=[file.detail for file in files])
-        .model_dump_json()
-        .encode()
-    )
     transaction = session.begin()
     try:
         connection = session.connection()
@@ -100,6 +95,9 @@ def persist_uploaded_bundle(
                 metadata_json=None,
             )
         )
+        result = UploadedEvidenceBundle(
+            id=bundle_id, files=[file.detail for file in files]
+        )
     except BaseException:
         transaction.rollback()
         raise
@@ -118,7 +116,7 @@ def persist_uploaded_bundle(
     except BaseException:
         # A lost acknowledgement must not cause deletion of committed originals.
         raise EvidenceCommitUnknown from None
-    return body
+    return result
 
 
 def get_evidence_bundle_for_ledger(

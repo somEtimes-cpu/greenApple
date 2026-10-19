@@ -1,4 +1,3 @@
-import json
 from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID, uuid4
@@ -14,7 +13,7 @@ from app.categories import seed_default_categories
 from app.db.errors import database_unavailable
 from app.models import Category, Ledger, LedgerMembership, User
 from app.provisioning import ProvisioningStateConflict, ProvisioningUnavailable, service
-from app.provisioning.service import provision_me
+from app.provisioning.service import MeResponse, provision_me
 from app.provisioning.settings import ProvisioningSettings
 
 ISSUER = "https://auth.example.invalid/auth/v1"
@@ -33,7 +32,7 @@ def identity(subject: str, **metadata: object) -> ExternalIdentity:
 
 def run(
     engine: Engine, settings: ProvisioningSettings, subject: str, **metadata: object
-) -> tuple[bytes, str]:
+) -> tuple[MeResponse, str]:
     with Session(engine) as session:
         return provision_me(
             identity=identity(subject, **metadata),
@@ -83,7 +82,7 @@ def test_established_graph_and_fallback_are_independent(
 ) -> None:
     subject = owned_rows[0][0]
     body, _ = run(provisioning_engine, provisioning_settings, subject)
-    payload = json.loads(body)
+    payload = body.model_dump(mode="json")
     user_id, ledger_id = UUID(payload["user"]["id"]), UUID(payload["ledgers"][0]["id"])
     with Session(provisioning_engine) as session, session.begin():
         if topology == "shared":
@@ -198,7 +197,7 @@ def test_first_and_repeat_provisioning(
     repeated, outcome = run(provisioning_engine, provisioning_settings, subject)
     assert first == repeated and outcome == "existing"
     assert counts(provisioning_engine) == (1, 1, 1, 21)
-    assert json.loads(first)["ledgers"][0] == {
+    assert first.model_dump(mode="json")["ledgers"][0] == {
         "id": str(before[1][0].id),
         "name": "Personal",
         "role": "owner",
@@ -223,7 +222,9 @@ def test_existing_user_without_memberships_is_completed(
         connection.execute(insert(User).values(id=user_id, auth_subject=subject))
         created = connection.scalar(select(User.created_at).where(User.id == user_id))
     body, outcome = run(provisioning_engine, provisioning_settings, subject)
-    assert outcome == "completed" and json.loads(body)["user"]["id"] == str(user_id)
+    assert outcome == "completed" and body.model_dump(mode="json")["user"]["id"] == str(
+        user_id
+    )
     with provisioning_engine.connect() as connection:
         assert (
             connection.scalar(select(User.created_at).where(User.id == user_id))
@@ -239,7 +240,7 @@ def test_private_owner_ledger_seed_recovery(
 ) -> None:
     subject = owned_rows[0][0]
     body, _ = run(provisioning_engine, provisioning_settings, subject)
-    ledger_id = UUID(json.loads(body)["ledgers"][0]["id"])
+    ledger_id = UUID(body.model_dump(mode="json")["ledgers"][0]["id"])
     with provisioning_engine.begin() as connection:
         connection.execute(
             update(Ledger)
@@ -278,8 +279,8 @@ def test_shared_or_ambiguous_owned_seed_recovery_is_refused(
     subject = owned_rows[0][0]
     body, _ = run(provisioning_engine, provisioning_settings, subject)
     user_id, ledger_id = (
-        UUID(json.loads(body)["user"]["id"]),
-        UUID(json.loads(body)["ledgers"][0]["id"]),
+        UUID(body.model_dump(mode="json")["user"]["id"]),
+        UUID(body.model_dump(mode="json")["ledgers"][0]["id"]),
     )
     with Session(provisioning_engine) as session, session.begin():
         if shared:
@@ -345,7 +346,10 @@ def test_existing_nonowner_memberships_prevent_creation_in_v1(
             )
         )
     body, outcome = run(provisioning_engine, provisioning_settings, subject)
-    assert outcome == "existing" and json.loads(body)["ledgers"][0]["role"] == role
+    assert (
+        outcome == "existing"
+        and body.model_dump(mode="json")["ledgers"][0]["role"] == role
+    )
     assert counts(provisioning_engine) == (1, 1, 1, 0)
 
 
@@ -365,8 +369,11 @@ def test_metadata_changes_never_remap_identity(
     changed, _ = run(
         provisioning_engine, provisioning_settings, subject, display_name="Second"
     )
-    assert json.loads(first)["user"]["id"] == json.loads(changed)["user"]["id"]
-    assert json.loads(changed)["user"]["email"] == "same@example.invalid"
+    assert (
+        first.model_dump(mode="json")["user"]["id"]
+        == changed.model_dump(mode="json")["user"]["id"]
+    )
+    assert changed.model_dump(mode="json")["user"]["email"] == "same@example.invalid"
     repeated, _ = run(provisioning_engine, provisioning_settings, subject)
     assert repeated == changed
     other = subject.upper()
@@ -374,7 +381,10 @@ def test_metadata_changes_never_remap_identity(
     other_body, _ = run(
         provisioning_engine, provisioning_settings, other, email="same@example.invalid"
     )
-    assert json.loads(other_body)["user"]["id"] != json.loads(first)["user"]["id"]
+    assert (
+        other_body.model_dump(mode="json")["user"]["id"]
+        != first.model_dump(mode="json")["user"]["id"]
+    )
 
 
 def test_stored_timezone_currency_and_order(
@@ -384,7 +394,7 @@ def test_stored_timezone_currency_and_order(
 ) -> None:
     subject = owned_rows[0][0]
     body, _ = run(provisioning_engine, provisioning_settings, subject)
-    user_id = UUID(json.loads(body)["user"]["id"])
+    user_id = UUID(body.model_dump(mode="json")["user"]["id"])
     with Session(provisioning_engine) as session, session.begin():
         first = session.scalar(
             select(LedgerMembership).where(LedgerMembership.user_id == user_id)
@@ -403,7 +413,7 @@ def test_stored_timezone_currency_and_order(
         )
         ledger_id = ledger.id
     body, _ = run(provisioning_engine, provisioning_settings, subject)
-    ledgers = json.loads(body)["ledgers"]
+    ledgers = body.model_dump(mode="json")["ledgers"]
     assert [row["id"] for row in ledgers] == sorted(row["id"] for row in ledgers)
     for field, invalid in [("timezone", "private-sentinel"), ("base_currency", "usd")]:
         with provisioning_engine.begin() as connection:
@@ -432,7 +442,7 @@ def test_orphan_is_not_adopted_and_duplicates_are_not_repaired(
             insert(Ledger).values(id=orphan, name="Personal", timezone="UTC")
         )
     body, _ = run(provisioning_engine, provisioning_settings, owned_rows[0][0])
-    assert json.loads(body)["ledgers"][0]["id"] != str(orphan)
+    assert body.model_dump(mode="json")["ledgers"][0]["id"] != str(orphan)
     assert counts(provisioning_engine) == (1, 2, 1, 21)
 
 
@@ -474,7 +484,7 @@ def test_issuer_guard_performs_no_sql(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.mark.parametrize(
     "phase",
-    ["user", "ledger", "membership", "category", "validation", "metadata", "json"],
+    ["user", "ledger", "membership", "category", "validation", "metadata", "model"],
 )
 def test_each_provisioning_failure_rolls_back(
     provisioning_engine: Engine,
@@ -531,8 +541,8 @@ def test_each_provisioning_failure_rolls_back(
         patch.setattr(Session, "execute", execute)
         patch.setattr(Session, "flush", flush)
         patch.setattr(service, "seed_default_categories", seed)
-        if phase == "json":
-            patch.setattr(service.MeResponse, "model_dump_json", json_failure)
+        if phase == "model":
+            patch.setattr(service.MeResponse, "__init__", json_failure)
         with pytest.raises(RuntimeError):
             run(
                 provisioning_engine,

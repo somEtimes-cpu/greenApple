@@ -132,3 +132,113 @@ def test_evidence_preserves_http_exceptions_from_session_operations() -> None:
         mapped_error(error, EVIDENCE_ERRORS)
     assert caught.value is error
     assert mapped_error(error, TRANSACTION_ERRORS).status_code == 500
+
+
+def test_json_response_preserves_bytes_without_revalidating(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from datetime import UTC, date, datetime
+
+    from app.http.responses import json_response
+    from app.transaction_contracts import TransactionDetail
+
+    key = UUID("11111111-1111-4111-8111-111111111111")
+    stamp = datetime(2026, 10, 19, 1, 2, 3, 4, tzinfo=UTC)
+    model = TransactionDetail(
+        id=key,
+        direction="outflow",
+        transaction_kind="purchase",
+        amount="12.3400",
+        currency="USD",
+        occurred_on=date(2026, 10, 19),
+        occurred_at=None,
+        merchant_display_name="Café",
+        source_name=None,
+        payment_method_id=None,
+        status="confirmed",
+        created_at=stamp,
+        updated_at=stamp,
+        notes=None,
+        allocations=[],
+    )
+
+    def no_validation(*args: object, **kwargs: object) -> None:
+        raise AssertionError("HTTP must not revalidate a service model")
+
+    monkeypatch.setattr(TransactionDetail, "model_validate", no_validation)
+    response = json_response(model, status=201, headers={"Location": "/saved"})
+    assert (
+        response.body
+        == (
+            '{"id":"11111111-1111-4111-8111-111111111111","direction":"outflow",'
+            '"transaction_kind":"purchase","amount":"12.3400","currency":"USD",'
+            '"occurred_on":"2026-10-19","occurred_at":null,"merchant_display_name":"Café",'
+            '"source_name":null,"payment_method_id":null,"status":"confirmed",'
+            '"created_at":"2026-10-19T01:02:03.000004Z",'
+            '"updated_at":"2026-10-19T01:02:03.000004Z","notes":null,"allocations":[]}'
+        ).encode()
+    )
+    assert response.status_code == 201
+    assert dict(response.headers) == {
+        "cache-control": "no-store",
+        "location": "/saved",
+        "content-length": str(len(response.body)),
+        "content-type": "application/json",
+    }
+
+
+def test_json_response_keeps_processing_exclusion_and_frozen_result() -> None:
+    from pydantic import ValidationError
+
+    from app.evidence_processing import EvidenceProcessingResult
+    from app.http.responses import json_response
+    from app.models import EvidenceBundleStatus
+
+    model = EvidenceProcessingResult(
+        id=UUID("11111111-1111-4111-8111-111111111111"),
+        status=EvidenceBundleStatus.READY,
+        complete=True,
+    )
+    assert json_response(model).body == (
+        b'{"id":"11111111-1111-4111-8111-111111111111","status":"ready"}'
+    )
+    with pytest.raises(ValidationError, match="frozen_instance"):
+        model.complete = False
+
+
+@pytest.mark.parametrize("failure", ["exception", "warning", "cancel"])
+def test_json_response_keeps_failures_private(
+    monkeypatch: pytest.MonkeyPatch, failure: str
+) -> None:
+    import warnings
+
+    from app.http.responses import json_response
+
+    model = Input(value="synthetic private payload")
+    if failure == "warning":
+        model = model.model_copy(update={"value": ["synthetic private payload"]})
+    else:
+
+        def fail(*args: object, **kwargs: object) -> str:
+            if failure == "cancel":
+                raise asyncio.CancelledError
+            raise ValueError("synthetic private payload")
+
+        monkeypatch.setattr(Input, "model_dump_json", fail)
+    with warnings.catch_warnings(record=True) as emitted:
+        if failure == "cancel":
+            with pytest.raises(asyncio.CancelledError):
+                json_response(model)
+        else:
+            with pytest.raises(ApiError) as caught:
+                json_response(model)
+            assert caught.value.status_code == 500
+            assert getattr(caught.value, "detail") == {
+                "error": {
+                    "code": "internal_error",
+                    "message": "Internal error.",
+                    "details": {},
+                }
+            }
+            assert caught.value.__suppress_context__
+        assert not emitted

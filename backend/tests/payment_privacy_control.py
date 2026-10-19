@@ -154,9 +154,9 @@ def ancillary(setup: Any, monkeypatch: Any, channel: str, caplog: Any) -> None:
         finally:
             client.event_hooks["response"].remove(corrupt)
     else:
-        real = PaymentMethodResponse.model_dump_json
+        real = PaymentMethodResponse.model_validate
 
-        def serialize(*args: Any, **kwargs: Any) -> str:
+        def materialize(*args: Any, **kwargs: Any) -> PaymentMethodResponse:
             witness = support._operation.get()
             support.ensure(witness is not None)
             assert witness is not None
@@ -165,10 +165,10 @@ def ancillary(setup: Any, monkeypatch: Any, channel: str, caplog: Any) -> None:
             ensure_private([repr(witness)], secrets)
             if channel == "witness":
                 raise RuntimeError(label + rejected + token)
-            result: str = real(*args, **kwargs)
+            result: PaymentMethodResponse = real(*args, **kwargs)
             return result
 
-        monkeypatch.setattr(PaymentMethodResponse, "model_dump_json", serialize)
+        monkeypatch.setattr(PaymentMethodResponse, "model_validate", materialize)
         if channel == "commit":
             real_commit = client.app.state.provisioning_engine.dialect.do_commit
 

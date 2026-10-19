@@ -30,6 +30,7 @@ from transaction_support import (
     private_transaction_failures,
 )
 
+from app.http import responses as http_responses
 from app.models import Category, PaymentMethod, TransactionAllocation
 
 pytest_plugins = ["transaction_support", "transaction_api_support"]
@@ -45,8 +46,8 @@ def test_defective_receipt_cannot_redirect_exact_committed_ownership(
     setup = transaction_api_setup
     foreign = created(setup, "b")
     known = set(setup.ownership.parents)
-    http = boundary()
-    original = http.Response
+    boundary()
+    original = getattr(http_responses, "Response")
 
     def response(body: bytes, **kwargs: Any) -> Any:
         if kwargs.get("status_code") == 201:
@@ -63,7 +64,7 @@ def test_defective_receipt_cannot_redirect_exact_committed_ownership(
         return original(body, **kwargs)
 
     with monkeypatch.context() as patch:
-        patch.setattr(http, "Response", response)
+        patch.setattr(http_responses, "Response", response)
         with pytest.raises(PrivateTransactionFailure):
             create(setup)
     inserted = setup.ownership.parents - known

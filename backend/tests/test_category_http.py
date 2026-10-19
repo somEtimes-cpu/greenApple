@@ -20,6 +20,7 @@ from sqlalchemy import Connection, delete, event, func, select
 from starlette.types import Message
 from tenant_support import TenantPair, TenantScenario, assert_exact_ids
 
+from app.http import responses as http_responses
 from app.http import session as http_session
 from app.models import Category
 
@@ -809,16 +810,20 @@ def test_http_success_construction_and_emission_follow_commit(
             ThreadPoolExecutor(max_workers=1) as workers,
         ):
             for model in (CategoryResponse, CategoryListResponse):
-                real = model.model_dump_json
+                hook_method = (
+                    "model_validate" if model is CategoryResponse else "__init__"
+                )
+                real = getattr(model, hook_method)
 
-                def serialize(*args: Any, _real: Any = real, **kwargs: Any) -> str:
-                    result: str = _real(*args, **kwargs)
+                def materialize(*args: Any, _real: Any = real, **kwargs: Any) -> Any:
+                    result = _real(*args, **kwargs)
                     prepared.set()
                     return result
 
-                patch.setattr(model, "model_dump_json", serialize)
+                patch.setattr(model, hook_method, materialize)
             patch.setattr(engine.dialect, "do_commit", commit)
             patch.setattr(boundary, "Response", constructor)
+            patch.setattr(http_responses, "Response", constructor)
             assert client.portal is not None
             future = workers.submit(client.portal.call, request)
             try:

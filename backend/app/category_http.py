@@ -34,6 +34,7 @@ from app.http.inputs import (
     read_empty_body,
     read_json_body,
 )
+from app.http.responses import json_response
 from app.http.schemas import request_schema
 from app.http.session import run_in_session
 
@@ -138,13 +139,11 @@ async def get_categories(
     access: Annotated[LedgerAccess, Depends(require_ledger_role("viewer"))],
 ) -> Response:
     status = _query_status(request, listing=True)
-    body = await _run(
+    result = await _run(
         request,
         lambda session: list_categories(access=access, session=session, status=status),
     )
-    return Response(
-        body, media_type="application/json", headers={"Cache-Control": "no-store"}
-    )
+    return json_response(result)
 
 
 @router.post(
@@ -161,16 +160,11 @@ async def post_category(
     _query_status(request, listing=False)
     raw = await _read_body(request)
     data = parse_model_json(raw, CategoryCreate, invalid=_INVALID)
-    body = await _run(
+    result = await _run(
         request,
         lambda session: create_category(access=access, session=session, data=data),
     )
-    return Response(
-        body,
-        status_code=201,
-        media_type="application/json",
-        headers={"Cache-Control": "no-store"},
-    )
+    return json_response(result, status=201)
 
 
 @router.patch(
@@ -190,15 +184,13 @@ async def patch_category(
     _query_status(request, listing=False)
     raw = await _read_body(request)
     data = parse_model_json(raw, CategoryPatch, invalid=_INVALID)
-    body = await _run(
+    result = await _run(
         request,
         lambda session: update_category(
             access=access, session=session, category_id=category_id, data=data
         ),
     )
-    return Response(
-        body, media_type="application/json", headers={"Cache-Control": "no-store"}
-    )
+    return json_response(result)
 
 
 @router.delete(

@@ -289,11 +289,6 @@ class TransactionListResponse(_PrivateModel):
     next_cursor: str | None
 
 
-class CreatedTransaction(_PrivateModel):
-    body: bytes
-    transaction_id: UUID
-
-
 class TransactionCursor(_PrivateModel):
     occurred_on: date
     id: UUID

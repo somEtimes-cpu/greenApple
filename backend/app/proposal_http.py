@@ -10,6 +10,7 @@ from app.auth.ledger import LedgerAccess
 from app.auth.ledger_http import require_ledger_role
 from app.http.errors import GuardedRoute
 from app.http.inputs import no_query, parse_json_body, path_uuid, read_empty_body
+from app.http.responses import json_response
 from app.http.schemas import request_schema
 from app.http.session import run_in_session
 from app.proposal_service import (
@@ -47,11 +48,7 @@ async def get_proposal(
         ),
         {ProposalNotFound: (404, "not_found", "Not found.")},
     )
-    return Response(
-        result.model_dump_json(),
-        media_type="application/json",
-        headers={"Cache-Control": "no-store"},
-    )
+    return json_response(result)
 
 
 def _action_id(request: Request, proposal_id: str) -> UUID:
@@ -78,18 +75,13 @@ async def post_accept_proposal(
         TransactionCreate.model_validate,
         invalid=INVALID_TRANSACTION,
     )
-    body, created = await run_transaction_operation(
+    result, created = await run_transaction_operation(
         request,
         lambda session: accept_proposal(
             session=session, access=access, proposal_id=target, data=data
         ),
     )
-    return Response(
-        body,
-        status_code=201 if created else 200,
-        media_type="application/json",
-        headers={"Cache-Control": "no-store"},
-    )
+    return json_response(result, status=201 if created else 200)
 
 
 @router.post("/{proposal_id}/reject", response_model=ProposalView)
@@ -100,12 +92,10 @@ async def post_reject_proposal(
 ) -> Response:
     target = _action_id(request, proposal_id)
     await read_empty_body(request, invalid=INVALID_TRANSACTION)
-    body = await run_transaction_operation(
+    result = await run_transaction_operation(
         request,
         lambda session: reject_proposal(
             session=session, access=access, proposal_id=target
         ),
     )
-    return Response(
-        body, media_type="application/json", headers={"Cache-Control": "no-store"}
-    )
+    return json_response(result)

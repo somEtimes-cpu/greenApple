@@ -165,7 +165,7 @@ def _validate_parents(*, connection: Connection, parents: CTE, ledger_id: UUID) 
 
 def _aggregate(
     *, connection: Connection, parents: CTE, ledger_id: UUID, month: str
-) -> bytes:
+) -> MonthlyReport:
     parent = parents.c
     parent_groups = connection.execute(
         select(
@@ -275,10 +275,12 @@ def _aggregate(
                 for row in currencies
             ],
         )
-    return result.model_dump_json().encode("utf-8")
+    return result
 
 
-def get_monthly_report(*, access: LedgerAccess, session: Session, month: str) -> bytes:
+def get_monthly_report(
+    *, access: LedgerAccess, session: Session, month: str
+) -> MonthlyReport:
     require_minimum_role(access=access, minimum_role="viewer")
     valid = parse_month(month)
     first, last = month_bounds(valid)
@@ -293,7 +295,7 @@ def get_monthly_report(*, access: LedgerAccess, session: Session, month: str) ->
             _validate_parents(
                 connection=connection, parents=parents, ledger_id=access.ledger_id
             )
-            body = _aggregate(
+            result = _aggregate(
                 connection=connection,
                 parents=parents,
                 ledger_id=access.ledger_id,
@@ -301,4 +303,4 @@ def get_monthly_report(*, access: LedgerAccess, session: Session, month: str) ->
             )
     except ValidationError:
         raise ReportStateConflict from None
-    return body
+    return result

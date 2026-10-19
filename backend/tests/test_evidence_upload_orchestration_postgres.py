@@ -17,6 +17,7 @@ from app.evidence_contracts import (
     EvidenceCommitUnknown,
     EvidenceUploadMetadata,
     PreparedEvidenceFile,
+    UploadedEvidenceBundle,
 )
 from app.evidence_upload import upload_evidence_bundle
 from app.storage import EvidenceStorageUnavailable
@@ -33,7 +34,7 @@ def prepared(data: bytes) -> PreparedEvidenceFile:
     )
 
 
-async def upload(setup: UploadSetup) -> bytes:
+async def upload(setup: UploadSetup) -> UploadedEvidenceBundle:
     files = [prepared(PNG), prepared(PNG + b"2")]
     try:
         return await upload_evidence_bundle(
@@ -50,7 +51,7 @@ async def upload(setup: UploadSetup) -> bytes:
 
 def test_orchestrator_preserves_order_and_originals(upload_setup: UploadSetup) -> None:
     body = asyncio.run(upload(upload_setup))
-    assert b'"file_order":0' in body and b'"file_order":1' in body
+    assert [file.file_order for file in body.files] == [0, 1]
     assert upload_setup.rows() == (1, 2, 1)
     assert [obj[0] for obj in upload_setup.storage._objects.values()] == [
         PNG,
@@ -178,7 +179,7 @@ def test_session_close_failure_cannot_mask_unknown_commit_and_delete_originals(
         def __exit__(self, *args: object) -> None:
             raise OSError("synthetic session close failure")
 
-    def unknown_commit(**kwargs: Any) -> bytes:
+    def unknown_commit(**kwargs: Any) -> UploadedEvidenceBundle:
         raise EvidenceCommitUnknown
 
     monkeypatch.setattr(evidence_upload, "Session", lambda _: FailingClose())
@@ -186,3 +187,16 @@ def test_session_close_failure_cannot_mask_unknown_commit_and_delete_originals(
     with pytest.raises(OSError):
         asyncio.run(upload(upload_setup))
     assert len(upload_setup.storage._objects) == 2
+
+
+def test_response_validation_failure_rolls_back_and_compensates_originals(
+    upload_setup: UploadSetup, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def invalid(*args: Any, **kwargs: Any) -> None:
+        raise ValueError("Synthetic invalid response")
+
+    monkeypatch.setattr(UploadedEvidenceBundle, "__init__", invalid)
+    with pytest.raises(ValueError):
+        asyncio.run(upload(upload_setup))
+    assert upload_setup.rows() == (0, 0, 0)
+    assert upload_setup.storage._objects == {}

@@ -418,3 +418,33 @@ def test_denied_upload_does_not_call_asgi_receive(
         )
     )
     assert messages[0]["status"] == expected
+
+
+def test_upload_uses_typed_result_without_revalidating(
+    upload_setup: UploadSetup, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.evidence_contracts import UploadedEvidenceBundle
+
+    def no_revalidation(*args: Any, **kwargs: Any) -> None:
+        raise AssertionError("Upload response must not be parsed again")
+
+    monkeypatch.setattr(UploadedEvidenceBundle, "model_validate_json", no_revalidation)
+    response = upload_setup.post([PNG])
+    assert response.status_code == 201
+    assert upload_setup.rows() == (1, 1, 1)
+
+
+def test_upload_serialization_failure_retains_committed_originals(
+    upload_setup: UploadSetup, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.evidence_contracts import UploadedEvidenceBundle
+
+    def fail(*args: Any, **kwargs: Any) -> str:
+        raise ValueError("Synthetic private serialization failure")
+
+    monkeypatch.setattr(UploadedEvidenceBundle, "model_dump_json", fail)
+    response = upload_setup.post([PNG])
+    code(response, 500, "internal_error")
+    assert "Synthetic" not in response.text
+    assert upload_setup.rows() == (1, 1, 1)
+    assert len(upload_setup.storage._objects) == 1

@@ -47,6 +47,7 @@ from app.semantic_contracts import (
 from app.transaction_contracts import (
     InvalidTransactionRequest,
     TransactionCreate,
+    TransactionDetail,
     TransactionPaymentMethodNotFound,
 )
 from app.transaction_service import (
@@ -183,7 +184,7 @@ def accept_proposal(
     access: LedgerAccess,
     proposal_id: UUID,
     data: TransactionCreate,
-) -> tuple[bytes, bool]:
+) -> tuple[TransactionDetail, bool]:
     """Return transaction detail and whether created, only after acknowledged commit."""
     with transaction_resource(session=session, mode="write") as connection:
         status, bundle_id = _lock_proposal(
@@ -213,7 +214,7 @@ def accept_proposal(
                 change_transaction_evidence_in_transaction(
                     session=session,
                     access=access,
-                    transaction_id=result.transaction_id,
+                    transaction_id=result.id,
                     bundle_id=bundle_id,
                     attach=True,
                 )
@@ -234,20 +235,20 @@ def accept_proposal(
                 )
                 .values(status="accepted", accepted_at=func.now())
             )
-            body = result.body
         else:
             raise ProposalStateConflict
     if status == "accepted":
         assert transaction_id is not None
-        body = get_transaction(
+        # Replay has only an ID; retain the separate coherent detail snapshot.
+        result = get_transaction(
             session=session, access=access, transaction_id=transaction_id
         )
-    return body, status == "pending"
+    return result, status == "pending"
 
 
 def reject_proposal(
     *, session: Session, access: LedgerAccess, proposal_id: UUID
-) -> bytes:
+) -> ProposalView:
     with transaction_resource(session=session, mode="write"):
         status, _ = _lock_proposal(
             session=session, access=access, proposal_id=proposal_id
@@ -263,14 +264,10 @@ def reject_proposal(
             )
         elif status != "rejected":
             raise ProposalStateConflict
-        body = (
-            get_proposal_for_ledger(
-                session=session, access=access, proposal_id=proposal_id
-            )
-            .model_dump_json()
-            .encode()
+        result = get_proposal_for_ledger(
+            session=session, access=access, proposal_id=proposal_id
         )
-    return body
+    return result
 
 
 def persist_proposal(

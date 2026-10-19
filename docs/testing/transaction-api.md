@@ -58,7 +58,7 @@ The structural boundary is:
 try:
     with resource_transaction() as connection:
         # Scoped parent work, full-set primitive and required audit use THIS
-        # Connection/root. Materialize detached bytes, but do not publish yet.
+        # Connection/root. Build the validated, frozen response model; do not publish yet.
         provisional_body = save_complete_aggregate(connection)
 except KnownResourceError:
     # Owner/rollback has completed. Map the established fixed error here.

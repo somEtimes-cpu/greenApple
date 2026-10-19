@@ -13,6 +13,7 @@ from app.evidence_contracts import (
     EvidenceCommitUnknown,
     EvidenceUploadMetadata,
     StoredEvidenceFile,
+    UploadedEvidenceBundle,
     UploadedEvidenceFile,
 )
 from app.evidence_service import persist_uploaded_bundle
@@ -23,7 +24,7 @@ from app.storage import evidence_key
 __all__ = ["upload_setup"]
 
 
-def persist(setup: UploadSetup, session: Session) -> bytes:
+def persist(setup: UploadSetup, session: Session) -> UploadedEvidenceBundle:
     bundle_id, file_id = uuid4(), uuid4()
     return persist_uploaded_bundle(
         session=session,
@@ -54,7 +55,7 @@ def persist(setup: UploadSetup, session: Session) -> bytes:
 def test_metadata_and_audit_commit_together(upload_setup: UploadSetup) -> None:
     with Session(upload_setup.engine) as session:
         body = persist(upload_setup, session)
-        assert b'"status":"uploaded"' in body and not session.in_transaction()
+        assert body.status == "uploaded" and not session.in_transaction()
     assert upload_setup.rows() == (1, 1, 1)
 
 

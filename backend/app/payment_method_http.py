@@ -18,6 +18,7 @@ from app.http.inputs import (
     read_empty_body,
     read_json_body,
 )
+from app.http.responses import json_response
 from app.http.schemas import request_schema
 from app.http.session import run_in_session
 from app.payment_method_contracts import (
@@ -137,15 +138,13 @@ async def get_payment_methods(
     access: Annotated[LedgerAccess, Depends(require_ledger_role("viewer"))],
 ) -> Response:
     status = _query_status(request, listing=True)
-    body = await _run(
+    result = await _run(
         request,
         lambda session: list_payment_methods(
             access=access, session=session, status=status
         ),
     )
-    return Response(
-        body, media_type="application/json", headers={"Cache-Control": "no-store"}
-    )
+    return json_response(result)
 
 
 @router.post(
@@ -164,18 +163,13 @@ async def post_payment_method(
     data = parse_json_body(
         raw, _CREATE.validate_python, invalid=_INVALID, numbers="allow"
     )
-    body = await _run(
+    result = await _run(
         request,
         lambda session: create_payment_method(
             access=access, session=session, data=data
         ),
     )
-    return Response(
-        body,
-        status_code=201,
-        media_type="application/json",
-        headers={"Cache-Control": "no-store"},
-    )
+    return json_response(result, status=201)
 
 
 @router.patch(
@@ -197,15 +191,13 @@ async def patch_payment_method(
     data = parse_json_body(
         raw, PaymentMethodPatch.model_validate, invalid=_INVALID, numbers="allow"
     )
-    body = await _run(
+    result = await _run(
         request,
         lambda session: update_payment_method(
             access=access, session=session, payment_method_id=key, data=data
         ),
     )
-    return Response(
-        body, media_type="application/json", headers={"Cache-Control": "no-store"}
-    )
+    return json_response(result)
 
 
 @router.delete(

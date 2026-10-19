@@ -1,4 +1,3 @@
-import json
 import os
 import subprocess
 import sys
@@ -24,6 +23,7 @@ from tenant_support import TenantPair, TenantScenario
 from test_category_http import assert_ordered_category_ids
 
 from app.auth.ledger import InsufficientLedgerRole, LedgerAccess, require_ledger_access
+from app.category_contracts import CategoryResponse
 from app.models import Category, User
 
 
@@ -101,11 +101,11 @@ def test_sql_order_and_mixed_unique_patch_rollback(
             sort_order=-100,
         )
     with Session(scenario.engine) as session:
-        result = json.loads(
+        result = (
             category_service.list_categories(
                 access=access, session=session, status="all"
             )
-        )
+        ).model_dump(mode="json")
         assert_ordered_category_ids(
             (row["id"] for row in result["categories"]),
             expected=[rows[i] for i in (2, 1, 0, 3)],
@@ -304,7 +304,7 @@ def test_service_lifecycle_scope_system_and_noops(
             session=session,
             data=contracts.CategoryCreate(name=" Food ", direction_scope="outflow"),
         )
-        item = json.loads(body)
+        item = body.model_dump(mode="json")
         key = UUID(item["id"])
         try:
             assert (
@@ -330,14 +330,14 @@ def test_service_lifecycle_scope_system_and_noops(
                 )
                 == body
             )
-            changed = json.loads(
+            changed = (
                 category_service.update_category(
                     access=access,
                     session=session,
                     category_id=key,
                     data=contracts.CategoryPatch(name="FOOD", is_active=False),
                 )
-            )
+            ).model_dump(mode="json")
             assert (
                 changed["sort_order"] == 0
                 and changed["created_at"] == item["created_at"]
@@ -380,21 +380,21 @@ def test_service_lifecycle_scope_system_and_noops(
                     )
             assert_category_state_unchanged(scenario.engine, before)
             for status, expected_id in (("active", system), ("inactive", key)):
-                listed = json.loads(
+                listed = (
                     category_service.list_categories(
                         access=access, session=session, status=status
                     )
-                )["categories"]
+                ).model_dump(mode="json")["categories"]
                 assert_ordered_category_ids(
                     (row["id"] for row in listed), expected=[expected_id]
                 )
             assert (
                 len(
-                    json.loads(
+                    (
                         category_service.list_categories(
                             access=access, session=session, status="all"
                         )
-                    )["categories"]
+                    ).model_dump(mode="json")["categories"]
                 )
                 == 2
             )
@@ -491,7 +491,7 @@ def test_minimum_roles_and_settings(
                 with scenario.engine.begin() as connection:
                     connection.execute(
                         delete(Category).where(
-                            Category.id == UUID(json.loads(body)["id"])
+                            Category.id == UUID(body.model_dump(mode="json")["id"])
                         )
                     )
         with scenario.engine.connect() as connection:
@@ -540,7 +540,7 @@ def test_invalid_caller_session_is_untouched(
 
 
 @pytest.mark.parametrize(
-    "phase", ["insert", "update", "json", "before_commit", "after_commit"]
+    "phase", ["insert", "update", "model", "before_commit", "after_commit"]
 )
 def test_mutation_failures_do_not_escape(
     category_service: ModuleType,
@@ -589,8 +589,8 @@ def test_mutation_failures_do_not_escape(
         patch.setattr(Connection, "execute", execute)
         if phase in {"before_commit", "after_commit"}:
             patch.setattr(scenario.engine.dialect, "do_commit", commit)
-        if phase == "json":
-            patch.setattr(contracts.CategoryResponse, "model_dump_json", serialization)
+        if phase == "model":
+            patch.setattr(contracts.CategoryResponse, "model_validate", serialization)
         with pytest.raises(
             category_service.CategoryUnavailable
             if phase == "after_commit"
@@ -635,12 +635,12 @@ def test_prepared_result_waits_for_actual_commit(
     access = resolve(pair.a.subject, pair.a.ledger_id)
     prepared, entered, release = threading.Event(), threading.Event(), threading.Event()
     real_json, real_commit = (
-        contracts.CategoryResponse.model_dump_json,
+        contracts.CategoryResponse.model_validate,
         scenario.engine.dialect.do_commit,
     )
 
-    def serialize(*args: Any, **kwargs: Any) -> str:
-        result: str = real_json(*args, **kwargs)
+    def serialize(*args: Any, **kwargs: Any) -> CategoryResponse:
+        result: CategoryResponse = real_json(*args, **kwargs)
         prepared.set()
         return result
 
@@ -650,9 +650,9 @@ def test_prepared_result_waits_for_actual_commit(
         assert release.wait(5)
         real_commit(connection)
 
-    def operation() -> bytes:
+    def operation() -> CategoryResponse:
         with Session(scenario.engine) as session:
-            result: bytes = category_service.create_category(
+            result: CategoryResponse = category_service.create_category(
                 access=access,
                 session=session,
                 data=contracts.CategoryCreate(name="Gated", direction_scope="both"),
@@ -660,7 +660,7 @@ def test_prepared_result_waits_for_actual_commit(
             return result
 
     with monkeypatch.context() as patch, ThreadPoolExecutor(max_workers=1) as workers:
-        patch.setattr(contracts.CategoryResponse, "model_dump_json", serialize)
+        patch.setattr(contracts.CategoryResponse, "model_validate", serialize)
         patch.setattr(scenario.engine.dialect, "do_commit", commit)
         future = workers.submit(operation)
         try:
@@ -671,5 +671,7 @@ def test_prepared_result_waits_for_actual_commit(
         body = future.result(timeout=5)
     with scenario.engine.begin() as connection:
         connection.execute(
-            delete(Category).where(Category.id == UUID(json.loads(body)["id"]))
+            delete(Category).where(
+                Category.id == UUID(body.model_dump(mode="json")["id"])
+            )
         )

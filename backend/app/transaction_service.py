@@ -43,7 +43,6 @@ from app.models import (
     TransactionEvidence,
 )
 from app.transaction_contracts import (
-    CreatedTransaction,
     InvalidTransactionRequest,
     ManualAllocationInput,
     TransactionCreate,
@@ -156,7 +155,7 @@ def _public_parent(row: RowMapping) -> dict[str, Any]:
 
 def _detail(
     *, connection: Connection, access: LedgerAccess, transaction_id: UUID
-) -> bytes:
+) -> TransactionDetail:
     row = _target(
         connection=connection, access=access, transaction_id=transaction_id, lock=False
     )
@@ -174,7 +173,7 @@ def _detail(
             for child in allocations
         ],
     }
-    return TransactionDetail.model_validate(values).model_dump_json().encode("utf-8")
+    return TransactionDetail.model_validate(values)
 
 
 def _payment(
@@ -282,7 +281,7 @@ def _insert_transaction_audit(
 
 def create_transaction(
     *, access: LedgerAccess, session: Session, data: TransactionCreate
-) -> CreatedTransaction:
+) -> TransactionDetail:
     require_minimum_role(access=access, minimum_role="editor")
     data = _validated(data, TransactionCreate)
     with transaction_resource(session=session, mode="write") as connection:
@@ -298,7 +297,7 @@ def create_transaction_in_transaction(
     connection: Connection,
     data: TransactionCreate,
     created_from_proposal_id: UUID | None = None,
-) -> CreatedTransaction:
+) -> TransactionDetail:
     """Provisional aggregate; caller owns the resource transaction and rollback."""
     require_minimum_role(access=access, minimum_role="editor")
     data = _validated(data, TransactionCreate)
@@ -350,8 +349,10 @@ def create_transaction_in_transaction(
         event_type="transaction.created",
         request_id=correlation,
     )
-    body = _detail(connection=connection, access=access, transaction_id=transaction_id)
-    return CreatedTransaction(body=body, transaction_id=transaction_id)
+    result = _detail(
+        connection=connection, access=access, transaction_id=transaction_id
+    )
+    return result
 
 
 def update_transaction(
@@ -360,7 +361,7 @@ def update_transaction(
     session: Session,
     transaction_id: UUID,
     data: TransactionPatch,
-) -> bytes:
+) -> TransactionDetail:
     require_minimum_role(access=access, minimum_role="editor")
     data = _validated(data, TransactionPatch)
     correlation = _request_correlation_id()
@@ -437,7 +438,7 @@ def update_transaction(
                     event_type="transaction.updated",
                     request_id=correlation,
                 )
-            body = _detail(
+            result = _detail(
                 connection=connection, access=access, transaction_id=transaction_id
             )
     except _StoredAllocationInputInvalid:
@@ -454,12 +455,12 @@ def update_transaction(
         if data.allocations is None:
             raise TransactionStateConflict from None
         raise
-    return body
+    return result
 
 
 def void_transaction(
     *, access: LedgerAccess, session: Session, transaction_id: UUID
-) -> bytes:
+) -> TransactionDetail:
     require_minimum_role(access=access, minimum_role="editor")
     correlation = _request_correlation_id()
     with transaction_resource(session=session, mode="write") as connection:
@@ -485,28 +486,28 @@ def void_transaction(
                 event_type="transaction.voided",
                 request_id=correlation,
             )
-        body = _detail(
+        result = _detail(
             connection=connection, access=access, transaction_id=transaction_id
         )
-    return body
+    return result
 
 
 def get_transaction(
     *, access: LedgerAccess, session: Session, transaction_id: UUID
-) -> bytes:
+) -> TransactionDetail:
     require_minimum_role(access=access, minimum_role="viewer")
     if type(transaction_id) is not UUID:
         raise InvalidTransactionRequest
     with transaction_resource(session=session, mode="detail") as connection:
-        body = _detail(
+        result = _detail(
             connection=connection, access=access, transaction_id=transaction_id
         )
-    return body
+    return result
 
 
 def list_transactions(
     *, access: LedgerAccess, session: Session, query: TransactionListQuery
-) -> bytes:
+) -> TransactionListResponse:
     require_minimum_role(access=access, minimum_role="viewer")
     query = _validated(query, TransactionListQuery)
     statement = select(
@@ -556,18 +557,14 @@ def list_transactions(
                 occurred_on=anchor["occurred_on"],
                 transaction_id=anchor["id"],
             )
-        body = (
-            TransactionListResponse(
-                transactions=[
-                    TransactionSummary.model_validate(_public_parent(row))
-                    for row in returned
-                ],
-                next_cursor=cursor,
-            )
-            .model_dump_json()
-            .encode("utf-8")
+        result = TransactionListResponse(
+            transactions=[
+                TransactionSummary.model_validate(_public_parent(row))
+                for row in returned
+            ],
+            next_cursor=cursor,
         )
-    return body
+    return result
 
 
 def list_transaction_evidence(
@@ -578,7 +575,7 @@ def list_transaction_evidence(
     limit: int = 20,
     cursor: UUID | None = None,
     bundle_ids: tuple[UUID, ...] = (),
-) -> bytes:
+) -> EvidenceBundlePage:
     require_minimum_role(access=access, minimum_role="viewer")
     if (
         type(limit) is not int
@@ -638,8 +635,7 @@ def list_transaction_evidence(
             ),
             next_cursor=ids[-1] if len(links) > limit else None,
         )
-        body = page.model_dump_json().encode()
-    return body
+    return page
 
 
 def change_transaction_evidence(
@@ -649,17 +645,17 @@ def change_transaction_evidence(
     transaction_id: UUID,
     bundle_id: UUID,
     attach: bool,
-) -> bytes:
+) -> TransactionEvidenceLink:
     require_minimum_role(access=access, minimum_role="editor")
     with transaction_resource(session=session, mode="write"):
-        body = change_transaction_evidence_in_transaction(
+        result = change_transaction_evidence_in_transaction(
             access=access,
             session=session,
             transaction_id=transaction_id,
             bundle_id=bundle_id,
             attach=attach,
         )
-    return body
+    return result
 
 
 def change_transaction_evidence_in_transaction(
@@ -669,7 +665,7 @@ def change_transaction_evidence_in_transaction(
     transaction_id: UUID,
     bundle_id: UUID,
     attach: bool,
-) -> bytes:
+) -> TransactionEvidenceLink:
     """Caller owns the resource transaction, including link/audit rollback."""
     require_minimum_role(access=access, minimum_role="editor")
     connection = session.connection()
@@ -722,7 +718,7 @@ def change_transaction_evidence_in_transaction(
             session.add(link)
             session.flush()
             changed = True
-        body = TransactionEvidenceLink.model_validate(link).model_dump_json().encode()
+        result = TransactionEvidenceLink.model_validate(link)
     else:
         if link is None:
             raise TransactionNotFound
@@ -733,7 +729,7 @@ def change_transaction_evidence_in_transaction(
                 TransactionEvidence.evidence_bundle_id == bundle_id,
             )
         )
-        body = TransactionEvidenceLink.model_validate(link).model_dump_json().encode()
+        result = TransactionEvidenceLink.model_validate(link)
         changed = True
     if changed:
         _insert_transaction_audit(
@@ -745,4 +741,4 @@ def change_transaction_evidence_in_transaction(
             else "transaction.evidence_detached",
             request_id=str(uuid4()),
         )
-    return body
+    return result

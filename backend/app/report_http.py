@@ -9,6 +9,7 @@ from app.auth.ledger import InsufficientLedgerRole, LedgerAccess
 from app.auth.ledger_http import require_ledger_role
 from app.http.errors import ApiError, ErrorMap, GuardedRoute
 from app.http.inputs import query_values, read_empty_body
+from app.http.responses import json_response
 from app.http.session import run_in_session
 from app.report_contracts import (
     InvalidReportRequest,
@@ -81,11 +82,9 @@ async def get_monthly_report_response(
 ) -> Response:
     month = _month_query(request)
     await read_empty_body(request, invalid=_INVALID)
-    body = await run_in_session(
+    result = await run_in_session(
         request,
         lambda session: get_monthly_report(access=access, session=session, month=month),
         _ERRORS,
     )
-    return Response(
-        body, media_type="application/json", headers={"Cache-Control": "no-store"}
-    )
+    return json_response(result)

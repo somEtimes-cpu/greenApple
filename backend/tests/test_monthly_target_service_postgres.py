@@ -1,6 +1,5 @@
 """Service behavior through real authorization, PostgreSQL and commit boundaries."""
 
-import json
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
@@ -25,6 +24,11 @@ from transaction_support import ensure, private_transaction_failures
 from alembic import command
 from app.auth.ledger import InsufficientLedgerRole, LedgerAccess
 from app.models import AuditEvent, User
+from app.monthly_target_contracts import (
+    MonthlyTargetResponse,
+    TargetCleared,
+    TargetSelectionResponse,
+)
 
 pytest_plugins = ["transaction_support", "monthly_target_support"]
 
@@ -36,7 +40,7 @@ def mutate(
     key: UUID | None = None,
     data: Any = None,
     access: LedgerAccess | None = None,
-) -> bytes:
+) -> MonthlyTargetResponse | TargetCleared:
     api = import_module("app.monthly_target_contracts")
     service = import_module("app.monthly_target_service")
     authorized = access if access is not None else setup.base.access()
@@ -86,8 +90,8 @@ def mutate(
         raise
     assert witness is not None
     setup.reconcile(witness)
-    if not isinstance(result, bytes):
-        raise ValueError("Private service response must be detached bytes")
+    if not isinstance(result, (MonthlyTargetResponse, TargetCleared)):
+        raise ValueError("Private service response must be a detached model")
     return result
 
 
@@ -97,7 +101,7 @@ def read(
     access: LedgerAccess | None = None,
     month: str = "2026-09",
     currency: str = "USD",
-) -> bytes:
+) -> TargetSelectionResponse:
     api = import_module("app.monthly_target_contracts")
     service = import_module("app.monthly_target_service")
     authorized = access if access is not None else setup.base.access()
@@ -108,8 +112,8 @@ def read(
             selection=api.TargetSelectionQuery(month=month, currency=currency),
         )
         ensure(not session.in_transaction())
-    if not isinstance(result, bytes):
-        raise ValueError("Private service response must be detached bytes")
+    if not isinstance(result, TargetSelectionResponse):
+        raise ValueError("Private service response must be a detached model")
     return result
 
 
@@ -132,7 +136,7 @@ def test_target_service_zero_absence_and_noop(
     api = import_module("app.monthly_target_contracts")
     before = snapshot_aggregate_database(setup.base.engine)
     ensure(
-        json.loads(read(setup))
+        (read(setup)).model_dump(mode="json")
         == {
             "month": "2026-09",
             "currency": "USD",
@@ -140,16 +144,16 @@ def test_target_service_zero_absence_and_noop(
         }
     )
     ensure(snapshot_aggregate_database(setup.base.engine) == before)
-    saved = json.loads(mutate(setup))
+    saved = (mutate(setup)).model_dump(mode="json")
     key = UUID(saved["id"])
     ensure(
         saved["target_amount"] == "0.0000"
         and saved["notes"] == "Fictional service note"
     )
-    ensure(json.loads(read(setup))["target"] == saved)
+    ensure((read(setup)).model_dump(mode="json")["target"] == saved)
     stable_targets = snapshot_targets(setup.base.engine)
     events = snapshot_aggregate_database(setup.base.engine)
-    same = json.loads(
+    same = (
         mutate(
             setup,
             "patch",
@@ -158,14 +162,14 @@ def test_target_service_zero_absence_and_noop(
                 target_amount="0.0000", notes="  Fictional service note  "
             ),
         )
-    )
+    ).model_dump(mode="json")
     ensure(same == saved and snapshot_targets(setup.base.engine) == stable_targets)
     ensure(snapshot_aggregate_database(setup.base.engine) == events)
-    amount_only = json.loads(
+    amount_only = (
         mutate(
             setup, "patch", key=key, data=api.MonthlyTargetPatch(target_amount="12.3")
         )
-    )
+    ).model_dump(mode="json")
     ensure(
         amount_only["target_amount"] == "12.3000"
         and amount_only["notes"] == saved["notes"]
@@ -174,14 +178,14 @@ def test_target_service_zero_absence_and_noop(
         amount_only["created_at"] == saved["created_at"]
         and amount_only["updated_at"] > saved["updated_at"]
     )
-    cleared_note = json.loads(
+    cleared_note = (
         mutate(setup, "patch", key=key, data=api.MonthlyTargetPatch(notes=None))
-    )
+    ).model_dump(mode="json")
     ensure(cleared_note["notes"] is None and cleared_note["target_amount"] == "12.3000")
     stable_aggregate = snapshot_aggregate_database(setup.base.engine)
-    blank = json.loads(
+    blank = (
         mutate(setup, "patch", key=key, data=api.MonthlyTargetPatch(notes=" \n "))
-    )
+    ).model_dump(mode="json")
     ensure(
         blank == cleared_note
         and snapshot_aggregate_database(setup.base.engine) == stable_aggregate
@@ -193,11 +197,11 @@ def test_target_audit_atomicity_and_clear(monthly_target_setup: TargetSetup) -> 
     setup = monthly_target_setup
     api = import_module("app.monthly_target_contracts")
     before = snapshot_aggregate_database(setup.base.engine)
-    saved = json.loads(mutate(setup))
+    saved = (mutate(setup)).model_dump(mode="json")
     key = UUID(saved["id"])
     mutate(setup, "patch", key=key, data=api.MonthlyTargetPatch(target_amount="1"))
     mutate(setup, "patch", key=key, data=api.MonthlyTargetPatch(target_amount="1.0000"))
-    acknowledgement = json.loads(mutate(setup, "clear", key=key))
+    acknowledgement = (mutate(setup, "clear", key=key)).model_dump(mode="json")
     ensure(acknowledgement == {"cleared": True})
     events = target_events(setup, key)
     ensure(
@@ -235,7 +239,7 @@ def test_target_audit_atomicity_and_clear(monthly_target_setup: TargetSetup) -> 
         tuple(row for row in after.rows[7] if row[0] not in setup.audits)
         == before.rows[7]
     )
-    ensure(json.loads(read(setup))["target"] is None)
+    ensure((read(setup)).model_dump(mode="json")["target"] is None)
     with pytest.raises(api.MonthlyTargetNotFound):
         mutate(setup, "clear", key=key)
     ensure(snapshot_aggregate_database(setup.base.engine) == after)
@@ -247,9 +251,9 @@ def test_target_clear_recreate_rejects_old_uuid(
 ) -> None:
     setup = monthly_target_setup
     api = import_module("app.monthly_target_contracts")
-    old = UUID(json.loads(mutate(setup))["id"])
+    old = UUID((mutate(setup)).model_dump(mode="json")["id"])
     mutate(setup, "clear", key=old)
-    replacement = json.loads(mutate(setup))
+    replacement = (mutate(setup)).model_dump(mode="json")
     ensure(UUID(replacement["id"]) != old)
     targets = snapshot_targets(setup.base.engine)
     predecessor = snapshot_aggregate_database(setup.base.engine)
@@ -264,7 +268,7 @@ def test_target_clear_recreate_rejects_old_uuid(
         mutate(setup, "clear", key=old)
     ensure(snapshot_targets(setup.base.engine) == targets)
     ensure(snapshot_aggregate_database(setup.base.engine) == predecessor)
-    ensure(json.loads(read(setup))["target"] == replacement)
+    ensure((read(setup)).model_dump(mode="json")["target"] == replacement)
 
 
 @private_transaction_failures
@@ -297,7 +301,7 @@ def test_target_incompatible_stored_state_fails_without_repair(
 ) -> None:
     setup = monthly_target_setup
     api = import_module("app.monthly_target_contracts")
-    key = UUID(json.loads(mutate(setup))["id"])
+    key = UUID((mutate(setup)).model_dump(mode="json")["id"])
     with setup.base.engine.begin() as connection:
         connection.execute(
             text("UPDATE monthly_targets SET notes=:notes WHERE id=:id"),
@@ -414,9 +418,9 @@ def test_target_service_viewer_reads_editor_writes_and_checks_role_first(
     editor = setup.base.access("a", ledger_id=shared)
     viewer = setup.base.access("b", ledger_id=shared)
     ensure(editor.role == "editor" and viewer.role == "viewer")
-    saved = json.loads(mutate(setup, access=editor))
+    saved = (mutate(setup, access=editor)).model_dump(mode="json")
     key = UUID(saved["id"])
-    ensure(json.loads(read(setup, access=viewer))["target"] == saved)
+    ensure((read(setup, access=viewer)).model_dump(mode="json")["target"] == saved)
     before = snapshot_aggregate_database(setup.base.engine)
     targets = snapshot_targets(setup.base.engine)
     checkouts = [0]
@@ -471,9 +475,9 @@ def test_target_service_scopes_selected_query_and_item_mutations(
 ) -> None:
     setup = monthly_target_setup
     api = import_module("app.monthly_target_contracts")
-    own = json.loads(mutate(setup))
+    own = (mutate(setup)).model_dump(mode="json")
     foreign_access = setup.base.access("b")
-    foreign = json.loads(mutate(setup, access=foreign_access))
+    foreign = (mutate(setup, access=foreign_access)).model_dump(mode="json")
     for data in (
         api.MonthlyTargetCreate(month="2026-10", currency="USD", target_amount="1"),
         api.MonthlyTargetCreate(month="2026-09", currency="EUR", target_amount="2"),
@@ -510,7 +514,7 @@ def test_target_service_scopes_selected_query_and_item_mutations(
     event.listen(setup.base.engine, "before_cursor_execute", observed)
     try:
         ensure(
-            json.loads(read(setup, access=access))
+            (read(setup, access=access)).model_dump(mode="json")
             == {
                 "month": "2026-09",
                 "currency": "USD",
@@ -580,7 +584,7 @@ def test_target_service_owns_one_root_with_local_postgres_settings(
     setup = monthly_target_setup
     api = import_module("app.monthly_target_contracts")
     key = (
-        UUID(json.loads(mutate(setup))["id"])
+        UUID((mutate(setup)).model_dump(mode="json")["id"])
         if operation in {"patch", "clear"}
         else None
     )
@@ -858,7 +862,11 @@ def test_target_failures_roll_back_reference_and_audit(
 ) -> None:
     setup = monthly_target_setup
     api = import_module("app.monthly_target_contracts")
-    key = UUID(json.loads(mutate(setup))["id"]) if operation != "create" else None
+    key = (
+        UUID((mutate(setup)).model_dump(mode="json")["id"])
+        if operation != "create"
+        else None
+    )
     access = setup.base.access()
     before = snapshot_aggregate_database(setup.base.engine)
     targets = snapshot_targets(setup.base.engine)
@@ -889,7 +897,7 @@ def test_target_failures_roll_back_reference_and_audit(
     elif failure == "materialization":
         monkeypatch.setattr(
             api.TargetCleared if operation == "clear" else api.MonthlyTargetResponse,
-            "model_dump_json",
+            "__init__" if operation == "clear" else "model_validate",
             fail_materialization,
         )
     else:
@@ -935,7 +943,7 @@ def test_target_response_waits_for_acknowledged_commit(
             raise RuntimeError("Fictional commit gate timeout")
         original(driver)
 
-    def save() -> bytes:
+    def save() -> MonthlyTargetResponse | TargetCleared:
         worker_thread[0] = get_ident()
         return mutate(setup, access=access)
 
@@ -950,7 +958,9 @@ def test_target_response_waits_for_acknowledged_commit(
             release.set()
         result = future.result(timeout=15)
     ensure(
-        isinstance(result, bytes) and len(setup.targets) == 1 and len(setup.audits) == 1
+        isinstance(result, MonthlyTargetResponse)
+        and len(setup.targets) == 1
+        and len(setup.audits) == 1
     )
 
 

@@ -1,6 +1,5 @@
 """Independent target authorization, owner, failure and serialization proofs."""
 
-import json
 from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -31,6 +30,7 @@ from transaction_support import ensure, private_transaction_failures
 from alembic import command
 from app.auth.ledger import InsufficientLedgerRole, LedgerAccess, LedgerNotFound
 from app.models import AuditEvent
+from app.monthly_target_contracts import MonthlyTargetResponse, TargetCleared
 
 pytest_plugins = [
     "transaction_support",
@@ -120,8 +120,8 @@ def mutate(
     finally:
         if witness is not None:
             setup.reconcile(witness)
-    ensure(isinstance(body, bytes))
-    return cast(dict[str, Any], json.loads(body))
+    ensure(isinstance(body, (MonthlyTargetResponse, TargetCleared)))
+    return cast(dict[str, Any], body.model_dump(mode="json"))
 
 
 def read(setup: TargetSetup, *, access: LedgerAccess | None = None) -> dict[str, Any]:
@@ -130,7 +130,7 @@ def read(setup: TargetSetup, *, access: LedgerAccess | None = None) -> dict[str,
     with Session(setup.base.engine) as session:
         return cast(
             dict[str, Any],
-            json.loads(
+            (
                 service.get_monthly_target(
                     access=authorized,
                     session=session,
@@ -138,7 +138,7 @@ def read(setup: TargetSetup, *, access: LedgerAccess | None = None) -> dict[str,
                         month="2026-09", currency="USD"
                     ),
                 )
-            ),
+            ).model_dump(mode="json"),
         )
 
 
@@ -341,7 +341,11 @@ def test_target_audit_and_materialization_failure_roll_back_all_owned_state(
                 if operation == "clear"
                 else contracts.MonthlyTargetResponse
             )
-            patch.setattr(response_type, "model_dump_json", fail_materialization)
+            patch.setattr(
+                response_type,
+                "__init__" if operation == "clear" else "model_validate",
+                fail_materialization,
+            )
             error = RuntimeError
         try:
             with pytest.raises(error):
@@ -524,7 +528,7 @@ def test_target_provisional_keys_grant_no_cleanup_rights(
                 raise RuntimeError("Synthetic target commit gate timed out")
         original(driver)
 
-    def write() -> bytes:
+    def write() -> MonthlyTargetResponse | TargetCleared:
         with observe_mutation(
             setup.base.engine, access=access, event_type="monthly_target.created"
         ) as witness:
@@ -534,7 +538,7 @@ def test_target_provisional_keys_grant_no_cleanup_rights(
                     access=access, session=session, data=request
                 )
         setup.reconcile(witness)
-        return cast(bytes, body)
+        return cast(MonthlyTargetResponse, body)
 
     before = snapshot_targets(setup.base.engine)
     with monkeypatch.context() as patch:
@@ -552,7 +556,7 @@ def test_target_provisional_keys_grant_no_cleanup_rights(
             finally:
                 release.set()
             body = future.result(timeout=12)
-    ensure(UUID(json.loads(body)["id"]) in setup.targets)
+    ensure(UUID(body.model_dump(mode="json")["id"]) in setup.targets)
     ensure(len(setup.targets) == len(setup.audits) == 1)
 
 
@@ -573,7 +577,7 @@ def test_target_acknowledged_keys_do_not_follow_response_identifiers(
             body = service.create_monthly_target(
                 access=access, session=session, data=create_data()
             )
-        receipt = json.loads(body)
+        receipt = body.model_dump(mode="json")
         receipt["id"] = foreign["id"]
     setup.reconcile(witness)
     acquired = setup.targets - known

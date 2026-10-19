@@ -26,6 +26,7 @@ from test_category_http import HTTPSetup, direct_request, headers
 from test_category_http import category_http_setup as _setup
 from test_payment_method_support import ambiguity_setup as _ambiguity
 
+from app.http import responses as http_responses
 from app.http import session as http_session
 from app.http.errors import ApiError
 from app.models import PaymentMethod
@@ -406,16 +407,24 @@ def test_http_success_waits_for_confirmed_commit(
                 ThreadPoolExecutor(max_workers=1) as workers,
             ):
                 for model in (PaymentMethodResponse, PaymentMethodListResponse):
-                    real = model.model_dump_json
+                    hook_method = (
+                        "model_validate"
+                        if model is PaymentMethodResponse
+                        else "__init__"
+                    )
+                    real = getattr(model, hook_method)
 
-                    def serialize(*args: Any, _real: Any = real, **kwargs: Any) -> str:
-                        result: str = _real(*args, **kwargs)
+                    def materialize(
+                        *args: Any, _real: Any = real, **kwargs: Any
+                    ) -> Any:
+                        result = _real(*args, **kwargs)
                         prepared.set()
                         return result
 
-                    patch.setattr(model, "model_dump_json", serialize)
+                    patch.setattr(model, hook_method, materialize)
                 patch.setattr(engine.dialect, "do_commit", commit)
                 patch.setattr(boundary, "Response", constructor)
+                patch.setattr(http_responses, "Response", constructor)
                 patch.setattr(client, "app", observed_app)
                 future = workers.submit(
                     direct_request,

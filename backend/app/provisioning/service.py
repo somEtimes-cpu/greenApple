@@ -79,7 +79,7 @@ def provision_me(
     session: Session,
     settings: ProvisioningSettings,
     trusted_issuer: str,
-) -> tuple[bytes, ProvisioningOutcome]:
+) -> tuple[MeResponse, ProvisioningOutcome]:
     if identity.issuer != trusted_issuer:
         raise ValueError("Identity verifier configuration mismatch")
     outcome: ProvisioningOutcome = "existing"
@@ -167,22 +167,18 @@ def provision_me(
                     .where(User.id == user.id)
                     .values(**metadata, updated_at=func.statement_timestamp())
                 )
-            body = (
-                MeResponse(
-                    user=MeUser(
-                        id=user.id, email=user.email, display_name=user.display_name
-                    ),
-                    ledgers=[
-                        _ledger_response(membership, ledger)
-                        for membership, ledger in _memberships(
-                            session=session, user_id=user.id
-                        )
-                    ],
-                )
-                .model_dump_json()
-                .encode("utf-8")
+            result = MeResponse(
+                user=MeUser(
+                    id=user.id, email=user.email, display_name=user.display_name
+                ),
+                ledgers=[
+                    _ledger_response(membership, ledger)
+                    for membership, ledger in _memberships(
+                        session=session, user_id=user.id
+                    )
+                ],
             )
-        return body, outcome
+        return result, outcome
     except DBAPIError as error:
         if database_unavailable(error):
             raise ProvisioningUnavailable from None

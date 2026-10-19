@@ -14,6 +14,7 @@ from app.evidence_contracts import (
     EvidenceUploadMetadata,
     PreparedEvidenceFile,
     StoredEvidenceFile,
+    UploadedEvidenceBundle,
     UploadedEvidenceFile,
 )
 from app.evidence_service import persist_uploaded_bundle
@@ -47,7 +48,7 @@ async def upload_evidence_bundle(
     access: LedgerAccess,
     metadata: EvidenceUploadMetadata,
     files: list[PreparedEvidenceFile],
-) -> bytes:
+) -> UploadedEvidenceBundle:
     require_minimum_role(access=access, minimum_role="editor")
     bundle_id = uuid4()
     attempted: list[str] = []
@@ -66,11 +67,11 @@ async def upload_evidence_bundle(
             logger.error("evidence_upload_cleanup_failed bundle_id=%s", bundle_id)
             raise EvidenceStorageUnavailable
 
-    def persist() -> bytes:
+    def persist() -> UploadedEvidenceBundle:
         nonlocal committed, uncertain
         with Session(engine) as session:
             try:
-                body = persist_uploaded_bundle(
+                result = persist_uploaded_bundle(
                     session=session,
                     access=access,
                     bundle_id=bundle_id,
@@ -83,7 +84,7 @@ async def upload_evidence_bundle(
                 logger.error("evidence_upload_commit_unknown bundle_id=%s", bundle_id)
                 raise
             committed = True
-            return body
+            return result
 
     try:
         for order, file in enumerate(files):

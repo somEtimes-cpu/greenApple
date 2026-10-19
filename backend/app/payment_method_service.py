@@ -81,17 +81,9 @@ def _target(connection: Connection, access: LedgerAccess, key: UUID) -> RowMappi
     return row
 
 
-def _body(row: RowMapping) -> bytes:
-    return (
-        PaymentMethodResponse.model_validate(dict(row))
-        .model_dump_json()
-        .encode("utf-8")
-    )
-
-
 def list_payment_methods(
     *, access: LedgerAccess, session: Session, status: PaymentMethodStatus
-) -> bytes:
+) -> PaymentMethodListResponse:
     require_minimum_role(access=access, minimum_role="viewer")
     if status not in {"active", "inactive", "all"}:
         raise ValueError("Invalid payment status")
@@ -116,21 +108,17 @@ def list_payment_methods(
                 PaymentMethod.id,
             )
         ).mappings()
-        body = (
-            PaymentMethodListResponse(
-                payment_methods=[
-                    PaymentMethodResponse.model_validate(dict(row)) for row in rows
-                ]
-            )
-            .model_dump_json()
-            .encode("utf-8")
+        result = PaymentMethodListResponse(
+            payment_methods=[
+                PaymentMethodResponse.model_validate(dict(row)) for row in rows
+            ]
         )
-    return body
+    return result
 
 
 def create_payment_method(
     *, access: LedgerAccess, session: Session, data: CashCreate | CardCreate
-) -> bytes:
+) -> PaymentMethodResponse:
     require_minimum_role(access=access, minimum_role="editor")
     with _transaction(session=session, read_only=False) as connection:
         row = (
@@ -147,8 +135,8 @@ def create_payment_method(
             .mappings()
             .one()
         )
-        body = _body(row)
-    return body
+        result = PaymentMethodResponse.model_validate(dict(row))
+    return result
 
 
 def update_payment_method(
@@ -157,7 +145,7 @@ def update_payment_method(
     session: Session,
     payment_method_id: UUID,
     data: PaymentMethodPatch,
-) -> bytes:
+) -> PaymentMethodResponse:
     require_minimum_role(access=access, minimum_role="editor")
     with _transaction(session=session, read_only=False) as connection:
         row = _target(connection, access, payment_method_id)
@@ -190,8 +178,8 @@ def update_payment_method(
                 .mappings()
                 .one()
             )
-        body = _body(row)
-    return body
+        result = PaymentMethodResponse.model_validate(dict(row))
+    return result
 
 
 def deactivate_payment_method(

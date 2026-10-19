@@ -22,6 +22,7 @@ from app import transaction_service as service
 from app.allocation_contracts import AllocationCategoryNotFound, AllocationInput
 from app.auth.ledger import InsufficientLedgerRole
 from app.http import inputs
+from app.http import responses as http_responses
 from app.models import (
     AllocationSource,
     AuditEvent,
@@ -29,7 +30,10 @@ from app.models import (
     Transaction,
     TransactionAllocation,
 )
-from app.transaction_contracts import TransactionPaymentMethodNotFound
+from app.transaction_contracts import (
+    TransactionDetail,
+    TransactionPaymentMethodNotFound,
+)
 
 PREFIX = "backend/tests/test_transaction_api_"
 NATIVE = "backend/tests/transaction_api_sensitivity_control.py::test_native_detector"
@@ -292,7 +296,7 @@ def install(item: Any, state: Any) -> None:
                 "    return result",
                 "    with transaction_resource(\n"
                 "        session=session, mode='write') as connection:\n"
-                "        transaction_id = result.transaction_id\n"
+                "        transaction_id = result.id\n"
                 "        correlation = _request_correlation_id()\n"
                 + _audit_source("created", 8)
                 + "    return result",
@@ -376,8 +380,7 @@ def install(item: Any, state: Any) -> None:
             "            session=session, mode='detail') as connection:\n"
             "            body = _detail(connection=connection, access=access,\n"
             "                transaction_id=previous)\n"
-            "        return CreatedTransaction(body=body, transaction_id=previous)\n"
-            + old
+            "        return body\n" + old
         )
         replace(state, service, "create_transaction", old, new)
     elif case == "correlation_ownership":
@@ -408,9 +411,9 @@ def install(item: Any, state: Any) -> None:
             state,
             service,
             "create_transaction_in_transaction",
-            "body = _detail(",
-            "__import__('app.transaction_http', fromlist=['Response']).Response(\n"
-            "        b'{}', status_code=201)\n    body = _detail(",
+            "result = _detail(",
+            "__import__('app.http.responses', fromlist=['Response']).Response(\n"
+            "        b'{}', status_code=201)\n    result = _detail(",
         )
     elif case == "stream_cap":
         state.patch.setitem(http.read_transaction_body.keywords, "max_bytes", 100000)
@@ -485,7 +488,7 @@ def test_native_detector(
         import test_transaction_api_http as helpers
         from transaction_support import PrivateTransactionFailure
 
-        foreign = save(setup, actor="b", desired=data(setup, "b")).transaction_id
+        foreign = save(setup, actor="b", desired=data(setup, "b")).id
         acknowledged: list[tuple[set[Any], set[Any], set[Any]]] = []
         original_reconcile = setup.ownership.reconcile_batch
 
@@ -500,7 +503,7 @@ def test_native_detector(
             )
 
         monkeypatch.setattr(setup.ownership, "reconcile_batch", reconciled)
-        original_response = getattr(http, "Response")
+        original_response = getattr(http_responses, "Response")
 
         def receipt(body: bytes, **kwargs: Any) -> Any:
             if kwargs.get("status_code") == 201:
@@ -509,7 +512,7 @@ def test_native_detector(
                 body = json.dumps(values).encode()
             return original_response(body, **kwargs)
 
-        monkeypatch.setattr(http, "Response", receipt)
+        monkeypatch.setattr(http_responses, "Response", receipt)
         try:
             with pytest.raises(PrivateTransactionFailure):
                 helpers.create(setup)
@@ -699,7 +702,7 @@ def test_native_detector(
         original = service._detail
         registered = [False]
 
-        def detail(**kwargs: Any) -> bytes:
+        def detail(**kwargs: Any) -> TransactionDetail:
             if not registered[0]:
                 event.listen(setup.engine, "commit", attempt)
                 registered[0] = True
@@ -717,7 +720,7 @@ def test_native_detector(
     expected_actor = [access.user_id]
     expected_events = [1]
 
-    def checked_detail(**kwargs: Any) -> bytes:
+    def checked_detail(**kwargs: Any) -> TransactionDetail:
         connection, key = kwargs["connection"], kwargs["transaction_id"]
         if case == "skip_primitive":
             good = (
@@ -784,9 +787,7 @@ def test_native_detector(
         setup.scenario.commit_role_change(
             user_id=setup.pair.b.user_id, ledger_id=shared, role="editor"
         )
-        key = save(
-            setup, ledger_id=shared, desired=data(setup, "shared")
-        ).transaction_id
+        key = save(setup, ledger_id=shared, desired=data(setup, "shared")).id
         expected_actor[0] = setup.pair.b.user_id
         save(
             setup,
@@ -798,7 +799,7 @@ def test_native_detector(
     elif case == "ignore_allocation_change":
         from app.transaction_contracts import TransactionPatch
 
-        key = save(setup).transaction_id
+        key = save(setup).id
         expected_events[0] = 2
         save(
             setup,

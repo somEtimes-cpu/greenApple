@@ -27,6 +27,7 @@ from app.http.inputs import (
     read_empty_body,
     read_json_body,
 )
+from app.http.responses import json_response
 from app.http.schemas import request_schema
 from app.http.session import run_in_session
 from app.proposal_service import ProposalNotFound, ProposalStateConflict
@@ -261,13 +262,11 @@ async def get_transactions(
     access: Annotated[LedgerAccess, Depends(require_ledger_role("viewer"))],
 ) -> Response:
     query = _query(request, access=access, listing=True)
-    body = await run_transaction_operation(
+    result = await run_transaction_operation(
         request,
         lambda session: list_transactions(access=access, session=session, query=query),
     )
-    return Response(
-        body, media_type="application/json", headers={"Cache-Control": "no-store"}
-    )
+    return json_response(result)
 
 
 @router.post(
@@ -291,16 +290,11 @@ async def post_transaction(
         request,
         lambda session: create_transaction(access=access, session=session, data=data),
     )
-    return Response(
-        result.body,
-        status_code=201,
-        media_type="application/json",
+    return json_response(
+        result,
+        status=201,
         headers={
-            "Cache-Control": "no-store",
-            "Location": (
-                f"/api/v1/ledgers/{access.ledger_id}/transactions/"
-                f"{result.transaction_id}"
-            ),
+            "Location": f"/api/v1/ledgers/{access.ledger_id}/transactions/{result.id}"
         },
     )
 
@@ -317,15 +311,13 @@ async def get_transaction_detail(
 ) -> Response:
     key = path_uuid(request.path_params["transaction_id"])
     _query(request, access=access, listing=False)
-    body = await run_transaction_operation(
+    result = await run_transaction_operation(
         request,
         lambda session: get_transaction(
             access=access, session=session, transaction_id=key
         ),
     )
-    return Response(
-        body, media_type="application/json", headers={"Cache-Control": "no-store"}
-    )
+    return json_response(result)
 
 
 @router.patch(
@@ -348,15 +340,13 @@ async def patch_transaction(
         TransactionPatch.model_validate,
         invalid=INVALID_TRANSACTION,
     )
-    body = await run_transaction_operation(
+    result = await run_transaction_operation(
         request,
         lambda session: update_transaction(
             access=access, session=session, transaction_id=key, data=data
         ),
     )
-    return Response(
-        body, media_type="application/json", headers={"Cache-Control": "no-store"}
-    )
+    return json_response(result)
 
 
 @router.post(
@@ -372,15 +362,13 @@ async def post_void_transaction(
     key = path_uuid(request.path_params["transaction_id"])
     _query(request, access=access, listing=False)
     await read_empty_body(request, invalid=INVALID_TRANSACTION)
-    body = await run_transaction_operation(
+    result = await run_transaction_operation(
         request,
         lambda session: void_transaction(
             access=access, session=session, transaction_id=key
         ),
     )
-    return Response(
-        body, media_type="application/json", headers={"Cache-Control": "no-store"}
-    )
+    return json_response(result)
 
 
 def _evidence_query(request: Request) -> tuple[int, UUID | None, tuple[UUID, ...]]:
@@ -447,7 +435,7 @@ async def get_transaction_evidence(
 ) -> Response:
     key = path_uuid(request.path_params["transaction_id"])
     limit, cursor, ids = _evidence_query(request)
-    body = await run_transaction_operation(
+    result = await run_transaction_operation(
         request,
         lambda session: list_transaction_evidence(
             access=access,
@@ -458,9 +446,7 @@ async def get_transaction_evidence(
             bundle_ids=ids,
         ),
     )
-    return Response(
-        body, media_type="application/json", headers={"Cache-Control": "no-store"}
-    )
+    return json_response(result)
 
 
 _EVIDENCE_PARAMETERS = _ITEM_PARAMETERS + [
@@ -489,7 +475,7 @@ async def put_transaction_evidence(
     )
     _query(request, access=access, listing=False)
     await read_empty_body(request, invalid=INVALID_TRANSACTION)
-    body = await run_transaction_operation(
+    result = await run_transaction_operation(
         request,
         lambda session: change_transaction_evidence(
             access=access,
@@ -499,9 +485,7 @@ async def put_transaction_evidence(
             attach=True,
         ),
     )
-    return Response(
-        body, media_type="application/json", headers={"Cache-Control": "no-store"}
-    )
+    return json_response(result)
 
 
 @router.delete(
@@ -520,7 +504,7 @@ async def delete_transaction_evidence(
     )
     _query(request, access=access, listing=False)
     await read_empty_body(request, invalid=INVALID_TRANSACTION)
-    body = await run_transaction_operation(
+    result = await run_transaction_operation(
         request,
         lambda session: change_transaction_evidence(
             access=access,
@@ -530,6 +514,4 @@ async def delete_transaction_evidence(
             attach=False,
         ),
     )
-    return Response(
-        body, media_type="application/json", headers={"Cache-Control": "no-store"}
-    )
+    return json_response(result)

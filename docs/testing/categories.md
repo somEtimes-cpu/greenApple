@@ -56,7 +56,7 @@ own one READ COMMITTED transaction, and establish read-only/read-write, UTC,
 No caller work is autoflushed, committed or rolled back. All SQL is ledger-scoped;
 target reads lock only that row and updates include both category and ledger IDs.
 Only supplied changed fields advance updated_at using statement_timestamp();
-no-op PATCH/repeated DELETE preserve timestamps. Detached DTO bytes are prepared
+no-op PATCH/repeated DELETE preserve timestamps. Validated, frozen response models are prepared
 inside the transaction but returned only after confirmed commit. HTTP response
 construction and emission both follow worker completion. Uncertain commit returns
 failure without replay or compensating deletion; observers may find the entire

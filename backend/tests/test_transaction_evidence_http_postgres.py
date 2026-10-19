@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from test_evidence_upload_http_postgres import PNG, UploadSetup, code, upload_setup
 
 from app.models import AuditEvent, LedgerMembership, Transaction
+from app.transaction_contracts import TransactionEvidenceLink
 
 __all__ = ["upload_setup"]
 
@@ -248,7 +249,7 @@ def test_concurrent_attach_is_idempotent_and_void_serializes(
     bundle = UUID(setup.post([PNG]).json()["id"])
     barrier = Barrier(2)
 
-    def attach() -> bytes:
+    def attach() -> TransactionEvidenceLink:
         barrier.wait(timeout=5)
         with Session(setup.engine) as session:
             return change_transaction_evidence(
@@ -282,7 +283,7 @@ def test_concurrent_attach_is_idempotent_and_void_serializes(
         if "FROM transactions" in args[2] and "FOR UPDATE" in args[2]:
             attempted.set()
 
-    def detach() -> bytes:
+    def detach() -> TransactionEvidenceLink:
         with Session(setup.engine) as session:
             return change_transaction_evidence(
                 access=setup.access,

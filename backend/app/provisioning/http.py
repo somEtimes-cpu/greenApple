@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from app.auth.http import auth_error_response, get_external_identity
 from app.auth.identity import ExternalIdentity
 from app.http.errors import ApiError
+from app.http.responses import json_response
 from app.provisioning import ProvisioningStateConflict, ProvisioningUnavailable
 from app.provisioning.service import MeResponse, provision_me
 from app.provisioning.settings import ProvisioningSettings
@@ -30,7 +31,7 @@ def me(
     try:
         # No Session dependency can acquire a connection before authentication.
         with Session(cast(Engine, request.app.state.provisioning_engine)) as session:
-            body, outcome = provision_me(
+            result, outcome = provision_me(
                 identity=identity,
                 session=session,
                 settings=cast(
@@ -38,6 +39,7 @@ def me(
                 ),
                 trusted_issuer=cast(str, request.app.state.trusted_issuer),
             )
+        response = json_response(result)
     except Exception as error:
         if isinstance(error, ProvisioningStateConflict):
             status, code, message, outcome = (
@@ -63,9 +65,7 @@ def me(
         _diagnostic(outcome, started)
         raise ApiError(status, code, message) from None
     _diagnostic(outcome, started)
-    return Response(
-        body, media_type="application/json", headers={"Cache-Control": "no-store"}
-    )
+    return response
 
 
 def _diagnostic(outcome: str, started: float) -> None:

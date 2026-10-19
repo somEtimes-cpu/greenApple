@@ -47,8 +47,9 @@ complete in ascending UUID order. No ledger-wide lock or generic retry is added.
 
 Every primitive, audit, materialization or commit failure escapes the owner before
 HTTP mapping. Pure domain errors must roll back preceding valid SQL too. Build
-detached response bytes inside the owner; no successful Response or Location is
-constructed until commit returns. Lost acknowledgement is uncertain, not proof of
+the validated, frozen response model inside the owner; no successful Response or
+Location is constructed until commit returns. HTTP serializes the detached model
+without revalidation; no ORM objects or lazy loads escape. Lost acknowledgement is uncertain, not proof of
 rollback and not authority to retry POST, adopt IDs or compensate by deleting rows.
 
 An edit advances updated_at and appends exactly one event only when:

@@ -1,6 +1,5 @@
 import importlib
 import importlib.util
-import json
 import threading
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
@@ -71,11 +70,11 @@ def test_filters_order_roles_and_exact_scope(service_setup: Setup) -> None:
             ("all", [cash, card, inactive]),
         ]:
             with Session(scenario.engine) as session:
-                result = json.loads(
+                result = (
                     service.list_payment_methods(
                         access=access, session=session, status=status
                     )
-                )
+                ).model_dump(mode="json")
             ensure([UUID(row["id"]) for row in result["payment_methods"]] == expected)
         assert pair.shared_ledger_id is not None
         viewer = resolve(pair.b.subject, pair.shared_ledger_id)
@@ -117,14 +116,14 @@ def test_inactive_cash_conflicts_until_explicit_reactivation(
             )
         unchanged(scenario.engine, before)
         with Session(scenario.engine) as session:
-            result = json.loads(
+            result = (
                 service.update_payment_method(
                     access=access,
                     session=session,
                     payment_method_id=key,
                     data=PaymentMethodPatch(active=True),
                 )
-            )
+            ).model_dump(mode="json")
         ensure(UUID(result["id"]) == key and result["active"])
 
 
@@ -166,23 +165,23 @@ def test_locked_merge_null_noops_and_foreign_targets(service_setup: Setup) -> No
                     data=PaymentMethodPatch(network=None),
                 )
         with Session(scenario.engine) as session:
-            changed = json.loads(
+            changed = (
                 service.update_payment_method(
                     access=access,
                     session=session,
                     payment_method_id=key,
                     data=PaymentMethodPatch(nickname=None, institution="Issuer"),
                 )
-            )
+            ).model_dump(mode="json")
         with Session(scenario.engine) as session:
-            no_op = json.loads(
+            no_op = (
                 service.update_payment_method(
                     access=access,
                     session=session,
                     payment_method_id=key,
                     data=PaymentMethodPatch(institution="Issuer"),
                 )
-            )
+            ).model_dump(mode="json")
         ensure(
             changed == no_op
             and changed["nickname"] is None
@@ -271,7 +270,7 @@ def test_only_exact_cash_constraint_is_conflict(
 
 
 @pytest.mark.parametrize(
-    "phase", ["insert", "update", "json", "before_commit", "after_commit"]
+    "phase", ["insert", "update", "model", "before_commit", "after_commit"]
 )
 @private_failures
 def test_failures_rollback_or_preserve_uncertain_committed_write(
@@ -319,8 +318,8 @@ def test_failures_rollback_or_preserve_uncertain_committed_write(
             patch.setattr(Connection, "execute", execute)
             if phase in {"before_commit", "after_commit"}:
                 patch.setattr(scenario.engine.dialect, "do_commit", commit)
-            if phase == "json":
-                patch.setattr(PaymentMethodResponse, "model_dump_json", serialize)
+            if phase == "model":
+                patch.setattr(PaymentMethodResponse, "model_validate", serialize)
             with pytest.raises(
                 service.PaymentMethodUnavailable
                 if phase == "after_commit"
@@ -368,9 +367,9 @@ def test_service_does_not_return_before_commit(
             ensure(release.wait(5))
             real_commit(connection)
 
-        def operation() -> bytes:
+        def operation() -> PaymentMethodResponse:
             with Session(scenario.engine) as session:
-                result: bytes = service.update_payment_method(
+                result: PaymentMethodResponse = service.update_payment_method(
                     access=access,
                     session=session,
                     payment_method_id=key,

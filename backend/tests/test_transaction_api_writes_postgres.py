@@ -1,4 +1,3 @@
-import json
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from decimal import Decimal
@@ -33,6 +32,7 @@ from app.models import (
 from app.transaction_contracts import (
     InvalidTransactionRequest,
     TransactionCreate,
+    TransactionDetail,
     TransactionNotFound,
     TransactionPatch,
     TransactionPaymentMethodIneligible,
@@ -75,7 +75,7 @@ def save(
     key: UUID | None = None,
     actor: str = "a",
     ledger_id: UUID | None = None,
-) -> Any:
+) -> TransactionDetail:
     service = services()
     support = import_module("transaction_api_support")
     access = setup.access(actor, ledger_id=ledger_id)
@@ -91,7 +91,7 @@ def save(
         try:
             with Session(setup.engine) as session:
                 if key is None:
-                    result = service.create_transaction(
+                    result: TransactionDetail = service.create_transaction(
                         access=access,
                         session=session,
                         data=desired or data(setup, actor),
@@ -238,15 +238,15 @@ def test_create_balanced_confirmed_manual_aggregate(
         **extra,
     )
     result = save(setup, desired=desired)
-    row = parent(setup, result.transaction_id)
-    body = json.loads(result.body)
+    row = parent(setup, result.id)
+    body = result.model_dump(mode="json")
     ensure(
         row["ledger_id"] == setup.pair.a.ledger_id
         and row["created_by_user_id"] == setup.pair.a.user_id
         and row["status"] == "confirmed"
     )
     ensure(body["amount"] == ("0.0000" if case == "zero" else "12.0000"))
-    events = audits(setup, result.transaction_id)
+    events = audits(setup, result.id)
     ensure(
         len(events) == 1
         and events[0]["event_type"] == "transaction.created"
@@ -263,7 +263,7 @@ def test_create_balanced_confirmed_manual_aggregate(
             )
             is True
         )
-    for child in children(setup, result.transaction_id):
+    for child in children(setup, result.id):
         ensure(
             child["source"] == "user"
             and child["confidence"] is None
@@ -278,7 +278,7 @@ def test_patch_audit_uses_actual_aggregate_change(
 ) -> None:
     setup = transaction_api_setup
     created = save(setup, desired=data(setup))
-    key = created.transaction_id
+    key = created.id
     old, old_children, old_events = (
         parent(setup, key),
         children(setup, key),
@@ -335,7 +335,7 @@ def test_financial_change_requires_explicit_full_set_and_exact_total(
     transaction_api_setup: AggregateSetup,
 ) -> None:
     setup = transaction_api_setup
-    key = save(setup).transaction_id
+    key = save(setup).id
     for changes in (
         {"amount": "13"},
         {"currency": "EUR"},
@@ -425,7 +425,7 @@ def test_payment_selection_retains_inactive_current_but_rejects_new(
     foreign = setup.payments.commit_method(
         ledger_id=setup.pair.b.ledger_id, type="cash"
     )
-    key = save(setup, desired=data(setup, payment_method_id=active)).transaction_id
+    key = save(setup, desired=data(setup, payment_method_id=active)).id
     with setup.engine.begin() as connection:
         from app.models import PaymentMethod
 
@@ -452,7 +452,7 @@ def test_foreign_category_failure_rolls_back_actual_parent_owner(
     transaction_api_setup: AggregateSetup,
 ) -> None:
     setup = transaction_api_setup
-    key = save(setup).transaction_id
+    key = save(setup).id
     before = snapshot_aggregate_database(setup.engine)
     for category in (setup.categories["b"][0], uuid4()):
         with pytest.raises(AllocationCategoryNotFound):
@@ -482,7 +482,7 @@ def test_audit_or_materialization_failure_rolls_back_aggregate(
 ) -> None:
     setup = transaction_api_setup
     service = services()
-    key = None if operation == "create" else save(setup).transaction_id
+    key = None if operation == "create" else save(setup).id
     before = snapshot_aggregate_database(setup.engine)
     observed = [False]
     original = service._insert_transaction_audit
@@ -541,7 +541,7 @@ def test_void_preserves_every_financial_field_and_is_idempotent(
     transaction_api_setup: AggregateSetup,
 ) -> None:
     setup = transaction_api_setup
-    key = save(setup).transaction_id
+    key = save(setup).id
     old, allocation = parent(setup, key), children(setup, key)
     save(setup, key=key)
     fresh = parent(setup, key)
@@ -576,7 +576,7 @@ def test_audit_uses_acting_member(transaction_api_setup: AggregateSetup) -> None
     setup.scenario.commit_role_change(
         user_id=setup.pair.b.user_id, ledger_id=shared, role="editor"
     )
-    key = save(setup, ledger_id=shared, desired=data(setup, "shared")).transaction_id
+    key = save(setup, ledger_id=shared, desired=data(setup, "shared")).id
     old = audits(setup, key)
     save(
         setup,
@@ -603,8 +603,8 @@ def test_repeated_request_id_is_only_correlation(
     same = str(uuid4())
     monkeypatch.setattr(service, "_request_correlation_id", lambda: same)
     first, second = save(setup), save(setup)
-    ensure(first.transaction_id != second.transaction_id)
-    a, b = audits(setup, first.transaction_id), audits(setup, second.transaction_id)
+    ensure(first.id != second.id)
+    a, b = audits(setup, first.id), audits(setup, second.id)
     ensure(
         a[0]["request_id"] == b[0]["request_id"] == same and a[0]["id"] != b[0]["id"]
     )
@@ -668,7 +668,7 @@ def test_no_result_or_visibility_before_real_dbapi_commit(
         finally:
             release.set()
         result = future.result(timeout=12)
-    ensure(commits[0] == 1 and result.transaction_id in setup.ownership.parents)
+    ensure(commits[0] == 1 and result.id in setup.ownership.parents)
 
 
 @private_transaction_failures
@@ -688,7 +688,7 @@ def test_normalized_equal_patch_retains_model_provenance_and_inactive_history(
                 {"category_id": setup.categories["a"][1], "amount": "5"},
             ],
         ),
-    ).transaction_id
+    ).id
     with setup.engine.begin() as connection:
         connection.execute(
             update(TransactionAllocation)
@@ -736,7 +736,7 @@ def test_invalid_omitted_stored_set_fails_after_complete_rollback(
     key = save(
         setup,
         desired=data(setup, allocations=[{"category_id": category, "amount": "12"}]),
-    ).transaction_id
+    ).id
     with setup.engine.begin() as connection:
         if case == "unbalanced":
             connection.execute(
@@ -888,7 +888,7 @@ def test_missing_and_foreign_parent_have_no_mutation(
     operation: str,
 ) -> None:
     setup = transaction_api_setup
-    foreign = save(setup, actor="b").transaction_id
+    foreign = save(setup, actor="b").id
     before = snapshot_aggregate_database(setup.engine)
     for key in (foreign, uuid4()):
         with pytest.raises(TransactionNotFound):
