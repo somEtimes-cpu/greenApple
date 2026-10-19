@@ -17,6 +17,7 @@ from app.extraction_contracts import (
     ConfidenceField,
     DocumentExtraction,
     ExtractedItem,
+    ExtractedItemSource,
     Money,
     OCRProvider,
     ProcessedEvidenceFile,
@@ -81,6 +82,7 @@ def test_decimal_precision_and_unknowns_are_preserved() -> None:
         "tip": None,
         "payment_raw": None,
         "items": [],
+        "overlaps": [],
         "raw_text": None,
     }
     assert (
@@ -200,6 +202,9 @@ def test_stage_rejects_foreign_sources(field: str) -> None:
     payload: dict[str, object]
     if field == "items":
         value["raw_description"] = "synthetic"
+        value["sources"] = [
+            {"evidence_file_id": str(UUID(int=99)), "line_index": 0, "confidence": "1"}
+        ]
         payload = {field: [value]}
     else:
         value["value"] = (
@@ -214,7 +219,11 @@ def test_stage_rejects_foreign_sources(field: str) -> None:
 
 def test_stage_revalidates_constructed_and_mutated_models_including_mock() -> None:
     file, result, provider = synthetic_fixture()
-    result.items[0].sources.append(str(UUID(int=99)))
+    result.items[0].sources.append(
+        ExtractedItemSource(
+            evidence_file_id=str(UUID(int=99)), line_index=0, confidence=Decimal("1")
+        )
+    )
     with pytest.raises(ExtractionError):
         run(provider, [file])
     for invalid in (

@@ -9,7 +9,7 @@ Status: accepted — PEI-043 supervisor D1–D7, 2026-10-18.
   evidence-file deletion behavior. One row per ledger/bundle/run; multiple runs
   coexist. Nonblank metadata and JSONB-object checks enforce structural shape.
 - **D2:** Retain the provider's JSON snapshot before revalidation and the canonical
-  DocumentExtraction JSON separately. Normalization is identity today; Decimal
+  DocumentExtraction JSON separately. ADR-0018 adds v2 overlap normalization; Decimal
   strings are unchanged. Provider read-only attributes supply provider/model/
   model-version/contract-version metadata. No financial arithmetic or transport
   metadata in either payload; receipt text is inert, untrusted data.

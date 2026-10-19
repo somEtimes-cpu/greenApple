@@ -4,6 +4,7 @@ import asyncio
 import json
 import traceback
 from dataclasses import dataclass
+from decimal import Decimal
 from hashlib import sha256
 from io import BytesIO
 from types import SimpleNamespace
@@ -11,7 +12,7 @@ from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
-from ocr_fixtures import ADVERSARIAL_TEXT, synthetic_fixture
+from ocr_fixtures import ADVERSARIAL_TEXT, overlap_fixture, synthetic_fixture
 from pypdf import PdfWriter
 from rq import Retry
 from sqlalchemy import delete, func, select, update
@@ -111,8 +112,10 @@ def extraction_setup(
     receipt = setup.post([source.processing_bytes]).json()
     bundle_id, file_id = UUID(receipt["id"]), receipt["files"][0]["id"]
     payload = result.model_dump(mode="json")
-    for item in [payload["merchant_raw"], payload["total"], *payload["items"]]:
+    for item in [payload["merchant_raw"], payload["total"]]:
         item["sources"] = [file_id]
+    for item in payload["items"]:
+        item["sources"][0]["evidence_file_id"] = file_id
     result = DocumentExtraction.model_validate(payload)
     processed = generate_image_derivatives(
         data=source.processing_bytes, media_type="image/png"
@@ -168,7 +171,7 @@ def test_job_persists_private_precise_raw_and_normalized_fixture(
         row.model_name,
         row.model_version,
         row.extraction_version,
-    ) == ("mock", "fixture", "1", "1")
+    ) == ("mock", "fixture", "1", "2")
     assert (
         row.raw_output == row.normalized_output == case.result.model_dump(mode="json")
     )
@@ -197,6 +200,86 @@ def test_job_persists_private_precise_raw_and_normalized_fixture(
             )
             is None
         )
+
+
+def test_job_persists_raw_observations_and_resolved_overlap(
+    job_runtime: UploadSetup, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    setup = job_runtime
+    files, result, _ = overlap_fixture()
+    receipt = setup.post([file.processing_bytes for file in files]).json()
+    bundle_id = UUID(receipt["id"])
+    ids = {
+        str(file.file_id): stored["id"] for file, stored in zip(files, receipt["files"])
+    }
+    payload = result.model_dump(mode="json")
+    for item in payload["items"]:
+        source = item["sources"][0]
+        source["evidence_file_id"] = ids[source["evidence_file_id"]]
+    result = DocumentExtraction.model_validate(payload)
+    signature = tuple(
+        sha256(
+            generate_image_derivatives(
+                data=file.processing_bytes, media_type="image/png"
+            ).derivatives["processing"]
+        ).hexdigest()
+        for file in files
+    )
+    monkeypatch.setattr(
+        evidence, "create_ocr_provider", lambda: MockOCRProvider({signature: result})
+    )
+    monkeypatch.setattr(
+        "app.evidence_processing.enqueue_preprocess_evidence", lambda **kwargs: True
+    )
+    request_evidence_processing(
+        engine=setup.engine, access=setup.access, bundle_id=bundle_id
+    )
+    with Session(setup.engine) as session:
+        run_id = session.scalar(
+            select(EvidenceBundle.processing_run_id).where(
+                EvidenceBundle.id == bundle_id
+            )
+        )
+    evidence.preprocess_evidence(
+        str(setup.access.ledger_id), str(bundle_id), str(run_id)
+    )
+    with Session(setup.engine) as session:
+        stored = get_latest_extraction_for_bundle(
+            session=session, ledger_id=setup.access.ledger_id, bundle_id=bundle_id
+        )
+        assert stored and stored.extraction_version == "2"
+        assert stored.raw_output == result.model_dump(mode="json")
+        assert len(stored.raw_output["items"]) == 8
+        normalized = stored.normalized_output
+        assert len(normalized["items"]) == 6
+        assert sum(Decimal(item["total_amount"]) for item in normalized["items"]) == (
+            Decimal(normalized["subtotal"]["value"]["amount"])
+        )
+        assert [overlap["status"] for overlap in normalized["overlaps"]] == [
+            "merged",
+            "merged",
+        ]
+
+
+def test_version_one_rows_remain_readable_and_retries_do_not_rewrite_them(
+    extraction_setup: ExtractionSetup,
+) -> None:
+    case = extraction_setup
+    assert case.run() is None
+    legacy = case.result.model_dump(mode="json")
+    legacy.pop("overlaps")
+    for item in legacy["items"]:
+        item["sources"] = [source["evidence_file_id"] for source in item["sources"]]
+    with case.upload.engine.begin() as connection:
+        connection.execute(
+            update(DocumentExtractionRecord)
+            .where(DocumentExtractionRecord.evidence_bundle_id == case.bundle_id)
+            .values(extraction_version="1", raw_output=legacy, normalized_output=legacy)
+        )
+    assert case.run() is None and case.provider.calls == 1
+    stored = case.stored()
+    assert stored and stored.extraction_version == "1"
+    assert stored.raw_output == stored.normalized_output == legacy
 
 
 def test_retry_after_insert_skips_provider_and_storage(

@@ -493,6 +493,12 @@ Acceptance:
 
 Implement provenance/data structures for overlapping pages/items.
 
+Status: done (2026-10-19); typed item provenance and conservative application overlap
+resolution implemented, with version-2 raw/resolved output and unchanged version-1
+reads. Focused tests, PostgreSQL/Redis OCR/extraction/evidence regressions and
+independent security/quality review passed. See [validation](docs/validation/pei-044.md)
+and [ADR-0018](docs/adr/0018-pei-044-overlap-representation.md).
+
 Acceptance:
 - fixture does not double-count known overlap.
 

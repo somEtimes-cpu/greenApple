@@ -1,8 +1,8 @@
 """Objective extraction data only; receipt text is never an instruction."""
 
 import re
-from decimal import Decimal
-from typing import Annotated, Literal, Protocol
+from decimal import Decimal, localcontext
+from typing import Annotated, Literal, Protocol, Self
 from uuid import UUID
 
 from pydantic import (
@@ -12,9 +12,10 @@ from pydantic import (
     ConfigDict,
     Field,
     ValidationInfo,
+    model_validator,
 )
 
-EXTRACTION_VERSION = "1"
+EXTRACTION_VERSION = "2"
 MAX_EXTRACTION_BYTES = 100 * 1024 * 1024
 MAX_EXTRACTION_FILES = 20
 
@@ -43,8 +44,37 @@ def _sources(value: list[str], info: ValidationInfo) -> list[str]:
     return value
 
 
+def _file_id(value: str, info: ValidationInfo) -> str:
+    _sources([value], info)
+    return value
+
+
+def _bounding_box(value: list[Decimal]) -> list[Decimal]:
+    x, y, width, height = value
+    # Exact bounds must not depend on the caller's Decimal rounding context.
+    with localcontext() as context:
+        context.prec = 130
+        if width <= 0 or height <= 0 or x + width > 1 or y + height > 1:
+            raise ValueError("Invalid extraction bounding box")
+    return value
+
+
+def _line_indexes(value: list[int]) -> list[int]:
+    if value != sorted(set(value)):
+        raise ValueError("Invalid overlap line indexes")
+    return value
+
+
 ExtractionDecimal = Annotated[Decimal, BeforeValidator(_decimal)]
 Confidence = Annotated[ExtractionDecimal, Field(ge=0, le=1)]
+FileID = Annotated[str, Field(min_length=36, max_length=36), AfterValidator(_file_id)]
+LineIndex = Annotated[int, Field(ge=0)]
+LineIndexes = Annotated[
+    list[LineIndex], Field(min_length=1, max_length=500), AfterValidator(_line_indexes)
+]
+BoundingBox = Annotated[
+    list[Confidence], Field(min_length=4, max_length=4), AfterValidator(_bounding_box)
+]
 Sources = Annotated[
     list[Annotated[str, Field(min_length=36, max_length=36)]],
     Field(max_length=20),
@@ -80,13 +110,40 @@ class Money(_ExtractionModel):
     currency: str = Field(min_length=3, max_length=3)
 
 
+class ExtractedItemSource(_ExtractionModel):
+    evidence_file_id: FileID
+    line_index: LineIndex
+    bounding_box: BoundingBox | None = None
+    raw_text: str | None = Field(default=None, max_length=4096)
+    confidence: Confidence
+
+
 class ExtractedItem(_ExtractionModel):
     raw_description: str = Field(max_length=1024)
     quantity: ExtractionDecimal | None = None
     unit_price: ExtractionDecimal | None = None
     total_amount: ExtractionDecimal | None = None
     confidence: Confidence
-    sources: Sources = Field(default_factory=list)
+    sources: list[ExtractedItemSource] = Field(default_factory=list, max_length=20)
+
+
+class ExtractionOverlap(_ExtractionModel):
+    earlier_file_id: FileID
+    later_file_id: FileID
+    earlier_line_indexes: LineIndexes
+    later_line_indexes: LineIndexes
+    status: Literal["merged", "possible"]
+    method: Literal["exact_boundary_run"] = "exact_boundary_run"
+
+    @model_validator(mode="after")
+    def distinct_files(self) -> Self:
+        if self.earlier_file_id == self.later_file_id:
+            raise ValueError("Invalid overlap files")
+        if self.status == "merged" and len(self.earlier_line_indexes) != len(
+            self.later_line_indexes
+        ):
+            raise ValueError("Invalid merged overlap indexes")
+        return self
 
 
 class DocumentExtraction(_ExtractionModel):
@@ -98,6 +155,9 @@ class DocumentExtraction(_ExtractionModel):
     tip: ConfidenceField[Money] | None = None
     payment_raw: ConfidenceField[str] | None = None
     items: list[ExtractedItem] = Field(default_factory=list, max_length=500)
+    overlaps: list[ExtractionOverlap] = Field(
+        default_factory=list, max_length=2 * (MAX_EXTRACTION_FILES - 1)
+    )
     raw_text: str | None = Field(default=None, max_length=100_000)
 
 

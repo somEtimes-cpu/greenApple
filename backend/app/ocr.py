@@ -18,6 +18,7 @@ from app.extraction_contracts import (
     OCRProvider,
     ProcessedEvidenceFile,
 )
+from app.extraction_overlap import resolve_overlaps
 
 _FILES: TypeAdapter[list[ProcessedEvidenceFile]] = TypeAdapter(
     Annotated[list[ProcessedEvidenceFile], Field(max_length=MAX_EXTRACTION_FILES)]
@@ -79,17 +80,24 @@ async def extract_document(
             > MAX_EXTRACTION_BYTES
         ):
             raise ValueError("Invalid extraction input")
+        ordered_files = sorted(checked_files, key=lambda file: file.file_order)
+        ordered_file_ids = [str(file.file_id) for file in ordered_files]
         async with asyncio.timeout(PROVIDER_TIMEOUT_SECONDS):
             result = await provider.extract(
                 bundle_id=bundle_id,
-                files=sorted(checked_files, key=lambda file: file.file_order),
+                files=ordered_files,
             )
         if type(result) is not DocumentExtraction:
             raise ExtractionError
         raw_output = result.model_dump(mode="json", warnings="error")
         # Always revalidate nested instances, including model_construct/model_copy.
-        normalized = DocumentExtraction.model_validate(
+        validated = DocumentExtraction.model_validate(
             result, strict=True, context={"file_ids": file_ids}
+        )
+        normalized = DocumentExtraction.model_validate(
+            resolve_overlaps(validated, ordered_file_ids=ordered_file_ids),
+            strict=True,
+            context={"file_ids": file_ids},
         )
         return ExtractionResult(raw_output=raw_output, normalized_output=normalized)
     except Exception:

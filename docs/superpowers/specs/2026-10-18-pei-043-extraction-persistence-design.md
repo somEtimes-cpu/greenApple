@@ -27,7 +27,7 @@ OCRProvider exposes read-only provider/model_name/model_version/extraction_versi
 Mock metadata is mock/fixture/1 plus the extraction contract version constant.
 `extract_document` returns a private result containing the provider's original
 `model_dump(mode="json")` snapshot and the revalidated DocumentExtraction.
-Normalization is identity today; no money computation, rounding or new rules.
+ADR-0018 adds v2 overlap normalization; no money computation or rounding.
 Decimals remain JSON strings, including `54.7525`. Reject invalid outputs before
 persisting either snapshot. Persist only objective fields and source file IDs,
 never storage keys/URLs, filenames, actor IDs, input bytes or transport metadata.
