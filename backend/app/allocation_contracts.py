@@ -1,5 +1,6 @@
 """Strict internal values only; no wire DTO or publication semantics."""
 
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from decimal import Context, Decimal, DecimalException, localcontext
 from uuid import UUID
@@ -43,6 +44,24 @@ def _exact_decimal(value: Decimal, maximum: Decimal, *, positive: bool) -> Decim
     raise ValueError("Invalid allocation decimal")
 
 
+def validate_allocation_amount(value: Decimal) -> Decimal:
+    return _exact_decimal(value, Decimal("999999999999999.9999"), positive=True)
+
+
+def sum_allocation_amounts(amounts: Sequence[Decimal]) -> Decimal:
+    with localcontext(Context(prec=19 + len(str(max(len(amounts), 1))))):
+        return sum(amounts, start=Decimal(0))
+
+
+def require_allocation_total(
+    total: Decimal, amount: Decimal, *, stored: bool = False
+) -> None:
+    if total != amount:
+        if stored:
+            raise AllocationInvariantError
+        raise AllocationTotalMismatch
+
+
 class AllocationInput(_PrivateRecord):
     category_id: UUID
     amount: Decimal
@@ -53,7 +72,7 @@ class AllocationInput(_PrivateRecord):
     @field_validator("amount")
     @classmethod
     def exact_amount(cls, value: Decimal) -> Decimal:
-        return _exact_decimal(value, Decimal("999999999999999.9999"), positive=True)
+        return validate_allocation_amount(value)
 
     @field_validator("confidence")
     @classmethod

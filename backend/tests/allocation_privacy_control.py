@@ -567,11 +567,10 @@ def pytest_runtest_call(item: pytest.Item) -> None:
             Category.ledger_id == access.ledger_id, Category.is_system.is_(True),
             Category.name == "Unclassified"
         ).with_for_update(read=True, of=Category)).mappings().one()
-        with localcontext(Context(prec=24)):
-            extra = AllocationInput(category_id=fallback["id"],
-                amount=parent["amount"]-total,
-                source=AllocationSource.DEFAULT_UNCLASSIFIED,
-                confidence=None, user_confirmed=False)
+        extra = AllocationInput(category_id=fallback["id"],
+            amount=sum_allocation_amounts([parent["amount"], -total]),
+            source=AllocationSource.DEFAULT_UNCLASSIFIED,
+            confidence=None, user_confirmed=False)
         desired = (*desired, extra)
         ordered = _ordered_inputs(desired)
         total = parent["amount"]

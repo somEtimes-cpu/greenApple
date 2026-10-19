@@ -8,7 +8,7 @@ another replacement. Arbitrary exception suppression/direct SQL is not protected
 by an aggregate trigger or rollback-only framework.
 """
 
-from decimal import Context, Decimal, localcontext
+from decimal import Decimal
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -26,10 +26,13 @@ from app.allocation_contracts import (
     AllocationRecord,
     AllocationSetResult,
     AllocationStateConflict,
-    AllocationTotalMismatch,
     AllocationTransactionContractError,
     AllocationTransactionNotFound,
     InvalidAllocationInput,
+    sum_allocation_amounts,
+)
+from app.allocation_contracts import (
+    require_allocation_total as _require_total,
 )
 from app.auth.ledger import LedgerAccess, require_minimum_role
 from app.categories import SYSTEM_FALLBACK
@@ -150,13 +153,6 @@ def _check_category(
         raise AllocationCategoryIneligible
 
 
-def _require_total(total: Decimal, amount: Decimal, *, stored: bool = False) -> None:
-    if total != amount:
-        if stored:
-            raise AllocationInvariantError
-        raise AllocationTotalMismatch
-
-
 def _check_postcondition(
     stored: list[RowMapping], expected: dict[UUID, dict[str, Any]]
 ) -> None:
@@ -203,8 +199,7 @@ def replace_allocations_in_transaction(
         _check_category(
             category, item, previous.get(item.category_id), parent["direction"]
         )
-    with localcontext(Context(prec=19 + len(str(max(len(desired), 1))))):
-        total = sum((row.amount for row in desired), start=Decimal(0))
+    total = sum_allocation_amounts([row.amount for row in desired])
     _require_total(total, parent["amount"])
 
     changed = False

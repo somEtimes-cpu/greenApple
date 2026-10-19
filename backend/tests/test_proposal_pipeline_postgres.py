@@ -29,6 +29,7 @@ from test_semantic import PRIVATE_TEXT, ResultProvider, proposal
 from app import proposal_service, semantic
 from app.evidence_processing import request_evidence_processing
 from app.extraction_service import extract_evidence_bundle
+from app.interpretation_context_service import build_interpretation_context
 from app.jobs import evidence
 from app.models import (
     EvidenceBundle,
@@ -103,12 +104,23 @@ def test_pipeline_pending_exact_money_and_reprocess(
         "fixture",
         None,
     )
-    assert first.raw_model_output == first.normalized_candidate
+    assert isinstance(first.raw_model_output, dict)
+    assert (
+        first.raw_model_output["transaction"]
+        == first.normalized_candidate["transaction"]
+    )
+    assert first.raw_model_output["review_reasons"] == [
+        "missing_date",
+        "missing_direction",
+        "missing_transaction_kind",
+        "unclassified",
+    ]
     assert first.normalized_candidate["transaction"]["amount"] == "54.7525"
     with Session(case.upload.engine) as session:
         view = get_proposal_for_ledger(
             session=session, access=case.upload.access, proposal_id=first.id
         )
+        assert view.candidate.transaction.amount is not None
         assert (
             view.candidate.transaction.amount.as_tuple()
             == Decimal("54.7525").as_tuple()
@@ -201,7 +213,7 @@ def test_context_is_clean_and_hint_and_provider_metadata_are_used(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     case = extraction_setup
-    build = proposal_service.build_interpretation_context
+    build = build_interpretation_context
     calls = []
 
     def context(session: Session, **kwargs: Any) -> Any:
@@ -217,6 +229,7 @@ def test_context_is_clean_and_hint_and_provider_metadata_are_used(
         evidence, "create_semantic_provider", lambda: ResultProvider(result)
     )
     case.run()
+    assert case.result.merchant_raw is not None
     assert calls == [case.result.merchant_raw.value]
     (first,) = rows(case)
     assert first.requires_review and not result.needs_review
@@ -224,9 +237,11 @@ def test_context_is_clean_and_hint_and_provider_metadata_are_used(
         view = get_proposal_for_ledger(
             session=session, access=case.upload.access, proposal_id=first.id
         )
-        assert (
-            view.candidate == result
-        )  # date/UUID/Decimal revalidation uses JSON mode.
+        assert view.candidate.transaction == result.transaction
+        assert view.candidate.needs_review
+        assert view.candidate.candidate_reimbursement_group_ids == []
+        assert "unsupported_reimbursement" in view.candidate.review_reasons
+        assert first.raw_model_output == result.model_dump(mode="json")
 
 
 def test_two_simultaneous_interpretations_publish_one_pending(

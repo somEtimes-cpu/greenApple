@@ -450,7 +450,7 @@ def test_result_retains_private_raw_snapshot_and_bounds_json(
     for raw in (object(), float("nan"), {"text": "x" * (4 * 1024 * 1024)}):
         with pytest.raises(SemanticError, match="^semantic_failed$"):
             validate_semantic_result(
-                SemanticResult(raw_output=raw, proposal=proposal())
+                SemanticResult(raw_output=cast(Any, raw), proposal=proposal())
             )
     monkeypatch.setattr(semantic, "MAX_SEMANTIC_OUTPUT_BYTES", 1)
     with pytest.raises(SemanticError):

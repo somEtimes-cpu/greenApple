@@ -590,6 +590,8 @@ Acceptance:
 
 ## PEI-054 Deterministic proposal validator
 
+Status: done (2026-10-19); deterministic Decimal allocation repair, active ledger/category-direction validation and review checks before publication; supervisor F1–F3 fixed, 70 focused validator tests; full backend suite (2756) passed; Ruff, strict mypy app/tests and independent security review passed. No frontend diff. See [spec](docs/superpowers/specs/2026-10-19-pei-054-proposal-validator-design.md) and [validation](docs/validation/pei-054.md).
+
 Check:
 - amount/date/currency;
 - allocation total;

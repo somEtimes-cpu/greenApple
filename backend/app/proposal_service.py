@@ -4,13 +4,15 @@ import json
 from datetime import UTC, datetime
 from typing import Literal
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from pydantic import ValidationError
-from sqlalchemy import Engine, select, update
+from sqlalchemy import Engine, func, select, update
 from sqlalchemy.exc import DataError, IntegrityError
 from sqlalchemy.orm import Session
 
-from app.auth.ledger import LedgerAccess, require_minimum_role
+from app.auth.ledger import LedgerAccess, LedgerNotFound, require_minimum_role
+from app.categories import SYSTEM_FALLBACK
 from app.evidence_state import (
     EvidenceTransitionConflict,
     lock_bundle,
@@ -18,15 +20,27 @@ from app.evidence_state import (
 )
 from app.extraction_contracts import Confidence, DocumentExtraction, _ExtractionModel
 from app.interpretation_context_service import build_interpretation_context
-from app.models import DocumentExtractionRecord, TransactionProposal
+from app.models import (
+    Category,
+    DocumentExtractionRecord,
+    Ledger,
+    LedgerMembership,
+    PaymentMethod,
+    TransactionProposal,
+)
 from app.models import EvidenceBundleStatus as S
+from app.proposal_validation import ProposalReferences, validate_proposal
 from app.semantic import (
     SemanticError,
     SemanticResult,
     interpret,
     validate_semantic_result,
 )
-from app.semantic_contracts import SemanticModelProvider, SemanticProposal
+from app.semantic_contracts import (
+    ContextPaymentMethod,
+    SemanticModelProvider,
+    SemanticProposal,
+)
 
 
 class ProposalNotFound(Exception):
@@ -42,6 +56,45 @@ class ProposalView(_ExtractionModel):
     overall_confidence: Confidence | None
     created_at: datetime
     candidate: SemanticProposal
+
+
+def load_proposal_references(
+    *, session: Session, access: LedgerAccess
+) -> tuple[ProposalReferences, str]:
+    """Read complete active metadata, never truncated model context or history."""
+    require_minimum_role(access=access, minimum_role="viewer")
+    timezone = session.scalar(
+        select(Ledger.timezone)
+        .join(LedgerMembership, LedgerMembership.ledger_id == Ledger.id)
+        .where(
+            Ledger.id == access.ledger_id, LedgerMembership.user_id == access.user_id
+        )
+    )
+    if timezone is None:
+        raise LedgerNotFound
+    categories = session.execute(
+        select(
+            Category.id, Category.name, Category.is_system, Category.direction_scope
+        ).where(Category.ledger_id == access.ledger_id, Category.is_active)
+    ).all()
+    methods = session.execute(
+        select(
+            PaymentMethod.id,
+            func.coalesce(
+                PaymentMethod.nickname, PaymentMethod.network, PaymentMethod.type
+            ).label("label"),
+        ).where(PaymentMethod.ledger_id == access.ledger_id, PaymentMethod.active)
+    )
+    return ProposalReferences(
+        category_scopes={row.id: row.direction_scope for row in categories},
+        unclassified_id=next(
+            (r.id for r in categories if r.is_system and r.name == SYSTEM_FALLBACK[0]),
+            None,
+        ),
+        payment_methods=tuple(
+            ContextPaymentMethod(id=r.id, label=r.label) for r in methods
+        ),
+    ), timezone
 
 
 def get_proposal_for_ledger(
@@ -100,7 +153,7 @@ def persist_proposal(
     if bundle.processing_run_id != run_id:
         raise EvidenceTransitionConflict
     extraction = session.scalar(
-        select(DocumentExtractionRecord.id).where(
+        select(DocumentExtractionRecord.normalized_output).where(
             DocumentExtractionRecord.ledger_id == access.ledger_id,
             DocumentExtractionRecord.evidence_bundle_id == bundle_id,
             DocumentExtractionRecord.processing_run_id == run_id,
@@ -122,6 +175,16 @@ def persist_proposal(
             return existing
     if bundle.status != S.INTERPRETING:
         raise EvidenceTransitionConflict
+    refs, timezone = load_proposal_references(session=session, access=access)
+    try:
+        candidate = validate_proposal(
+            checked.proposal,
+            extraction=DocumentExtraction.model_validate(extraction),
+            refs=refs,
+            today=datetime.now(UTC).astimezone(ZoneInfo(timezone)).date(),
+        )
+    except Exception:
+        raise SemanticError from None
     session.execute(
         update(TransactionProposal)
         .where(
@@ -140,8 +203,8 @@ def persist_proposal(
         semantic_model=model_name,
         prompt_version=None,
         raw_model_output=checked.raw_output,
-        normalized_candidate=checked.proposal.model_dump(mode="json"),
-        overall_confidence=checked.proposal.overall_confidence,
+        normalized_candidate=candidate.model_dump(mode="json"),
+        overall_confidence=candidate.overall_confidence,
         requires_review=True,
         status="pending",
     )
@@ -218,6 +281,6 @@ async def interpret_evidence_bundle(
                 provider=provider,
                 result=result,
             )
-    except (DataError, IntegrityError):
+    except (DataError, IntegrityError, ValidationError):
         # JSONB representation/constraint rejection must preserve the prior pending row.
         raise SemanticError from None

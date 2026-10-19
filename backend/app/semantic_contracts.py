@@ -1,4 +1,4 @@
-"""Bounded semantic suggestions; financial/ownership rules belong to PEI-054."""
+"""Bounded semantic suggestions; proposal_validation owns financial/ownership rules."""
 
 from datetime import date
 from decimal import Decimal
@@ -45,6 +45,17 @@ ReviewReason = Literal[
     "missing_direction",
     "missing_transaction_kind",
     "unclassified",
+    "unknown_category",
+    "category_direction_mismatch",
+    "allocation_mismatch",
+    "unallocated_remainder",
+    "amount_differs_from_receipt",
+    "currency_differs_from_receipt",
+    "item_sum_mismatch",
+    "future_date",
+    "direction_kind_conflict",
+    "unsupported_reimbursement",
+    "unknown_payment_method",
 ]
 RationaleCode = Literal["unclassified"]
 
