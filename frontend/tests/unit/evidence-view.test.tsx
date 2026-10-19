@@ -20,10 +20,10 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 async function mount() { const root = render(<EvidenceProvider><EvidenceView /></EvidenceProvider>); await act(flush); return root; }
 
-test("failed processing offers one quiet retry and manual entry, then resumes polling", async () => {
+test.each(["failed", "review_required"])("%s offers the existing processing action and resumes polling", async (initialStatus) => {
   vi.useFakeTimers();
   try {
-    let status = "failed";
+    let status = initialStatus;
     const original = control.env.request.getMockImplementation()!;
     control.env.request.mockImplementation(async (options) => {
       if (options.path.endsWith("/process")) { status = "queued"; return options.schema.parse({ id: bundle.id, status }); }
@@ -51,6 +51,9 @@ test.each([
   ["owner", "queued", "not_processed", false],
   ["owner", "preprocessing", "not_processed", false],
   ["owner", "uploaded", "processed", false],
+  ["owner", "interpreting", "processed", false],
+  ["owner", "review_required", "processed", true],
+  ["viewer", "review_required", "processed", false],
   ["viewer", "failed", "failed", false],
 ])("processing recovery actions: %s/%s/%s", async (role, status, fileState, visible) => {
   control.env = evidenceEnvironment(role as "owner" | "viewer");
@@ -75,7 +78,7 @@ test("retry pending disables duplicate submission and safely displays a failed r
   expect(control.env.request.mock.calls.filter(([options]) => options.path.endsWith("/process"))).toHaveLength(1);
 });
 
-test.each([["queued", "not_processed"], ["queued", "processed"], ["extracting", "processed"]])("a stuck %s polling deadline with %s files offers retry and restarts polling", async (status, state) => {
+test.each([["queued", "not_processed"], ["queued", "processed"], ["extracting", "processed"], ["interpreting", "processed"]])("a stuck %s polling deadline with %s files offers retry and restarts polling", async (status, state) => {
   vi.useFakeTimers();
   try {
     const original = control.env.request.getMockImplementation()!;
@@ -91,10 +94,13 @@ test.each([["queued", "not_processed"], ["queued", "processed"], ["extracting", 
   } finally { cleanup(); vi.useRealTimers(); }
 });
 
-test("extracting keeps polling processed images and stops at uploaded", async () => {
+test.each([
+  ["extracting", "uploaded"], ["interpreting", "review_required"],
+  ["interpreting", "failed"], ["interpreting", "uploaded"],
+])("%s keeps polling processed images and stops at %s", async (initialStatus, terminalStatus) => {
   vi.useFakeTimers();
   try {
-    let status = "extracting";
+    let status = initialStatus;
     const original = control.env.request.getMockImplementation()!;
     control.env.request.mockImplementation(async (options) => options.path.includes("after_file_order") ? options.schema.parse({ ...bundle, status, files: [{ ...bundle.files[0], state: "processed" }] }) : original(options));
     await mount(); fireEvent.click(screen.getByRole("button", { name: "Open Synthetic evidence" })); await act(flush);
@@ -102,7 +108,7 @@ test("extracting keeps polling processed images and stops at uploaded", async ()
     const before = control.env.request.mock.calls.length;
     await act(async () => { await vi.advanceTimersByTimeAsync(2000); await flush(); });
     expect(control.env.request.mock.calls.length).toBeGreaterThan(before);
-    status = "uploaded";
+    status = terminalStatus;
     await act(async () => { await vi.advanceTimersByTimeAsync(2000); await flush(); });
     const completed = control.env.request.mock.calls.length;
     await act(async () => { await vi.advanceTimersByTimeAsync(4000); await flush(); });

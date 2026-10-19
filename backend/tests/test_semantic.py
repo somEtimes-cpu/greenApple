@@ -93,7 +93,7 @@ class ResultProvider(MockSemanticProvider):
 def run(provider: SemanticModelProvider, **kwargs: Any) -> SemanticProposal:
     return asyncio.run(
         interpret(provider, **{"extraction": None, "context": context(), **kwargs})
-    )
+    ).proposal
 
 
 @pytest.mark.parametrize(
@@ -431,3 +431,27 @@ def test_factory_defaults_and_rejects_unknown_values(
             ValueError, match="^Invalid semantic provider configuration$"
         ):
             create_semantic_provider()
+
+
+def test_result_retains_private_raw_snapshot_and_bounds_json(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.semantic import SemanticResult, validate_semantic_result
+
+    source = proposal()
+    result = asyncio.run(
+        interpret(ResultProvider(source), extraction=None, context=context())
+    )
+    assert result.raw_output == source.model_dump(mode="json")
+    assert result.proposal == source and result.proposal is not source
+    source.allocations.clear()
+    assert len(result.proposal.allocations) == 1
+    assert PRIVATE_AMOUNT not in repr(result)
+    for raw in (object(), float("nan"), {"text": "x" * (4 * 1024 * 1024)}):
+        with pytest.raises(SemanticError, match="^semantic_failed$"):
+            validate_semantic_result(
+                SemanticResult(raw_output=raw, proposal=proposal())
+            )
+    monkeypatch.setattr(semantic, "MAX_SEMANTIC_OUTPUT_BYTES", 1)
+    with pytest.raises(SemanticError):
+        run(MockSemanticProvider())

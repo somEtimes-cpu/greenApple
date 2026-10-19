@@ -17,7 +17,7 @@ export const EvidenceListSchema = z.strictObject({
 }).refine((page) => new Set(page.items.map((item) => item.id)).size === page.items.length &&
   (page.next_cursor === null || page.items.at(-1)?.id === page.next_cursor));
 export const EvidenceBundleSchema = z.strictObject({
-  ...metadata, status: bundleStatus,
+  ...metadata, status: bundleStatus, pending_proposal_id: UUIDSchema.nullable(),
   files: z.array(EvidenceFileSchema).max(100), next_file_order: order.nullable(),
 }).refine((bundle) => new Set(bundle.files.map((file) => file.id)).size === bundle.files.length &&
   bundle.files.every((file, index) => index === 0 || file.file_order > bundle.files[index - 1].file_order) &&
@@ -35,8 +35,8 @@ export type EvidenceList = z.infer<typeof EvidenceListSchema>;
 export type EvidenceBundle = z.infer<typeof EvidenceBundleSchema>;
 export type EvidenceVariant = "thumbnail" | "archival";
 export function needsProcessingRecovery(bundle: EvidenceBundle, stalled: boolean) {
-  return bundle.status === "failed" || bundle.files.some((file) => file.state === "failed") ||
-    (stalled && ["queued", "preprocessing", "extracting"].includes(bundle.status)) ||
+  return bundle.status === "failed" || bundle.status === "review_required" || bundle.files.some((file) => file.state === "failed") ||
+    (stalled && ["queued", "preprocessing", "extracting", "interpreting"].includes(bundle.status)) ||
     ((stalled || bundle.status === "uploaded") && bundle.files.some((file) => file.state === "not_processed"));
 }
 export function isReorderable(bundle: EvidenceBundle) {

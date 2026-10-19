@@ -16,10 +16,9 @@ TRANSITIONS: dict[S, frozenset[S]] = {
     S.QUEUED: frozenset({S.PREPROCESSING, S.FAILED}),
     S.PREPROCESSING: frozenset({S.EXTRACTING, S.UPLOADED, S.FAILED}),
     S.FAILED: frozenset({S.QUEUED}),
-    S.EXTRACTING: frozenset({S.UPLOADED, S.FAILED}),
-    # Interpretation and proposal stages remain unreachable.
-    S.INTERPRETING: frozenset(),
-    S.REVIEW_REQUIRED: frozenset(),
+    S.EXTRACTING: frozenset({S.UPLOADED, S.INTERPRETING, S.FAILED}),
+    S.INTERPRETING: frozenset({S.REVIEW_REQUIRED, S.FAILED}),
+    S.REVIEW_REQUIRED: frozenset({S.QUEUED}),
     S.READY: frozenset(),
     S.SAVED: frozenset(),
 }
@@ -127,7 +126,7 @@ def transition_bundle(
         )
     elif target == S.PREPROCESSING:
         values["processing_started_at"] = func.now()
-    elif target in {S.UPLOADED, S.FAILED}:
+    elif target in {S.UPLOADED, S.REVIEW_REQUIRED, S.FAILED}:
         values["processing_completed_at"] = func.now()
     changed = session.scalar(
         update(EvidenceBundle)

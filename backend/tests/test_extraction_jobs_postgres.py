@@ -144,7 +144,7 @@ def assert_state(case: ExtractionSetup, status: S, reason: str | None = None) ->
     with Session(case.upload.engine) as session:
         row = session.get(EvidenceBundle, case.bundle_id)
         assert row and row.status == status and row.failure_reason == reason
-        if status in {S.UPLOADED, S.FAILED}:
+        if status in {S.UPLOADED, S.REVIEW_REQUIRED, S.FAILED}:
             assert row.processing_completed_at is not None
 
 
@@ -189,7 +189,7 @@ def test_job_persists_private_precise_raw_and_normalized_fixture(
         ]
     )
     assert "SYNTHETIC" not in repr(row) + caplog.text
-    assert_state(case, S.UPLOADED)
+    assert_state(case, S.REVIEW_REQUIRED)
     assert case.run() is None and case.provider.calls == 1
     with Session(case.upload.engine) as session:
         assert (
@@ -304,7 +304,7 @@ def test_retry_after_insert_skips_provider_and_storage(
     monkeypatch.setattr(S3EvidenceStorage, "open", forbidden)
     assert case.run() is None
     assert case.provider.calls == 1
-    assert_state(case, S.UPLOADED)
+    assert_state(case, S.REVIEW_REQUIRED)
     with Session(case.upload.engine) as session:
         assert (
             session.scalar(select(func.count()).select_from(DocumentExtractionRecord))
@@ -632,6 +632,6 @@ def test_process_recovers_terminal_extraction_without_skipping_result(
     result = request_evidence_processing(
         engine=case.upload.engine, access=case.upload.access, bundle_id=case.bundle_id
     )
-    assert result.status == (S.UPLOADED if stored else S.QUEUED)
-    assert len(calls) == (1 if stored else 2)
+    assert result.status == S.QUEUED
+    assert len(calls) == 2
     assert case.provider.calls == (1 if stored else 0)

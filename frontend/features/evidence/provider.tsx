@@ -15,7 +15,7 @@ export function EvidenceProvider({ children, transactionId }: { children: ReactN
   useLayoutEffect(() => controller.connect(), [controller]);
   useLayoutEffect(() => { controller.setNavigation(transactionId ? "/evidence" : pathname); }, [controller, pathname, transactionId]);
   const pendingBundleId = state.bundle.tag === "ready" && state.bundle.data.status !== "failed" && !state.processing.stalled &&
-    (["queued", "preprocessing", "extracting"].includes(state.bundle.data.status) || state.bundle.data.files.some((file) => file.state === "not_processed")) ? state.bundle.data.id : null;
+    (["queued", "preprocessing", "extracting", "interpreting"].includes(state.bundle.data.status) || state.bundle.data.files.some((file) => file.state === "not_processed")) ? state.bundle.data.id : null;
   useEffect(() => {
     if (!pendingBundleId) return;
     const interval = setInterval(() => { void controller.pollBundle(pendingBundleId); }, 2000);

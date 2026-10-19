@@ -34,6 +34,9 @@ class DocumentExtractionRecord(Base):
             "processing_run_id",
             name="uq_document_extractions_run",
         ),
+        UniqueConstraint(
+            "ledger_id", "id", name="uq_document_extractions_ledger_id_id"
+        ),
         Index(
             "ix_document_extractions_latest",
             "ledger_id",

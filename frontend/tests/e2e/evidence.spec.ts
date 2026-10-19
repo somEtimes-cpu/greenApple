@@ -24,7 +24,7 @@ test("failed evidence retries processing and reaches a processed preview", async
     } else if (url.pathname.endsWith(bundleId)) {
       if (retries) reads += 1;
       const state = !retries ? "failed" : reads >= 2 ? "processed" : "not_processed";
-      await route.fulfill({ headers, json: { ...metadata, status: !retries ? "failed" : state === "processed" ? "uploaded" : "preprocessing", files: [{ ...file, state }], next_file_order: null } });
+      await route.fulfill({ headers, json: { ...metadata, status: !retries ? "failed" : state === "processed" ? "uploaded" : "preprocessing", files: [{ ...file, state }], next_file_order: null, pending_proposal_id: null } });
     } else {
       await route.fulfill({ headers, json: { items: [{ ...metadata, file_count: 1, first_file: { ...file, state: "failed" } }], next_cursor: null } });
     }
@@ -66,7 +66,7 @@ test("three synthetic images reorder persistently with responsive keyboard viewi
       expect(ids).toEqual([files[0].id, files[2].id, files[1].id]);
       controls.reorders += 1;
       orderedFiles = ids.map((id, file_order) => ({ ...files.find((file) => file.id === id)!, file_order }));
-      await route.fulfill({ headers, json: { ...metadata, status: "uploaded", files: orderedFiles, next_file_order: null } });
+      await route.fulfill({ headers, json: { ...metadata, status: "uploaded", files: orderedFiles, next_file_order: null, pending_proposal_id: null } });
     } else if (request.method() === "POST") {
       controls.uploads += 1; controls.uploaded = true;
       controls.multipart &&= request.headers()["content-type"].startsWith("multipart/form-data; boundary=") &&
@@ -78,7 +78,7 @@ test("three synthetic images reorder persistently with responsive keyboard viewi
       await route.fulfill({ headers: { ...headers, "content-type": "image/png", "content-length": String(images[index].length) }, body: images[index] });
     } else if (url.pathname.endsWith(bundleId)) {
       bundleReads += 1;
-      await route.fulfill({ headers, json: { ...metadata, status: "uploaded", files: bundleReads === 1 ? orderedFiles.map((file) => ({ ...file, state: "not_processed" })) : orderedFiles, next_file_order: null } });
+      await route.fulfill({ headers, json: { ...metadata, status: "uploaded", files: bundleReads === 1 ? orderedFiles.map((file) => ({ ...file, state: "not_processed" })) : orderedFiles, next_file_order: null, pending_proposal_id: null } });
     }
     else await route.fulfill({ headers, json: { items: controls.uploaded ? [{ ...metadata, file_count: 3, first_file: orderedFiles[0] }] : [], next_cursor: null } });
   });

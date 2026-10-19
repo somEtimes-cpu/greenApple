@@ -1,10 +1,12 @@
 """Offline semantic mock and the mandatory private result-validation boundary."""
 
 import asyncio
+import json
 import os
+from dataclasses import dataclass, field
 from decimal import Decimal
 
-from pydantic import TypeAdapter
+from pydantic import JsonValue, TypeAdapter
 
 from app.extraction_contracts import DocumentExtraction
 from app.semantic_contracts import (
@@ -18,6 +20,8 @@ from app.semantic_contracts import (
 )
 
 PROVIDER_TIMEOUT_SECONDS = 60
+MAX_SEMANTIC_OUTPUT_BYTES = 4 * 1024 * 1024
+_JSON: TypeAdapter[JsonValue] = TypeAdapter(JsonValue)
 _RAW_USER_INPUT: TypeAdapter[str | None] = TypeAdapter(RawUserInput | None)
 
 
@@ -26,7 +30,39 @@ class SemanticError(Exception):
         super().__init__("semantic_failed")
 
 
+@dataclass(frozen=True)
+class SemanticResult:
+    raw_output: JsonValue = field(repr=False)
+    proposal: SemanticProposal = field(repr=False)
+
+
+def validate_semantic_result(result: SemanticResult) -> SemanticResult:
+    """Revalidate at publication too: frozen containers can hold mutated models."""
+    try:
+        proposal = SemanticProposal.model_validate(result.proposal, strict=True)
+        proposal = SemanticProposal.model_validate(
+            proposal.model_dump(mode="python", warnings="error"), strict=True
+        )
+        raw = _JSON.validate_python(result.raw_output, strict=True)
+        encoded = json.dumps(raw, allow_nan=False)
+        if len(encoded.encode("utf-8")) > MAX_SEMANTIC_OUTPUT_BYTES:
+            raise SemanticError
+        if len(proposal.model_dump_json().encode("utf-8")) > MAX_SEMANTIC_OUTPUT_BYTES:
+            raise SemanticError
+        return SemanticResult(raw_output=json.loads(encoded), proposal=proposal)
+    except Exception:
+        raise SemanticError from None
+
+
 class MockSemanticProvider:
+    @property
+    def provider(self) -> str:
+        return "mock"
+
+    @property
+    def model_name(self) -> str:
+        return "fixture"
+
     async def interpret(
         self,
         *,
@@ -74,7 +110,7 @@ async def interpret(
     extraction: DocumentExtraction | None,
     context: InterpretationContext,
     raw_user_input: str | None = None,
-) -> SemanticProposal:
+) -> SemanticResult:
     try:
         checked_extraction = (
             DocumentExtraction.model_validate(extraction, strict=True)
@@ -92,9 +128,12 @@ async def interpret(
         if type(result) is not SemanticProposal:
             raise SemanticError
         # Catch model_copy extras before a dump can discard them.
-        validated = SemanticProposal.model_validate(result, strict=True)
-        return SemanticProposal.model_validate(
-            validated.model_dump(mode="python", warnings="error"), strict=True
+        SemanticProposal.model_validate(result, strict=True)
+        return validate_semantic_result(
+            SemanticResult(
+                raw_output=result.model_dump(mode="json", warnings="error"),
+                proposal=result,
+            )
         )
     except Exception:
         # Provider/validation failures may contain private text or amounts.

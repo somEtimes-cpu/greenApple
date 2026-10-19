@@ -13,7 +13,7 @@ from rq import Queue
 from rq.exceptions import NoSuchJobError
 from rq.job import Job
 from rq.serializers import JSONSerializer
-from sqlalchemy import func, insert, inspect, select, update
+from sqlalchemy import func, insert, select, update
 from sqlalchemy.orm import Session
 from test_evidence_jobs_postgres import job_runtime
 from test_evidence_upload_http_postgres import PNG, UploadSetup, code, upload_setup
@@ -21,7 +21,13 @@ from test_evidence_upload_http_postgres import PNG, UploadSetup, code, upload_se
 from app.evidence_preprocessing_service import preprocess_evidence_file
 from app.evidence_state import EvidenceTransitionConflict, transition_bundle
 from app.jobs import evidence, queue
-from app.models import EvidenceBundle, EvidenceFile, LedgerMembership, Transaction
+from app.models import (
+    EvidenceBundle,
+    EvidenceFile,
+    LedgerMembership,
+    Transaction,
+    TransactionProposal,
+)
 from app.models import EvidenceBundleStatus as S
 
 __all__ = ["upload_setup", "job_runtime"]
@@ -70,8 +76,7 @@ def test_process_authorized_and_idempotent(
     with Session(setup.engine) as session:
         assert session.scalar(select(func.count()).select_from(Transaction)) == 0
         assert (
-            "transaction_proposals"
-            not in inspect(session.connection()).get_table_names()
+            session.scalar(select(func.count()).select_from(TransactionProposal)) == 0
         )
 
 
@@ -166,8 +171,10 @@ def test_concurrent_process_delivers_one_real_job(
                     session.scalar(select(func.count()).select_from(Transaction)) == 0
                 )
                 assert (
-                    "transaction_proposals"
-                    not in inspect(session.connection()).get_table_names()
+                    session.scalar(
+                        select(func.count()).select_from(TransactionProposal)
+                    )
+                    == 0
                 )
         finally:
             work.delete(delete_jobs=True)
@@ -241,7 +248,7 @@ def run_job(setup: UploadSetup, bundle_id: str, run_id: str) -> Any:
     return evidence.preprocess_evidence(str(setup.access.ledger_id), bundle_id, run_id)
 
 
-def test_failed_retry_resets_only_failed_files_then_completion_is_noop(
+def test_failed_retry_resets_only_failed_files_then_requires_review(
     job_runtime: UploadSetup, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     setup = job_runtime
@@ -280,11 +287,14 @@ def test_failed_retry_resets_only_failed_files_then_completion_is_noop(
     # A delayed old job cannot claim, reset failures, or finish the new generation.
     assert run_job(setup, receipt["id"], first_run) is None
     assert run_job(setup, receipt["id"], second_run) is None
-    assert process(setup, receipt["id"]).status_code == 200
     assert len(jobs) == 2
     with Session(setup.engine) as session:
         bundle = session.get(EvidenceBundle, UUID(receipt["id"]))
-        assert bundle and bundle.status == S.UPLOADED and bundle.failure_reason is None
+        assert (
+            bundle
+            and bundle.status == S.REVIEW_REQUIRED
+            and bundle.failure_reason is None
+        )
         assert (
             not session.scalars(select(EvidenceFile.preprocessing_failure_code))
             .all()
@@ -324,7 +334,7 @@ def test_demoted_uploader_does_not_strand_current_editor(
     assert run_job(setup, receipt["id"], current_run(setup, receipt["id"])) is None
     with Session(setup.engine) as session:
         bundle = session.get(EvidenceBundle, UUID(receipt["id"]))
-        assert bundle and bundle.status == S.UPLOADED
+        assert bundle and bundle.status == S.REVIEW_REQUIRED
 
 
 def test_job_and_process_race_reuses_running_claim(
@@ -370,7 +380,9 @@ def test_job_and_process_race_reuses_running_claim(
         finally:
             release.set()
         assert running.result(timeout=10) is None
-    assert process(setup, receipt["id"]).status_code == 200
+    with Session(setup.engine) as session:
+        bundle = session.get(EvidenceBundle, UUID(receipt["id"]))
+        assert bundle and bundle.status == S.REVIEW_REQUIRED
 
 
 def test_queue_failure_is_retryable_and_sanitized(
@@ -466,18 +478,19 @@ def test_terminal_queue_state_reconciles_already_preprocessed_files(
     run_id = current_run(setup, receipt["id"])
     run_job(setup, receipt["id"], run_id)
     with setup.engine.begin() as connection:
-        # Simulate a lost final status commit after file retirement committed.
+        # Simulate legacy completion bookkeeping requiring a fresh fenced run.
         connection.execute(
             update(EvidenceBundle)
             .where(EvidenceBundle.id == UUID(receipt["id"]))
             .values(status=S.PREPROCESSING, processing_completed_at=None)
         )
     monkeypatch.setattr(
-        "app.evidence_processing.enqueue_preprocess_evidence", lambda **kwargs: False
+        "app.evidence_processing.enqueue_preprocess_evidence",
+        lambda **kwargs: str(kwargs["run_id"]) != run_id,
     )
     response = process(setup, receipt["id"])
-    assert response.status_code == 200 and response.json()["status"] == "uploaded"
-    assert current_run(setup, receipt["id"]) == run_id
+    assert response.status_code == 202 and response.json()["status"] == "queued"
+    assert current_run(setup, receipt["id"]) != run_id
 
 
 def test_busy_bundle_retries_without_finishing_or_resetting_run(
@@ -611,7 +624,7 @@ def test_lost_failure_commit_ack_cannot_poison_new_retry_files(
     assert run_job(setup, receipt["id"], newer) is None
 
 
-@pytest.mark.parametrize("status", ["review_required", "ready", "saved"])
+@pytest.mark.parametrize("status", ["ready", "saved"])
 def test_later_success_states_are_noop(
     upload_setup: UploadSetup, monkeypatch: pytest.MonkeyPatch, status: str
 ) -> None:

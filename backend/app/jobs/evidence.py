@@ -27,10 +27,13 @@ from app.evidence_state import (
     transition_bundle,
 )
 from app.extraction_service import extract_evidence_bundle, has_extraction_for_run
+from app.interpretation_context_service import InterpretationContextUnavailable
 from app.models import EvidenceBundle, EvidenceFile, LedgerMembership
 from app.models import EvidenceBundleStatus as S
 from app.ocr import ExtractionError, create_ocr_provider
+from app.proposal_service import interpret_evidence_bundle
 from app.provisioning.settings import ProvisioningSettings, make_engine
+from app.semantic import SemanticError, create_semantic_provider
 from app.storage import (
     EvidenceHashMismatch,
     EvidenceObjectNotFound,
@@ -46,6 +49,7 @@ _TRANSIENT = (
     InterfaceError,
     TimeoutError,
     EvidencePreprocessingBusy,
+    InterpretationContextUnavailable,
 )
 
 
@@ -125,7 +129,15 @@ def _pending_file_ids(
 def _reason(error: Exception) -> str:
     if isinstance(error, EvidenceStorageUnavailable):
         return "storage_unavailable"
-    if isinstance(error, (OperationalError, InterfaceError, TimeoutError)):
+    if isinstance(
+        error,
+        (
+            OperationalError,
+            InterfaceError,
+            TimeoutError,
+            InterpretationContextUnavailable,
+        ),
+    ):
         return "database_unavailable"
     if isinstance(error, EvidencePreprocessingBusy):
         return "processing_busy"
@@ -144,7 +156,7 @@ async def _process(
     if access is None:
         return False
     if _has_stored_extraction(engine, access, bundle_id, run_id):
-        _finish_run(engine, access, bundle_id, run_id)
+        await _interpret(engine, access, bundle_id, run_id)
         return False
     retry = False
     storage = None
@@ -197,9 +209,33 @@ async def _process(
             await storage.aclose()
     if retry:
         return True
+    if _has_stored_extraction(engine, access, bundle_id, run_id):
+        await _interpret(engine, access, bundle_id, run_id)
     if _finish_run(engine, access, bundle_id, run_id):
         raise EvidenceJobFailed("preprocessing_failed")
     return False
+
+
+async def _interpret(
+    engine: Engine, access: LedgerAccess, bundle_id: UUID, run_id: UUID
+) -> None:
+    try:
+        await interpret_evidence_bundle(
+            engine=engine,
+            access=access,
+            bundle_id=bundle_id,
+            run_id=run_id,
+            provider=create_semantic_provider(),
+        )
+    except SemanticError:
+        _finish_run(engine, access, bundle_id, run_id, True)
+        _log(
+            "evidence_interpretation_failed",
+            access.ledger_id,
+            bundle_id,
+            "semantic_failed",
+        )
+        raise EvidenceJobFailed("semantic_failed") from None
 
 
 def _start_run(
@@ -237,7 +273,7 @@ def _start_run(
                 run_id=None,
                 new_run_id=run_id,
             )
-        elif bundle.status in {S.PREPROCESSING, S.EXTRACTING}:
+        elif bundle.status in {S.PREPROCESSING, S.EXTRACTING, S.INTERPRETING}:
             return run_id
         elif bundle.status != S.QUEUED:
             return None
@@ -258,7 +294,7 @@ def _has_stored_extraction(
     with Session(engine) as session, session.begin():
         bundle = lock_bundle(session, access, bundle_id)
         return (
-            bundle.status == S.EXTRACTING
+            bundle.status in {S.EXTRACTING, S.INTERPRETING}
             and bundle.processing_run_id == run_id
             and has_extraction_for_run(session, access.ledger_id, bundle_id, run_id)
         )
@@ -311,15 +347,21 @@ def _finish_run(
         if bundle.processing_run_id != run_id or bundle.status not in {
             S.PREPROCESSING,
             S.EXTRACTING,
+            S.INTERPRETING,
         }:
             return False
-        extracting = bundle.status == S.EXTRACTING
-        failed = (
-            not has_extraction_for_run(session, access.ledger_id, bundle_id, run_id)
-            if extracting
-            else interrupted
-            or files_need_processing(session, access.ledger_id, bundle_id)
-        )
+        if bundle.status == S.INTERPRETING:
+            failed, code = True, "semantic_failed"
+        elif bundle.status == S.EXTRACTING:
+            failed = interrupted or not has_extraction_for_run(
+                session, access.ledger_id, bundle_id, run_id
+            )
+            code = "extraction_failed"
+        else:
+            failed = interrupted or files_need_processing(
+                session, access.ledger_id, bundle_id
+            )
+            code = "preprocessing_failed"
         transition_bundle(
             session=session,
             access=access,
@@ -327,11 +369,7 @@ def _finish_run(
             expected=bundle.status,
             target=S.FAILED if failed else S.UPLOADED,
             run_id=run_id,
-            failure_reason=(
-                "extraction_failed" if extracting else "preprocessing_failed"
-            )
-            if failed
-            else None,
+            failure_reason=code if failed else None,
         )
         return failed
 
@@ -384,6 +422,8 @@ def preprocess_evidence(
             return Retry(max=2, interval=[10, 30])
         _log("evidence_job_failed", ledger, bundle, "preprocessing_failed")
         raise EvidenceJobFailed("preprocessing_failed") from None
+    except EvidenceJobFailed:
+        raise
     except Exception:
         _log("evidence_job_failed", ledger, bundle, "preprocessing_failed")
         raise EvidenceJobFailed("preprocessing_failed") from None
@@ -439,6 +479,8 @@ def _run_attempt(
         if retry:
             return Retry(max=2, interval=[10, 30])
         return None
+    except EvidenceJobFailed:
+        raise
     except Exception:
         _log("evidence_job_failed", ledger, bundle, "preprocessing_failed")
         raise EvidenceJobFailed("preprocessing_failed") from None

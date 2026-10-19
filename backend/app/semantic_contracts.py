@@ -151,6 +151,12 @@ class InterpretationContext(_ExtractionModel):
 
 
 class SemanticModelProvider(Protocol):
+    @property
+    def provider(self) -> str: ...
+
+    @property
+    def model_name(self) -> str: ...
+
     async def interpret(
         self,
         *,

@@ -570,6 +570,8 @@ Acceptance:
 
 ## PEI-052 Transaction proposal schema/API
 
+Status: done (2026-10-19); private pending proposals, tenant-scoped GET, extraction-to-review pipeline and migration 0013; full backend suite (2686) and Playwright (144, desktop + mobile) passed, Ruff/mypy and self security review passed. See [spec](docs/superpowers/specs/2026-10-19-pei-052-transaction-proposals-design.md) and [validation](docs/validation/pei-052.md).
+
 Persist pending proposal separately from transaction.
 
 Acceptance:

@@ -31,7 +31,7 @@ test("manual transaction attaches, views and detaches generated evidence", async
       expect(request.headers()["content-type"]).toContain("multipart/form-data; boundary=");
       await route.fulfill({ status: 201, headers, json: { id: bundleId, status: "uploaded", files: [{ id: file.id, file_order: 0, media_type: file.media_type, sha256: createHash("sha256").update(image).digest("hex"), byte_size_original: image.length }] } });
     } else if (url.pathname.includes("/files/")) await route.fulfill({ headers: { ...headers, "content-type": "image/png", "content-length": String(image.length) }, body: image });
-    else if (url.pathname.endsWith(bundleId)) await route.fulfill({ headers, json: { ...summary, file_count: undefined, first_file: undefined, status: "uploaded", files: [file], next_file_order: null } });
+    else if (url.pathname.endsWith(bundleId)) await route.fulfill({ headers, json: { ...summary, file_count: undefined, first_file: undefined, status: "uploaded", files: [file], next_file_order: null, pending_proposal_id: null } });
     else await route.fulfill({ headers, json: { items: controls.uploaded ? [summary] : [], next_cursor: null } });
   });
   await enterPurchase(page, "12.3400");

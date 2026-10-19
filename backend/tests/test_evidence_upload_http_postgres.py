@@ -28,6 +28,7 @@ from app.models import (
     EvidenceFile,
     Ledger,
     LedgerMembership,
+    TransactionProposal,
     User,
 )
 from app.storage import EvidenceStorageUnavailable
@@ -124,6 +125,7 @@ def upload_setup(
     finally:
         with postgres_engine.begin() as connection:
             for model in (
+                TransactionProposal,
                 DocumentExtractionRecord,
                 EvidenceFile,
                 EvidenceBundle,

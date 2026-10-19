@@ -15,6 +15,17 @@ test("evidence wire contracts reject extra private fields, invalid states, unord
   expect(EvidenceListSchema.safeParse({ ...list, items: Array(51).fill(list.items[0]) }).success).toBe(false);
 });
 
+test("bundle detail requires a nullable proposal UUID while keeping private fields forbidden", () => {
+  for (const pending_proposal_id of [null, "00000000-0000-4000-8000-000000000020"]) {
+    const payload = { ...bundle, pending_proposal_id };
+    expect(EvidenceBundleSchema.safeParse(payload).success).toBe(true);
+    expect(EvidenceBundleSchema.safeParse({ ...payload, raw_model_output: {} }).success).toBe(false);
+  }
+  for (const pending_proposal_id of [undefined, "bad", 123]) {
+    expect(EvidenceBundleSchema.safeParse({ ...bundle, pending_proposal_id }).success).toBe(false);
+  }
+});
+
 test("reorder validates complete wire order and keeps the client request scoped and abortable", async () => {
   const { request, auth } = evidenceEnvironment(); const signal = new AbortController().signal;
   const ids = bundle.files.map((file) => file.id);

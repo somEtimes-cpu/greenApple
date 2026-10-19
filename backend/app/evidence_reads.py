@@ -11,7 +11,12 @@ from sqlalchemy.orm import Session
 
 from app.auth.ledger import LedgerAccess, require_minimum_role
 from app.evidence_service import EvidenceNotFound, get_evidence_bundle_for_ledger
-from app.models import EvidenceBundle, EvidenceBundleStatus, EvidenceFile
+from app.models import (
+    EvidenceBundle,
+    EvidenceBundleStatus,
+    EvidenceFile,
+    TransactionProposal,
+)
 from app.storage import EvidenceVariant, evidence_key
 
 
@@ -44,6 +49,7 @@ class EvidenceBundleView(BaseModel):
     created_at: datetime
     files: list[EvidenceFileView]
     next_file_order: int | None
+    pending_proposal_id: UUID | None
 
 
 def file_view(row: EvidenceFile) -> EvidenceFileView:
@@ -173,6 +179,15 @@ def get_evidence_bundle_view_for_ledger(
     )
     return EvidenceBundleView(
         id=bundle.id,
+        pending_proposal_id=session.scalar(
+            select(TransactionProposal.id)
+            .where(
+                TransactionProposal.ledger_id == access.ledger_id,
+                TransactionProposal.evidence_bundle_id == bundle_id,
+                TransactionProposal.status == "pending",
+            )
+            .limit(1)
+        ),
         status=bundle.status,
         title=bundle.title,
         created_at=bundle.created_at,

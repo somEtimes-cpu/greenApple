@@ -110,6 +110,7 @@ def test_evidence_migration_preserves_populated_predecessor(
                             not in {
                                 "transaction_evidence",
                                 "document_extractions",
+                                "transaction_proposals",
                                 "preprocessing_failure_code",
                                 "processing_run_id",
                             }

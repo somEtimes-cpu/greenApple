@@ -40,6 +40,7 @@ from app.payment_method_http import (
     payment_method_error_response,
 )
 from app.payment_method_http import router as payment_method_router
+from app.proposal_http import router as proposal_router
 from app.provisioning.http import (
     ProvisioningHTTPError,
     me_auth_error_response,
@@ -144,6 +145,7 @@ def create_app(
     application.include_router(transaction_router)
     application.add_exception_handler(EvidenceHTTPError, evidence_error_response)
     application.include_router(evidence_router)
+    application.include_router(proposal_router)
     application.add_exception_handler(ReportHTTPError, report_error_response)
     application.include_router(report_router)
     application.add_exception_handler(

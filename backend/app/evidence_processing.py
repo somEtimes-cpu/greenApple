@@ -8,7 +8,6 @@ from sqlalchemy.orm import Session
 
 from app.auth.ledger import LedgerAccess
 from app.evidence_state import lock_bundle, transition_bundle, try_processing_lock
-from app.extraction_service import has_extraction_for_run
 from app.jobs.queue import enqueue_preprocess_evidence
 from app.models import EvidenceBundle, EvidenceFile
 from app.models import EvidenceBundleStatus as S
@@ -82,6 +81,8 @@ def request_evidence_processing(
                 S.QUEUED,
                 S.PREPROCESSING,
                 S.EXTRACTING,
+                S.INTERPRETING,
+                S.REVIEW_REQUIRED,
                 S.FAILED,
             }:
                 return EvidenceProcessingResult(
@@ -98,9 +99,10 @@ def request_evidence_processing(
             if bundle.status in {
                 S.PREPROCESSING,
                 S.EXTRACTING,
+                S.INTERPRETING,
             } and not try_processing_lock(session, bundle_id):
                 return EvidenceProcessingResult(id=bundle_id, status=bundle.status)
-            if bundle.status in {S.UPLOADED, S.FAILED}:
+            if bundle.status in {S.UPLOADED, S.FAILED, S.REVIEW_REQUIRED}:
                 if bundle.status == S.UPLOADED and not try_processing_lock(
                     session, bundle_id
                 ):
@@ -149,11 +151,14 @@ def request_evidence_processing(
             if (
                 active
                 or bundle.processing_run_id != run_id
-                or bundle.status not in {S.QUEUED, S.PREPROCESSING, S.EXTRACTING}
+                or bundle.status
+                not in {S.QUEUED, S.PREPROCESSING, S.EXTRACTING, S.INTERPRETING}
                 or not try_processing_lock(session, bundle_id)
             ):
                 return result.model_copy(
-                    update={"complete": bundle.status == S.UPLOADED}
+                    update={
+                        "complete": bundle.status in {S.UPLOADED, S.REVIEW_REQUIRED}
+                    }
                 )
             pending = files_need_processing(session, access.ledger_id, bundle_id)
             images = session.scalar(
@@ -165,12 +170,8 @@ def request_evidence_processing(
                 )
                 .limit(1)
             )
-            pending = pending or (
-                images is not None
-                and not has_extraction_for_run(
-                    session, access.ledger_id, bundle_id, run_id
-                )
-            )
+            # Extracted-only images still require semantic publication.
+            pending = pending or images is not None or bundle.status == S.INTERPRETING
             if not pending:
                 completed_from = bundle.status
                 if bundle.status == S.QUEUED:
