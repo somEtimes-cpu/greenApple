@@ -553,12 +553,16 @@ Acceptance:
 
 ## PEI-051 Interpretation context service
 
+Status: done (2026-10-19); bounded, membership-checked context and minimized merchant history; 30 new PostgreSQL tests; full backend suite (2642) passed, Ruff/mypy and independent review passed. See [ADR-0021](docs/adr/0021-interpretation-context-retrieval.md) and [validation](docs/validation/pei-051.md).
+
 Retrieve:
 - categories;
 - payment methods;
 - merchant history;
 - exact item mappings;
 - open reimbursement groups.
+
+Deferred: merchant aliases/stats, exact/similar item mappings and explicit preferences → PEI-064 (after PEI-061..063); open reimbursement groups → PEI-075 (after PEI-071).
 
 Acceptance:
 - bounded context;

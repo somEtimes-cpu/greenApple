@@ -35,7 +35,8 @@ Amount = Annotated[
     AfterValidator(_amount),
     Field(ge=0, max_digits=19, decimal_places=4),
 ]
-Label = Annotated[str, Field(min_length=1, max_length=255)]
+LABEL_MAX_LENGTH = 255
+Label = Annotated[str, Field(min_length=1, max_length=LABEL_MAX_LENGTH)]
 RawUserInput = Annotated[str, Field(max_length=4000)]
 ReviewReason = Literal[
     "missing_total",
@@ -124,6 +125,14 @@ class ContextPaymentMethod(_ExtractionModel):
     label: Label
 
 
+class MerchantHistoryEntry(_ExtractionModel):
+    occurred_on: date
+    direction: Direction
+    transaction_kind: Kind
+    payment_method_id: UUID | None
+    allocation_category_ids: list[UUID | None] = Field(max_length=100)
+
+
 class InterpretationContext(_ExtractionModel):
     today: date
     ledger_timezone: Annotated[
@@ -133,6 +142,11 @@ class InterpretationContext(_ExtractionModel):
     categories: list[ContextCategory] = Field(default_factory=list, max_length=500)
     payment_methods: list[ContextPaymentMethod] = Field(
         default_factory=list, max_length=100
+    )
+    categories_truncated: bool = False
+    payment_methods_truncated: bool = False
+    merchant_history: list[MerchantHistoryEntry] = Field(
+        default_factory=list, max_length=10
     )
 
 
