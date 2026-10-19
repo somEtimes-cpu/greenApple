@@ -470,6 +470,10 @@ Acceptance:
 
 Create typed provider protocol + mock provider.
 
+Status: done (2026-10-18); strict extraction contracts, offline fixture provider,
+independent stage and startup selection implemented. Focused tests, evidence
+regressions and independent review passed. See [validation](docs/validation/pei-042.md).
+
 Acceptance:
 - fixture extraction passes without external API.
 

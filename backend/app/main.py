@@ -34,6 +34,7 @@ from app.monthly_target_http import (
     monthly_target_error_response,
 )
 from app.monthly_target_http import router as monthly_target_router
+from app.ocr import create_ocr_provider
 from app.payment_method_http import (
     PaymentMethodHTTPError,
     payment_method_error_response,
@@ -72,6 +73,7 @@ def create_app(
 ) -> FastAPI:
     @asynccontextmanager
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
+        application.state.ocr_provider = create_ocr_provider()
         try:
             settings = auth_settings or AuthSettings.from_environment()
         except ValueError:
