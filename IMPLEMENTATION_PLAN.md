@@ -612,6 +612,8 @@ Acceptance:
 
 ## PEI-056 Accept proposal transaction
 
+Status: done (2026-10-19); atomic reviewed acceptance with allocations/evidence/audit, proposal-keyed idempotency and rejection; migration 0014 PostgreSQL/SQLite up/down verified; 1015 original-scope and 1193 supervisor-expanded regression tests, Ruff, strict mypy and independent security review passed. No frontend contracts changed. See [spec](docs/superpowers/specs/2026-10-19-pei-056-accept-proposal-design.md) and [validation](docs/validation/pei-056.md).
+
 Atomic conversion proposal→confirmed transaction.
 
 Acceptance:

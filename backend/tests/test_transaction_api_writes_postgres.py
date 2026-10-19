@@ -145,7 +145,7 @@ def test_resource_transaction_contract(transaction_api_setup: AggregateSetup) ->
     setup = transaction_api_setup
     service = services()
     with Session(setup.engine) as session:
-        with service._resource_transaction(session=session, mode="write") as connection:
+        with service.transaction_resource(session=session, mode="write") as connection:
             ensure(
                 connection.exec_driver_sql(
                     "SELECT current_setting('transaction_isolation'), "
@@ -170,12 +170,12 @@ def test_resource_transaction_contract(transaction_api_setup: AggregateSetup) ->
         ensure(observer.scalar(text("SHOW statement_timeout")) == "0")
     with Session(setup.engine) as session, session.begin():
         with pytest.raises(ValueError):
-            with service._resource_transaction(session=session, mode="write"):
+            with service.transaction_resource(session=session, mode="write"):
                 ensure(False)
     with Session(setup.engine) as session:
         session.add(User(auth_subject="Private pending subject"))
         with pytest.raises(ValueError):
-            with service._resource_transaction(session=session, mode="write"):
+            with service.transaction_resource(session=session, mode="write"):
                 ensure(False)
     with (
         setup.engine.connect() as connection,
@@ -183,7 +183,7 @@ def test_resource_transaction_contract(transaction_api_setup: AggregateSetup) ->
         Session(connection) as session,
     ):
         with pytest.raises(ValueError):
-            with service._resource_transaction(session=session, mode="write"):
+            with service.transaction_resource(session=session, mode="write"):
                 ensure(False)
 
 
@@ -976,7 +976,7 @@ def test_failed_session_is_rejected_without_repair(
             session.flush()
         ensure(not session.is_active)
         with pytest.raises(ValueError):
-            with service._resource_transaction(session=session, mode="write"):
+            with service.transaction_resource(session=session, mode="write"):
                 ensure(False)
         ensure(not session.is_active)
         session.rollback()

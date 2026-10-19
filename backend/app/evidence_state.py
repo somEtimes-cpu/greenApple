@@ -18,7 +18,7 @@ TRANSITIONS: dict[S, frozenset[S]] = {
     S.FAILED: frozenset({S.QUEUED}),
     S.EXTRACTING: frozenset({S.UPLOADED, S.INTERPRETING, S.FAILED}),
     S.INTERPRETING: frozenset({S.REVIEW_REQUIRED, S.FAILED}),
-    S.REVIEW_REQUIRED: frozenset({S.QUEUED}),
+    S.REVIEW_REQUIRED: frozenset({S.QUEUED, S.SAVED}),
     S.READY: frozenset(),
     S.SAVED: frozenset(),
 }
@@ -42,7 +42,7 @@ def require_reorderable(status: S) -> None:
         raise EvidenceReorderError("evidence_bundle_not_reorderable")
 
 
-def _lock_membership(session: Session, access: LedgerAccess) -> None:
+def lock_evidence_membership(session: Session, access: LedgerAccess) -> None:
     require_minimum_role(access=access, minimum_role="editor")
     connection = session.connection()
     connection.exec_driver_sql("SET LOCAL lock_timeout = '5s'")
@@ -65,7 +65,7 @@ def _lock_membership(session: Session, access: LedgerAccess) -> None:
 def lock_bundle(
     session: Session, access: LedgerAccess, bundle_id: UUID
 ) -> EvidenceBundle:
-    _lock_membership(session, access)
+    lock_evidence_membership(session, access)
     bundle = session.scalar(
         select(EvidenceBundle)
         .where(
@@ -112,7 +112,7 @@ def transition_bundle(
     validate_transition(expected, target)
     if target == S.QUEUED and new_run_id is None:
         raise ValueError("A queued bundle requires a processing run")
-    _lock_membership(session, access)
+    lock_evidence_membership(session, access)
     values: dict[str, object] = {
         "status": target,
         "updated_at": func.now(),

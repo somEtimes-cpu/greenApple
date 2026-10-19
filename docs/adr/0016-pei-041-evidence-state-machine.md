@@ -81,3 +81,14 @@ Application rollback retains the column and private evidence. Drain new jobs
 before reverting worker binaries. The explicit schema downgrade drops only the
 run UUID column; use it in empty/disposable validation, not routine rollback of
 active jobs. Transactions, proposals, and financial data are unchanged.
+
+## PEI-056 acceptance extension (2026-10-19)
+
+| From | To | Owner |
+| --- | --- | --- |
+| review_required | saved | Explicit proposal accept, atomically with transaction/allocations/evidence |
+
+Acceptance uses the proposal ID as its idempotency key and locks bundle before
+proposal, matching publication. Rejection leaves the bundle unchanged (normally
+review_required), retaining completed extraction and the explicit reprocess path.
+Saved remains terminal for processing; workers never create confirmed transactions.

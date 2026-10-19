@@ -521,9 +521,9 @@ def test_streaming_count_early_stop_and_cancellation(case: str) -> None:
     )
     with pytest.raises(expected) as caught:
         asyncio.run(
-            http._read_void_body(request)
+            http.read_empty_body(request)
             if case == "void"
-            else http._read_transaction_body(request)
+            else http.read_transaction_body(request)
         )
     if case not in {"disconnect", "cancel"}:
         ensure(caught.value.status_code == (422 if case == "void" else 413))
@@ -805,7 +805,7 @@ def test_worker_task_cancellation_is_never_mapped_to_internal_error(
     monkeypatch.setattr(http, "run_in_threadpool", cancelled)
     request = Request({"type": "http", "method": "GET", "path": "/", "headers": []})
     with pytest.raises(asyncio.CancelledError):
-        asyncio.run(http._run(request, lambda session: None))
+        asyncio.run(http.run_transaction_operation(request, lambda session: None))
 
 
 @private_transaction_failures

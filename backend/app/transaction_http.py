@@ -24,6 +24,8 @@ from app.allocation_contracts import (
 from app.auth.ledger import InsufficientLedgerRole, LedgerAccess, LedgerNotFound
 from app.auth.ledger_http import require_ledger_role
 from app.evidence_reads import EvidenceBundlePage
+from app.evidence_state import EvidenceTransitionError
+from app.proposal_service import ProposalNotFound, ProposalStateConflict
 from app.transaction_contracts import (
     InvalidTransactionRequest,
     TransactionCreate,
@@ -59,7 +61,7 @@ class TransactionHTTPError(HTTPException):
     """Fixed, payload-free transport errors for this resource only."""
 
 
-def _failure(status: int, code: str, message: str) -> TransactionHTTPError:
+def transaction_failure(status: int, code: str, message: str) -> TransactionHTTPError:
     return TransactionHTTPError(
         status_code=status,
         detail={"error": {"code": code, "message": message, "details": {}}},
@@ -68,10 +70,10 @@ def _failure(status: int, code: str, message: str) -> TransactionHTTPError:
 
 
 def _invalid() -> TransactionHTTPError:
-    return _failure(422, "validation_error", "Invalid transaction request.")
+    return transaction_failure(422, "validation_error", "Invalid transaction request.")
 
 
-class _TransactionRoute(APIRoute):
+class TransactionRoute(APIRoute):
     def get_route_handler(self) -> Callable[[Request], Coroutine[Any, Any, Response]]:
         original = super().get_route_handler()
 
@@ -84,7 +86,9 @@ class _TransactionRoute(APIRoute):
                 pass
             # Includes unexpected parsing/publication defects. Never retry or
             # compensate for an aggregate whose commit was already acknowledged.
-            raise _failure(500, "internal_error", "Internal error.") from None
+            raise transaction_failure(
+                500, "internal_error", "Internal error."
+            ) from None
 
         return guarded
 
@@ -92,7 +96,7 @@ class _TransactionRoute(APIRoute):
 router = APIRouter(
     prefix="/api/v1/ledgers/{ledger_id}/transactions",
     tags=["transactions"],
-    route_class=_TransactionRoute,
+    route_class=TransactionRoute,
 )
 
 
@@ -103,7 +107,7 @@ def _item_id(request: Request) -> UUID:
     except (ValueError, TypeError):
         pass
     if result is None:
-        raise _failure(404, "not_found", "Not found.") from None
+        raise transaction_failure(404, "not_found", "Not found.") from None
     return result
 
 
@@ -153,7 +157,7 @@ def _query(
     return result
 
 
-async def _read_transaction_body(request: Request) -> bytes:
+async def read_transaction_body(request: Request) -> bytes:
     media, encoding = (
         request.headers.getlist("content-type"),
         request.headers.getlist("content-encoding"),
@@ -169,7 +173,9 @@ async def _read_transaction_body(request: Request) -> bytes:
         or len(encoding) > 1
         or (encoding and encoding[0].strip().lower() != "identity")
     ):
-        raise _failure(415, "unsupported_media_type", "JSON content required.")
+        raise transaction_failure(
+            415, "unsupported_media_type", "JSON content required."
+        )
     lengths = request.headers.getlist("content-length")
     if len(lengths) > 1:
         raise _invalid()
@@ -180,20 +186,20 @@ async def _read_transaction_body(request: Request) -> bytes:
         if not 1 <= len(declared) <= 20 or re.fullmatch(r"[0-9]+", declared) is None:
             raise _invalid()
         if int(declared) > MAX_TRANSACTION_BODY_BYTES:
-            raise _failure(
+            raise transaction_failure(
                 413, "request_body_too_large", "Transaction request too large."
             )
     body = bytearray()
     async for chunk in request.stream():
         if len(chunk) > MAX_TRANSACTION_BODY_BYTES - len(body):
-            raise _failure(
+            raise transaction_failure(
                 413, "request_body_too_large", "Transaction request too large."
             )
         body.extend(chunk)
     return bytes(body)
 
 
-async def _read_void_body(request: Request) -> None:
+async def read_empty_body(request: Request) -> None:
     async for chunk in request.stream():
         if chunk:
             raise _invalid()
@@ -212,7 +218,9 @@ def _no_number(raw: str) -> Any:
     raise ValueError("Transaction numeric tokens are not accepted")
 
 
-def _parse[T: TransactionCreate | TransactionPatch](raw: bytes, model: type[T]) -> T:
+def parse_transaction_body[T: TransactionCreate | TransactionPatch](
+    raw: bytes, model: type[T]
+) -> T:
     result = None
     try:
         values = json.loads(
@@ -232,17 +240,22 @@ def _parse[T: TransactionCreate | TransactionPatch](raw: bytes, model: type[T]) 
     return cast(T, result)
 
 
-def _service_failure(error: Exception) -> TransactionHTTPError:
+def transaction_service_failure(error: Exception) -> TransactionHTTPError:
+    if isinstance(error, (ProposalStateConflict, EvidenceTransitionError)):
+        return transaction_failure(
+            409, "proposal_state_conflict", "Proposal state is incompatible."
+        )
     if isinstance(
         error,
         (
             TransactionNotFound,
+            ProposalNotFound,
             LedgerNotFound,
             TransactionPaymentMethodNotFound,
             AllocationCategoryNotFound,
         ),
     ):
-        return _failure(404, "not_found", "Not found.")
+        return transaction_failure(404, "not_found", "Not found.")
     if isinstance(error, (InvalidTransactionRequest, InvalidAllocationInput)):
         return _invalid()
     mapping: tuple[tuple[type[Exception], int, str, str], ...] = (
@@ -297,11 +310,13 @@ def _service_failure(error: Exception) -> TransactionHTTPError:
     )
     for kind, status, code, message in mapping:
         if isinstance(error, kind):
-            return _failure(status, code, message)
-    return _failure(500, "internal_error", "Internal error.")
+            return transaction_failure(status, code, message)
+    return transaction_failure(500, "internal_error", "Internal error.")
 
 
-async def _run[T](request: Request, operation: Callable[[Session], T]) -> T:
+async def run_transaction_operation[T](
+    request: Request, operation: Callable[[Session], T]
+) -> T:
     def worker() -> T:
         with Session(cast(Engine, request.app.state.provisioning_engine)) as session:
             return operation(session)
@@ -310,7 +325,7 @@ async def _run[T](request: Request, operation: Callable[[Session], T]) -> T:
     try:
         return await run_in_threadpool(worker)
     except Exception as error:
-        failure = _service_failure(error)
+        failure = transaction_service_failure(error)
     # Both the resource owner and worker have unwound before public mapping.
     raise failure from None
 
@@ -341,7 +356,7 @@ _RESPONSES: dict[int | str, dict[str, Any]] = {
 }
 
 
-def _request_schema(
+def transaction_request_schema(
     model: type[TransactionCreate] | type[TransactionPatch],
 ) -> dict[str, Any]:
     schema = model.model_json_schema()
@@ -425,7 +440,7 @@ async def get_transactions(
     access: Annotated[LedgerAccess, Depends(require_ledger_role("viewer"))],
 ) -> Response:
     query = _query(request, access=access, listing=True)
-    body = await _run(
+    body = await run_transaction_operation(
         request,
         lambda session: list_transactions(access=access, session=session, query=query),
     )
@@ -439,15 +454,17 @@ async def get_transactions(
     status_code=201,
     response_model=TransactionDetail,
     responses=_RESPONSES,
-    openapi_extra=_request_schema(TransactionCreate),
+    openapi_extra=transaction_request_schema(TransactionCreate),
 )
 async def post_transaction(
     request: Request,
     access: Annotated[LedgerAccess, Depends(require_ledger_role("editor"))],
 ) -> Response:
     _query(request, access=access, listing=False)
-    data = _parse(await _read_transaction_body(request), TransactionCreate)
-    result = await _run(
+    data = parse_transaction_body(
+        await read_transaction_body(request), TransactionCreate
+    )
+    result = await run_transaction_operation(
         request,
         lambda session: create_transaction(access=access, session=session, data=data),
     )
@@ -477,7 +494,7 @@ async def get_transaction_detail(
 ) -> Response:
     key = _item_id(request)
     _query(request, access=access, listing=False)
-    body = await _run(
+    body = await run_transaction_operation(
         request,
         lambda session: get_transaction(
             access=access, session=session, transaction_id=key
@@ -492,7 +509,10 @@ async def get_transaction_detail(
     "/{transaction_id}",
     response_model=TransactionDetail,
     responses=_RESPONSES,
-    openapi_extra={**_request_schema(TransactionPatch), "parameters": _ITEM_PARAMETERS},
+    openapi_extra={
+        **transaction_request_schema(TransactionPatch),
+        "parameters": _ITEM_PARAMETERS,
+    },
 )
 async def patch_transaction(
     request: Request,
@@ -500,8 +520,10 @@ async def patch_transaction(
 ) -> Response:
     key = _item_id(request)
     _query(request, access=access, listing=False)
-    data = _parse(await _read_transaction_body(request), TransactionPatch)
-    body = await _run(
+    data = parse_transaction_body(
+        await read_transaction_body(request), TransactionPatch
+    )
+    body = await run_transaction_operation(
         request,
         lambda session: update_transaction(
             access=access, session=session, transaction_id=key, data=data
@@ -524,8 +546,8 @@ async def post_void_transaction(
 ) -> Response:
     key = _item_id(request)
     _query(request, access=access, listing=False)
-    await _read_void_body(request)
-    body = await _run(
+    await read_empty_body(request)
+    body = await run_transaction_operation(
         request,
         lambda session: void_transaction(
             access=access, session=session, transaction_id=key
@@ -602,7 +624,7 @@ async def get_transaction_evidence(
 ) -> Response:
     key = _item_id(request)
     limit, cursor, ids = _evidence_query(request)
-    body = await _run(
+    body = await run_transaction_operation(
         request,
         lambda session: list_transaction_evidence(
             access=access,
@@ -623,7 +645,7 @@ def _bundle_id(request: Request) -> UUID:
         return parse_uuid(request.path_params["bundle_id"])
     except (ValueError, TypeError):
         pass
-    raise _failure(404, "not_found", "Not found.") from None
+    raise transaction_failure(404, "not_found", "Not found.") from None
 
 
 _EVIDENCE_PARAMETERS = _ITEM_PARAMETERS + [
@@ -648,8 +670,8 @@ async def put_transaction_evidence(
 ) -> Response:
     key, bundle = _item_id(request), _bundle_id(request)
     _query(request, access=access, listing=False)
-    await _read_void_body(request)
-    body = await _run(
+    await read_empty_body(request)
+    body = await run_transaction_operation(
         request,
         lambda session: change_transaction_evidence(
             access=access,
@@ -676,8 +698,8 @@ async def delete_transaction_evidence(
 ) -> Response:
     key, bundle = _item_id(request), _bundle_id(request)
     _query(request, access=access, listing=False)
-    await _read_void_body(request)
-    body = await _run(
+    await read_empty_body(request)
+    body = await run_transaction_operation(
         request,
         lambda session: change_transaction_evidence(
             access=access,

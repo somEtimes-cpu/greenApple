@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 from tenant_support import TenantPair, TenantScenario, verify_token
 from test_category_http import HTTPSetup
 from test_category_http import category_http_setup as _category_http_setup
-from transaction_support import Transactions, transactions
+from transaction_support import Transactions, transaction_snapshot_rows, transactions
 
 from app.allocation_contracts import AllocationInput, AllocationSetResult
 from app.auth.ledger import LedgerAccess, require_ledger_access
@@ -52,7 +52,9 @@ def snapshot_allocation_database(engine: Engine) -> AllocationSnapshot:
         )
         return AllocationSnapshot(
             tuple(
-                tuple(
+                tuple(transaction_snapshot_rows(connection))
+                if model is Transaction
+                else tuple(
                     connection.execute(
                         select(model).order_by(*model.__table__.primary_key)
                     )

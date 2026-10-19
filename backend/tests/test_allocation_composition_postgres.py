@@ -409,7 +409,7 @@ def test_commit_failure_never_publishes_or_claims_ids(
 ) -> None:
     template = allocation_setup
     with owned_database(template.scenario.engine) as engine:
-        command.upgrade(migration_config(engine), "20261006_0005")
+        command.upgrade(migration_config(engine), "head")
         scenario = TenantScenario(engine)
         patch = pytest.MonkeyPatch()
         try:
@@ -426,6 +426,7 @@ def test_commit_failure_never_publishes_or_claims_ids(
                     .one()
                 )
             parent.pop("id")
+            parent.pop("created_from_proposal_id")
             parent["ledger_id"] = pair.a.ledger_id
             parent["created_by_user_id"] = pair.a.user_id
             parent.pop("created_at")

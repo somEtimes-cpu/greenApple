@@ -23,11 +23,16 @@ from app.auth.ledger import LedgerAccess
 from app.evidence_contracts import EvidenceUploadLimits
 from app.models import (
     AuditEvent,
+    Category,
     DocumentExtractionRecord,
     EvidenceBundle,
     EvidenceFile,
     Ledger,
     LedgerMembership,
+    PaymentMethod,
+    Transaction,
+    TransactionAllocation,
+    TransactionEvidence,
     TransactionProposal,
     User,
 )
@@ -125,6 +130,11 @@ def upload_setup(
     finally:
         with postgres_engine.begin() as connection:
             for model in (
+                TransactionEvidence,
+                TransactionAllocation,
+                Transaction,
+                Category,
+                PaymentMethod,
                 TransactionProposal,
                 DocumentExtractionRecord,
                 EvidenceFile,

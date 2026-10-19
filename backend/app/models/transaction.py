@@ -82,6 +82,12 @@ class Transaction(Base):
             name="ck_transactions_notes_nonblank",
         ),
         ForeignKeyConstraint(
+            ["ledger_id", "created_from_proposal_id"],
+            ["transaction_proposals.ledger_id", "transaction_proposals.id"],
+            name="fk_transactions_ledger_proposal",
+            ondelete="NO ACTION",
+        ),
+        ForeignKeyConstraint(
             ["ledger_id", "payment_method_id"],
             ["payment_methods.ledger_id", "payment_methods.id"],
             name="fk_transactions_ledger_payment_method",
@@ -126,6 +132,7 @@ class Transaction(Base):
     source_name: Mapped[str | None] = mapped_column(String(255))
     payment_method_id: Mapped[UUID | None] = mapped_column(Uuid)
     notes: Mapped[str | None] = mapped_column(Text)
+    created_from_proposal_id: Mapped[UUID | None] = mapped_column(Uuid)
     status: Mapped[TransactionStatus] = mapped_column(
         Enum(
             TransactionStatus,
@@ -163,4 +170,12 @@ Index(
 
 Index(
     "ux_transactions_ledger_id_id", Transaction.ledger_id, Transaction.id, unique=True
+)
+
+Index(
+    "uq_transactions_created_from_proposal",
+    Transaction.created_from_proposal_id,
+    unique=True,
+    postgresql_where=Transaction.created_from_proposal_id.is_not(None),
+    sqlite_where=Transaction.created_from_proposal_id.is_not(None),
 )

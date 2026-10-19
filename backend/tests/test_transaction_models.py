@@ -29,6 +29,7 @@ def test_exact_metadata_and_route_inventory() -> None:
         "source_name",
         "payment_method_id",
         "notes",
+        "created_from_proposal_id",
         "status",
         "created_by_user_id",
         "created_at",
@@ -59,6 +60,7 @@ def test_exact_metadata_and_route_inventory() -> None:
         "merchant_display_name",
         "source_name",
         "notes",
+        "created_from_proposal_id",
         "payment_method_id",
     }
     assert {c.name for c in table.c if c.nullable} == optional
@@ -75,6 +77,7 @@ def test_exact_metadata_and_route_inventory() -> None:
         "ix_transactions_ledger_occurred_on_id",
         "ix_transactions_ledger_payment_method",
         "ux_transactions_ledger_id_id",
+        "uq_transactions_created_from_proposal",
     }
     assert set(Base.metadata.tables) == {
         "users",
@@ -115,6 +118,8 @@ def test_exact_metadata_and_route_inventory() -> None:
             "delete",
         },
         "/api/v1/ledgers/{ledger_id}/proposals/{proposal_id}": {"get"},
+        "/api/v1/ledgers/{ledger_id}/proposals/{proposal_id}/accept": {"post"},
+        "/api/v1/ledgers/{ledger_id}/proposals/{proposal_id}/reject": {"post"},
         "/api/v1/ledgers/{ledger_id}/reports/monthly": {"get"},
         "/api/v1/ledgers/{ledger_id}/monthly-targets": {"get", "post"},
         "/api/v1/ledgers/{ledger_id}/monthly-targets/{target_id}": {"patch", "delete"},

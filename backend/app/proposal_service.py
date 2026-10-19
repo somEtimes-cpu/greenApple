@@ -1,4 +1,4 @@
-"""Authorized semantic publication and private candidate reads."""
+"""Authorized proposal publication, private reads, and explicit reviewed actions."""
 
 import json
 from datetime import UTC, datetime
@@ -11,11 +11,13 @@ from sqlalchemy import Engine, func, select, update
 from sqlalchemy.exc import DataError, IntegrityError
 from sqlalchemy.orm import Session
 
+from app.allocation_contracts import AllocationCategoryNotFound
 from app.auth.ledger import LedgerAccess, LedgerNotFound, require_minimum_role
 from app.categories import SYSTEM_FALLBACK
 from app.evidence_state import (
     EvidenceTransitionConflict,
     lock_bundle,
+    lock_evidence_membership,
     transition_bundle,
 )
 from app.extraction_contracts import Confidence, DocumentExtraction, _ExtractionModel
@@ -26,6 +28,7 @@ from app.models import (
     Ledger,
     LedgerMembership,
     PaymentMethod,
+    Transaction,
     TransactionProposal,
 )
 from app.models import EvidenceBundleStatus as S
@@ -41,10 +44,25 @@ from app.semantic_contracts import (
     SemanticModelProvider,
     SemanticProposal,
 )
+from app.transaction_contracts import (
+    InvalidTransactionRequest,
+    TransactionCreate,
+    TransactionPaymentMethodNotFound,
+)
+from app.transaction_service import (
+    change_transaction_evidence_in_transaction,
+    create_transaction_in_transaction,
+    get_transaction,
+    transaction_resource,
+)
 
 
 class ProposalNotFound(Exception):
     """Missing from the authorized ledger."""
+
+
+class ProposalStateConflict(Exception):
+    """The requested action is incompatible with the proposal or bundle state."""
 
 
 class ProposalView(_ExtractionModel):
@@ -129,6 +147,130 @@ def get_proposal_for_ledger(
             json.dumps(row.normalized_candidate)
         ),
     )
+
+
+def _lock_proposal(
+    *, session: Session, access: LedgerAccess, proposal_id: UUID
+) -> tuple[str, UUID | None]:
+    lock_evidence_membership(session, access)
+    bundle_id = session.scalar(
+        select(TransactionProposal.evidence_bundle_id).where(
+            TransactionProposal.ledger_id == access.ledger_id,
+            TransactionProposal.id == proposal_id,
+        )
+    )
+    # Publication locks bundle before superseding proposals; use the same order.
+    if bundle_id is not None:
+        lock_bundle(session, access, bundle_id)
+    row = session.execute(
+        select(TransactionProposal.status, TransactionProposal.evidence_bundle_id)
+        .where(
+            TransactionProposal.ledger_id == access.ledger_id,
+            TransactionProposal.id == proposal_id,
+        )
+        .with_for_update()
+    ).one_or_none()
+    if row is None:
+        raise ProposalNotFound
+    if row.evidence_bundle_id != bundle_id:
+        raise ProposalStateConflict
+    return row.status, bundle_id
+
+
+def accept_proposal(
+    *,
+    session: Session,
+    access: LedgerAccess,
+    proposal_id: UUID,
+    data: TransactionCreate,
+) -> tuple[bytes, bool]:
+    """Return transaction detail and whether created, only after acknowledged commit."""
+    with transaction_resource(session=session, mode="write") as connection:
+        status, bundle_id = _lock_proposal(
+            session=session, access=access, proposal_id=proposal_id
+        )
+        if status == "accepted":
+            transaction_id = session.scalar(
+                select(Transaction.id).where(
+                    Transaction.ledger_id == access.ledger_id,
+                    Transaction.created_from_proposal_id == proposal_id,
+                )
+            )
+            if transaction_id is None:
+                raise ProposalStateConflict
+
+        elif status == "pending":
+            try:
+                result = create_transaction_in_transaction(
+                    connection=connection,
+                    access=access,
+                    data=data,
+                    created_from_proposal_id=proposal_id,
+                )
+            except (AllocationCategoryNotFound, TransactionPaymentMethodNotFound):
+                raise InvalidTransactionRequest from None
+            if bundle_id is not None:
+                change_transaction_evidence_in_transaction(
+                    session=session,
+                    access=access,
+                    transaction_id=result.transaction_id,
+                    bundle_id=bundle_id,
+                    attach=True,
+                )
+                bundle = lock_bundle(session, access, bundle_id)
+                transition_bundle(
+                    session=session,
+                    access=access,
+                    bundle_id=bundle_id,
+                    expected=S.REVIEW_REQUIRED,
+                    target=S.SAVED,
+                    run_id=bundle.processing_run_id,
+                )
+            session.execute(
+                update(TransactionProposal)
+                .where(
+                    TransactionProposal.ledger_id == access.ledger_id,
+                    TransactionProposal.id == proposal_id,
+                )
+                .values(status="accepted", accepted_at=func.now())
+            )
+            body = result.body
+        else:
+            raise ProposalStateConflict
+    if status == "accepted":
+        assert transaction_id is not None
+        body = get_transaction(
+            session=session, access=access, transaction_id=transaction_id
+        )
+    return body, status == "pending"
+
+
+def reject_proposal(
+    *, session: Session, access: LedgerAccess, proposal_id: UUID
+) -> bytes:
+    with transaction_resource(session=session, mode="write"):
+        status, _ = _lock_proposal(
+            session=session, access=access, proposal_id=proposal_id
+        )
+        if status == "pending":
+            session.execute(
+                update(TransactionProposal)
+                .where(
+                    TransactionProposal.ledger_id == access.ledger_id,
+                    TransactionProposal.id == proposal_id,
+                )
+                .values(status="rejected", rejected_at=func.now())
+            )
+        elif status != "rejected":
+            raise ProposalStateConflict
+        body = (
+            get_proposal_for_ledger(
+                session=session, access=access, proposal_id=proposal_id
+            )
+            .model_dump_json()
+            .encode()
+        )
+    return body
 
 
 def persist_proposal(

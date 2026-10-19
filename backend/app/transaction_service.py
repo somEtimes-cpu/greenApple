@@ -1,4 +1,4 @@
-"""Ledger-scoped aggregate owner. No result escapes an unacknowledged commit."""
+"""Ledger-scoped aggregate owner with caller-owned provisional write primitives."""
 
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -67,7 +67,7 @@ from app.transaction_cursor import encode_cursor
 
 
 @contextmanager
-def _resource_transaction(
+def transaction_resource(
     *, session: Session, mode: Literal["write", "list", "detail"]
 ) -> Iterator[Connection]:
     if mode not in {"write", "list", "detail"}:
@@ -325,57 +325,74 @@ def create_transaction(
 ) -> CreatedTransaction:
     require_minimum_role(access=access, minimum_role="editor")
     data = _validated(data, TransactionCreate)
+    with transaction_resource(session=session, mode="write") as connection:
+        result = create_transaction_in_transaction(
+            access=access, connection=connection, data=data
+        )
+    return result
+
+
+def create_transaction_in_transaction(
+    *,
+    access: LedgerAccess,
+    connection: Connection,
+    data: TransactionCreate,
+    created_from_proposal_id: UUID | None = None,
+) -> CreatedTransaction:
+    """Provisional aggregate; caller owns the resource transaction and rollback."""
+    require_minimum_role(access=access, minimum_role="editor")
+    data = _validated(data, TransactionCreate)
     transaction_id, correlation = uuid4(), _request_correlation_id()
     values = data.model_dump(exclude={"allocations", "payment_method_id"})
     values["amount"] = Decimal(data.amount)
-    with _resource_transaction(session=session, mode="write") as connection:
+    connection.execute(
+        insert(Transaction).values(
+            id=transaction_id,
+            ledger_id=access.ledger_id,
+            created_by_user_id=access.user_id,
+            status="confirmed",
+            created_from_proposal_id=created_from_proposal_id,
+            payment_method_id=None,
+            **values,
+        )
+    )
+    _target(
+        connection=connection,
+        access=access,
+        transaction_id=transaction_id,
+        lock=True,
+    )
+    _payment(
+        connection=connection,
+        access=access,
+        candidate=data.payment_method_id,
+        previous=None,
+    )
+    if data.payment_method_id is not None:
         connection.execute(
-            insert(Transaction).values(
-                id=transaction_id,
-                ledger_id=access.ledger_id,
-                created_by_user_id=access.user_id,
-                status="confirmed",
-                payment_method_id=None,
-                **values,
+            update(Transaction)
+            .where(
+                Transaction.ledger_id == access.ledger_id,
+                Transaction.id == transaction_id,
             )
+            .values(payment_method_id=data.payment_method_id)
         )
-        _target(
-            connection=connection,
-            access=access,
-            transaction_id=transaction_id,
-            lock=True,
-        )
-        _payment(
-            connection=connection,
-            access=access,
-            candidate=data.payment_method_id,
-            previous=None,
-        )
-        if data.payment_method_id is not None:
-            connection.execute(
-                update(Transaction)
-                .where(
-                    Transaction.ledger_id == access.ledger_id,
-                    Transaction.id == transaction_id,
-                )
-                .values(payment_method_id=data.payment_method_id)
-            )
-        replace_allocations_in_transaction(
-            access=access,
-            connection=connection,
-            transaction_id=transaction_id,
-            allocations=_manual_inputs(data.allocations, []),
-        )
-        _insert_transaction_audit(
-            connection=connection,
-            access=access,
-            transaction_id=transaction_id,
-            event_type="transaction.created",
-            request_id=correlation,
-        )
-        body = _detail(
-            connection=connection, access=access, transaction_id=transaction_id
-        )
+    replace_allocations_in_transaction(
+        access=access,
+        connection=connection,
+        transaction_id=transaction_id,
+        allocations=_manual_inputs(data.allocations, []),
+    )
+    _insert_transaction_audit(
+        connection=connection,
+        access=access,
+        transaction_id=transaction_id,
+        event_type="transaction.created",
+        request_id=correlation,
+    )
+    body = _detail(
+        connection=connection, access=access, transaction_id=transaction_id
+    )
     return CreatedTransaction(body=body, transaction_id=transaction_id)
 
 
@@ -390,7 +407,7 @@ def update_transaction(
     data = _validated(data, TransactionPatch)
     correlation = _request_correlation_id()
     try:
-        with _resource_transaction(session=session, mode="write") as connection:
+        with transaction_resource(session=session, mode="write") as connection:
             row = _target(
                 connection=connection,
                 access=access,
@@ -487,7 +504,7 @@ def void_transaction(
 ) -> bytes:
     require_minimum_role(access=access, minimum_role="editor")
     correlation = _request_correlation_id()
-    with _resource_transaction(session=session, mode="write") as connection:
+    with transaction_resource(session=session, mode="write") as connection:
         row = _target(
             connection=connection,
             access=access,
@@ -522,7 +539,7 @@ def get_transaction(
     require_minimum_role(access=access, minimum_role="viewer")
     if type(transaction_id) is not UUID:
         raise InvalidTransactionRequest
-    with _resource_transaction(session=session, mode="detail") as connection:
+    with transaction_resource(session=session, mode="detail") as connection:
         body = _detail(
             connection=connection, access=access, transaction_id=transaction_id
         )
@@ -569,7 +586,7 @@ def list_transactions(
     statement = statement.order_by(
         Transaction.occurred_on.desc(), Transaction.id.desc()
     ).limit(query.limit + 1)
-    with _resource_transaction(session=session, mode="list") as connection:
+    with transaction_resource(session=session, mode="list") as connection:
         rows = connection.execute(statement).mappings().all()
         returned = rows[: query.limit]
         cursor = None
@@ -613,7 +630,7 @@ def list_transaction_evidence(
         or (bundle_ids and cursor)
     ):
         raise InvalidTransactionRequest
-    with _resource_transaction(session=session, mode="detail") as connection:
+    with transaction_resource(session=session, mode="detail") as connection:
         _target(
             connection=connection,
             access=access,
@@ -676,81 +693,98 @@ def change_transaction_evidence(
     attach: bool,
 ) -> bytes:
     require_minimum_role(access=access, minimum_role="editor")
-    with _resource_transaction(session=session, mode="write") as connection:
-        role = session.scalar(
-            select(LedgerMembership.role)
-            .where(
-                LedgerMembership.ledger_id == access.ledger_id,
-                LedgerMembership.user_id == access.user_id,
-            )
-            .with_for_update(read=True)
-        )
-        if role is None:
-            raise LedgerNotFound
-        require_minimum_role(
-            access=access.model_copy(update={"role": role}), minimum_role="editor"
-        )
-        transaction = _target(
-            connection=connection,
+    with transaction_resource(session=session, mode="write"):
+        body = change_transaction_evidence_in_transaction(
             access=access,
+            session=session,
             transaction_id=transaction_id,
-            lock=True,
+            bundle_id=bundle_id,
+            attach=attach,
         )
-        bundle = session.scalar(
-            select(EvidenceBundle.id)
-            .where(
-                EvidenceBundle.ledger_id == access.ledger_id,
-                EvidenceBundle.id == bundle_id,
+    return body
+
+
+def change_transaction_evidence_in_transaction(
+    *,
+    access: LedgerAccess,
+    session: Session,
+    transaction_id: UUID,
+    bundle_id: UUID,
+    attach: bool,
+) -> bytes:
+    """Caller owns the resource transaction, including link/audit rollback."""
+    require_minimum_role(access=access, minimum_role="editor")
+    connection = session.connection()
+    role = session.scalar(
+        select(LedgerMembership.role)
+        .where(
+            LedgerMembership.ledger_id == access.ledger_id,
+            LedgerMembership.user_id == access.user_id,
+        )
+        .with_for_update(read=True)
+    )
+    if role is None:
+        raise LedgerNotFound
+    require_minimum_role(
+        access=access.model_copy(update={"role": role}), minimum_role="editor"
+    )
+    transaction = _target(
+        connection=connection,
+        access=access,
+        transaction_id=transaction_id,
+        lock=True,
+    )
+    bundle = session.scalar(
+        select(EvidenceBundle.id)
+        .where(
+            EvidenceBundle.ledger_id == access.ledger_id,
+            EvidenceBundle.id == bundle_id,
+        )
+        .with_for_update(read=True)
+    )
+    if bundle is None:
+        raise TransactionNotFound
+    if transaction["status"] == "voided":
+        raise TransactionVoided
+    link = session.scalar(
+        select(TransactionEvidence).where(
+            TransactionEvidence.ledger_id == access.ledger_id,
+            TransactionEvidence.transaction_id == transaction_id,
+            TransactionEvidence.evidence_bundle_id == bundle_id,
+        )
+    )
+    changed = False
+    if attach:
+        if link is None:
+            link = TransactionEvidence(
+                ledger_id=access.ledger_id,
+                transaction_id=transaction_id,
+                evidence_bundle_id=bundle_id,
             )
-            .with_for_update(read=True)
-        )
-        if bundle is None:
+            session.add(link)
+            session.flush()
+            changed = True
+        body = TransactionEvidenceLink.model_validate(link).model_dump_json().encode()
+    else:
+        if link is None:
             raise TransactionNotFound
-        if transaction["status"] == "voided":
-            raise TransactionVoided
-        link = session.scalar(
-            select(TransactionEvidence).where(
+        session.execute(
+            delete(TransactionEvidence).where(
                 TransactionEvidence.ledger_id == access.ledger_id,
                 TransactionEvidence.transaction_id == transaction_id,
                 TransactionEvidence.evidence_bundle_id == bundle_id,
             )
         )
-        changed = False
-        if attach:
-            if link is None:
-                link = TransactionEvidence(
-                    ledger_id=access.ledger_id,
-                    transaction_id=transaction_id,
-                    evidence_bundle_id=bundle_id,
-                )
-                session.add(link)
-                session.flush()
-                changed = True
-            body = (
-                TransactionEvidenceLink.model_validate(link).model_dump_json().encode()
-            )
-        else:
-            if link is None:
-                raise TransactionNotFound
-            session.execute(
-                delete(TransactionEvidence).where(
-                    TransactionEvidence.ledger_id == access.ledger_id,
-                    TransactionEvidence.transaction_id == transaction_id,
-                    TransactionEvidence.evidence_bundle_id == bundle_id,
-                )
-            )
-            body = (
-                TransactionEvidenceLink.model_validate(link).model_dump_json().encode()
-            )
-            changed = True
-        if changed:
-            _insert_transaction_audit(
-                connection=connection,
-                access=access,
-                transaction_id=transaction_id,
-                event_type="transaction.evidence_attached"
-                if attach
-                else "transaction.evidence_detached",
-                request_id=str(uuid4()),
-            )
+        body = TransactionEvidenceLink.model_validate(link).model_dump_json().encode()
+        changed = True
+    if changed:
+        _insert_transaction_audit(
+            connection=connection,
+            access=access,
+            transaction_id=transaction_id,
+            event_type="transaction.evidence_attached"
+            if attach
+            else "transaction.evidence_detached",
+            request_id=str(uuid4()),
+        )
     return body

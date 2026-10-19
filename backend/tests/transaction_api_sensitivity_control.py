@@ -211,7 +211,7 @@ def install(item: Any, state: Any) -> None:
         replace(
             state,
             service,
-            "create_transaction",
+            "create_transaction_in_transaction",
             "created_by_user_id=access.user_id,",
             "created_by_user_id=UUID(_disposable_actor.get()),",
         )
@@ -219,7 +219,7 @@ def install(item: Any, state: Any) -> None:
         replace(
             state,
             service,
-            "_resource_transaction",
+            "transaction_resource",
             '"REPEATABLE READ" if mode == "detail" else "READ COMMITTED"',
             '"READ COMMITTED"',
         )
@@ -280,26 +280,22 @@ def install(item: Any, state: Any) -> None:
             "if parent_changed:",
         )
     elif case in {"skip_audit", "split_audit"}:
-        old = _audit_source("created", 8)
-        if case == "skip_audit":
-            replace(state, service, "create_transaction", old, "")
-        else:
-            # This is deliberately after the root commit. The detector checks
-            # before commit and aborts the bad owner, avoiding stray events.
-            function = service.create_transaction
-            source = textwrap.dedent(inspect.getsource(function))
-            if source.count(old) != 1:
-                raise RuntimeError("Mutation anchor mismatch")
-            state.patch.setattr(service, "create_transaction", function)
-            source = source.replace(old, "").replace(
-                "    return CreatedTransaction(",
-                _audit_source("created", 4) + "    return CreatedTransaction(",
+        old = _audit_source("created", 4)
+        replace(state, service, "create_transaction_in_transaction", old, "")
+        if case == "split_audit":
+            # Detector aborts before commit; without it this writes audit separately.
+            replace(
+                state,
+                service,
+                "create_transaction",
+                "    return result",
+                "    with transaction_resource(\n"
+                "        session=session, mode='write') as connection:\n"
+                "        transaction_id = result.transaction_id\n"
+                "        correlation = _request_correlation_id()\n"
+                + _audit_source("created", 8)
+                + "    return result",
             )
-            exec(
-                compile(source, "<disposable postcommit audit>", "exec"),
-                function.__globals__,
-            )
-            state.patch.setattr(http, "create_transaction", service.create_transaction)
     elif case == "catch_audit":
         old = _audit_source("updated", 16).rstrip("\n")
         replace(
@@ -364,18 +360,23 @@ def install(item: Any, state: Any) -> None:
             "if False:",
         )
     elif case == "correlation_dedupe":
-        old = "transaction_id, correlation = uuid4(), _request_correlation_id()"
+        old = (
+            '    with transaction_resource(session=session, mode="write")'
+            " as connection:"
+        )
         new = (
-            old + "\n    with session.bind.connect() as observer:\n"
+            "    correlation = _request_correlation_id()\n"
+            "    with session.bind.connect() as observer:\n"
             "        previous = observer.scalar(\n"
             "            select(AuditEvent.resource_id).where(\n"
             "                AuditEvent.request_id == correlation))\n"
             "    if previous is not None:\n"
-            "        with _resource_transaction(\n"
+            "        with transaction_resource(\n"
             "            session=session, mode='detail') as connection:\n"
             "            body = _detail(connection=connection, access=access,\n"
             "                transaction_id=previous)\n"
-            "        return CreatedTransaction(body=body, transaction_id=previous)"
+            "        return CreatedTransaction(body=body, transaction_id=previous)\n"
+            + old
         )
         replace(state, service, "create_transaction", old, new)
     elif case == "correlation_ownership":
@@ -405,15 +406,15 @@ def install(item: Any, state: Any) -> None:
         replace(
             state,
             service,
-            "create_transaction",
+            "create_transaction_in_transaction",
             "body = _detail(",
             "__import__('app.transaction_http', fromlist=['Response']).Response(\n"
-            "            b'{}', status_code=201)\n        body = _detail(",
+            "        b'{}', status_code=201)\n    body = _detail(",
         )
     elif case == "stream_cap":
         state.patch.setattr(http, "MAX_TRANSACTION_BODY_BYTES", 100000)
     elif case in {"money_numeric", "money_scale"}:
-        original = http._parse
+        original = http.parse_transaction_body
 
         def parse(raw: bytes, model: Any) -> Any:
             import json
@@ -429,7 +430,7 @@ def install(item: Any, state: Any) -> None:
                 )
             return original(json.dumps(values).encode(), model)
 
-        state.patch.setattr(http, "_parse", parse)
+        state.patch.setattr(http, "parse_transaction_body", parse)
     elif case == "receipt_ownership":
         replace(
             state,
@@ -599,7 +600,7 @@ def test_native_detector(
         )
         with (
             Session(setup.engine) as session,
-            service._resource_transaction(session=session, mode="write") as connection,
+            service.transaction_resource(session=session, mode="write") as connection,
         ):
             with pytest.raises(TransactionPaymentMethodNotFound):
                 service._payment(
@@ -623,7 +624,7 @@ def test_native_detector(
         monkeypatch.setattr(primitive, "_check_category", gated_category)
         with (
             Session(setup.engine) as session,
-            service._resource_transaction(session=session, mode="write") as connection,
+            service.transaction_resource(session=session, mode="write") as connection,
         ):
             with pytest.raises(AllocationCategoryNotFound):
                 primitive.replace_allocations_in_transaction(
@@ -649,7 +650,7 @@ def test_native_detector(
             state.save()
             raise AssertionError("Viewer reached resource owner")
 
-        monkeypatch.setattr(service, "_resource_transaction", forbidden)
+        monkeypatch.setattr(service, "transaction_resource", forbidden)
         with Session(setup.engine) as session, pytest.raises(InsufficientLedgerRole):
             service.create_transaction(
                 access=viewer, session=session, data=data(setup, "shared")
@@ -661,7 +662,7 @@ def test_native_detector(
         )
         with (
             Session(setup.engine) as session,
-            service._resource_transaction(session=session, mode="write") as connection,
+            service.transaction_resource(session=session, mode="write") as connection,
         ):
             service._payment(
                 connection=connection, access=access, candidate=candidate, previous=None

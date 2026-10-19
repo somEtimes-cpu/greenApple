@@ -216,7 +216,7 @@ def test_amount_direction_edit_and_replacement_serialize(
         **{
             key: value
             for key, value in values.items()
-            if key not in ("id", "created_at", "updated_at")
+            if key not in ("id", "created_at", "updated_at", "created_from_proposal_id")
         }
     )
     edits: dict[str, Any] = (
@@ -316,7 +316,7 @@ def test_category_locks_follow_uuid_order_for_opposite_inputs(
         **{
             key: value
             for key, value in values.items()
-            if key not in ("id", "created_at", "updated_at")
+            if key not in ("id", "created_at", "updated_at", "created_from_proposal_id")
         }
     )
     expected = tuple(sorted(setup.categories["a"][:2], key=lambda key: key.int))

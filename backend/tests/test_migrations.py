@@ -14,6 +14,14 @@ def test_initial_migration_upgrades_and_downgrades_sqlite(tmp_path: Path) -> Non
     command.upgrade(config, "head")
     engine = create_engine(database_url)
     try:
+        assert "created_from_proposal_id" in {
+            column["name"] for column in inspect(engine).get_columns("transactions")
+        }
+        command.downgrade(config, "20261019_0013")
+        assert "created_from_proposal_id" not in {
+            column["name"] for column in inspect(engine).get_columns("transactions")
+        }
+        command.upgrade(config, "head")
         assert {
             "users",
             "ledgers",

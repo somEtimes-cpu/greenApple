@@ -21,6 +21,7 @@ from app.models import EvidenceBundleStatus as S
         (S.INTERPRETING, S.REVIEW_REQUIRED),
         (S.INTERPRETING, S.FAILED),
         (S.REVIEW_REQUIRED, S.QUEUED),
+        (S.REVIEW_REQUIRED, S.SAVED),
         (S.FAILED, S.QUEUED),
     ],
 )
@@ -40,5 +41,5 @@ def test_forbidden_transitions(before: S, after: S) -> None:
 
 def test_all_statuses_declared_and_future_stages_unreachable() -> None:
     assert set(TRANSITIONS) == set(S)
-    future = {S.READY, S.SAVED}
+    future = {S.READY}
     assert not any(future & targets for targets in TRANSITIONS.values())

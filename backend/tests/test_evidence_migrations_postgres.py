@@ -37,7 +37,7 @@ def test_evidence_migration_preserves_populated_predecessor(
             payment = PaymentMethod(ledger_id=ledger_id, type="cash")
             session.add_all([category, payment])
             session.flush()
-            transaction = Transaction(
+            transaction = dict(
                 ledger_id=ledger_id,
                 created_by_user_id=user_id,
                 direction="outflow",
@@ -47,13 +47,14 @@ def test_evidence_migration_preserves_populated_predecessor(
                 occurred_on=date(2026, 10, 1),
                 payment_method_id=payment.id,
             )
-            session.add(transaction)
-            session.flush()
+            transaction_id = session.scalar(
+                insert(Transaction).values(**transaction).returning(Transaction.id)
+            )
             session.add_all(
                 [
                     TransactionAllocation(
                         ledger_id=ledger_id,
-                        transaction_id=transaction.id,
+                        transaction_id=transaction_id,
                         category_id=category.id,
                         amount=Decimal("12.3400"),
                         source="user",
@@ -69,20 +70,22 @@ def test_evidence_migration_preserves_populated_predecessor(
                         user_id=user_id,
                         event_type="transaction.created",
                         resource_type="transaction",
-                        resource_id=transaction.id,
+                        resource_id=transaction_id,
                         request_id="fictional-evidence-migration",
                     ),
                 ]
             )
         names = sorted(set(inspect(engine).get_table_names()) - {"alembic_version"})
+        prior = MetaData()
+        prior.reflect(bind=engine, only=names)
 
         def rows() -> list[list[object]]:
             with engine.connect() as connection:
                 return [
                     list(
                         connection.execute(
-                            select(Base.metadata.tables[name]).order_by(
-                                *Base.metadata.tables[name].primary_key
+                            select(prior.tables[name]).order_by(
+                                *prior.tables[name].primary_key
                             )
                         )
                     )
@@ -113,6 +116,9 @@ def test_evidence_migration_preserves_populated_predecessor(
                                 "transaction_proposals",
                                 "preprocessing_failure_code",
                                 "processing_run_id",
+                                "created_from_proposal_id",
+                                "uq_transactions_created_from_proposal",
+                                "fk_transactions_ledger_proposal",
                             }
                         },
                     ),

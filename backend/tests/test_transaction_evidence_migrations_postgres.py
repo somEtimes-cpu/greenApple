@@ -6,7 +6,7 @@ import pytest
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
 from conftest import migration_config
-from sqlalchemy import Engine, delete, insert, inspect, select
+from sqlalchemy import Engine, MetaData, delete, insert, inspect, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from test_categories_postgres import owner
@@ -26,7 +26,7 @@ def test_link_migration_preserves_parents_and_enforces_structure(
         with Session(engine) as session, session.begin():
             user, ledger = owner(session)
             other_user, other_ledger = owner(session)
-            tx = Transaction(
+            tx = dict(
                 ledger_id=ledger,
                 created_by_user_id=user,
                 direction="outflow",
@@ -44,7 +44,7 @@ def test_link_migration_preserves_parents_and_enforces_structure(
                     source_type="other",
                 )
             )
-            other_tx = Transaction(
+            other_tx = dict(
                 ledger_id=other_ledger,
                 created_by_user_id=other_user,
                 direction="outflow",
@@ -62,30 +62,24 @@ def test_link_migration_preserves_parents_and_enforces_structure(
                     source_type="other",
                 )
             )
-            session.add_all([tx, other_tx])
-            session.flush()
-            tx_id, other_tx_id = (
-                tx.id,
-                other_tx.id,
+            tx_id = session.scalar(
+                insert(Transaction).values(**tx).returning(Transaction.id)
+            )
+            other_tx_id = session.scalar(
+                insert(Transaction).values(**other_tx).returning(Transaction.id)
             )
         names = sorted(set(inspect(engine).get_table_names()) - {"alembic_version"})
+        prior = MetaData()
+        prior.reflect(bind=engine, only=names)
 
         def rows() -> list[list[object]]:
             with engine.connect() as conn:
                 return [
                     list(
                         conn.execute(
-                            select(
-                                *(
-                                    column
-                                    for column in Base.metadata.tables[name].columns
-                                    if column.name
-                                    not in {
-                                        "preprocessing_failure_code",
-                                        "processing_run_id",
-                                    }
-                                )
-                            ).order_by(*Base.metadata.tables[name].primary_key)
+                            select(prior.tables[name]).order_by(
+                                *prior.tables[name].primary_key
+                            )
                         )
                     )
                     for name in names

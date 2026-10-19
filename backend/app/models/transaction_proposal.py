@@ -16,6 +16,7 @@ from sqlalchemy import (
     Numeric,
     String,
     Text,
+    UniqueConstraint,
     Uuid,
     func,
     text,
@@ -29,6 +30,9 @@ from app.db.base import Base
 class TransactionProposal(Base):
     __tablename__ = "transaction_proposals"
     __table_args__ = (
+        UniqueConstraint(
+            "ledger_id", "id", name="uq_transaction_proposals_ledger_id_id"
+        ),
         ForeignKeyConstraint(
             ["ledger_id", "evidence_bundle_id"],
             ["evidence_bundles.ledger_id", "evidence_bundles.id"],

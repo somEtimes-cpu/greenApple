@@ -16,7 +16,7 @@ from uuid import UUID, uuid4
 import pytest
 from _pytest.logging import LogCaptureHandler
 from _pytest.outcomes import Failed
-from sqlalchemy import Engine, delete, insert, select
+from sqlalchemy import Connection, Engine, MetaData, Row, Table, delete, insert, select
 from tenant_support import TenantScenario
 
 from app.models import (
@@ -85,11 +85,17 @@ class TransactionSnapshot:
         return "<private complete transaction snapshot>"
 
 
+def transaction_snapshot_rows(connection: Connection) -> list[Row[Any]]:
+    # Migration observers must capture the actual schema, including later provenance.
+    table = Table(
+        "transactions", MetaData(), autoload_with=connection, resolve_fks=False
+    )
+    return list(connection.execute(select(table).order_by(table.c.id)))
+
+
 def snapshot_transactions(engine: Engine) -> TransactionSnapshot:
     with engine.connect() as connection:
-        return TransactionSnapshot(
-            list(connection.execute(select(Transaction).order_by(Transaction.id)))
-        )
+        return TransactionSnapshot(transaction_snapshot_rows(connection))
 
 
 def unchanged(engine: Engine, before: TransactionSnapshot) -> None:
@@ -108,9 +114,7 @@ def snapshot_database(
             for model in models
         ]
         if include_transactions:
-            rows.append(
-                list(connection.execute(select(Transaction).order_by(Transaction.id)))
-            )
+            rows.append(transaction_snapshot_rows(connection))
         return TransactionSnapshot(rows)
 
 
