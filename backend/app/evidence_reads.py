@@ -184,7 +184,7 @@ def get_evidence_bundle_view_for_ledger(
 @dataclass(frozen=True)
 class EvidenceContent:
     key: str
-    media_type: Literal["image/png", "image/webp"]
+    media_type: Literal["image/webp", "application/pdf"]
 
 
 def get_evidence_content_for_ledger(
@@ -192,7 +192,7 @@ def get_evidence_content_for_ledger(
     session: Session,
     access: LedgerAccess,
     file_id: UUID,
-    variant: Literal["thumbnail", "processing", "archival"],
+    variant: Literal["thumbnail", "archival"],
 ) -> EvidenceContent:
     require_minimum_role(access=access, minimum_role="viewer")
     row = session.scalar(
@@ -204,7 +204,6 @@ def get_evidence_content_for_ledger(
         raise EvidenceNotFound
     fields: dict[str, tuple[str, EvidenceVariant]] = {
         "thumbnail": ("thumbnail_storage_key", "thumb"),
-        "processing": ("processing_storage_key", "processing"),
         "archival": ("archival_storage_key", "archival"),
     }
     field, stored_variant = fields[variant]
@@ -218,5 +217,5 @@ def get_evidence_content_for_ledger(
         raise EvidenceNotFound
     return EvidenceContent(
         key=expected,
-        media_type="image/png" if variant == "processing" else "image/webp",
+        media_type="image/webp",
     )

@@ -504,6 +504,39 @@ Acceptance:
 
 ---
 
+## PEI-045 Malicious-upload hardening
+
+User-requested FULL security prerequisite: land before any real OCR vendor or PEI-05x work.
+Spec/plan: [ADR-0019 — Untrusted evidence threat model](docs/adr/0019-untrusted-evidence-threat-model.md).
+Status: done (2026-10-19); 470 backend regression tests, Ruff/mypy, compose validation
+and independent security/quality review passed. Audit findings and sandbox-blocked
+runtime checks remain in [validation](docs/validation/pei-045.md); no migrations or UI changes.
+
+Acceptance:
+- Verify existing sniffed PNG/JPEG/WebP/PDF allowlist, size/count/pixel limits,
+  rlimited decoder, sanitized image derivatives, private bucket and authenticated streaming.
+- D1: remove unused processing download variant; add sandbox/default-src-none CSP
+  and same-origin CORP; images inline, any PDF attachment uses fixed evidence.pdf;
+  HTTP tests prove original uploads cannot be requested by any variant.
+- D2: tests lock OCR reads to verified processing keys and exclude originals from routes.
+- D3: PDF parsing stays inside the rlimited subprocess, PDFs stay out of OCR;
+  future PDF rasterization must use the same sandbox (ADR).
+- D4: CI runs pinned pip-audit on frozen backend dependencies and pnpm production
+  audit at high severity; fail on findings/errors; commented advisory-ignore file starts empty.
+- D5: worker non-root, read-only, all capabilities dropped, no-new-privileges,
+  bounded /tmp tmpfs and resources; compose validates; document residual network
+  access and a separate no-network decoder container as the mitigation path.
+- D6: ADR requires dedicated delimited receipt data, no semantic-model tools,
+  strict schemas/business validation and application-only money arithmetic;
+  adversarial text persists byte-for-byte without status/metadata effects.
+- D7: failed decode/extraction logs contain only fixed codes and allowed resource
+  IDs, never filenames, OCR text, amounts or object keys.
+- D8: no AV now; ADR records when to revisit.
+- Ruff, mypy, focused tests and PostgreSQL/Redis evidence/extraction/OCR regressions;
+  independent security/quality review; ADR ≤80 lines and validation record ≤40 lines.
+
+---
+
 # Milestone 5 — Semantic AI & Proposals
 
 ## PEI-050 Semantic provider interface
@@ -542,6 +575,7 @@ Acceptance:
 - structured output;
 - provider behind adapter;
 - cost telemetry captured.
+- adversarial-receipt evaluation set verifies the ADR-0019 prompt-injection contract.
 
 ## PEI-054 Deterministic proposal validator
 

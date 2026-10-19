@@ -1,8 +1,10 @@
 import asyncio
 import struct
+import subprocess
+import sys
 from io import BytesIO
 from tempfile import SpooledTemporaryFile
-from typing import BinaryIO, cast
+from typing import Any, BinaryIO, cast
 
 import pytest
 from PIL import Image
@@ -19,6 +21,38 @@ from test_evidence_upload_http_postgres import PNG, png_chunk
 from app.evidence_contracts import EvidenceUploadError
 from app.evidence_media import validate_evidence_media
 from app.evidence_media_worker import MAX_IMAGE_PIXELS
+
+
+def test_pdf_parser_runs_only_in_bounded_subprocess(
+    monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
+) -> None:
+    run = subprocess.run
+    calls = 0
+
+    def forbidden(*args: Any, **kwargs: Any) -> None:
+        pytest.fail("PDF parsing must never happen in the parent process")
+
+    def checked_run(args: list[str], **kwargs: Any) -> Any:
+        nonlocal calls
+        calls += 1
+        assert args == [
+            sys.executable,
+            "-m",
+            "app.evidence_media_worker",
+            "application/pdf",
+        ]
+        assert kwargs["timeout"] == 10
+        assert kwargs["stdout"] == kwargs["stderr"] == subprocess.DEVNULL
+        return run(args, **kwargs)
+
+    monkeypatch.setattr("app.evidence_media_worker.PdfReader", forbidden)
+    monkeypatch.setattr("app.evidence_media.subprocess.run", checked_run)
+    assert validate(pdf()) == "application/pdf"
+    with pytest.raises(EvidenceUploadError):
+        validate(b"%PDF-1.7\nprivate-filename.pdf OCR 54.7525 ledgers/private-key")
+    assert calls == 2
+    captured = capfd.readouterr()
+    assert captured.out == captured.err == ""
 
 
 def pdf(*, pages: int = 1, active: str | None = None) -> bytes:

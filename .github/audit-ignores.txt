@@ -1,0 +1,2 @@
+# Accepted GHSA advisories only; currently empty. Applied to both audit tools.
+# One GHSA ID per line, followed by a comment with reason, owner and review date.

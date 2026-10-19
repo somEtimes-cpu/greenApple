@@ -74,7 +74,6 @@ def test_upload_pending_then_ordered_preview_and_full_content(
     for variant, media_type in (
         ("thumbnail", "image/webp"),
         ("archival", "image/webp"),
-        ("processing", "image/png"),
     ):
         response = get(setup, f"files/{files[0]['id']}/download?variant={variant}")
         assert response.status_code == 200
@@ -82,6 +81,10 @@ def test_upload_pending_then_ordered_preview_and_full_content(
         assert response.headers["cache-control"] == "no-store"
         assert response.headers["x-content-type-options"] == "nosniff"
         assert response.headers["content-disposition"] == "inline"
+        assert (
+            response.headers["content-security-policy"] == "sandbox; default-src 'none'"
+        )
+        assert response.headers["cross-origin-resource-policy"] == "same-origin"
         assert response.content
     assert (
         detail.headers["cache-control"] == page.headers["cache-control"] == "no-store"

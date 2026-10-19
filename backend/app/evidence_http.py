@@ -359,7 +359,7 @@ async def download_file(
 ) -> StreamingResponse:
     values = _query(request, {"variant"})
     variant = values.get("variant", "archival")
-    if variant not in {"thumbnail", "processing", "archival"}:
+    if variant not in {"thumbnail", "archival"}:
         raise EvidenceUploadError("validation_error")
     target = _uuid(file_id)
 
@@ -369,7 +369,7 @@ async def download_file(
                 session=session,
                 access=access,
                 file_id=target,
-                variant=cast(Literal["thumbnail", "processing", "archival"], variant),
+                variant=cast(Literal["thumbnail", "archival"], variant),
             )
 
     content = await asyncio.to_thread(read_content)
@@ -390,7 +390,13 @@ async def download_file(
         headers={
             "Cache-Control": "no-store",
             "X-Content-Type-Options": "nosniff",
-            "Content-Disposition": "inline",
+            "Content-Security-Policy": "sandbox; default-src 'none'",
+            "Cross-Origin-Resource-Policy": "same-origin",
+            "Content-Disposition": (
+                'attachment; filename="evidence.pdf"'
+                if content.media_type == "application/pdf"
+                else "inline"
+            ),
             "Content-Length": str(len(data)),
         },
     )
