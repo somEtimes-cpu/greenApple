@@ -75,11 +75,11 @@ test("retry pending disables duplicate submission and safely displays a failed r
   expect(control.env.request.mock.calls.filter(([options]) => options.path.endsWith("/process"))).toHaveLength(1);
 });
 
-test.each(["not_processed", "processed"])("a stuck polling deadline with %s files offers retry and restarts polling", async (state) => {
+test.each([["queued", "not_processed"], ["queued", "processed"], ["extracting", "processed"]])("a stuck %s polling deadline with %s files offers retry and restarts polling", async (status, state) => {
   vi.useFakeTimers();
   try {
     const original = control.env.request.getMockImplementation()!;
-    control.env.request.mockImplementation(async (options) => options.path.endsWith("/process") ? options.schema.parse({ id: bundle.id, status: "queued" }) : options.path.includes("after_file_order") ? options.schema.parse({ ...bundle, status: "queued", files: [{ ...bundle.files[0], state }] }) : original(options));
+    control.env.request.mockImplementation(async (options) => options.path.endsWith("/process") ? options.schema.parse({ id: bundle.id, status }) : options.path.includes("after_file_order") ? options.schema.parse({ ...bundle, status, files: [{ ...bundle.files[0], state }] }) : original(options));
     await mount(); fireEvent.click(screen.getByRole("button", { name: "Open Synthetic evidence" })); await act(flush);
     expect(screen.queryByRole("button", { name: "Retry processing" })).toBeNull();
     await act(async () => { await vi.advanceTimersByTimeAsync(120_000); await flush(); });
@@ -88,6 +88,25 @@ test.each(["not_processed", "processed"])("a stuck polling deadline with %s file
     await act(async () => { await vi.advanceTimersByTimeAsync(2000); await flush(); });
     expect(control.env.request.mock.calls.length).toBeGreaterThan(count);
     expect(screen.queryByRole("button", { name: "Retry processing" })).toBeNull();
+  } finally { cleanup(); vi.useRealTimers(); }
+});
+
+test("extracting keeps polling processed images and stops at uploaded", async () => {
+  vi.useFakeTimers();
+  try {
+    let status = "extracting";
+    const original = control.env.request.getMockImplementation()!;
+    control.env.request.mockImplementation(async (options) => options.path.includes("after_file_order") ? options.schema.parse({ ...bundle, status, files: [{ ...bundle.files[0], state: "processed" }] }) : original(options));
+    await mount(); fireEvent.click(screen.getByRole("button", { name: "Open Synthetic evidence" })); await act(flush);
+    expect(screen.queryByRole("button", { name: /^Move file/ })).toBeNull();
+    const before = control.env.request.mock.calls.length;
+    await act(async () => { await vi.advanceTimersByTimeAsync(2000); await flush(); });
+    expect(control.env.request.mock.calls.length).toBeGreaterThan(before);
+    status = "uploaded";
+    await act(async () => { await vi.advanceTimersByTimeAsync(2000); await flush(); });
+    const completed = control.env.request.mock.calls.length;
+    await act(async () => { await vi.advanceTimersByTimeAsync(4000); await flush(); });
+    expect(control.env.request.mock.calls.length).toBe(completed);
   } finally { cleanup(); vi.useRealTimers(); }
 });
 

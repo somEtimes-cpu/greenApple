@@ -481,6 +481,11 @@ Acceptance:
 
 Store raw/normalized objective extraction.
 
+Status: done (2026-10-18); versioned raw/canonical extraction, tenant/run-fenced
+worker persistence and crash recovery implemented. PostgreSQL/evidence regressions,
+frontend checks and independent security/quality review passed. See
+[validation](docs/validation/pei-043.md) and [ADR-0017](docs/adr/0017-pei-043-extraction-persistence.md).
+
 Acceptance:
 - version/provider metadata retained.
 

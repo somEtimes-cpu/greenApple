@@ -30,7 +30,7 @@ from app.ocr import (
 )
 
 
-class ResultProvider:
+class ResultProvider(MockOCRProvider):
     def __init__(self, result: Any) -> None:
         self.result = result
 
@@ -44,7 +44,9 @@ class ResultProvider:
 def run(
     provider: OCRProvider, files: list[ProcessedEvidenceFile]
 ) -> DocumentExtraction:
-    return asyncio.run(extract_document(provider, files, bundle_id=BUNDLE_ID))
+    return asyncio.run(
+        extract_document(provider, files, bundle_id=BUNDLE_ID)
+    ).normalized_output
 
 
 @pytest.mark.parametrize(
@@ -250,7 +252,7 @@ def test_stage_orders_files_and_snapshots_provenance() -> None:
     file, _, _ = synthetic_fixture()
     other = file.model_copy(update={"file_id": UUID(int=99), "file_order": 1})
 
-    class OrderedProvider:
+    class OrderedProvider(MockOCRProvider):
         async def extract(
             self, *, bundle_id: UUID, files: list[ProcessedEvidenceFile]
         ) -> DocumentExtraction:
@@ -287,7 +289,7 @@ def test_stage_rejects_invalid_files_before_provider_call() -> None:
     ]
     calls: list[bool] = []
 
-    class UnreachableProvider:
+    class UnreachableProvider(MockOCRProvider):
         async def extract(self, **kwargs: Any) -> DocumentExtraction:
             calls.append(True)
             return DocumentExtraction()
@@ -309,7 +311,7 @@ def test_stage_rejects_invalid_files_before_provider_call() -> None:
 
 
 def test_cancellation_is_not_converted_to_extraction_failure() -> None:
-    class CancelledProvider:
+    class CancelledProvider(MockOCRProvider):
         async def extract(self, **kwargs: Any) -> DocumentExtraction:
             raise asyncio.CancelledError
 
@@ -323,8 +325,33 @@ def test_private_model_representations() -> None:
     assert "PNG" not in str(file) + repr(file)
 
 
+@pytest.mark.parametrize("amount", [Decimal("0.0000001"), Decimal("1E+2")])
+def test_raw_snapshot_preserves_typed_decimal_serialization(amount: Decimal) -> None:
+    expected = DocumentExtraction(
+        total=ConfidenceField[Money](
+            value=Money(amount=amount, currency="USD"),
+            confidence=Decimal("1E-7"),
+        )
+    )
+    result = asyncio.run(
+        extract_document(ResultProvider(expected), [], bundle_id=BUNDLE_ID)
+    )
+    assert result.raw_output == expected.model_dump(mode="json")
+    assert result.normalized_output.total is not None
+    assert result.normalized_output.total.value.amount == amount
+    assert result.normalized_output.total.confidence == Decimal("1E-7")
+
+
+def test_provider_transport_fields_cannot_enter_raw_snapshot() -> None:
+    class TransportResult(DocumentExtraction):
+        storage_key: str
+
+    with pytest.raises(ExtractionError):
+        run(ResultProvider(TransportResult(storage_key="PRIVATE TRANSPORT KEY")), [])
+
+
 def test_provider_failures_are_private(caplog: pytest.LogCaptureFixture) -> None:
-    class FailingProvider:
+    class FailingProvider(MockOCRProvider):
         async def extract(self, **kwargs: Any) -> DocumentExtraction:
             raise RuntimeError("PRIVATE PROVIDER TEXT")
 

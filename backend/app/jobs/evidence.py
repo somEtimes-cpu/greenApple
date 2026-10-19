@@ -20,9 +20,16 @@ from app.evidence_preprocessing_service import (
 )
 from app.evidence_processing import files_need_processing
 from app.evidence_service import EvidenceNotFound
-from app.evidence_state import bundle_lock_key, lock_bundle, transition_bundle
+from app.evidence_state import (
+    EvidenceTransitionConflict,
+    bundle_lock_key,
+    lock_bundle,
+    transition_bundle,
+)
+from app.extraction_service import extract_evidence_bundle, has_extraction_for_run
 from app.models import EvidenceBundle, EvidenceFile, LedgerMembership
 from app.models import EvidenceBundleStatus as S
+from app.ocr import ExtractionError, create_ocr_provider
 from app.provisioning.settings import ProvisioningSettings, make_engine
 from app.storage import (
     EvidenceHashMismatch,
@@ -136,6 +143,9 @@ async def _process(
     access = _load_access(engine, ledger_id, bundle_id)
     if access is None:
         return False
+    if _has_stored_extraction(engine, access, bundle_id, run_id):
+        _finish_run(engine, access, bundle_id, run_id)
+        return False
     retry = False
     storage = None
     try:
@@ -163,6 +173,25 @@ async def _process(
                         run_id=run_id,
                     )
                     _log("evidence_preprocessing_failed", ledger_id, bundle_id, code)
+        if not retry and _prepare_extraction(engine, access, bundle_id, run_id):
+            try:
+                await extract_evidence_bundle(
+                    engine=engine,
+                    storage=storage,
+                    access=access,
+                    bundle_id=bundle_id,
+                    run_id=run_id,
+                    provider=create_ocr_provider(),
+                )
+            except ExtractionError:
+                _finish_run(engine, access, bundle_id, run_id)
+                _log(
+                    "evidence_extraction_failed",
+                    ledger_id,
+                    bundle_id,
+                    "extraction_failed",
+                )
+                raise EvidenceJobFailed("extraction_failed") from None
     finally:
         if storage is not None:
             await storage.aclose()
@@ -208,7 +237,7 @@ def _start_run(
                 run_id=None,
                 new_run_id=run_id,
             )
-        elif bundle.status == S.PREPROCESSING:
+        elif bundle.status in {S.PREPROCESSING, S.EXTRACTING}:
             return run_id
         elif bundle.status != S.QUEUED:
             return None
@@ -223,22 +252,86 @@ def _start_run(
         return run_id
 
 
-def _finish_run(
+def _has_stored_extraction(
     engine: Engine, access: LedgerAccess, bundle_id: UUID, run_id: UUID
 ) -> bool:
     with Session(engine) as session, session.begin():
         bundle = lock_bundle(session, access, bundle_id)
-        if bundle.processing_run_id != run_id or bundle.status != S.PREPROCESSING:
+        return (
+            bundle.status == S.EXTRACTING
+            and bundle.processing_run_id == run_id
+            and has_extraction_for_run(session, access.ledger_id, bundle_id, run_id)
+        )
+
+
+def _prepare_extraction(
+    engine: Engine, access: LedgerAccess, bundle_id: UUID, run_id: UUID
+) -> bool:
+    with Session(engine) as session, session.begin():
+        bundle = lock_bundle(session, access, bundle_id)
+        if bundle.processing_run_id != run_id:
             return False
-        failed = files_need_processing(session, access.ledger_id, bundle_id)
+        if bundle.status == S.EXTRACTING:
+            return True
+        if bundle.status != S.PREPROCESSING or files_need_processing(
+            session, access.ledger_id, bundle_id
+        ):
+            return False
+        image = session.scalar(
+            select(EvidenceFile.id)
+            .where(
+                EvidenceFile.ledger_id == access.ledger_id,
+                EvidenceFile.evidence_bundle_id == bundle_id,
+                EvidenceFile.media_type.in_(("image/png", "image/jpeg", "image/webp")),
+            )
+            .limit(1)
+        )
+        if image is None:
+            return False
         transition_bundle(
             session=session,
             access=access,
             bundle_id=bundle_id,
             expected=S.PREPROCESSING,
+            target=S.EXTRACTING,
+            run_id=run_id,
+        )
+        return True
+
+
+def _finish_run(
+    engine: Engine,
+    access: LedgerAccess,
+    bundle_id: UUID,
+    run_id: UUID,
+    interrupted: bool = False,
+) -> bool:
+    with Session(engine) as session, session.begin():
+        bundle = lock_bundle(session, access, bundle_id)
+        if bundle.processing_run_id != run_id or bundle.status not in {
+            S.PREPROCESSING,
+            S.EXTRACTING,
+        }:
+            return False
+        extracting = bundle.status == S.EXTRACTING
+        failed = (
+            not has_extraction_for_run(session, access.ledger_id, bundle_id, run_id)
+            if extracting
+            else interrupted
+            or files_need_processing(session, access.ledger_id, bundle_id)
+        )
+        transition_bundle(
+            session=session,
+            access=access,
+            bundle_id=bundle_id,
+            expected=bundle.status,
             target=S.FAILED if failed else S.UPLOADED,
             run_id=run_id,
-            failure_reason="preprocessing_failed" if failed else None,
+            failure_reason=(
+                "extraction_failed" if extracting else "preprocessing_failed"
+            )
+            if failed
+            else None,
         )
         return failed
 
@@ -312,7 +405,12 @@ def _run_attempt(
                 return None
             claimed = True
             retry = asyncio.run(_process(engine, ledger, bundle, run_id, final))
-        except (LedgerNotFound, InsufficientLedgerRole, EvidenceNotFound):
+        except (
+            LedgerNotFound,
+            InsufficientLedgerRole,
+            EvidenceNotFound,
+            EvidenceTransitionConflict,
+        ):
             return None
         except _TRANSIENT as error:
             code = _reason(error)
@@ -335,7 +433,7 @@ def _run_attempt(
                             code=code,
                             run_id=run_id,
                         )
-                    _finish_run(engine, access, bundle, run_id)
+                    _finish_run(engine, access, bundle, run_id, True)
                 raise EvidenceJobFailed("preprocessing_failed") from None
             retry = True
         if retry:

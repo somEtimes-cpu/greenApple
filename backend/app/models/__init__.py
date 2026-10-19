@@ -1,5 +1,6 @@
 from app.models.audit_event import AuditEvent
 from app.models.category import Category
+from app.models.document_extraction import DocumentExtractionRecord
 from app.models.evidence import EvidenceBundle, EvidenceBundleStatus, EvidenceFile
 from app.models.identity import Ledger, LedgerMembership, User
 from app.models.monthly_target import MonthlyTarget
@@ -16,6 +17,7 @@ from app.models.transaction_evidence import TransactionEvidence
 __all__ = [
     "AuditEvent",
     "Category",
+    "DocumentExtractionRecord",
     "EvidenceBundle",
     "EvidenceBundleStatus",
     "EvidenceFile",

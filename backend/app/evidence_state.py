@@ -14,10 +14,10 @@ INITIAL_STATUS = S.UPLOADED
 TRANSITIONS: dict[S, frozenset[S]] = {
     S.UPLOADED: frozenset({S.QUEUED}),
     S.QUEUED: frozenset({S.PREPROCESSING, S.FAILED}),
-    S.PREPROCESSING: frozenset({S.UPLOADED, S.FAILED}),
+    S.PREPROCESSING: frozenset({S.EXTRACTING, S.UPLOADED, S.FAILED}),
     S.FAILED: frozenset({S.QUEUED}),
-    # PEI-042+ will enable later stages; they cannot be entered today.
-    S.EXTRACTING: frozenset(),
+    S.EXTRACTING: frozenset({S.UPLOADED, S.FAILED}),
+    # Interpretation and proposal stages remain unreachable.
     S.INTERPRETING: frozenset(),
     S.REVIEW_REQUIRED: frozenset(),
     S.READY: frozenset(),

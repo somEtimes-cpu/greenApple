@@ -14,6 +14,10 @@ from pydantic import (
     ValidationInfo,
 )
 
+EXTRACTION_VERSION = "1"
+MAX_EXTRACTION_BYTES = 100 * 1024 * 1024
+MAX_EXTRACTION_FILES = 20
+
 
 def _decimal(value: object) -> Decimal:
     if isinstance(value, str):
@@ -107,6 +111,18 @@ class ProcessedEvidenceFile(_ExtractionModel):
 
 
 class OCRProvider(Protocol):
+    @property
+    def provider(self) -> str: ...
+
+    @property
+    def model_name(self) -> str: ...
+
+    @property
+    def model_version(self) -> str | None: ...
+
+    @property
+    def extraction_version(self) -> str: ...
+
     async def extract(
         self, *, bundle_id: UUID, files: list[ProcessedEvidenceFile]
     ) -> DocumentExtraction: ...

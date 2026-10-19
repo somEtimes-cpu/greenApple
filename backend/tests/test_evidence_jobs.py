@@ -51,6 +51,8 @@ def job_setup(monkeypatch: pytest.MonkeyPatch) -> Any:
     monkeypatch.setattr(evidence, "preprocess_evidence_file", process)
     monkeypatch.setattr(evidence, "mark_preprocessing_failed", fail)
     monkeypatch.setattr(evidence, "_start_run", lambda *args: uuid4())
+    monkeypatch.setattr(evidence, "_has_stored_extraction", lambda *args: False)
+    monkeypatch.setattr(evidence, "_prepare_extraction", lambda *args: False)
     monkeypatch.setattr(
         evidence,
         "_finish_run",

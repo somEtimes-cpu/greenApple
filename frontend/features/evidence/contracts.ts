@@ -36,7 +36,7 @@ export type EvidenceBundle = z.infer<typeof EvidenceBundleSchema>;
 export type EvidenceVariant = "thumbnail" | "archival";
 export function needsProcessingRecovery(bundle: EvidenceBundle, stalled: boolean) {
   return bundle.status === "failed" || bundle.files.some((file) => file.state === "failed") ||
-    (stalled && ["queued", "preprocessing"].includes(bundle.status)) ||
+    (stalled && ["queued", "preprocessing", "extracting"].includes(bundle.status)) ||
     ((stalled || bundle.status === "uploaded") && bundle.files.some((file) => file.state === "not_processed"));
 }
 export function isReorderable(bundle: EvidenceBundle) {

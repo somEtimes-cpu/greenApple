@@ -14,6 +14,9 @@ from app.models import EvidenceBundleStatus as S
         (S.QUEUED, S.FAILED),
         (S.PREPROCESSING, S.UPLOADED),
         (S.PREPROCESSING, S.FAILED),
+        (S.PREPROCESSING, S.EXTRACTING),
+        (S.EXTRACTING, S.UPLOADED),
+        (S.EXTRACTING, S.FAILED),
         (S.FAILED, S.QUEUED),
     ],
 )
@@ -24,7 +27,7 @@ def test_allowed_transitions(before: S, after: S) -> None:
 @pytest.mark.parametrize(
     ("before", "after"),
     [(S.UPLOADED, S.SAVED), (S.FAILED, S.UPLOADED), (S.QUEUED, S.QUEUED)]
-    + [(S.PREPROCESSING, stage) for stage in (S.EXTRACTING, S.READY)],
+    + [(S.PREPROCESSING, S.READY), (S.EXTRACTING, S.INTERPRETING)],
 )
 def test_forbidden_transitions(before: S, after: S) -> None:
     with pytest.raises(EvidenceTransitionError):
@@ -33,5 +36,5 @@ def test_forbidden_transitions(before: S, after: S) -> None:
 
 def test_all_statuses_declared_and_future_stages_unreachable() -> None:
     assert set(TRANSITIONS) == set(S)
-    future = {S.EXTRACTING, S.INTERPRETING, S.REVIEW_REQUIRED, S.READY, S.SAVED}
+    future = {S.INTERPRETING, S.REVIEW_REQUIRED, S.READY, S.SAVED}
     assert not any(future & targets for targets in TRANSITIONS.values())

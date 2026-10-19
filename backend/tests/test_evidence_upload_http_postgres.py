@@ -23,6 +23,7 @@ from app.auth.ledger import LedgerAccess
 from app.evidence_contracts import EvidenceUploadLimits
 from app.models import (
     AuditEvent,
+    DocumentExtractionRecord,
     EvidenceBundle,
     EvidenceFile,
     Ledger,
@@ -122,7 +123,13 @@ def upload_setup(
             )
     finally:
         with postgres_engine.begin() as connection:
-            for model in (EvidenceFile, EvidenceBundle, AuditEvent, LedgerMembership):
+            for model in (
+                DocumentExtractionRecord,
+                EvidenceFile,
+                EvidenceBundle,
+                AuditEvent,
+                LedgerMembership,
+            ):
                 connection.execute(
                     delete(model).where(model.ledger_id.in_((ledger, other)))
                 )

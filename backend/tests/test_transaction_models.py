@@ -88,6 +88,7 @@ def test_exact_metadata_and_route_inventory() -> None:
         "monthly_targets",
         "evidence_bundles",
         "evidence_files",
+        "document_extractions",
         "transaction_evidence",
     }
     paths = create_app().openapi()["paths"]

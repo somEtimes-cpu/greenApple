@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.auth.ledger import LedgerAccess
 from app.evidence_state import lock_bundle, transition_bundle, try_processing_lock
+from app.extraction_service import has_extraction_for_run
 from app.jobs.queue import enqueue_preprocess_evidence
 from app.models import EvidenceBundle, EvidenceFile
 from app.models import EvidenceBundleStatus as S
@@ -76,7 +77,13 @@ def request_evidence_processing(
         run_id: UUID | None
         with Session(engine) as session, session.begin():
             bundle = lock_bundle(session, access, bundle_id)
-            if bundle.status not in {S.UPLOADED, S.QUEUED, S.PREPROCESSING, S.FAILED}:
+            if bundle.status not in {
+                S.UPLOADED,
+                S.QUEUED,
+                S.PREPROCESSING,
+                S.EXTRACTING,
+                S.FAILED,
+            }:
                 return EvidenceProcessingResult(
                     id=bundle_id,
                     status=bundle.status,
@@ -88,9 +95,10 @@ def request_evidence_processing(
                 return EvidenceProcessingResult(
                     id=bundle_id, status=S.UPLOADED, complete=True
                 )
-            if bundle.status == S.PREPROCESSING and not try_processing_lock(
-                session, bundle_id
-            ):
+            if bundle.status in {
+                S.PREPROCESSING,
+                S.EXTRACTING,
+            } and not try_processing_lock(session, bundle_id):
                 return EvidenceProcessingResult(id=bundle_id, status=bundle.status)
             if bundle.status in {S.UPLOADED, S.FAILED}:
                 if bundle.status == S.UPLOADED and not try_processing_lock(
@@ -141,14 +149,30 @@ def request_evidence_processing(
             if (
                 active
                 or bundle.processing_run_id != run_id
-                or bundle.status not in {S.QUEUED, S.PREPROCESSING}
+                or bundle.status not in {S.QUEUED, S.PREPROCESSING, S.EXTRACTING}
                 or not try_processing_lock(session, bundle_id)
             ):
                 return result.model_copy(
                     update={"complete": bundle.status == S.UPLOADED}
                 )
             pending = files_need_processing(session, access.ledger_id, bundle_id)
+            images = session.scalar(
+                select(EvidenceFile.id)
+                .where(
+                    EvidenceFile.ledger_id == access.ledger_id,
+                    EvidenceFile.evidence_bundle_id == bundle_id,
+                    EvidenceFile.media_type != "application/pdf",
+                )
+                .limit(1)
+            )
+            pending = pending or (
+                images is not None
+                and not has_extraction_for_run(
+                    session, access.ledger_id, bundle_id, run_id
+                )
+            )
             if not pending:
+                completed_from = bundle.status
                 if bundle.status == S.QUEUED:
                     transition_bundle(
                         session=session,
@@ -158,11 +182,12 @@ def request_evidence_processing(
                         target=S.PREPROCESSING,
                         run_id=run_id,
                     )
+                    completed_from = S.PREPROCESSING
                 transition_bundle(
                     session=session,
                     access=access,
                     bundle_id=bundle_id,
-                    expected=S.PREPROCESSING,
+                    expected=completed_from,
                     target=S.UPLOADED,
                     run_id=run_id,
                 )
