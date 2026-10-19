@@ -543,6 +543,11 @@ Acceptance:
 
 Create typed provider protocol.
 
+Status: done (2026-10-19); bounded contracts, offline mock and private validation wrapper;
+42 new tests; full PostgreSQL/Redis backend suite (2612) passed, Ruff/mypy and
+independent review passed. See [validation](docs/validation/pei-050.md)
+and [ADR-0020](docs/adr/0020-semantic-proposal-contract.md).
+
 Acceptance:
 - mock proposal validates through Pydantic.
 
