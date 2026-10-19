@@ -10,6 +10,8 @@ from uuid import UUID, uuid4
 import pytest
 from redis import Redis
 from rq import Queue
+from rq.exceptions import NoSuchJobError
+from rq.job import Job
 from rq.serializers import JSONSerializer
 from sqlalchemy import func, insert, inspect, select, update
 from sqlalchemy.orm import Session
@@ -168,6 +170,58 @@ def test_concurrent_process_delivers_one_real_job(
                     not in inspect(session.connection()).get_table_names()
                 )
         finally:
+            work.delete(delete_jobs=True)
+
+
+def test_concurrent_missing_job_read_cannot_remove_new_delivery(
+    upload_setup: UploadSetup, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    raw_url = os.environ.get("PEI_TEST_REDIS_URL")
+    if not raw_url:
+        pytest.skip("PEI_TEST_REDIS_URL is required for Redis integration tests")
+    from urllib.parse import urlsplit
+
+    parsed = urlsplit(raw_url)
+    assert parsed.hostname in {"127.0.0.1", "localhost"} and parsed.path == "/15"
+    setup = upload_setup
+    receipt = setup.post([PNG]).json()
+    missing, delivered = Event(), Event()
+    fetch = Job.fetch
+
+    def pause_missing_read(cls: type[Job], /, job_id: str, **kwargs: Any) -> Job:
+        try:
+            return fetch(job_id, **kwargs)
+        except NoSuchJobError:
+            if not missing.is_set():
+                missing.set()
+                assert delivered.wait(5)
+            raise
+
+    monkeypatch.setattr(Job, "fetch", classmethod(pause_missing_read))
+    monkeypatch.setenv("REDIS_URL", raw_url)
+    with Redis.from_url(raw_url) as connection:
+        work = Queue(
+            "pei-test-" + uuid4().hex, connection=connection, serializer=JSONSerializer
+        )
+        monkeypatch.setattr(queue, "evidence_queue", lambda _: work)
+        try:
+            with ThreadPoolExecutor(1) as executor:
+                first = executor.submit(process, setup, receipt["id"])
+                try:
+                    assert missing.wait(5)
+                    second = process(setup, receipt["id"])
+                    assert second.status_code == 202
+                    assert len(work.job_ids) == 1
+                finally:
+                    delivered.set()
+                assert first.result(timeout=5).status_code == 202
+            job_id = f"evidence-{receipt['id']}-{current_run(setup, receipt['id'])}"
+            assert connection.exists(Job.key_for(job_id))
+            assert work.job_ids == [job_id]
+        finally:
+            # Also remove an orphaned hash when exercising the unfixed race.
+            job_id = f"evidence-{receipt['id']}-{current_run(setup, receipt['id'])}"
+            connection.delete(Job.key_for(job_id))
             work.delete(delete_jobs=True)
 
 

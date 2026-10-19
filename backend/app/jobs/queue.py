@@ -5,8 +5,8 @@ from uuid import UUID
 
 from redis import Redis
 from rq import Queue
-from rq.exceptions import DuplicateJobError
-from rq.job import JobStatus
+from rq.exceptions import DuplicateJobError, NoSuchJobError
+from rq.job import Job, JobStatus
 from rq.serializers import JSONSerializer
 
 
@@ -30,8 +30,15 @@ def enqueue_preprocess_evidence(
     with redis_connection() as connection:
         queue = evidence_queue(connection)
         job_id = f"evidence-{bundle_id}-{run_id}"
-        existing = queue.fetch_job(job_id)
-        if existing is not None:
+        existing: Job | None
+        try:
+            # Queue.fetch_job removes missing IDs and can erase a concurrent enqueue.
+            existing = queue.job_class.fetch(
+                job_id, connection=queue.connection, serializer=queue.serializer
+            )
+        except NoSuchJobError:
+            existing = None
+        if existing is not None and existing.origin == queue.name:
             return existing.get_status(refresh=True) not in {
                 JobStatus.FINISHED,
                 JobStatus.FAILED,
