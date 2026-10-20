@@ -535,6 +535,22 @@ Acceptance:
 - Ruff, mypy, focused tests and PostgreSQL/Redis evidence/extraction/OCR regressions;
   independent security/quality review; ADR ≤80 lines and validation record ≤40 lines.
 
+## PEI-046 Extraction provider implementation
+
+Integrate Gemini 3.8 Flash behind the PEI-042 OCR provider protocol (user decision 2026-10-20).
+
+- One thin in-app adapter using Google's official SDK (exact version, hash-locked); no router, gateway or proxy service.
+- Model id is pinned configuration (dated version, never "latest"); the key comes from `.env` and is named in `.env.example` only.
+- The model only transcribes objective facts (merchant, date, totals, items, currency, payment hints); it never categorizes.
+- Partial evidence is valid: price tags, order/email/Venmo/Zelle screenshots, utility PDFs and refunds.
+- PDF pages are rasterized to processing images inside the existing rlimited decoder sandbox (ADR-0019 D3); only verified processing images are sent; originals never are.
+
+Acceptance:
+- synthetic evaluation set covers grocery/restaurant receipts, Amazon orders, price tags, utility PDFs, email invoices, Venmo/Zelle screens and refunds; no real receipts in the repo or CI;
+- provider/model/version recorded per extraction (PEI-043);
+- provider errors map to fixed codes and never log receipt content;
+- tests run offline against recorded/mock responses; live calls are opt-in.
+
 ---
 
 # Milestone 5 — Semantic AI & Proposals
@@ -580,13 +596,16 @@ Acceptance:
 
 ## PEI-053 Semantic provider implementation
 
-Integrate selected large model.
+Integrate selected large model: Gemini 4 Argon (`gemini-4-argon`, user decision 2026-10-20), same Google key and adapter rules as PEI-046.
+Personal memory stays in the application (PEI-061..065); vendor-side memory features are not used.
 
 Acceptance:
 - structured output;
 - provider behind adapter;
+- model id pinned in configuration;
 - cost telemetry captured.
 - adversarial-receipt evaluation set verifies the ADR-0019 prompt-injection contract.
+- the PEI-046 synthetic set produces reviewable proposals; the evaluation harness can rerun the set against another model id for future comparisons.
 
 ## PEI-054 Deterministic proposal validator
 
@@ -605,6 +624,8 @@ Acceptance:
 ## PEI-055 Proposal review UI
 
 Show compact card; allow corrections.
+
+Delivered as redesign ticket D4 ([spec](docs/superpowers/specs/2026-10-20-frontend-redesign-design.md)).
 
 Acceptance:
 - item-level cleanup not required;
@@ -629,6 +650,20 @@ Acceptance examples:
 - `paid 18 cash for lunch at Panera`;
 - income entry;
 - ambiguous entry remains reviewable.
+
+## PEI-058 Decision-1 shadow evaluation
+
+Run Microsoft-Decision-1 (direct Azure AI Foundry endpoint and key; no router) in shadow mode beside the interpretation step, to measure it on the user's own data (user decision 2026-10-20).
+
+- It receives only text (extracted merchant/items and the ledger's active category names), never images.
+- It records its top category choice and probability per proposal.
+- It never changes a proposal, its status, or what the user sees.
+
+Acceptance:
+- a stored comparison against the category the user finally accepts;
+- a simple accuracy-by-confidence report;
+- a Decision-1 failure or timeout never affects proposal publication;
+- ledger isolation and the no-receipt-content-in-logs rules hold.
 
 ---
 
