@@ -1,213 +1,267 @@
-# Redesign D1 — Foundation Implementation Plan
+# Redesign D1 — Foundation Implementation Plan ("quiet-luxury cockpit")
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 > In this repo a Codex lead implements and Claude (supervisor) reviews and is the only git writer: replace every "commit" step with "stop and report the files changed".
 
-**Goal:** Give the whole app the new visual base. That means tokens, fonts, light-only theme, restyled primitives, the new shell (sidebar, top bar, floating tab bar), and a restyled login and ledger select with the animated dot field.
+**Goal:** Give the whole app the accepted option-D base. That means tokens, system font, light only, Liquid Glass utilities, restyled primitives, the capture-first shell (glass sidebar, top bar, tab bar with Capture), and the restyled login and ledger select with the dot field.
 
 **Architecture:**
-- Presentation only. Tokens live as CSS variables in `app/globals.css` and are exposed to Tailwind 4 via `@theme`.
+- Presentation only. Tokens live as CSS variables in `app/globals.css`, exposed to Tailwind 4 via `@theme`; glass is one utility class pair.
 - Primitives stay in `components/ui/`; the shell stays in `components/app-shell.tsx` plus `components/ui/{navigation,top-bar}.tsx`.
-- No store, API, route or behaviour change.
+- No store, API or behaviour change. The only route-level changes are a Capture link to the existing `/evidence` page and the "Evidence" → "Receipts" label.
 
 **Tech Stack:** Next.js 16 App Router, React 19, Tailwind 4, TypeScript strict, Vitest + Testing Library, Playwright.
 
-**Spec:** `docs/superpowers/specs/2026-10-20-frontend-redesign-design.md` (mockup: https://claude.ai/artifact/5ebeCd89sPfbP8Z8KNBUfJ)
+**Spec:** `docs/superpowers/specs/2026-10-20-frontend-redesign-design.md` (mockup row D: https://claude.ai/artifact/5ebeCd89sPfbP8Z8KNBUfJ, files `D-History.dc.html`, `D-Phone.dc.html`; login motion from `Main.dc.html`)
 
 ## Global Constraints
 
-- Colours (exact):
-  - backgrounds: `--canvas #CEC9C1`, `--card #F7F5F1`, `--surface #FFFFFF`, `--sunken #EFEBE4`;
-  - lines: `--line #E4DFD6`, `--control-line #9A9488`;
-  - text: `--ink #141413`, `--ink-muted #57534C`, `--ink-muted-canvas #4D4943`;
-  - accents: `--accent #DFE296`, `--in #2E6B3F`, `--danger #A33A28`.
-- Carried over unchanged from the old light theme (InlineNotice/Tag need them): `--danger-soft #F6E3DF`, `--warn #9A6B12`, `--warn-soft #F5ECD9`. Money out uses `--ink`.
-- Lime (`--accent`) is a fill, never a text colour on light surfaces. The only lime glyphs allowed are decorative, `aria-hidden` marks on `--ink` (the ledger badge and the login mark). Money out is never red.
-- Light only: `color-scheme: light`; no `prefers-color-scheme: dark` block and no `[data-theme="dark"]` rules remain.
-- Fonts: Geist (body, headings, every amount) and Geist Mono (labels, nav, section headings, bracket actions, chips), both via `next/font/google`. Amounts always `tabular-nums` and never mono.
-- Radii: cards 24–28px, inner lists/tiles 18–20px, inputs 14px, buttons/chips 999px. Spacing on a 4px base.
-- Primary action = black pill, Geist Mono 600, label in braces. The braces are `aria-hidden`, so accessible names stay the bare verb ("Sign in").
-- Focus: `2px solid var(--ink)` outline, offset 3px, on every interactive element.
-- Touch targets ≥ 44px. Text contrast ≥ 4.5:1.
-- Keep existing class names that tests use: `.app-shell`, `.side-nav`, `.tab-bar`, `.tab-add`, `.tab-bar-readonly`, `.top-bar`, `.account-menu`, `.ledger-list`, `.login-form`.
-- Keep the nav landmark name "Transactions" and every existing accessible name. Exceptions are listed per task.
-- Nav label "Evidence" and the tab order stay as they are; the rename to "Receipts" and the reorder happen in D4.
-- Not in D1: `gsap` and `lib/motion.ts` (added in D2 with their first consumer); SlideOver, CountTabs (D2); StatTile, BarList, MonthSwitcher (D3); receipt indicators (D4). Components are built in the ticket that first uses them, which fulfils spec §6 without dead code.
-- Account menu stays a single instance in the top bar at every width; on desktop the top bar is a slim actions row. This is a deliberate refinement of spec §4: one menu, no duplicate controls.
+- Colours exactly as in spec §2:
+  - backgrounds: `--canvas #EFEAE0`, `--card #FBF8F2`, `--surface #FFFFFF`, `--sunken #E6DFD2`;
+  - lines: `--line #E2DACB`;
+  - text: `--ink #1E1B16`, `--ink-muted #6A6257`, `--walnut #7A5A3F`, `--in #3F6B2A`;
+  - green: `--leaf #7FB24A`, `--leaf-soft #DCE8C8`, `--leaf-ink #2F5320`;
+  - instrument: `--instrument #16181A`, `--instrument-ink #F2EDE3`, `--instrument-label #A8B0A0`, `--instrument-glow #9CCB6B`;
+  - glass rim: `--silver rgba(140,146,156,.55)`;
+  - status: `--danger #A33A28`, `--danger-soft #F6E3DF`, `--warn #9A6B12`, `--warn-soft #F5ECD9`.
+- `--leaf` is a fill only, never text. Money out is ink, never red. Light only: `color-scheme: light`; no dark rules.
+- Font: system stack `-apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", sans-serif` for everything. Geist Mono (`next/font/google`, variable `--font-geist-mono`) only for instrument readout labels.
+  - Remove the Geist body font.
+  - Never bundle SF Pro or SF Symbols.
+  - Amounts use `tabular-nums` and are never mono.
+- Glass: exactly the spec §2 recipe as `.glass` and `.glass-strong`, plus `@media (prefers-reduced-transparency: reduce)` making both solid `--card` with no backdrop filter.
+  - Glass only on: sidebar, top-bar controls, tab bar, capture ring, toolbar groups, and (later) panels/sheets/menus.
+- Buttons: plain verb labels (no braces). Variants:
+  - `capture`: leaf fill, ink text;
+  - `primary`: ink fill, `--instrument-ink` text;
+  - `secondary`: 1px `#B8BCC2` outline;
+  - `quiet`;
+  - `danger`;
+  - size `icon`: 44px glass circle, caller supplies `aria-label`.
+- Focus: `2px solid var(--ink)` outline, offset 3px, everywhere. Touch targets ≥ 44px.
+- Keep the class names tests use: `.app-shell`, `.side-nav`, `.tab-bar`, `.tab-bar-readonly`, `.top-bar`, `.account-menu`, `.ledger-list`, `.login-form`. `.tab-add` is replaced by `.tab-capture` (listed test change).
+- Keep the nav landmark name "Transactions" and all accessible names except the listed ones.
+- Not in D1:
+  - `gsap`, `lib/motion.ts`, SlideOver, InstrumentPanel, CountTabs (D2);
+  - BarList, MonthSwitcher (D3);
+  - the review indicator and receipts screen restyle (D4).
+  
+  The "N to review" chip slot is not rendered in D1.
 - Never edit `frontend/tests/e2e/zz-baseline-capture.spec.ts`. No backend diff.
 
 ## Review Focus
 
-1. Reduced motion: with `prefers-reduced-motion: reduce` the login dot field must be completely still. Pinned by Task 4's Playwright test.
-2. Hidden tab: the dot field must pause while the tab is hidden and resume when visible. Pinned by Task 4's unit test.
-3. Focus on black pills: a keyboard-focused primary button must show a visible ring outside the black fill. Pinned by Task 4's Playwright focus test.
-4. Braced labels: `{ Sign in }` must still be announced and matched as "Sign in". Pinned by Task 2's unit test.
-5. Long ledger names (80 characters) and 320px-wide phones: the sidebar switcher truncates with an ellipsis; the tab bar's five items fit without horizontal scroll. Pinned by Task 3's unit test (title attribute) and Task 5's screenshot review at 320px.
+1. Reduced motion: the login dot field is completely still. Pinned by Task 4's Playwright test.
+2. Hidden tab: the dot field pauses while hidden and resumes when visible. Pinned by Task 4's unit test.
+3. Focus visibility on espresso, leaf and glass controls: the keyboard ring is visible outside the fill. Pinned by Task 4's Playwright focus test (Sign in) and Task 3's Playwright test (Capture).
+4. Reduced transparency: glass must turn solid. Pinned by Task 1's CSS test (the media rule exists and sets `backdrop-filter: none`).
+5. Read-only ledgers: Capture and New transaction must both be absent. Long ledger names (80 characters) and 320px phones: the switcher truncates; the tab bar plus capture ring fit without horizontal scroll. Pinned by Task 3's unit test and Task 5's screenshot review.
 
 ---
 
-### Task 1: Tokens, fonts and light-only theme
+### Task 1: Tokens, system font, light only, glass utilities
 
 **Files:**
-- Modify: `frontend/app/globals.css:3-69` (replace `:root`; delete the dark `@media` block and the `[data-theme="dark"]` block; update `@theme inline`) and every rule that uses a removed token
-- Modify: `frontend/app/layout.tsx` (add Geist Mono)
+- Modify: `frontend/app/globals.css`:
+  - replace `:root`;
+  - delete the dark `@media` block and the `[data-theme="dark"]` block;
+  - update `@theme inline`;
+  - remap every rule that used a removed token;
+  - add `.glass`, `.glass-strong` and the reduced-transparency rule.
+- Modify: `frontend/app/layout.tsx` (drop `Geist`; add `Geist_Mono` with variable `--font-geist-mono`)
 - Test: `frontend/tests/unit/design-tokens.test.ts` (create)
 
 **Interfaces:**
 - Produces:
-  - CSS variables: `--canvas --card --surface --sunken --line --control-line --ink --ink-muted --ink-muted-canvas --accent --in --danger --danger-soft --warn --warn-soft --radius-control: 14px --radius-card: 24px --radius-panel: 28px --radius-pill: 999px --font-geist --font-geist-mono`;
-  - Tailwind `@theme` colours with the same names.
-- Old tokens are removed rather than aliased. Map their usages:
+  - the CSS variables listed in Global Constraints, plus `--radius-list: 22px --radius-panel: 28px --radius-inner: 18px --radius-pill: 999px --font-sans: -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", sans-serif --font-geist-mono`;
+  - Tailwind `@theme` colours with the same names;
+  - classes `.glass` and `.glass-strong`.
+- Old tokens are removed, not aliased:
 
 | Old token | Becomes |
 |---|---|
 | `--bg` | `--canvas` |
 | `--surface-sunken`, `--accent-soft` | `--sunken` |
-| `--line-strong` | `--control-line` |
+| `--line-strong` | `--line` (borders) or `#B8BCC2` (secondary outline) |
 | `--ink-faint` | `--ink-muted` |
 | `--out` | `--ink` |
 | `--accent` used for buttons, links or focus | `--ink` |
-| `--accent-ink` | `--card` |
+| `--accent-ink` | `--instrument-ink` |
+| `--font-geist` | `--font-sans` |
 
-- [ ] **Step 1: Write the failing test** `design-tokens.test.ts`. It reads `app/globals.css` with `fs` and asserts:
+- [ ] **Step 1: Write the failing test** `design-tokens.test.ts` (reads `app/globals.css` with `fs`):
 
 ```ts
 const css = readFileSync(resolve(__dirname, "../../app/globals.css"), "utf8");
-const root = css.slice(css.indexOf(":root {"), css.indexOf("}", css.indexOf(":root {")));
+const root = css.slice(css.indexOf(":root {"), css.indexOf("}", css.indexOf(":root {"))).toLowerCase();
 test.each([
-  ["--canvas", "#cec9c1"], ["--card", "#f7f5f1"], ["--surface", "#ffffff"], ["--sunken", "#efebe4"],
-  ["--line", "#e4dfd6"], ["--control-line", "#9a9488"], ["--ink", "#141413"], ["--ink-muted", "#57534c"],
-  ["--ink-muted-canvas", "#4d4943"], ["--accent", "#dfe296"], ["--in", "#2e6b3f"], ["--danger", "#a33a28"],
-])("token %s is %s", (name, value) => expect(root.toLowerCase()).toContain(`${name}: ${value};`));
-test("theme is light only", () => {
+  ["--canvas", "#efeae0"], ["--card", "#fbf8f2"], ["--surface", "#ffffff"], ["--sunken", "#e6dfd2"],
+  ["--line", "#e2dacb"], ["--ink", "#1e1b16"], ["--ink-muted", "#6a6257"], ["--walnut", "#7a5a3f"],
+  ["--in", "#3f6b2a"], ["--leaf", "#7fb24a"], ["--leaf-soft", "#dce8c8"], ["--leaf-ink", "#2f5320"],
+  ["--instrument", "#16181a"], ["--instrument-ink", "#f2ede3"], ["--instrument-label", "#a8b0a0"],
+  ["--instrument-glow", "#9ccb6b"], ["--danger", "#a33a28"],
+])("token %s is %s", (name, value) => expect(root).toContain(`${name}: ${value};`));
+test("light only, system font, no removed tokens", () => {
   expect(root).toContain("color-scheme: light;");
   expect(css).not.toMatch(/prefers-color-scheme:\s*dark/);
   expect(css).not.toContain('[data-theme="dark"]');
-  expect(css).not.toMatch(/var\(--(bg|surface-sunken|accent-soft|accent-ink|line-strong|ink-faint|out)\)/);
+  expect(css).not.toMatch(/var\(--(bg|surface-sunken|accent|accent-soft|accent-ink|line-strong|ink-faint|out|font-geist)\)/);
+  expect(root).toContain("-apple-system");
+});
+test("glass turns solid for reduced transparency", () => {
+  const block = css.slice(css.indexOf("prefers-reduced-transparency"));
+  expect(block).toMatch(/\.glass[\s\S]*backdrop-filter:\s*none/);
+  expect(css).toMatch(/\.glass\s*\{[\s\S]*backdrop-filter:\s*blur\(16px\) saturate\(150%\)/);
 });
 ```
 
 - [ ] **Step 2: Run it and confirm it fails.**
   - Run: `pnpm --filter frontend exec vitest run tests/unit/design-tokens.test.ts`
-  - Expected: FAIL (old values, dark block present).
-- [ ] **Step 3: Replace the tokens and remap every usage** per the table above.
-  - Set `body { background: var(--canvas); color: var(--ink); font-family: var(--font-geist) }` and `.tabular, [data-money] { font-variant-numeric: tabular-nums }`. Keep the existing tabular rules.
-  - In `layout.tsx`, add `Geist_Mono({ subsets: ["latin"], variable: "--font-geist-mono" })` and put both variables on `<html className>`.
+  - Expected: FAIL.
+- [ ] **Step 3: Implement** the tokens, the remap, the glass utilities and the font change. Set `body { background: var(--canvas); color: var(--ink); font-family: var(--font-sans) }`.
 - [ ] **Step 4: Run the test, then the full unit suite.**
   - Run: `pnpm --filter frontend exec vitest run tests/unit/design-tokens.test.ts && pnpm --filter frontend test`
-  - Expected: PASS (all existing unit tests still pass).
+  - Expected: PASS.
 - [ ] **Step 5: Stop and report the files changed.**
 
-### Task 2: Primitives — Bracket, Button, Chip and restyled controls
+### Task 2: Primitives — Button variants, Chip, restyled controls
 
 **Files:**
-- Create: `frontend/components/ui/bracket.tsx`, `frontend/components/ui/chip.tsx`
+- Create: `frontend/components/ui/chip.tsx`
 - Modify: `frontend/components/ui/button.tsx`
 - Modify: `frontend/app/globals.css`: `.ui-button*`, `.ui-tag`, `.ui-card`, field/input/select/textarea, `.ui-dialog`/sheet, `.inline-notice`, `.segmented-control`, `.list-row`, `.empty-state`
 - Test: `frontend/tests/unit/ui-foundation.test.tsx` (add tests)
 
 **Interfaces:**
 - Produces:
-  - `Bracket({ children }: { children: ReactNode })`. Renders `<span aria-hidden="true">{"{ "}</span>{children}<span aria-hidden="true">{" }"}</span>`.
-  - `Chip(props: ComponentPropsWithoutRef<"span"> & { tone?: "accent" | "neutral" })`. Class `ui-chip ui-chip-${tone}`; default tone `"accent"`.
-  - `Button` gains `size?: "md" | "lg" | "icon"`. `icon` is a 44px circle and requires `aria-label` from the caller.
+  - `Button` with `variant?: "capture" | "primary" | "secondary" | "quiet" | "danger"` (default `"secondary"`, unchanged) and `size?: "md" | "lg" | "icon"`.
+    - Classes `ui-button ui-button-${variant} ui-button-${size}`.
+    - `icon` adds `glass`.
+  - `Chip(props: ComponentPropsWithoutRef<"span"> & { tone?: "leaf" | "neutral" })`. Class `ui-chip ui-chip-${tone}`; default `"leaf"`.
 - Visual rules:
 
 | Element | Style |
 |---|---|
-| Primary button | `--ink` fill, `--card` text, Geist Mono 600, pill |
-| Secondary button | transparent, 1.5px `--ink` border, pill |
-| Quiet button | text only, mono |
-| Danger button | quiet, `--danger` text |
-| Inputs | `--surface` fill, 1.5px `--control-line` border, 14px radius, 48px tall, 16px text |
-| Labels | Geist Mono 12px/500 |
-| Cards | `--card`, radius-panel |
-| Tags | `--sunken` fill, mono 11px |
-| Accent chip | `--accent` fill, `--ink` text, `display:inline-flex; align-items:center; height:22px; line-height:1` (fixes the off-centre chip from the mockup review) |
+| Inputs | `--surface` fill, 1px `#B8BCC2` border, radius 14, 48px tall, 16px text |
+| Labels | footnote 13/600 `--ink-muted` |
+| Cards / list containers | `--card`, radius-list, `0 0 0 .5px var(--line)` |
+| Segmented control | `rgba(30,27,22,.07)` track; selected `--card` pill with a silver hairline |
+| Tags | `--sunken` |
+| Leaf chip | `--leaf-soft` fill, `--leaf-ink` text, `display:inline-flex; align-items:center; height:22px; line-height:1` |
 
 - [ ] **Step 1: Write the failing tests**:
 
 ```tsx
-test("bracketed primary label keeps the bare accessible name", () => {
-  render(<Button variant="primary"><Bracket>Sign in</Bracket></Button>);
-  const button = screen.getByRole("button", { name: "Sign in" });
-  expect(button.textContent).toBe("{ Sign in }");
+test("capture button uses the leaf variant and keeps its name", () => {
+  render(<Button variant="capture">Capture receipt</Button>);
+  expect(screen.getByRole("button", { name: "Capture receipt" }).className).toContain("ui-button-capture");
 });
-test("chip defaults to the accent tone", () => {
-  render(<Chip>3 to review</Chip>);
-  expect(screen.getByText("3 to review").className).toContain("ui-chip-accent");
-});
-test("icon button is a named circle", () => {
+test("icon button is a named glass circle", () => {
   render(<Button size="icon" aria-label="Refresh" />);
-  expect(screen.getByRole("button", { name: "Refresh" }).className).toContain("ui-button-icon");
+  const button = screen.getByRole("button", { name: "Refresh" });
+  expect(button.className).toContain("ui-button-icon");
+  expect(button.className).toContain("glass");
+});
+test("chip defaults to the leaf tone", () => {
+  render(<Chip>Balanced</Chip>);
+  expect(screen.getByText("Balanced").className).toContain("ui-chip-leaf");
 });
 ```
 
 - [ ] **Step 2: Run and confirm they fail.**
   - Run: `pnpm --filter frontend exec vitest run tests/unit/ui-foundation.test.tsx`
-  - Expected: FAIL (`Bracket`/`Chip` not exported).
-- [ ] **Step 3: Implement** `bracket.tsx`, `chip.tsx`, the `icon` size, and the CSS above.
-  - Wrap labels in `Bracket` for: the login submit, ledger-select open buttons, "New transaction" in SideNav, and the transaction form's Save.
-  - Leave every other label plain.
+  - Expected: FAIL.
+- [ ] **Step 3: Implement** `chip.tsx`, the Button variants and sizes, and the CSS above. The login submit and the form Save use `variant="primary"`.
 - [ ] **Step 4: Run the unit suite.**
   - Run: `pnpm --filter frontend test`
   - Expected: PASS.
 - [ ] **Step 5: Stop and report the files changed.**
 
-### Task 3: Shell — dotted sidebar, slim top bar, floating tab bar
+### Task 3: Capture-first shell — glass sidebar, top bar, tab bar
 
 **Files:**
-- Modify: `frontend/components/ui/navigation.tsx`, `frontend/components/ui/top-bar.tsx`, `frontend/components/app-shell.tsx`
-- Modify: `frontend/app/globals.css`: `.app-shell`, `.side-nav*`, `.top-bar*`, `.tab-bar*`, `.account-menu*`, `.app-content`
-- Test: `frontend/tests/unit/ui-foundation.test.tsx` (add tests; existing shell tests must pass unchanged)
+- Modify: `frontend/components/ui/navigation.tsx`, `frontend/components/ui/top-bar.tsx`, `frontend/components/app-shell.tsx`, `frontend/components/icon.tsx` (add `camera`, `list`, `chart`, `target`, `receipt` stroke icons)
+- Modify: `frontend/features/evidence/evidence-view.tsx` (page `<h1>` text "Evidence" → "Receipts" only)
+- Modify: `frontend/app/globals.css`: `.app-shell`, `.side-nav*`, `.top-bar*`, `.tab-bar*`, `.tab-capture`, `.account-menu*`, `.app-content`
+- Test: `frontend/tests/unit/ui-foundation.test.tsx` (add tests; existing shell tests must pass)
+- Test: `frontend/tests/e2e/shell.spec.ts` (add the capture focus test; listed change at `:97` `.tab-add svg` → `.tab-capture svg`)
+- Listed test changes ("Evidence" → "Receipts"):
+  - `tests/unit/evidence-view.test.tsx:262,441,444`;
+  - `tests/e2e/evidence.spec.ts:62,211`;
+  - `tests/e2e/transaction-evidence.spec.ts:124`.
+  
+  Only the nav link and page heading names change. The transaction-detail "Evidence" section heading stays until D2.
 
 **Interfaces:**
-- Consumes: `Bracket` and `Chip` from Task 2.
-- Produces: unchanged `AppShell`, `SideNav`, `TabBar` and `TopBar` props.
+- Consumes: `Button` and `Chip` from Task 2.
+- Produces: unchanged `AppShell`, `SideNav`, `TabBar` and `TopBar` props. Destinations become `[{ href: "/transactions", label: "History" }, { href: "/reports", label: "Reports" }, { href: "/targets", label: "Targets" }, { href: "/evidence", label: "Receipts" }]`.
 
 **Layout:**
 - **Desktop (≥ 1024px):**
-  - The page is `--canvas` with 16px padding. Sidebar is 248px.
-  - Content sits in `.app-content`: `--card`, radius-panel, padding 28px.
-  - The `.top-bar` becomes a slim row above the content: action + Account on the right. The ledger title is visually hidden at this width but stays in the DOM.
-- **Sidebar (`.side-nav`):**
-  - `2px dotted var(--ink)` border, radius 24px, column with 24px gap.
-  - Order: switcher, `{ + New transaction }`, "Ledger" group (History, Reports, Targets), "Capture" group (Evidence).
+  - `.side-nav`: a `.glass` panel, 260px wide, radius 26, 12px from the viewport edges, full height minus 24px.
+  - Sidebar order, top to bottom:
+    - switcher: espresso 32px rounded square with the ledger initial in `--instrument-glow` (`aria-hidden`), the name ellipsis-truncated with `title` = full name, keeping `aria-label="Choose ledger"`;
+    - "Ledger" group: History, Reports, Targets;
+    - "Capture" group: Receipts;
+    - spacer;
+    - "Capture receipt" link to `/evidence`, styled `ui-button-capture` with the camera icon;
+    - "New transaction" link to `/transactions/new`, secondary.
+  - Group titles are `<p>` (15/600 `--walnut`).
+  - Links are 40px tall with an icon. The current link gets the `--leaf-soft` lens, `--leaf-ink` text and `aria-current="page"`.
   - The product wordmark is removed from the sidebar.
-  - Switcher: a `--card` row with a 30px `--ink` square badge showing the ledger's first letter in `--accent` (`aria-hidden`), then the name. It is ellipsis-truncated, has `title` = full name, and keeps `aria-label="Choose ledger"`.
-  - Group headings: mono 11px, `--ink-muted-canvas`; render as `<p>`, not headings, so heading counts don't change.
-  - Each link gets a 10px dot marker (`aria-hidden`): filled `--ink` when `aria-current="page"`, otherwise a 1.5px ring. The current link also gets a `--card` background.
-- **Mobile (< 1024px):**
-  - Sidebar hidden. Top bar shows the ledger pill, the action and Account (44px circles).
-  - `.tab-bar` is fixed at the bottom with 16px insets, 64px tall, `--ink` pill.
-  - Links are mono 11px with a dot marker; current is `--card` text with an `--accent` dot, others `#B7B2A8`.
-  - `.tab-add` is a 52px `--accent` circle with an `--ink` plus.
-  - Content gets bottom padding so the bar never covers the last row.
-- **Read-only:** no "New transaction" anywhere, as today. The "Read-only" tag appears once, in the top bar only.
+  - `.app-content` sits on the canvas with 20px/24px padding.
+  - `.top-bar` becomes a right-aligned glass toolbar group holding the screen action and Account. The ledger title is visually hidden but stays in the DOM.
+- **Phone (< 1024px):**
+  - Sidebar hidden.
+  - `.top-bar`, fixed at the top: glass ledger pill (initial badge + name + chevron, link to `/` with `aria-label="Choose ledger"`), a spacer, then 44px glass circles for New transaction (＋, `aria-label="New transaction"`), the screen action, and Account.
+  - `.tab-bar`: fixed at the bottom (16px insets, 24px bottom). A `.glass` 64px pill with the four destinations (22px icon + 10px label); the current one gets the `--leaf-soft` lens with `aria-current`.
+  - `.tab-capture`: a sibling link to `/evidence` (`aria-label="Capture receipt"`), a 72px glass ring holding a 58px `--leaf` circle with an ink camera icon.
+  - Content gets top and bottom padding so the bars never cover the first or last row.
+- **Read-only:** no New transaction and no Capture anywhere. The "Read-only" tag appears once, in the top bar.
+- **Entry focus mode:** on `/transactions/new` and `/transactions/*/edit`, the tab bar and capture ring are omitted, as today.
 
-- [ ] **Step 1: Write the failing tests**:
+- [ ] **Step 1: Write the failing unit tests**:
 
 ```tsx
-test("sidebar groups destinations and marks the current one", () => {
+test("sidebar groups destinations, marks the current one and offers capture first", () => {
   render(<AppShell ledgerName="Synthetic ledger" activePath="/reports" accountAction={<Button>Sign out</Button>}><h1>R</h1></AppShell>);
   const side = document.querySelector(".side-nav") as HTMLElement;
   expect(within(side).getByText("Ledger")).toBeTruthy();
   expect(within(side).getByText("Capture")).toBeTruthy();
   expect(within(side).getByRole("link", { name: "Choose ledger" }).getAttribute("title")).toBe("Synthetic ledger");
-  expect(side.querySelectorAll('[aria-current="page"] .nav-dot-current')).toHaveLength(1);
-  expect(within(side).getByRole("link", { name: "New transaction" }).textContent).toContain("{");
+  expect(within(side).getByRole("link", { name: "Reports" }).getAttribute("aria-current")).toBe("page");
+  expect(within(side).getByRole("link", { name: "Receipts" }).getAttribute("href")).toBe("/evidence");
+  const links = within(side).getAllByRole("link").map((l) => l.textContent?.trim());
+  expect(links.indexOf("Capture receipt")).toBeLessThan(links.indexOf("New transaction"));
+  expect(screen.getAllByRole("link", { name: "Capture receipt" })).toHaveLength(2);
+});
+test("read-only shell hides capture and creation", () => {
+  render(<AppShell ledgerName="Viewer ledger" readOnly activePath="/targets" accountAction={<Button>Sign out</Button>}><h1>T</h1></AppShell>);
+  expect(screen.queryByRole("link", { name: "Capture receipt" })).toBeNull();
+  expect(screen.queryByRole("link", { name: "New transaction" })).toBeNull();
 });
 ```
 
-- [ ] **Step 2: Run and confirm it fails.**
+- [ ] **Step 2: Add the Playwright test** to `shell.spec.ts`. Mobile project, after the existing login + open-ledger steps:
+
+```ts
+const capture = page.getByRole("link", { name: "Capture receipt", exact: true });
+await capture.focus();
+const style = await capture.evaluate((el) => getComputedStyle(el));
+expect(style.outlineStyle).toBe("solid");
+expect(parseFloat(style.outlineOffset)).toBeGreaterThanOrEqual(2);
+const box = await capture.boundingBox();
+expect(box!.width).toBeGreaterThanOrEqual(44);
+```
+
+- [ ] **Step 3: Run the unit tests and confirm they fail.**
   - Run: `pnpm --filter frontend exec vitest run tests/unit/ui-foundation.test.tsx`
   - Expected: FAIL.
-- [ ] **Step 3: Implement the markup and CSS above.**
-  - Dot marker classes: `nav-dot nav-dot-current` on the current link, `nav-dot` otherwise.
-- [ ] **Step 4: Run the unit suite.**
+- [ ] **Step 4: Implement** the markup, icons, CSS, the heading text and the listed test renames.
+- [ ] **Step 5: Run the unit suite.**
   - Run: `pnpm --filter frontend test`
-  - Expected: PASS, including the existing shell, read-only and entry-focus tests, unchanged.
-- [ ] **Step 5: Stop and report the files changed.**
+  - Expected: PASS. The existing shell tests are unchanged: two "History" links, two "New transaction" links (sidebar + phone top bar), the Account menu Escape behaviour, and entry-focus omission of `.tab-bar`.
+- [ ] **Step 6: Stop and report the files changed.**
 
 ### Task 4: Login and ledger select with DotField
 
@@ -217,34 +271,31 @@ test("sidebar groups destinations and marks the current one", () => {
 - Modify: `frontend/app/globals.css`: `.auth-*`, `.login-form`, `.ledger-select`, `.ledger-list`, `.dot-field*`
 - Test: `frontend/tests/unit/dot-field.test.tsx` (create)
 - Test: `frontend/tests/e2e/login-motion.spec.ts` (create)
-- Test: `frontend/tests/e2e/shell.spec.ts:21-26` (listed expectation change)
+- Test: `frontend/tests/e2e/shell.spec.ts:21-26` (listed change: login h1 is now "Sign in")
 
 **Interfaces:**
-- Consumes: `Bracket` and `Button` from Task 2.
+- Consumes: `Button` from Task 2.
 - Produces: `DotField()`, a client component with no props.
   - Root: `<div className="dot-field" aria-hidden="true" data-paused={hidden ? "" : undefined}>`.
-  - Children:
-    - `.dot-field-glow`: `--accent` radial glow, `float` 26s;
-    - `.dot-field-grid`: 22px radial-dot grid with a centre mask, `drift` 60s linear;
-    - an inline `<svg>` with two `.dot-field-trail` paths: `stroke-dasharray="0 12"`, `stroke-linecap="round"`, `march` 9s and 14s.
-  - Keyframes and masks are copied from the mockup's `Main.dc.html`.
+  - Children (keyframes and masks from mockup `Main.dc.html`):
+    - `.dot-field-glow`: `--leaf` radial glow at 0.35 opacity, `float` 26s;
+    - `.dot-field-grid`: 22px dot grid of `rgba(30,27,22,.28)` with a centre mask, `drift` 60s linear;
+    - inline `<svg>` with two `.dot-field-trail` paths in `#8C929C`: `stroke-dasharray="0 12"`, `stroke-linecap="round"`, `march` 9s and 14s.
 
 **Behaviour:**
 - `[data-paused] *` sets `animation-play-state: paused`.
-- A `visibilitychange` listener sets `hidden = document.visibilityState === "hidden"` and is removed on unmount.
+- A `visibilitychange` listener sets `hidden` and is removed on unmount.
 - `@media (prefers-reduced-motion: reduce)` sets `animation: none` on all `.dot-field *`.
 - Below 640px the second trail is `display: none`.
 
 **Pages:**
-- **Login:** DotField behind a centred `--card` card (max 440px, radius 28px). The card contains:
-  - a 40px `--ink` mark with "pe" in `--accent` mono (`aria-hidden`);
-  - a mono paragraph "Personal Expense Intelligence";
-  - `<h1>Sign in</h1>` at 34px/600;
-  - a mono hint "Your private expense ledger.";
-  - the existing form, restyled, with submit `<Bracket>Sign in</Bracket>`.
-  
-  **Listed test change:** `shell.spec.ts:21-26` now expects heading "Sign in" at level 1 instead of "Personal Expense Intelligence".
-- **Ledger select:** same card. Each ledger is a white row inside `.ledger-list`. "Open ledger: X" names are unchanged.
+- **Login:** DotField behind a solid `--card` card (max 440px, radius 28, soft shadow). The card contains:
+  - a 40px espresso rounded-square mark with "pe" in `--instrument-glow` (`aria-hidden`);
+  - "Personal Expense Intelligence" as subhead `--ink-muted`;
+  - `<h1>Sign in</h1>` at 34/700;
+  - the existing form, restyled;
+  - the submit as `Button variant="primary"` labelled "Sign in".
+- **Ledger select:** the same card, with ledgers as rows in a grouped list inside `.ledger-list`. "Open ledger: X" names are unchanged.
 
 - [ ] **Step 1: Write the failing unit test** `dot-field.test.tsx`:
 
@@ -262,7 +313,7 @@ test("dot field is decorative and pauses while the tab is hidden", () => {
 });
 ```
 
-- [ ] **Step 2: Write the Playwright test** `login-motion.spec.ts`. Use `./auth-support` exports as in `shell.spec.ts`.
+- [ ] **Step 2: Write** `login-motion.spec.ts`:
 
 ```ts
 test("login dot field animates and stops for reduced motion", async ({ page }) => {
@@ -272,10 +323,10 @@ test("login dot field animates and stops for reduced motion", async ({ page }) =
   await page.emulateMedia({ reducedMotion: "reduce" });
   expect(await grid.evaluate((el) => getComputedStyle(el).animationName)).toBe("none");
 });
-test("keyboard focus on the black Sign in pill is visible outside the fill", async ({ page }) => {
+test("keyboard focus on the espresso Sign in pill is visible outside the fill", async ({ page }) => {
   await page.goto("/login");
-  await page.getByLabel("Email").focus();
-  await page.keyboard.press("Tab"); await page.keyboard.press("Tab");
+  await page.getByLabel("Password").focus();
+  await page.keyboard.press("Tab");
   const button = page.getByRole("button", { name: "Sign in", exact: true });
   await expect(button).toBeFocused();
   const style = await button.evaluate((el) => getComputedStyle(el));
@@ -285,28 +336,26 @@ test("keyboard focus on the black Sign in pill is visible outside the fill", asy
 });
 ```
 
-  (If the tab order from Email to the button differs, focus Password and press Tab once; the assertion on focus stays.)
-
 - [ ] **Step 3: Run the unit test and confirm it fails.**
   - Run: `pnpm --filter frontend exec vitest run tests/unit/dot-field.test.tsx`
-  - Expected: FAIL (module missing). The Playwright file is run by the supervisor; Chromium cannot launch in the Codex sandbox.
-- [ ] **Step 4: Implement** `dot-field.tsx`, the restyled login and ledger select, and the CSS.
+  - Expected: FAIL. Playwright runs on the supervisor's machine; Chromium cannot launch in the sandbox.
+- [ ] **Step 4: Implement** the component, the restyled login and ledger select, and the CSS.
 - [ ] **Step 5: Run the unit suite.**
   - Run: `pnpm --filter frontend test`
-  - Expected: PASS. If any `auth-view` unit test pinned the old heading, update only that expectation and list it.
+  - Expected: PASS. Update only an `auth-view` expectation that pins the old heading, and list it.
 - [ ] **Step 6: Stop and report the files changed.**
 
 ### Task 5: Verification and visual review
 
-**Files:** none new.
-
 - [ ] **Step 1: Run the frontend gates from the repo root.**
   - Run: `pnpm --filter frontend format && pnpm --filter frontend format:check && pnpm --filter frontend lint && pnpm --filter frontend typecheck && pnpm --filter frontend test && make check-frontend`
   - Expected: all pass.
-- [ ] **Step 2 (supervisor): Run Playwright.**
-  - Run: `pnpm --filter frontend test:e2e`
-  - Expected: all pass. The only expectation changes are those listed in Tasks 1–4.
-- [ ] **Step 3 (supervisor): Screenshot review against the mockup**, at 1440×900 and 390×844, plus 320×640 for the tab bar.
-  - Screens: login, ledger select, History shell, Reports shell, read-only shell.
-  - Also check a ledger named with 80 characters: the switcher shows an ellipsis and nothing overflows.
-- [ ] **Step 4: Report**, in the HANDOFF format: files changed, listed test changes, any contrast value that had to deviate (with its measured ratio), and the commit message `feat(frontend): redesign foundation — tokens, shell and login (D1)`.
+- [ ] **Step 2 (supervisor): Rebuild with the synthetic env, then run Playwright.**
+  - Rebuild: `NEXT_PUBLIC_SUPABASE_URL=https://synthetic.supabase.co NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_synthetic_test_only PEI_BACKEND_ORIGIN=http://127.0.0.1:8103 pnpm --filter frontend build`
+  - Then run `npx playwright test` from `frontend/` with the same env.
+  - Expected: all pass. The only changed expectations are the ones listed in Tasks 3–4.
+- [ ] **Step 3 (supervisor): Screenshot review against mockup row D**, at 1440×900, 390×844 and 320×640.
+  - Screens: login, ledger select, History shell, Reports shell, Receipts page, read-only shell.
+  - Also check an 80-character ledger name.
+  - Then rebuild the demo frontend with the real env.
+- [ ] **Step 4: Report** in the HANDOFF format: files changed, token map, listed test changes, any contrast deviation with its measured ratio, and the commit message `feat(frontend): redesign foundation — tokens, glass shell and login (D1)`.
