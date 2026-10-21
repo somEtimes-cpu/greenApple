@@ -653,7 +653,12 @@ Acceptance examples:
 
 ## PEI-058 Decision-1 shadow evaluation
 
-Run Microsoft-Decision-1 (direct Azure AI Foundry endpoint and key; no router) in shadow mode beside the interpretation step, to measure it on the user's own data (user decision 2026-10-20).
+Run Microsoft-Decision-1 in shadow mode beside the interpretation step, to measure it on the user's own data (user decision 2026-10-20).
+
+Provider (user decision 2026-10-21): the Foundry quota was refused, so use OpenRouter with account-wide Zero Data Retention, no training-permitted providers, and prompt logging off.
+- One small OpenAI-compatible adapter configured by `DECISION1_ENDPOINT` (`https://openrouter.ai/api/v1`), `DECISION1_API_KEY` and `DECISION1_MODEL` (pinned model id).
+- Moving to Foundry or another gateway later is a configuration change only.
+- Gemini stays direct with Google.
 
 - It receives only text (extracted merchant/items and the ledger's active category names), never images.
 - It records its top category choice and probability per proposal.
