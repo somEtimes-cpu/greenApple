@@ -29,7 +29,11 @@ from app.evidence.state import (
     lock_bundle,
     transition_bundle,
 )
-from app.extraction.ocr import ExtractionError, create_ocr_provider
+from app.extraction.ocr import (
+    ExtractionError,
+    ExtractionUnavailable,
+    create_ocr_provider,
+)
 from app.extraction.service import extract_evidence_bundle, has_extraction_for_run
 from app.models import EvidenceBundle, EvidenceFile, LedgerMembership
 from app.models import EvidenceBundleStatus as S
@@ -101,11 +105,12 @@ def _classify_error(
     ):
         return _Failure(Outcome.DONE)
     if boundary == "extract" and isinstance(error, ExtractionError):
+        retry = isinstance(error, ExtractionUnavailable) and not final
         return _Failure(
-            Outcome.FAILED,
+            Outcome.RETRY if retry else Outcome.FAILED,
             "extraction_failed",
             "extraction_failed",
-            "evidence_extraction_failed",
+            "evidence_extraction_retry" if retry else "evidence_extraction_failed",
         )
     if boundary == "interpret" and isinstance(error, SemanticError):
         return _Failure(
@@ -181,7 +186,6 @@ def _pending_file_ids(
             query = select(EvidenceFile.id).where(
                 EvidenceFile.ledger_id == access.ledger_id,
                 EvidenceFile.evidence_bundle_id == bundle_id,
-                EvidenceFile.media_type != "application/pdf",
                 EvidenceFile.preprocessing_failure_code.is_(None),
                 (
                     EvidenceFile.original_storage_key.is_not(None)
@@ -250,7 +254,9 @@ async def _run_pipeline(
             )
             if outcome == Outcome.RETRY:
                 return outcome
-            await _extract(engine, storage, access, bundle_id, run_id)
+            outcome = await _extract(engine, storage, access, bundle_id, run_id, final)
+            if outcome == Outcome.RETRY:
+                return outcome
         finally:
             await storage.aclose()
         # Cleanup can overlap revocation; recheck before constructing the provider.
@@ -317,6 +323,7 @@ async def _extract(
     access: LedgerAccess,
     bundle_id: UUID,
     run_id: UUID,
+    final: bool,
 ) -> Outcome:
     """Skip ineligible bundles and persist extraction before closing storage."""
     if not _prepare_extraction(engine, access, bundle_id, run_id):
@@ -331,8 +338,11 @@ async def _extract(
             provider=create_ocr_provider(),
         )
     except ExtractionError as error:
+        failure = _classify_error(error, final, "extract")
+        if failure.outcome == Outcome.RETRY:
+            failure.log(access.ledger_id, bundle_id)
+            return failure.outcome
         _finish_run(engine, access, bundle_id, run_id)
-        failure = _classify_error(error, False, "extract")
         failure.log(access.ledger_id, bundle_id)
         raise EvidenceJobFailed(failure.public_code) from None
     return Outcome.DONE
@@ -433,16 +443,15 @@ def _prepare_extraction(
             session, access.ledger_id, bundle_id
         ):
             return False
-        image = session.scalar(
+        evidence_file = session.scalar(
             select(EvidenceFile.id)
             .where(
                 EvidenceFile.ledger_id == access.ledger_id,
                 EvidenceFile.evidence_bundle_id == bundle_id,
-                EvidenceFile.media_type.in_(("image/png", "image/jpeg", "image/webp")),
             )
             .limit(1)
         )
-        if image is None:
+        if evidence_file is None:
             return False
         transition_bundle(
             session=session,

@@ -32,7 +32,6 @@ def files_need_processing(session: Session, ledger_id: UUID, bundle_id: UUID) ->
             .where(
                 EvidenceFile.ledger_id == ledger_id,
                 EvidenceFile.evidence_bundle_id == bundle_id,
-                EvidenceFile.media_type != "application/pdf",
                 or_(
                     EvidenceFile.preprocessing_failure_code.is_not(None),
                     EvidenceFile.original_storage_key.is_not(None),
@@ -168,11 +167,10 @@ def request_evidence_processing(
                 .where(
                     EvidenceFile.ledger_id == access.ledger_id,
                     EvidenceFile.evidence_bundle_id == bundle_id,
-                    EvidenceFile.media_type != "application/pdf",
                 )
                 .limit(1)
             )
-            # Extracted-only images still require semantic publication.
+            # Extracted evidence still requires semantic publication.
             pending = pending or images is not None or bundle.status == S.INTERPRETING
             if not pending:
                 completed_from = bundle.status

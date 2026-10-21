@@ -123,6 +123,18 @@ async def _verify_stored(
         if not data or len(data) > MAX_OBJECT_BYTES:
             raise EvidencePreprocessingError
         verify_hash(data, manifest.derivative(variant).sha256)
+    for number, page in enumerate(manifest.additional_pages, start=2):
+        key = evidence_key(
+            access=access,
+            bundle_id=row.evidence_bundle_id,
+            file_id=row.id,
+            variant="processing",
+            page_number=number,
+        )
+        data = await storage.get(access=access, key=key)
+        if len(data) != page.byte_size:
+            raise EvidencePreprocessingError
+        verify_hash(data, page.sha256)
 
 
 def _publish(
@@ -209,8 +221,6 @@ async def _preprocess_locked(
     file_id: UUID,
 ) -> None:
     row = _read_file(connection, access, file_id)
-    if row.media_type == "application/pdf":
-        return
     if row.preprocessing_failure_code is not None:
         return
     published = [getattr(row, field) is not None for field in _FIELDS.values()]
@@ -239,9 +249,33 @@ async def _preprocess_locked(
                 key=key,
                 data=output,
                 sha256=image.manifest.derivative(variant).sha256,
-                media_type="image/png" if variant == "processing" else "image/webp",
+                media_type=(
+                    "image/png"
+                    if variant == "processing"
+                    else "application/pdf"
+                    if variant == "archival" and row.media_type == "application/pdf"
+                    else "image/webp"
+                ),
             )
             setattr(row, _FIELDS[variant], key)
+        for number, (page, output) in enumerate(
+            zip(image.manifest.additional_pages, image.additional_pages, strict=True),
+            start=2,
+        ):
+            _read_file(connection, access, file_id)
+            await storage.put_private(
+                access=access,
+                key=evidence_key(
+                    access=access,
+                    bundle_id=row.evidence_bundle_id,
+                    file_id=file_id,
+                    variant="processing",
+                    page_number=number,
+                ),
+                data=output,
+                sha256=page.sha256,
+                media_type="image/png",
+            )
         await _verify_stored(storage, access, row, image.manifest)
         _publish(connection, access, row, image)
     await _retire_original(connection, storage, access, file_id)

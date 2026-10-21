@@ -313,7 +313,7 @@ def test_retry_after_insert_skips_provider_and_storage(
         )
 
 
-@pytest.mark.parametrize("failure", ["invalid", "timeout"])
+@pytest.mark.parametrize("failure", ["invalid", "provider"])
 def test_deterministic_failure_is_terminal_without_private_errors(
     extraction_setup: ExtractionSetup,
     monkeypatch: pytest.MonkeyPatch,
@@ -323,8 +323,8 @@ def test_deterministic_failure_is_terminal_without_private_errors(
     case = extraction_setup
 
     async def fail(**kwargs: Any) -> DocumentExtraction:
-        if failure == "timeout":
-            await asyncio.sleep(10)
+        if failure == "provider":
+            raise RuntimeError("SYNTHETIC PRIVATE PROVIDER TEXT")
         return DocumentExtraction.model_construct(raw_text=123)
 
     monkeypatch.setattr(case.provider, "extract", fail)
@@ -336,6 +336,62 @@ def test_deterministic_failure_is_terminal_without_private_errors(
     assert "SYNTHETIC" not in caplog.text + "".join(
         traceback.format_exception(caught.value)
     )
+
+
+@pytest.mark.parametrize("failure", ["unavailable", "timeout"])
+@pytest.mark.parametrize("recover", [False, True])
+def test_provider_transient_failure_retries_then_recovers_or_fails(
+    extraction_setup: ExtractionSetup,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    failure: str,
+    recover: bool,
+) -> None:
+    case = extraction_setup
+    original = case.provider.extract
+
+    async def fail(**kwargs: Any) -> DocumentExtraction:
+        if failure == "timeout":
+            await asyncio.sleep(10)
+        raise ocr.ExtractionUnavailable from None
+
+    monkeypatch.setattr(case.provider, "extract", fail)
+    monkeypatch.setattr(ocr, "PROVIDER_TIMEOUT_SECONDS", 0.001)
+    for attempt in range(3):
+        monkeypatch.setattr(
+            evidence,
+            "get_current_job",
+            lambda: SimpleNamespace(number_of_retries=attempt),
+        )
+        if attempt < 2:
+            retry = case.run()
+            assert (
+                isinstance(retry, Retry)
+                and retry.max == 2
+                and retry.intervals == [10, 30]
+            )
+            assert_state(case, S.EXTRACTING)
+            assert case.stored() is None
+            with Session(case.upload.engine) as session:
+                bundle = session.get(EvidenceBundle, case.bundle_id)
+                assert bundle and bundle.processing_run_id == case.run_id
+                assert bundle.processing_completed_at is None
+        elif recover:
+            monkeypatch.setattr(case.provider, "extract", original)
+            assert case.run() is None
+            assert_state(case, S.REVIEW_REQUIRED)
+            assert case.stored() is not None
+        else:
+            with pytest.raises(
+                evidence.EvidenceJobFailed, match="^extraction_failed$"
+            ) as caught:
+                case.run()
+            assert_state(case, S.FAILED, "extraction_failed")
+            assert case.stored() is None
+            assert "SYNTHETIC" not in "".join(traceback.format_exception(caught.value))
+    assert "SYNTHETIC" not in caplog.text
+    with Session(case.upload.engine) as session:
+        assert session.scalar(select(EvidenceFile.preprocessing_failure_code)) is None
 
 
 def test_stale_run_cannot_insert_or_transition(
@@ -433,7 +489,7 @@ def test_authority_and_run_rechecked_after_provider_call(
     assert_state(case, S.EXTRACTING if change == "revoked" else S.QUEUED)
 
 
-def test_pdf_only_skips_provider_and_extracting(
+def test_pdf_only_rasterizes_before_provider_and_enters_extracting(
     job_runtime: UploadSetup, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     setup = job_runtime
@@ -449,31 +505,27 @@ def test_pdf_only_skips_provider_and_extracting(
             .where(EvidenceBundle.id == UUID(receipt["id"]))
             .values(status=S.QUEUED, processing_run_id=run_id)
         )
-    transitions: list[S] = []
-    original = transition_bundle
+    calls: list[list[ProcessedEvidenceFile]] = []
 
-    def transition(**kwargs: Any) -> None:
-        transitions.append(kwargs["target"])
-        original(**kwargs)
+    class PDFProvider(MockOCRProvider):
+        async def extract(
+            self, *, bundle_id: UUID, files: list[ProcessedEvidenceFile]
+        ) -> DocumentExtraction:
+            calls.append(files)
+            assert len(files) == 1 and files[0].media_type == "image/png"
+            assert files[0].processing_bytes.startswith(b"\x89PNG")
+            return DocumentExtraction()
 
-    def forbidden() -> MockOCRProvider:
-        pytest.fail("PDF must not reach OCR")
-
-    async def no_read(**kwargs: Any) -> bytes:
-        pytest.fail("PDF must not be read by the worker")
-
-    monkeypatch.setattr(evidence, "transition_bundle", transition)
-    monkeypatch.setattr(evidence, "create_ocr_provider", forbidden)
-    monkeypatch.setattr(setup.storage, "get", no_read)
+    monkeypatch.setattr(evidence, "create_ocr_provider", PDFProvider)
     assert (
         evidence.preprocess_evidence(
             str(setup.access.ledger_id), receipt["id"], str(run_id)
         )
         is None
     )
-    assert transitions == [S.PREPROCESSING, S.UPLOADED]
+    assert len(calls) == 1
     with Session(setup.engine) as session:
-        assert session.scalar(select(DocumentExtractionRecord.id)) is None
+        assert session.scalar(select(DocumentExtractionRecord.id)) is not None
 
 
 @pytest.mark.parametrize("boundary", ["storage", "database"])

@@ -125,7 +125,6 @@ def test_load_inputs_reads_only_verified_processing_keys(
     setup = case.upload
     original_key = next(iter(setup.storage._objects))
     case.stage()
-    document = setup.post([pdf()]).json()
     with Session(setup.engine) as session, session.begin():
         row = session.scalars(
             select(EvidenceFile).where(
@@ -139,9 +138,6 @@ def test_load_inputs_reads_only_verified_processing_keys(
             row.processing_storage_key = original_key
         elif tamper == "missing":
             row.processing_storage_key = None
-        pdf_row = session.get(EvidenceFile, UUID(document["files"][0]["id"]))
-        assert pdf_row
-        pdf_row.evidence_bundle_id, pdf_row.file_order = case.bundle_id, 1
     read = setup.storage.get
     reads: list[str] = []
 

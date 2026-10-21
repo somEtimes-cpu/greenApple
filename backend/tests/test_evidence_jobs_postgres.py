@@ -143,8 +143,11 @@ def test_enqueue_and_burst_worker_execute_real_preprocessing(
     if not raw_url:
         pytest.skip("PEI_TEST_REDIS_URL is required for Redis integration tests")
     parsed = urlsplit(raw_url)
-    if parsed.hostname not in {"127.0.0.1", "localhost"} or parsed.path != "/15":
-        raise ValueError("PEI Redis tests require local dedicated DB 15")
+    if parsed.hostname not in {"127.0.0.1", "localhost"} or parsed.path not in {
+        "/14",
+        "/15",
+    }:
+        raise ValueError("PEI Redis tests require local dedicated DB 14 or 15")
     setup = job_runtime
     monkeypatch.setenv("REDIS_URL", raw_url)
     with Redis.from_url(raw_url) as connection:

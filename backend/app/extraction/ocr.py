@@ -5,24 +5,18 @@ import os
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from hashlib import sha256
-from typing import Annotated, Any
+from typing import Any
 from uuid import UUID
-
-from pydantic import Field, TypeAdapter
 
 from app.extraction.contracts import (
     EXTRACTION_VERSION,
-    MAX_EXTRACTION_BYTES,
-    MAX_EXTRACTION_FILES,
     DocumentExtraction,
     OCRProvider,
     ProcessedEvidenceFile,
+    validate_processing_files,
 )
 from app.extraction.overlap import resolve_overlaps
 
-_FILES: TypeAdapter[list[ProcessedEvidenceFile]] = TypeAdapter(
-    Annotated[list[ProcessedEvidenceFile], Field(max_length=MAX_EXTRACTION_FILES)]
-)
 PROVIDER_TIMEOUT_SECONDS = 60
 
 
@@ -35,6 +29,10 @@ class ExtractionResult:
 class ExtractionError(Exception):
     def __init__(self) -> None:
         super().__init__("extraction_failed")
+
+
+class ExtractionUnavailable(ExtractionError):
+    """A sanitized transient provider failure eligible for bounded job retries."""
 
 
 class MockOCRProvider:
@@ -71,17 +69,11 @@ async def extract_document(
     provider: OCRProvider, files: list[ProcessedEvidenceFile], *, bundle_id: UUID
 ) -> ExtractionResult:
     try:
-        checked_files = _FILES.validate_python(files, strict=True)
-        file_ids = {str(file.file_id) for file in checked_files}
-        if (
-            len(file_ids) != len(checked_files)
-            or len({file.file_order for file in checked_files}) != len(checked_files)
-            or sum(len(file.processing_bytes) for file in checked_files)
-            > MAX_EXTRACTION_BYTES
-        ):
-            raise ValueError("Invalid extraction input")
-        ordered_files = sorted(checked_files, key=lambda file: file.file_order)
-        ordered_file_ids = [str(file.file_id) for file in ordered_files]
+        ordered_files = validate_processing_files(files)
+        ordered_file_ids = list(
+            dict.fromkeys(str(file.file_id) for file in ordered_files)
+        )
+        file_ids = set(ordered_file_ids)
         async with asyncio.timeout(PROVIDER_TIMEOUT_SECONDS):
             result = await provider.extract(
                 bundle_id=bundle_id,
@@ -100,12 +92,23 @@ async def extract_document(
             context={"file_ids": file_ids},
         )
         return ExtractionResult(raw_output=raw_output, normalized_output=normalized)
+    except (ExtractionUnavailable, TimeoutError):
+        raise ExtractionUnavailable from None
     except Exception:
         # Provider/validation exceptions may contain private OCR text.
         raise ExtractionError from None
 
 
 def create_ocr_provider() -> OCRProvider:
-    if os.environ.get("OCR_PROVIDER", "mock") != "mock":
-        raise ValueError("Invalid OCR provider configuration")
-    return MockOCRProvider()
+    match os.environ.get("OCR_PROVIDER", "mock"):
+        case "mock":
+            return MockOCRProvider()
+        case "gemini":
+            from app.extraction.gemini import GeminiOCRProvider
+
+            return GeminiOCRProvider(
+                api_key=os.environ.get("GEMINI_API_KEY", ""),
+                model=os.environ.get("GEMINI_EXTRACTION_MODEL", ""),
+            )
+        case _:
+            raise ValueError("Invalid OCR provider configuration")

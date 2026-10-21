@@ -13,7 +13,7 @@ from test_evidence_jobs import job_setup, run
 from test_evidence_jobs_postgres import job_runtime
 from test_evidence_upload_http_postgres import PNG, UploadSetup, upload_setup
 
-from app.extraction.ocr import ExtractionError
+from app.extraction.ocr import ExtractionError, ExtractionUnavailable
 from app.jobs import evidence
 from app.models import EvidenceBundle, EvidenceFile, LedgerMembership
 from app.models import EvidenceBundleStatus as S
@@ -30,6 +30,13 @@ __all__ = ["job_setup", "job_runtime", "upload_setup"]
         (
             "extract",
             ExtractionError,
+            "evidence_extraction_failed",
+            "extraction_failed",
+            "extraction_failed",
+        ),
+        (
+            "extract",
+            ExtractionUnavailable,
             "evidence_extraction_failed",
             "extraction_failed",
             "extraction_failed",

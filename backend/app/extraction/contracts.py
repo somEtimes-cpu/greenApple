@@ -11,6 +11,7 @@ from pydantic import (
     BeforeValidator,
     ConfigDict,
     Field,
+    TypeAdapter,
     ValidationInfo,
     model_validator,
 )
@@ -166,8 +167,35 @@ class ProcessedEvidenceFile(_ExtractionModel):
 
     file_id: UUID
     file_order: int = Field(ge=0)
-    media_type: Literal["image/png", "image/jpeg", "image/webp", "application/pdf"]
+    page_number: int = Field(default=1, ge=1, le=MAX_EXTRACTION_FILES)
+    media_type: Literal["image/png", "image/jpeg", "image/webp"]
     processing_bytes: bytes = Field(min_length=1, max_length=20 * 1024 * 1024)
+
+
+_FILES: TypeAdapter[list[ProcessedEvidenceFile]] = TypeAdapter(
+    Annotated[list[ProcessedEvidenceFile], Field(max_length=MAX_EXTRACTION_FILES)]
+)
+
+
+def validate_processing_files(
+    files: list[ProcessedEvidenceFile],
+) -> list[ProcessedEvidenceFile]:
+    checked = _FILES.validate_python(files, strict=True)
+    ordered = sorted(checked, key=lambda file: (file.file_order, file.page_number))
+    orders: dict[int, UUID] = {}
+    counts: dict[UUID, int] = {}
+    file_orders: dict[UUID, int] = {}
+    for file in ordered:
+        if (
+            orders.setdefault(file.file_order, file.file_id) != file.file_id
+            or file_orders.setdefault(file.file_id, file.file_order) != file.file_order
+            or file.page_number != counts.get(file.file_id, 0) + 1
+        ):
+            raise ValueError("Invalid extraction input")
+        counts[file.file_id] = file.page_number
+    if sum(len(file.processing_bytes) for file in ordered) > MAX_EXTRACTION_BYTES:
+        raise ValueError("Invalid extraction input")
+    return ordered
 
 
 class OCRProvider(Protocol):
