@@ -1,6 +1,13 @@
 "use client";
 
-import { useEffect, useId, useRef, type KeyboardEventHandler, type ReactNode } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  type CSSProperties,
+  type KeyboardEventHandler,
+  type ReactNode,
+} from "react";
 import { Button } from "./button";
 
 export function Dialog({
@@ -12,6 +19,8 @@ export function Dialog({
   presentation = "dialog",
   hideTitle = false,
   onKeyDown,
+  className = "",
+  style,
 }: {
   open: boolean;
   title: string;
@@ -21,6 +30,8 @@ export function Dialog({
   presentation?: "dialog" | "sheet";
   hideTitle?: boolean;
   onKeyDown?: KeyboardEventHandler<HTMLDialogElement>;
+  className?: string;
+  style?: CSSProperties;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
@@ -71,7 +82,8 @@ export function Dialog({
   return (
     <dialog
       ref={ref}
-      className={`ui-dialog ui-${presentation}`}
+      className={`ui-dialog ui-${presentation} ${className}`}
+      style={style}
       aria-label={hideTitle ? title : undefined}
       aria-labelledby={hideTitle ? undefined : titleId}
       onKeyDown={handleKeyDown}

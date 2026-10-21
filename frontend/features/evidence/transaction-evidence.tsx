@@ -47,7 +47,7 @@ function EvidenceSection({ editable }: { editable: boolean }) {
     <section className="transaction-evidence" aria-label="Transaction evidence">
       <div className="section-heading">
         <h2 ref={heading} tabIndex={-1}>
-          Evidence
+          Receipts
         </h2>
         {writable && (
           <Button

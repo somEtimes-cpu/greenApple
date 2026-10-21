@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { AuthState } from "../../lib/auth/session";
 import { AuthProvider } from "../../app/auth-provider";
@@ -232,4 +232,23 @@ test("workspace lock closes all private account and ledger presentation with dra
       screen.queryByRole("list", { name: "Ledgers" }) === null &&
       screen.getByRole("alert").textContent?.includes("clears this tab’s draft"),
   ).toBe(true);
+});
+
+test("each ledger has one full-row button with its metadata and unchanged accessible name", async () => {
+  const { TransactionWorkspaceProvider } = await import("../../features/transactions/workspace");
+  controlled.state = { tag: "authenticated", me, pending: false };
+  render(
+    <AuthProvider>
+      <TransactionWorkspaceProvider>
+        <AuthView route="app" ledgerActions />
+      </TransactionWorkspaceProvider>
+    </AuthProvider>,
+  );
+  for (const ledger of me.ledgers) {
+    const button = screen.getByRole("button", { name: `Open ledger: ${ledger.name}` });
+    expect(button.textContent).toContain(
+      `${ledger.role} · ${ledger.base_currency} · ${ledger.timezone}`,
+    );
+    expect(within(button.closest("li")!).getAllByRole("button")).toHaveLength(1);
+  }
 });

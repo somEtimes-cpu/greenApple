@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { useReadCooldown, useTransactionWorkspace } from "./workspace";
 import type { TransactionSummary } from "./contracts";
 import type { HistoryFilterDraft } from "./history-filters";
@@ -8,47 +8,17 @@ import { TransactionHeading } from "./page-heading";
 import { paymentLabel } from "./references";
 import { Button } from "../../components/ui/button";
 import { EmptyState } from "../../components/ui/empty-state";
-import { ListRow } from "../../components/ui/list-row";
-import { Tag } from "../../components/ui/tag";
+import { HistoryGroups } from "./history-groups";
 import { Sheet } from "../../components/ui/dialog";
 import { TransactionDetailView } from "./detail";
-import { Money } from "../../components/ui/money";
+import { InstrumentPanel } from "../../components/ui/instrument-panel";
+import { useMonthSummary } from "../reports/use-month-summary";
+import { springLinear, springSettle, springs } from "../../lib/motion";
 
-const kinds = {
-  purchase: "Purchase",
-  income: "Income",
-  refund: "Refund",
-  reimbursement: "Reimbursement",
-  transfer: "Transfer",
-  adjustment: "Adjustment",
-};
-const businessDate = new Intl.DateTimeFormat("en-US", {
-  weekday: "short",
-  month: "short",
-  day: "numeric",
-  timeZone: "UTC",
-});
-function counterparty(row: TransactionSummary) {
-  return (
-    (row.direction === "outflow" ? row.merchant_display_name : row.source_name) ??
-    kinds[row.transaction_kind]
-  );
-}
-function dayLabel(value: string, timezone: string) {
-  const today = new Intl.DateTimeFormat("en-CA", {
-    timeZone: timezone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date());
-  const yesterday = new Date(`${today}T12:00:00Z`);
-  yesterday.setUTCDate(yesterday.getUTCDate() - 1);
-  return value === today
-    ? "Today"
-    : value === yesterday.toISOString().slice(0, 10)
-      ? "Yesterday"
-      : businessDate.format(new Date(`${value}T12:00:00Z`));
-}
+const panelMotion = {
+  "--panel-duration": `${springSettle(springs.snappy)}s`,
+  "--panel-ease": springLinear(springs.snappy),
+} as CSSProperties;
 
 export function TransactionHistory() {
   const {
@@ -107,13 +77,6 @@ export function TransactionHistory() {
         ? "Loading payment method…"
         : "Payment method unavailable";
   }
-  const groups = new Map<string, TransactionSummary[]>();
-  if (history.tag === "ready")
-    for (const row of history.data.transactions) {
-      const group = groups.get(row.occurred_on);
-      if (group) group.push(row);
-      else groups.set(row.occurred_on, [row]);
-    }
   async function removeFilter(field: keyof HistoryFilterDraft) {
     if (cooling) return;
     updateHistoryFilterDraft({
@@ -279,6 +242,7 @@ export function TransactionHistory() {
           Filter
         </Button>
       </div>
+      {history.tag !== "idle" && <HistoryMonthSummary currency={state.ledger.base_currency} />}
       <div className="history-filter-bar">{!filtersOpen && filterForm}</div>
       {filtersOpen && (
         <Sheet open title="Filter history" onClose={() => setFiltersOpen(false)}>
@@ -341,9 +305,30 @@ export function TransactionHistory() {
           </Button>
         </div>
       )}
+      <HistoryGroups
+        key={ledgerId}
+        rows={history.tag === "ready" ? history.data.transactions : []}
+        timezone={state.ledger.timezone}
+        selectedId={selected && selected.ledgerId === ledgerId ? selected.id : undefined}
+        payment={payment}
+        onOpen={(event, id) => {
+          if (
+            event.button === 0 &&
+            !event.metaKey &&
+            !event.ctrlKey &&
+            !event.shiftKey &&
+            !event.altKey &&
+            window.matchMedia("(min-width: 1024px)").matches
+          ) {
+            event.preventDefault();
+            setSelected({ id, ledgerId: state.ledger!.id });
+          }
+        }}
+      />
+
       {history.tag === "ready" && (
         <>
-          {history.data.transactions.length === 0 ? (
+          {history.data.transactions.length === 0 && (
             <EmptyState
               action={
                 filtered ? (
@@ -366,68 +351,6 @@ export function TransactionHistory() {
             >
               {filtered ? "No transactions match these filters." : "No transactions yet"}
             </EmptyState>
-          ) : (
-            <div className="history-days">
-              {Array.from(groups, ([day, rows]) => (
-                <section
-                  className="history-day"
-                  key={day}
-                  aria-label={dayLabel(day, state.ledger!.timezone)}
-                >
-                  <h2>
-                    <time dateTime={day}>{dayLabel(day, state.ledger!.timezone)}</time>
-                  </h2>
-                  <ul>
-                    {rows.map((row) => (
-                      <li key={row.id}>
-                        <ListRow
-                          title={
-                            <Link
-                              href={`/transactions/${row.id}`}
-                              onClick={(event) => {
-                                if (
-                                  event.button === 0 &&
-                                  !event.metaKey &&
-                                  !event.ctrlKey &&
-                                  !event.shiftKey &&
-                                  !event.altKey &&
-                                  window.matchMedia("(min-width: 1024px)").matches
-                                ) {
-                                  event.preventDefault();
-                                  setSelected({ id: row.id, ledgerId: state.ledger!.id });
-                                }
-                              }}
-                            >
-                              {counterparty(row)}
-                            </Link>
-                          }
-                          meta={
-                            <>
-                              <span>{payment(row)}</span>
-                              <span className="transaction-tags">
-                                {row.transaction_kind !== "purchase" && (
-                                  <Tag>{kinds[row.transaction_kind]}</Tag>
-                                )}
-                                {row.status !== "confirmed" && <Tag>Voided</Tag>}
-                              </span>
-                            </>
-                          }
-                          trailing={
-                            <Money
-                              amount={row.amount}
-                              currency={row.currency}
-                              direction={
-                                row.transaction_kind === "transfer" ? "neutral" : row.direction
-                              }
-                            />
-                          }
-                        />
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              ))}
-            </div>
           )}
           {state.historyMore.tag === "failed" && (
             <div role="alert">
@@ -470,6 +393,8 @@ export function TransactionHistory() {
           open
           hideTitle
           title="Transaction detail"
+          className="transaction-sheet glass glass-strong"
+          style={panelMotion}
           onClose={closePanel}
           fallbackFocus={document.getElementById("history-heading")}
         >
@@ -477,5 +402,54 @@ export function TransactionHistory() {
         </Sheet>
       )}
     </section>
+  );
+}
+
+function HistoryMonthSummary({ currency }: { currency: string }) {
+  const summary = useMonthSummary();
+  return (
+    <>
+      {summary.tag === "ready" ? (
+        <>
+          <InstrumentPanel
+            label={`${new Intl.DateTimeFormat("en-US", { month: "long", timeZone: "UTC" }).format(new Date(`${summary.month}-01T12:00:00Z`))} summary`}
+            readouts={[
+              {
+                label: "Money out",
+                amount: summary.currency?.outflows ?? "0.0000",
+                currency: currency,
+              },
+              {
+                label: "Money in",
+                amount: summary.currency?.inflows ?? "0.0000",
+                currency: currency,
+                signed: true,
+              },
+              {
+                label: "Net",
+                amount: summary.currency?.net ?? "0.0000",
+                currency: currency,
+                signed: true,
+                tone:
+                  summary.currency &&
+                  !summary.currency.net.startsWith("-") &&
+                  /[1-9]/.test(summary.currency.net)
+                    ? "glow"
+                    : undefined,
+              },
+            ]}
+          />
+          {summary.otherCurrencies > 0 && (
+            <Link className="summary-caption" href="/reports">
+              +{summary.otherCurrencies} other currencies
+            </Link>
+          )}
+        </>
+      ) : (
+        <p className="summary-caption">
+          {summary.tag === "unavailable" ? "Summary unavailable" : "Loading summary…"}
+        </p>
+      )}
+    </>
   );
 }

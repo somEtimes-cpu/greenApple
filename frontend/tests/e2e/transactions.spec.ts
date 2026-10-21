@@ -1171,7 +1171,10 @@ test("restyled History preserves the scroll surface while appending and opens re
   await expect(rows).toHaveCount(50);
   await expect(page.getByRole("heading", { name: "History", exact: true })).toBeVisible();
   await expect(rows.locator(".ui-tag")).toHaveCount(0);
-  await expect(page.locator(".merchant-mark")).toHaveCount(0);
+  await expect(rows.locator(".merchant-mark")).toHaveCount(50);
+  for (const mark of await rows.locator(".merchant-mark").all())
+    await expect(mark).toHaveAttribute("aria-hidden", "true");
+  await expect(rows.getByRole("link").first()).toHaveAccessibleName(/^Paper ledger \d+$/);
   const first = rows.getByRole("link").first();
   const firstNode = await first.elementHandle();
   const more = page.getByRole("button", { name: "Load more", exact: true });
@@ -1302,4 +1305,59 @@ test("restyled entry keeps exact split balance, accessible errors and responsive
     { category_id: categoryId, amount: "40.0000" },
     { category_id: fallbackId, amount: "14.7500" },
   ]);
+});
+
+test("History shows the month summary from the report", async ({ page, context }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await startCapture(page, context);
+  await page.getByRole("button", { name: "Discard", exact: true }).click();
+  const summary = page.getByRole("region", { name: /summary$/ });
+  for (const amount of ["$2,184.20", "+$4,539.90", "+$2,355.70"])
+    await expect(summary.getByText(amount, { exact: true })).toHaveText(amount);
+});
+
+test("History survives an unavailable summary", async ({ page, context }) => {
+  const { resources } = await startCapture(page, context);
+  resources.reportStatus = 500;
+  resources.records.push(saved());
+  await page.getByRole("button", { name: "Discard", exact: true }).click();
+  await expect(page.getByText("Summary unavailable", { exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Synthetic merchant", exact: true })).toBeVisible();
+});
+
+test("phone History keeps sticky day titles below the glass bar and collapses the large title on scroll", async ({
+  page,
+  context,
+}) => {
+  test.skip(page.viewportSize()!.width >= 1024, "phone only");
+  await page.setViewportSize({ width: 320, height: 640 });
+  const { resources } = await startCapture(page, context);
+  resources.records.push(...Array.from({ length: 40 }, () => saved()));
+  await page.getByRole("button", { name: "Discard", exact: true }).click();
+  await expect(page.locator(".history-day li")).toHaveCount(40);
+  const carousel = page.locator(".instrument-readouts");
+  await expect(carousel).toHaveCSS("scroll-snap-type", "x mandatory");
+  await expect(carousel).toHaveAttribute("tabindex", "0");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await page.evaluate(() => window.scrollTo(0, 400));
+  const title = page.locator(".history-day h2").first();
+  await expect
+    .poll(async () => (await title.boundingBox())!.y)
+    .toBeGreaterThanOrEqual(
+      (await page.locator(".top-bar").boundingBox())!.y +
+        (await page.locator(".top-bar").boundingBox())!.height,
+    );
+  if (await page.evaluate(() => CSS.supports("animation-timeline: scroll()")))
+    await expect
+      .poll(() =>
+        page
+          .locator(".top-bar-compact-title")
+          .evaluate((node) => Number(getComputedStyle(node).opacity)),
+      )
+      .toBeGreaterThan(0.5);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.reload();
+  await expect(page.locator(".history-day li")).toHaveCount(40);
+  await page.evaluate(() => window.scrollTo(0, 400));
+  await expect(page.locator(".top-bar-compact-title")).toHaveCSS("opacity", "0");
 });

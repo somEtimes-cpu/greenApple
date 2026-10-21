@@ -114,6 +114,7 @@ export async function financialResources(
     methods: structuredClone(methods),
     categoriesStatus: 200,
     methodsStatus: 200,
+    reportStatus: 200,
     writes: [] as { method: string; path: string; json: Record<string, unknown> | undefined }[],
     bearerCorrect: true,
     cookies: 0,
@@ -144,6 +145,34 @@ export async function financialResources(
         headers,
         json: { error: { code, message: "financial-private-error-sentinel", details: {} } },
       });
+    }
+    if (resource === "reports" && id === "monthly") {
+      if (ledgerId !== actor.ledgerId) {
+        await error(404, "not_found");
+        return;
+      }
+      if (controls.reportStatus !== 200) {
+        await error(controls.reportStatus, "report_unavailable");
+        return;
+      }
+      await route.fulfill({
+        headers,
+        json: {
+          month: url.searchParams.get("month"),
+          transaction_count: "7",
+          currencies: [
+            {
+              currency: "USD",
+              transaction_count: "7",
+              outflows: "2184.2000",
+              inflows: "4539.9000",
+              net: "2355.7000",
+              categories: [],
+            },
+          ],
+        },
+      });
+      return;
     }
     if (resource === "categories" || resource === "payment-methods") {
       const status = resource === "categories" ? controls.categoriesStatus : controls.methodsStatus;

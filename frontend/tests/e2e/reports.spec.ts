@@ -16,6 +16,7 @@ async function startReport(page: Page, context: BrowserContext) {
     .locator(".transaction-breadcrumb")
     .getByRole("link", { name: "History", exact: true })
     .click();
+  await expect(page.locator(".instrument")).toBeVisible();
   await page.getByRole("link", { name: "Reports", exact: true }).click();
   const view = page.getByRole("region", { name: "Cash flow report", exact: true });
   await expect(view.getByRole("status")).toContainText("Report ready");
@@ -144,18 +145,24 @@ test("cooldown guards all actions, retains focus and waits for one explicit retr
     await expect(action).toBeFocused();
   }
   expect(reports.calls).toBe(count);
+  const summaryReads = () =>
+    reports.months.slice(count).filter((month) => month === "2026-09").length;
   await page.getByRole("link", { name: "History", exact: true }).click();
   await page.getByRole("link", { name: "Reports", exact: true }).click();
   await expect(view.getByRole("button", { name: "Retry", exact: true })).toHaveAttribute(
     "aria-disabled",
     "true",
   );
-  expect(reports.calls).toBe(count);
+  // Exclude only current-month History summary reads; Reports remains on cooldown.
+  expect(reports.calls - summaryReads()).toBe(count);
   await page.clock.fastForward(2000);
-  expect(reports.calls).toBe(count);
+  // Exclude only current-month History summary reads; Reports remains on cooldown.
+  expect(reports.calls - summaryReads()).toBe(count);
+  // No navigation happens between here and the retry, so the delta is exactly the explicit retry.
+  const beforeRetry = reports.calls;
   await view.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(view.getByRole("status")).toContainText("Report ready");
-  expect(reports.calls).toBe(count + 1);
+  expect(reports.calls).toBe(beforeRetry + 1);
   await expect(form.getByLabel("Month", { exact: true })).toHaveValue("2026-10");
 });
 
@@ -164,23 +171,28 @@ test("superseded and navigation-aborted gated report responses cannot publish st
   context,
 }) => {
   const { reports, form, view } = await startReport(page, context);
+  const initialCalls = reports.calls;
+  const initialFinished = reports.finished;
   const stale = gate();
   reports.queue.push({ status: 401, code: "invalid_token", wait: stale.waiting });
   await form.getByLabel("Month", { exact: true }).fill("2026-10");
   await expect(view.getByRole("status")).toContainText("Loading report");
   await expect(view.getByText("+$0.8001", { exact: true })).toHaveCount(0);
-  await expect.poll(() => reports.calls).toBe(2);
+  // Baseline starts on Reports, after the initial History summary read.
+  await expect.poll(() => reports.calls).toBe(initialCalls + 1);
   await form.getByLabel("Month", { exact: true }).fill("2026-11");
   await expect(view.getByRole("status")).toContainText("Report ready");
   stale.open();
-  await expect.poll(() => reports.finished).toBe(3);
+  // Both Reports reads must finish beyond the initial History summary baseline.
+  await expect.poll(() => reports.finished).toBe(initialFinished + 2);
   await expect(view.getByRole("status")).toContainText("Applied month: 2026-11");
   const navigation = gate();
   const obsolete = reportZero("2026-11");
   reports.queue.push({ body: obsolete, wait: navigation.waiting });
   await form.getByRole("button", { name: "Refresh" }).click();
   await expect(view.getByRole("status")).toContainText("Loading report");
-  await expect.poll(() => reports.calls).toBe(4);
+  // This is the third Reports read beyond the initial History summary baseline.
+  await expect.poll(() => reports.calls).toBe(initialCalls + 3);
   await page.getByRole("link", { name: "History", exact: true }).click();
   navigation.open();
   await page.getByRole("link", { name: "Reports", exact: true }).click();

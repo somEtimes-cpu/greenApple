@@ -32,6 +32,7 @@ export function AppShell({
           readOnly={readOnly}
           accountAction={accountAction}
           action={topBarAction}
+          compactTitle={activePath === "/transactions" ? "History" : undefined}
         />
         <main id="main-content" className="app-content">
           {children}

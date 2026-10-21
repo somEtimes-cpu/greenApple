@@ -10,11 +10,13 @@ export function TopBar({
   readOnly,
   accountAction,
   action,
+  compactTitle,
 }: {
   ledgerName?: string;
   readOnly?: boolean;
   accountAction: ReactNode;
   action?: ReactNode;
+  compactTitle?: string;
 }) {
   const menu = useRef<HTMLDetailsElement>(null);
   return (
@@ -31,6 +33,11 @@ export function TopBar({
         </span>
         <span className="top-bar-title">
           <span>{ledgerName ?? "Choose ledger"}</span>
+          {compactTitle && (
+            <span className="top-bar-compact-title" aria-hidden="true">
+              {compactTitle}
+            </span>
+          )}
         </span>
         <span aria-hidden="true">⌄</span>
       </Link>

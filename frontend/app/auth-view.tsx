@@ -123,7 +123,17 @@ function SignOut({ action }: { action?: () => Promise<void> }) {
   );
 }
 
-function OpenLedger({ id, name, destination }: { id: string; name: string; destination: string }) {
+function OpenLedger({
+  id,
+  name,
+  destination,
+  children,
+}: {
+  id: string;
+  name: string;
+  destination: string;
+  children: ReactNode;
+}) {
   const workspace = useTransactionWorkspace();
   const router = useRouter();
   const [confirm, setConfirm] = useState(false);
@@ -131,7 +141,8 @@ function OpenLedger({ id, name, destination }: { id: string; name: string; desti
   return (
     <>
       <button
-        className="ui-button ui-button-quiet"
+        className="ledger-row-button"
+        aria-label={`Open ledger: ${name}`}
         type="button"
         onClick={(event) => {
           if (workspace.selectLedger(id)) router.push(destination);
@@ -141,7 +152,8 @@ function OpenLedger({ id, name, destination }: { id: string; name: string; desti
           }
         }}
       >
-        Open ledger: {name}
+        {children}
+        <span aria-hidden="true">›</span>
       </button>
       <ConfirmDialog
         open={confirm}
@@ -222,19 +234,31 @@ export function AuthView({
       <>
         {children ?? (
           <ul aria-label="Ledgers" className="ledger-list">
-            {state.me.ledgers.map((ledger) => (
-              <li key={ledger.id}>
-                <div className="ledger-row">
-                  <h2 className="font-semibold">{ledger.name}</h2>
-                  <p>
+            {state.me.ledgers.map((ledger) => {
+              const information = (
+                <span className="ledger-row-information">
+                  <span className="ledger-row-name" role="heading" aria-level={2}>
+                    {ledger.name}
+                  </span>
+                  <span className="ledger-row-meta">
                     {ledger.role} · {ledger.base_currency} · {ledger.timezone}
-                  </p>
-                  {ledgerActions && (
-                    <OpenLedger id={ledger.id} name={ledger.name} destination={ledgerDestination} />
-                  )}
-                </div>
-              </li>
-            ))}
+                  </span>
+                </span>
+              );
+              return (
+                <li key={ledger.id}>
+                  <div className="ledger-row">
+                    {ledgerActions ? (
+                      <OpenLedger id={ledger.id} name={ledger.name} destination={ledgerDestination}>
+                        {information}
+                      </OpenLedger>
+                    ) : (
+                      information
+                    )}
+                  </div>
+                </li>
+              );
+            })}
           </ul>
         )}
       </>

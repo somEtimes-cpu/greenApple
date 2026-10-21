@@ -364,7 +364,7 @@ test("Apply and Clear announce the read cooldown without losing focus or discard
   }
 });
 
-test("days use ledger-local Today/Yesterday and default tags and letter avatars are absent", async () => {
+test("days use ledger-local Today/Yesterday, omit default tags and keep monograms decorative", async () => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2026-10-10T01:00:00Z"));
   control.timezone = "America/Chicago";
@@ -402,7 +402,10 @@ test("days use ledger-local Today/Yesterday and default tags and letter avatars 
     expect(screen.getByRole("region", { name: "Wed, Oct 7" })).toBeTruthy();
     expect(screen.queryByText("Purchase")).toBeNull();
     expect(screen.queryByText("Confirmed")).toBeNull();
-    expect(document.querySelector(".merchant-mark")).toBeNull();
+    expect(document.querySelectorAll(".merchant-mark")).toHaveLength(3);
+    for (const mark of document.querySelectorAll(".merchant-mark"))
+      expect(mark.getAttribute("aria-hidden")).toBe("true");
+    expect(screen.getByRole("link", { name: "Today shop" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "Transfer" })).toBeTruthy();
   } finally {
     vi.useRealTimers();
@@ -593,5 +596,92 @@ test("deferred Load more preserves rows, scroll surface and focus through failur
     expect(screen.queryByRole("alert")).toBeNull();
   } finally {
     vi.useRealTimers();
+  }
+});
+
+test("HistoryGroups renders day links and exactly one selected row without a workspace provider", async () => {
+  const { HistoryGroups } = await import("../../features/transactions/history-groups");
+  const before = control.request.mock.calls.length;
+  render(
+    <HistoryGroups
+      rows={[{ ...row, direction: "outflow", transaction_kind: "transfer", status: "voided" }]}
+      timezone="UTC"
+      selectedId={id}
+    />,
+  );
+  expect(screen.getByRole("heading", { name: "Thu, Oct 8" })).toBeTruthy();
+  const link = screen.getByRole("link", { name: row.merchant_display_name });
+  expect(link.getAttribute("href")).toBe(`/transactions/${id}`);
+  expect(link.getAttribute("aria-current")).toBe("true");
+  expect(
+    screen.getByRole("link", {
+      name: row.merchant_display_name,
+      description: "Transfer Voided $999,999,999,999,999.0001",
+    }),
+  ).toBe(link);
+  expect(document.querySelectorAll('[aria-current="true"]')).toHaveLength(1);
+  expect(control.request.mock.calls.length).toBe(before);
+});
+
+test("HistoryGroups settles appended and replaced rows, never the first load or reduced motion", async () => {
+  const { HistoryGroups } = await import("../../features/transactions/history-groups");
+  vi.stubGlobal("matchMedia", () => ({ matches: false }));
+  const animate = vi.fn(() => ({ finish: vi.fn(), cancel: vi.fn() }) as unknown as Animation);
+  const original = Element.prototype.animate;
+  Element.prototype.animate = animate;
+  const first = {
+    ...row,
+    direction: "outflow" as const,
+    transaction_kind: "transfer" as const,
+    status: "voided" as const,
+  };
+  const next = { ...first, id: "00000000-0000-4000-8000-000000000002" };
+  const replacement = { ...first, id: "00000000-0000-4000-8000-000000000003" };
+  try {
+    const root = render(<HistoryGroups rows={[]} timezone="UTC" />);
+    root.rerender(<HistoryGroups rows={[first]} timezone="UTC" />);
+    expect(animate).not.toHaveBeenCalled();
+    root.rerender(<HistoryGroups rows={[first, next]} timezone="UTC" />);
+    expect(animate).toHaveBeenCalledTimes(1);
+    root.rerender(<HistoryGroups rows={[]} timezone="UTC" />);
+    expect(screen.queryByRole("link")).toBeNull();
+    expect(animate).toHaveBeenCalledTimes(1);
+    root.rerender(<HistoryGroups rows={[replacement]} timezone="UTC" />);
+    expect(animate).toHaveBeenCalledTimes(2);
+    vi.stubGlobal("matchMedia", () => ({ matches: true }));
+    root.rerender(<HistoryGroups rows={[first, replacement]} timezone="UTC" />);
+    expect(animate).toHaveBeenCalledTimes(2);
+  } finally {
+    Element.prototype.animate = original;
+    vi.unstubAllGlobals();
+  }
+});
+
+test("HistoryGroups finishes an active settle when reduced motion is enabled", async () => {
+  const { HistoryGroups } = await import("../../features/transactions/history-groups");
+  const preference = Object.assign(new EventTarget(), { matches: false });
+  vi.stubGlobal("matchMedia", () => preference);
+  const finish = vi.fn();
+  const cancel = vi.fn();
+  const original = Element.prototype.animate;
+  Element.prototype.animate = vi.fn(() => ({ finish, cancel }) as unknown as Animation);
+  const first = {
+    ...row,
+    direction: "outflow" as const,
+    transaction_kind: "transfer" as const,
+    status: "voided" as const,
+  };
+  const next = { ...first, id: "00000000-0000-4000-8000-000000000002" };
+  try {
+    const root = render(<HistoryGroups rows={[first]} timezone="UTC" />);
+    root.rerender(<HistoryGroups rows={[first, next]} timezone="UTC" />);
+    expect(Element.prototype.animate).toHaveBeenCalledOnce();
+    preference.matches = true;
+    act(() => preference.dispatchEvent(new Event("change")));
+    expect(finish).toHaveBeenCalledOnce();
+    root.unmount();
+  } finally {
+    Element.prototype.animate = original;
+    vi.unstubAllGlobals();
   }
 });

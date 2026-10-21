@@ -214,3 +214,18 @@ test("exact time is presented in the ledger timezone across a date boundary", as
   expect(local.getAttribute("datetime")).toBe(time);
   expect(screen.queryByText(time)).toBeNull();
 });
+
+test("detail uses the Receipts heading, balanced chip and primary Edit without changing its name", async () => {
+  mount();
+  await screen.findByRole("heading", { name: "Receipts" });
+  expect(screen.getByText("Balanced").classList.contains("ui-chip")).toBe(true);
+  expect(
+    screen.getByRole("link", { name: "Edit transaction" }).classList.contains("ui-button-primary"),
+  ).toBe(true);
+  expect(
+    screen.getByRole("button", { name: "Void transaction" }).classList.contains("ui-button-danger"),
+  ).toBe(true);
+  expect(document.querySelector(".detail-hero .merchant-mark")?.getAttribute("aria-hidden")).toBe(
+    "true",
+  );
+});

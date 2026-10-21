@@ -11,6 +11,7 @@ import { Field } from "../../components/ui/field";
 import { MoneyInput } from "../../components/ui/money-input";
 import { formatMoney } from "../../components/ui/format-money";
 import { Icon } from "../../components/icon";
+import { Chip } from "../../components/ui/chip";
 
 export function describeBalance(draft: Draft): string {
   const balance = allocationBalance(
@@ -318,10 +319,14 @@ export function AllocationEditor({
         aria-atomic="true"
       >
         {draft.mode === "split" || error ? (
-          <>
-            {balance.tag === "balanced" && <Icon name="check" />}
-            {describeBalance(draft)}
-          </>
+          balance.tag === "balanced" ? (
+            <Chip>
+              <Icon name="check" />
+              Balanced
+            </Chip>
+          ) : (
+            describeBalance(draft)
+          )
         ) : (
           announcement
         )}

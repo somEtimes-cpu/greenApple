@@ -407,3 +407,10 @@ test("pre-submit still rejects unchanged deficient classification and changed ov
       mutations().length === 0,
   ).toBe(true);
 });
+
+test("entry retains primary Save in a glass action bar", async () => {
+  await mount();
+  const save = screen.getByRole("button", { name: "Save" });
+  expect(save.classList.contains("ui-button-primary")).toBe(true);
+  expect(save.closest(".transaction-form-actions")?.classList.contains("glass")).toBe(true);
+});

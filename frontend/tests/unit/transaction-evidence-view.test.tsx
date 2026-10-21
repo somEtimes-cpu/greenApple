@@ -70,7 +70,7 @@ async function mount(editable = true) {
 test("empty section is quiet; sheet attaches and closes, thumbnail opens reused viewer, confirm detaches", async () => {
   await mount();
   const section = screen.getByRole("region", { name: "Transaction evidence" });
-  expect(within(section).getByRole("heading", { name: "Evidence" })).toBeTruthy();
+  expect(within(section).getByRole("heading", { name: "Receipts" })).toBeTruthy();
   expect(screen.queryByText(/No evidence/)).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Attach evidence" }));
   await act(flush);
@@ -117,7 +117,7 @@ test.each([false, true])(
   async (attached) => {
     control.linked = attached;
     await mount(false);
-    expect(screen.getByRole("heading", { name: "Evidence" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Receipts" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Attach evidence" })).toBeNull();
     expect(screen.queryByRole("button", { name: /^Detach/ })).toBeNull();
     expect(!!screen.queryByRole("button", { name: "View Synthetic evidence" })).toBe(attached);

@@ -11,6 +11,7 @@ import { Button } from "../../components/ui/button";
 import { ListRow } from "../../components/ui/list-row";
 import { paymentLabel } from "./references";
 import { allocationBalance } from "./money";
+import { Chip } from "../../components/ui/chip";
 export function TransactionDetailView({
   transactionId,
   onBack,
@@ -62,20 +63,26 @@ export function TransactionDetailView({
   );
   const attempt: typeof state.voidAttempt =
     state.voidAttempt.transactionId === transactionId ? state.voidAttempt : { tag: "idle" };
+  const counterparty =
+    (detail.direction === "outflow" ? detail.merchant_display_name : detail.source_name) ??
+    detail.transaction_kind;
   return (
-    <section className="transaction-detail" aria-labelledby="detail-heading">
+    <section
+      className={`transaction-detail${onBack ? "" : " detail-standalone glass glass-strong"}`}
+      aria-labelledby="detail-heading"
+    >
       <div className="detail-scroll">
         <TransactionHeading id="detail-heading">Transaction</TransactionHeading>
         <div className="detail-hero">
+          <span className="merchant-mark" aria-hidden="true">
+            {counterparty.slice(0, 1)}
+          </span>
           <Money
             amount={detail.amount}
             currency={detail.currency}
             direction={detail.transaction_kind === "transfer" ? "neutral" : detail.direction}
           />
-          <p className="detail-counterparty">
-            {(detail.direction === "outflow" ? detail.merchant_display_name : detail.source_name) ??
-              detail.transaction_kind}
-          </p>
+          <p className="detail-counterparty">{counterparty}</p>
           <time dateTime={detail.occurred_on}>
             {new Intl.DateTimeFormat("en-US", {
               month: "short",
@@ -94,6 +101,8 @@ export function TransactionDetailView({
           <dd>{detail.direction === "outflow" ? "Money out" : "Money in"}</dd>
           <dt>Kind</dt>
           <dd>{kindLabel}</dd>
+          <dt>Currency</dt>
+          <dd>{detail.currency}</dd>
           {detail.occurred_at && (
             <>
               <dt>Local time</dt>
@@ -137,7 +146,10 @@ export function TransactionDetailView({
             </>
           )}
         </dl>
-        <h2>Allocations</h2>
+        <div className="section-heading">
+          <h2>Allocations</h2>
+          {balance.tag === "balanced" && <Chip>Balanced</Chip>}
+        </div>
         {detail.allocations.length === 0 ? (
           <p>No recorded allocations.</p>
         ) : (
@@ -215,15 +227,11 @@ export function TransactionDetailView({
       <footer className="detail-footer">
         {!state.readOnly && detail.status === "confirmed" && (
           <div className="detail-actions">
-            <Link
-              className="ui-button ui-button-secondary"
-              href={`/transactions/${detail.id}/edit`}
-            >
+            <Link className="ui-button ui-button-primary" href={`/transactions/${detail.id}/edit`}>
               Edit transaction
             </Link>
             <Button
-              variant="quiet"
-              className="danger-quiet"
+              variant="danger"
               disabled={attempt.tag === "submitting" || attempt.tag === "uncertain"}
               onClick={(event) => {
                 setTrigger({

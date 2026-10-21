@@ -459,7 +459,7 @@ function ManualForm({ draft }: { draft: Draft }) {
           )}
         </>
       )}
-      <div className="transaction-form-actions">
+      <div className="transaction-form-actions glass">
         <Button
           variant="primary"
           size="lg"
