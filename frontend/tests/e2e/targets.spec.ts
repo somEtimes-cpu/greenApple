@@ -15,6 +15,7 @@ import {
   enterPurchase,
   financialResources,
   financialValuesAbsentFromPersistence,
+  newTransactionLink,
 } from "./transaction-support";
 import { reportResources } from "./report-support";
 import { targetResources } from "./target-support";
@@ -93,10 +94,7 @@ test("reference set edit clear keeps zero and absence distinct", async ({ page, 
 test("dirty selection and navigation retain only same-scope draft", async ({ page, context }) => {
   const { targets, view, selection } = await startTargets(page, context);
   await page.getByRole("link", { name: "History", exact: true }).click();
-  await page
-    .getByRole("navigation", { name: "Transactions", exact: true })
-    .getByRole("link", { name: "New transaction", exact: true })
-    .click();
+  await newTransactionLink(page).click();
   await enterPurchase(page, "5.0000");
   await page
     .locator(".transaction-breadcrumb")

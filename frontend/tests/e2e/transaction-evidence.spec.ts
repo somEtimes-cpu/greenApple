@@ -121,7 +121,7 @@ test("manual transaction attaches, views and detaches generated evidence", async
   await page.getByLabel("Merchant", { exact: true }).fill("Synthetic evidence purchase");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Transaction", exact: true })).toBeVisible();
-  await page.getByRole("link", { name: "Evidence", exact: true }).click();
+  await page.getByRole("link", { name: "Receipts", exact: true }).click();
   await page
     .getByLabel("Add evidence", { exact: true })
     .setInputFiles({ name: "synthetic-attachment.png", mimeType: "image/png", buffer: image });

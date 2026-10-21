@@ -59,7 +59,7 @@ test("failed evidence retries processing and reaches a processed preview", async
   await page.goto("/login");
   await login(page);
   await page.getByRole("button", { name: `Open ledger: ${actor.ledgerName}`, exact: true }).click();
-  await page.getByRole("link", { name: "Evidence", exact: true }).click();
+  await page.getByRole("link", { name: "Receipts", exact: true }).click();
   await page.getByRole("button", { name: "Open Retry evidence", exact: true }).click();
   await expect(
     page.getByRole("link", { name: "Add transaction manually", exact: true }),
@@ -208,7 +208,7 @@ test("three synthetic images reorder persistently with responsive keyboard viewi
   await page.goto("/login");
   await login(page);
   await page.getByRole("button", { name: `Open ledger: ${actor.ledgerName}`, exact: true }).click();
-  await page.getByRole("link", { name: "Evidence", exact: true }).click();
+  await page.getByRole("link", { name: "Receipts", exact: true }).click();
   await expect(page.getByText("No evidence yet", { exact: true })).toBeVisible();
   const upload = page.getByLabel("Add evidence", { exact: true });
   await expect(upload).toHaveAttribute("capture", "environment");

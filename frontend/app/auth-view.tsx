@@ -7,6 +7,8 @@ import { useAuth } from "./auth-provider";
 import { useTransactionWorkspace } from "../features/transactions/workspace";
 import { ConfirmDialog } from "../features/transactions/confirm-dialog";
 import { Card } from "../components/ui/card";
+import { Button } from "../components/ui/button";
+import { DotField } from "../components/ui/dot-field";
 import { AppShell } from "../components/app-shell";
 
 const control = "ui-input";
@@ -86,13 +88,9 @@ function LoginForm() {
           className={`${control} block w-full`}
         />
       </label>
-      <button
-        type="submit"
-        disabled={pending || storageFailed}
-        className="ui-button ui-button-primary"
-      >
+      <Button type="submit" disabled={pending || storageFailed} variant="primary">
         {pending ? "Signing in…" : "Sign in"}
-      </button>
+      </Button>
     </form>
   );
 }
@@ -133,7 +131,7 @@ function OpenLedger({ id, name, destination }: { id: string; name: string; desti
   return (
     <>
       <button
-        className="ui-button ui-button-primary"
+        className="ui-button ui-button-quiet"
         type="button"
         onClick={(event) => {
           if (workspace.selectLedger(id)) router.push(destination);
@@ -226,7 +224,7 @@ export function AuthView({
           <ul aria-label="Ledgers" className="ledger-list">
             {state.me.ledgers.map((ledger) => (
               <li key={ledger.id}>
-                <Card>
+                <div className="ledger-row">
                   <h2 className="font-semibold">{ledger.name}</h2>
                   <p>
                     {ledger.role} · {ledger.base_currency} · {ledger.timezone}
@@ -234,7 +232,7 @@ export function AuthView({
                   {ledgerActions && (
                     <OpenLedger id={ledger.id} name={ledger.name} destination={ledgerDestination} />
                   )}
-                </Card>
+                </div>
               </li>
             ))}
           </ul>
@@ -304,8 +302,13 @@ export function AuthView({
       >
         <div className={!children ? "ledger-select" : undefined}>
           {!children ? (
-            <Card>
-              <p className="auth-wordmark">Personal Expense Intelligence</p>
+            <Card className="auth-card">
+              <div className="auth-brand">
+                <span className="auth-mark" aria-hidden="true">
+                  pe
+                </span>
+                <p className="auth-wordmark">Personal Expense Intelligence</p>
+              </div>
               <h1>Choose ledger</h1>
               <div ref={status} tabIndex={-1} className="outline-none">
                 {content}
@@ -321,8 +324,15 @@ export function AuthView({
     );
   return (
     <main className="auth-content">
-      <Card>
-        <h1 className="font-semibold tracking-tight">Personal Expense Intelligence</h1>
+      {route === "login" && <DotField />}
+      <Card className="auth-card">
+        <div className="auth-brand">
+          <span className="auth-mark" aria-hidden="true">
+            pe
+          </span>
+          <p className="auth-wordmark">Personal Expense Intelligence</p>
+        </div>
+        <h1>{route === "login" ? "Sign in" : "Personal Expense Intelligence"}</h1>
         <div ref={status} tabIndex={-1} className="space-y-4 outline-none">
           {content}
         </div>

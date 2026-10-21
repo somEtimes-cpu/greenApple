@@ -237,7 +237,7 @@ export function EvidenceView() {
   return (
     <div className="evidence-workspace">
       <div className="section-heading">
-        <h1>Evidence</h1>
+        <h1>Receipts</h1>
         <Button
           variant="quiet"
           disabled={

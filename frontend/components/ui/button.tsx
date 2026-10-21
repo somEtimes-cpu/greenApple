@@ -1,8 +1,8 @@
 import { forwardRef, type ComponentPropsWithoutRef } from "react";
 
 type ButtonProps = ComponentPropsWithoutRef<"button"> & {
-  variant?: "primary" | "secondary" | "quiet" | "danger";
-  size?: "md" | "lg";
+  variant?: "capture" | "primary" | "secondary" | "quiet" | "danger";
+  size?: "md" | "lg" | "icon";
 };
 
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
@@ -14,7 +14,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       {...props}
       ref={ref}
       type={type}
-      className={`ui-button ui-button-${variant} ui-button-${size} ${className}`}
+      className={`ui-button ui-button-${variant} ui-button-${size}${size === "icon" ? " glass" : ""} ${className}`}
     />
   );
 });

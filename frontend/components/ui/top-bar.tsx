@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRef, type ReactNode } from "react";
 import { Tag } from "./tag";
+import { Icon } from "../icon";
 
 export function TopBar({
   ledgerName,
@@ -18,39 +19,59 @@ export function TopBar({
   const menu = useRef<HTMLDetailsElement>(null);
   return (
     <header className="top-bar">
-      <div className="top-bar-title">
-        <span>{ledgerName ?? "Choose ledger"}</span>
-        {readOnly && ledgerName && <Tag>Read-only</Tag>}
-      </div>
-      {action}
-      <details
-        ref={menu}
-        className="account-menu"
-        onBlur={(event) => {
-          if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
-        }}
-        onKeyDown={(event) => {
-          if (event.key === "Escape") {
-            menu.current!.open = false;
-            menu.current!.querySelector("summary")?.focus();
-          }
-        }}
+      <span className="sr-only top-bar-desktop-title">{ledgerName ?? "Choose ledger"}</span>
+      <Link
+        className="top-bar-ledger glass"
+        href="/"
+        aria-label="Choose ledger"
+        title={ledgerName ?? "Choose ledger"}
       >
-        <summary role="button" aria-label="Account">
-          Account
-        </summary>
-        <div className="account-menu-content">
-          <Link
-            href="/"
-            onClick={() => {
-              menu.current!.open = false;
-            }}
-          >
-            Choose ledger
+        <span className="ledger-mark" aria-hidden="true">
+          {ledgerName?.slice(0, 1) ?? "pe"}
+        </span>
+        <span className="top-bar-title">
+          <span>{ledgerName ?? "Choose ledger"}</span>
+        </span>
+        <span aria-hidden="true">⌄</span>
+      </Link>
+      {readOnly && ledgerName && <Tag>Read-only</Tag>}
+      <div className="top-bar-actions glass">
+        {!readOnly && (
+          <Link className="top-bar-new glass" href="/transactions/new" aria-label="New transaction">
+            <Icon name="plus" />
           </Link>
-          {accountAction}
-        </div>
-      </details>
+        )}
+        {action && <div className="top-bar-action glass">{action}</div>}
+        <details
+          ref={menu}
+          className="account-menu"
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget))
+              event.currentTarget.open = false;
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") {
+              menu.current!.open = false;
+              menu.current!.querySelector("summary")?.focus();
+            }
+          }}
+        >
+          <summary className="glass" role="button" aria-label="Account">
+            <Icon name="account" />
+          </summary>
+          <div className="account-menu-content">
+            <Link
+              href="/"
+              onClick={() => {
+                menu.current!.open = false;
+              }}
+            >
+              Choose ledger
+            </Link>
+            {accountAction}
+          </div>
+        </details>
+      </div>
     </header>
   );
 }

@@ -6,6 +6,14 @@ import type {
   TransactionDetail,
 } from "../../features/transactions/contracts";
 const timestamp = "2026-10-08T12:00:00.123456Z";
+// The phone layout puts New transaction in the top bar, desktop in the sidebar.
+export function newTransactionLink(page: Page) {
+  return page
+    .locator(".side-nav, .top-bar")
+    .getByRole("link", { name: "New transaction", exact: true })
+    .filter({ visible: true });
+}
+
 export const categoryId = "00000000-0000-4000-8000-000000000011";
 export const fallbackId = "00000000-0000-4000-8000-000000000012";
 export const cardId = "00000000-0000-4000-8000-000000000013";
@@ -284,10 +292,7 @@ export async function startCapture(page: Page, context: BrowserContext, expiresA
   await expect(page.getByRole("list", { name: "Ledgers" })).toBeVisible();
   await page.getByRole("button", { name: `Open ledger: ${actor.ledgerName}`, exact: true }).click();
   await expect(page.getByRole("heading", { name: "History", exact: true })).toBeVisible();
-  await page
-    .getByRole("navigation", { name: "Transactions", exact: true })
-    .getByRole("link", { name: "New transaction", exact: true })
-    .click();
+  await newTransactionLink(page).click();
   await expect(page.getByRole("form", { name: "Manual transaction" })).toBeVisible();
   return { auth, backend, resources };
 }

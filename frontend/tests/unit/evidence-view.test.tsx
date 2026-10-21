@@ -259,7 +259,7 @@ test.each([
 
 test("bundle grid shows count/date, ordered files, PDF/unprocessed fallbacks and a keyboard dialog restoring focus", async () => {
   await mount();
-  expect(screen.getByRole("heading", { name: "Evidence" })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Receipts" })).toBeTruthy();
   expect(screen.getByText(/4 files/)).toBeTruthy();
   expect(document.querySelector("time")?.dateTime).toBe(bundle.created_at);
   const input = screen.getByLabelText("Add evidence") as HTMLInputElement;
@@ -438,10 +438,10 @@ test("read-only has four destinations and no upload; writable navigation has fiv
   const mounted = render(shell(false));
   expect(
     Array.from(document.querySelectorAll(".tab-bar > a")).map((link) => link.textContent),
-  ).toEqual(["History", "Reports", "", "Evidence", "Targets"]);
+  ).toEqual(["History", "Reports", "Targets", "Receipts"]);
   expect(
     screen
-      .getAllByRole("link", { name: "Evidence" })
+      .getAllByRole("link", { name: "Receipts" })
       .every((link) => link.getAttribute("aria-current") === "page"),
   ).toBe(true);
   mounted.rerender(shell(true));

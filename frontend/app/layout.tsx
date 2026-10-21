@@ -3,14 +3,14 @@ import "./globals.css";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { headers } from "next/headers";
-import { Geist } from "next/font/google";
+import { Geist_Mono } from "next/font/google";
 import { AuthProvider } from "./auth-provider";
 import { TransactionWorkspaceProvider } from "../features/transactions/workspace";
 import { MonthlyReportProvider } from "../features/reports/provider";
 import { MonthlyTargetProvider } from "../features/targets/provider";
 
 export const dynamic = "force-dynamic";
-const geist = Geist({ subsets: ["latin"], variable: "--font-geist" });
+const geistMono = Geist_Mono({ subsets: ["latin"], variable: "--font-geist-mono" });
 
 export const metadata: Metadata = {
   title: "Personal Expense Intelligence",
@@ -23,7 +23,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   const nonce = (await headers()).get("x-nonce") ?? "";
   // Zod also requires BigInt at import time, so this fixed fallback precedes hydration.
   return (
-    <html lang="en" className={geist.variable}>
+    <html lang="en" className={geistMono.variable}>
       <body>
         <script nonce={nonce} dangerouslySetInnerHTML={{ __html: exactMoneyGuard }} />
         <AuthProvider>

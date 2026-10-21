@@ -3,6 +3,7 @@ import { createRef } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 import { AppShell } from "../../components/app-shell";
 import { Button } from "../../components/ui/button";
+import { Chip } from "../../components/ui/chip";
 import { Field, Input, Select, Textarea } from "../../components/ui/field";
 import { MoneyInput } from "../../components/ui/money-input";
 import { SegmentedControl } from "../../components/ui/segmented-control";
@@ -11,6 +12,98 @@ import { Dialog, Sheet } from "../../components/ui/dialog";
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+});
+
+test("capture button uses the leaf variant and keeps its name", () => {
+  render(<Button variant="capture">Capture receipt</Button>);
+  expect(screen.getByRole("button", { name: "Capture receipt" }).className).toContain(
+    "ui-button-capture",
+  );
+});
+
+test("icon button is a named glass circle", () => {
+  render(<Button size="icon" aria-label="Refresh" />);
+  const button = screen.getByRole("button", { name: "Refresh" });
+  expect(button.className).toContain("ui-button-icon");
+  expect(button.className).toContain("glass");
+});
+
+test("chip defaults to the leaf tone", () => {
+  render(<Chip>Balanced</Chip>);
+  expect(screen.getByText("Balanced").className).toContain("ui-chip-leaf");
+});
+
+test("sidebar groups destinations, marks the current one and offers capture first", () => {
+  render(
+    <AppShell
+      ledgerName="Synthetic ledger"
+      activePath="/reports"
+      accountAction={<Button>Sign out</Button>}
+    >
+      <h1>R</h1>
+    </AppShell>,
+  );
+  const side = document.querySelector(".side-nav") as HTMLElement;
+  expect(within(side).getByText("Ledger")).toBeTruthy();
+  expect(within(side).getByText("Capture")).toBeTruthy();
+  expect(within(side).getByRole("link", { name: "Choose ledger" }).getAttribute("title")).toBe(
+    "Synthetic ledger",
+  );
+  expect(within(side).getByRole("link", { name: "Reports" }).getAttribute("aria-current")).toBe(
+    "page",
+  );
+  expect(within(side).getByRole("link", { name: "Receipts" }).getAttribute("href")).toBe(
+    "/evidence",
+  );
+  const links = within(side)
+    .getAllByRole("link")
+    .map((link) => link.textContent?.trim());
+  expect(links.indexOf("Capture receipt")).toBeLessThan(links.indexOf("New transaction"));
+  expect(screen.getAllByRole("link", { name: "Capture receipt" })).toHaveLength(2);
+});
+
+test("read-only shell hides capture and creation", () => {
+  render(
+    <AppShell
+      ledgerName="Viewer ledger"
+      readOnly
+      activePath="/targets"
+      accountAction={<Button>Sign out</Button>}
+    >
+      <h1>T</h1>
+    </AppShell>,
+  );
+  expect(screen.queryByRole("link", { name: "Capture receipt" })).toBeNull();
+  expect(screen.queryByRole("link", { name: "New transaction" })).toBeNull();
+});
+
+test("phone capture is outside the four tabs and omitted in entry focus mode", () => {
+  const { rerender } = render(
+    <AppShell ledgerName={"L".repeat(80)} activePath="/reports" accountAction={null}>
+      <h1>R</h1>
+    </AppShell>,
+  );
+  const tabs = document.querySelector(".tab-bar") as HTMLElement;
+  expect(within(tabs).getAllByRole("link")).toHaveLength(4);
+  const capture = document.querySelector(".tab-capture") as HTMLElement;
+  expect(capture.parentElement).toBe(tabs.parentElement);
+  expect(capture.getAttribute("href")).toBe("/evidence");
+  const top = document.querySelector(".top-bar") as HTMLElement;
+  expect(top.querySelector(".top-bar-ledger")?.getAttribute("title")).toBe("L".repeat(80));
+  expect(within(top).getByRole("link", { name: "New transaction" }).getAttribute("href")).toBe(
+    "/transactions/new",
+  );
+  for (const activePath of [
+    "/transactions/new",
+    "/transactions/00000000-0000-4000-8000-000000000001/edit",
+  ]) {
+    rerender(
+      <AppShell activePath={activePath} accountAction={null}>
+        <h1>Entry</h1>
+      </AppShell>,
+    );
+    expect(document.querySelector(".tab-capture")).toBeNull();
+  }
 });
 
 test("fields associate labels, required state, hints and errors without losing native refs", () => {

@@ -26,6 +26,7 @@ import {
   privateNote,
   saved,
   startCapture,
+  newTransactionLink,
 } from "./transaction-support";
 
 test("history filters keep inclusive dates, whole split amounts and applied paging while drafts change", async ({
@@ -191,10 +192,7 @@ test("confirmed save and void return to the applied history without changing its
   await openHistoryFilters(page);
   await page.getByLabel("From date", { exact: true }).fill("2099-01-01");
   await closeHistoryFilters(page);
-  await page
-    .getByRole("navigation", { name: "Transactions", exact: true })
-    .getByRole("link", { name: "New transaction", exact: true })
-    .click();
+  await newTransactionLink(page).click();
   await enterPurchase(page);
   await page.getByLabel("Merchant", { exact: true }).fill("Excluded new purchase");
   await page.getByRole("button", { name: "Save", exact: true }).click();
@@ -298,10 +296,7 @@ test("history retains a selected category through a reference failure and explic
   await filters.getByRole("button", { name: "Apply filters", exact: true }).click();
   await expect(page.locator(".history-result-status")).toContainText("1 matching transaction");
   await closeHistoryFilters(page);
-  await page
-    .getByRole("navigation", { name: "Transactions", exact: true })
-    .getByRole("link", { name: "New transaction", exact: true })
-    .click();
+  await newTransactionLink(page).click();
   resources.categoriesStatus = 503;
   await page.getByRole("button", { name: "Refresh categories", exact: true }).click();
   await expect(page.getByText(/Categories could not be loaded/)).toBeVisible();
@@ -402,9 +397,7 @@ test("route changes focus the page heading once and confirmed void uses that hea
   const reads = resources.reads.history;
   const pending = gate();
   resources.readGate = pending;
-  const navigation = page
-    .getByRole("navigation", { name: "Transactions", exact: true })
-    .getByRole("link", { name: "New transaction", exact: true });
+  const navigation = newTransactionLink(page);
   try {
     await refresh.click();
     await expect.poll(() => resources.reads.history).toBe(reads + 1);
@@ -525,10 +518,7 @@ test("maximum exact money, compatible kinds, zero and nullable timestamp are del
       !Object.hasOwn(resources.writes[1].json!, "allocations"),
   ).toBe(true);
   for (const kind of ["income", "refund", "reimbursement", "transfer", "adjustment"]) {
-    await page
-      .getByRole("navigation", { name: "Transactions", exact: true })
-      .getByRole("link", { name: "New transaction", exact: true })
-      .click();
+    await newTransactionLink(page).click();
     await page.getByLabel("In", { exact: true }).check();
     await moreDetails(page);
     await page.getByLabel("Kind", { exact: true }).selectOption(kind);
@@ -587,10 +577,7 @@ test("Category initial/refresh failures and optional method failure recover with
   await login(page);
   await expect(page.getByRole("list", { name: "Ledgers" })).toBeVisible();
   await page.getByRole("button", { name: `Open ledger: ${actor.ledgerName}`, exact: true }).click();
-  await page
-    .getByRole("navigation", { name: "Transactions", exact: true })
-    .getByRole("link", { name: "New transaction", exact: true })
-    .click();
+  await newTransactionLink(page).click();
   await page.getByLabel("Amount", { exact: true }).fill("2");
   await moreDetails(page);
   await page.getByLabel("Notes", { exact: true }).fill(privateNote);
@@ -926,10 +913,7 @@ test("inactive references preserve history and an ordinary complete set works wi
   expect(JSON.stringify(resources.writes.at(-1)!.json) === '{"notes":"Metadata only"}').toBe(true);
   resources.categories[0].is_active = true;
   resources.categories = resources.categories.filter((row) => !row.is_system);
-  await page
-    .getByRole("navigation", { name: "Transactions", exact: true })
-    .getByRole("link", { name: "New transaction", exact: true })
-    .click();
+  await newTransactionLink(page).click();
   await page.getByRole("button", { name: "Refresh categories", exact: true }).click();
   await expect(
     page.getByText("Unclassified is unavailable; this ledger needs attention.", { exact: true }),

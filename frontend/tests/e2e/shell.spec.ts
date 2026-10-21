@@ -10,6 +10,42 @@ import {
 } from "./auth-support";
 import { financialResources } from "./transaction-support";
 
+test("mobile capture has an external keyboard focus ring and a touch target", async ({
+  page,
+  context,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "mobile-chromium", "Phone capture control");
+  const auth = await provider(context);
+  await mockMe(context, auth);
+  await financialResources(context, auth);
+  await page.goto("/login");
+  await login(page);
+  await page.getByRole("button", { name: `Open ledger: ${actor.ledgerName}`, exact: true }).click();
+  await expect(page.getByRole("heading", { name: "History", exact: true })).toBeVisible();
+  const capture = page.getByRole("link", { name: "Capture receipt", exact: true });
+  await expect(capture).toBeVisible();
+  // Reach the control with the keyboard so :focus-visible reflects real keyboard use.
+  for (let step = 0; step < 40; step += 1) {
+    if (await capture.evaluate((element) => element === document.activeElement)) break;
+    await page.keyboard.press("Tab");
+  }
+  await expect(capture).toBeFocused();
+  const style = await capture.evaluate((el) => {
+    const computed = getComputedStyle(el);
+    return {
+      outlineStyle: computed.outlineStyle,
+      outlineWidth: computed.outlineWidth,
+      outlineOffset: computed.outlineOffset,
+    };
+  });
+  expect(style.outlineStyle).toBe("solid");
+  expect(parseFloat(style.outlineWidth)).toBeGreaterThanOrEqual(2);
+  expect(parseFloat(style.outlineOffset)).toBeGreaterThanOrEqual(2);
+  const box = await capture.evaluate((element) => element.getBoundingClientRect().toJSON());
+  expect(box.width).toBeGreaterThanOrEqual(44);
+  expect(box.height).toBeGreaterThanOrEqual(44);
+});
+
 test("production shell loads with responsive Tailwind styles", async ({ page }) => {
   const errors = observeErrors(page);
   const response = await page.goto("/login");
@@ -20,7 +56,7 @@ test("production shell loads with responsive Tailwind styles", async ({ page }) 
   await expect(main).toBeVisible();
   await expect(
     page.getByRole("heading", {
-      name: "Personal Expense Intelligence",
+      name: "Sign in",
       level: 1,
     }),
   ).toBeVisible();
@@ -75,15 +111,15 @@ test("responsive shell exposes navigation and account actions in both themes", a
   ).toHaveCount(0);
   for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme });
-    await expect(page.locator("body")).toHaveCSS(
-      "background-color",
-      colorScheme === "light" ? "rgb(247, 245, 240)" : "rgb(20, 20, 19)",
-    );
+    await expect(page.locator("body")).toHaveCSS("background-color", "rgb(239, 234, 224)");
     for (const width of [320, 768, 1024, 1440]) {
       await page.setViewportSize({ width, height: 900 });
       await expect(navigation.getByRole("link", { name: "History", exact: true })).toBeVisible();
       await expect(
-        navigation.getByRole("link", { name: "New transaction", exact: true }),
+        (width < 1024 ? page.locator(".top-bar") : navigation).getByRole("link", {
+          name: "New transaction",
+          exact: true,
+        }),
       ).toBeVisible();
       await expect(page.locator(width < 1024 ? ".tab-bar" : ".side-nav")).toBeVisible();
       const skip = page.getByRole("link", { name: "Skip to content", exact: true });
@@ -94,7 +130,7 @@ test("responsive shell exposes navigation and account actions in both themes", a
       await navigation.getByRole("link", { name: "History", exact: true }).focus();
       await expect(skip).toHaveCSS("clip-path", "inset(50%)");
       if (width < 1024) {
-        const plus = page.locator(".tab-add svg");
+        const plus = page.locator(".tab-capture svg");
         await expect(plus).toBeVisible();
         expect(
           await plus.evaluate(
@@ -119,11 +155,12 @@ test("responsive shell exposes navigation and account actions in both themes", a
         expect(Math.max(...gaps) - Math.min(...gaps)).toBeLessThan(1);
       } else {
         await expect(page.locator(".side-nav")).toHaveCSS("position", "sticky");
+        await expect(page.locator(".side-nav")).toHaveCSS("top", "12px");
         expect(
           await page
             .locator(".side-nav")
             .evaluate((element) => element.getBoundingClientRect().height),
-        ).toBe(900);
+        ).toBe(await page.evaluate(() => window.innerHeight - 24));
       }
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
@@ -131,9 +168,9 @@ test("responsive shell exposes navigation and account actions in both themes", a
     }
   }
   await page.locator("html").evaluate((element) => element.setAttribute("data-theme", "light"));
-  await expect(page.locator("body")).toHaveCSS("background-color", "rgb(247, 245, 240)");
+  await expect(page.locator("body")).toHaveCSS("background-color", "rgb(239, 234, 224)");
   await page.locator("html").evaluate((element) => element.setAttribute("data-theme", "dark"));
-  await expect(page.locator("body")).toHaveCSS("background-color", "rgb(20, 20, 19)");
+  await expect(page.locator("body")).toHaveCSS("background-color", "rgb(239, 234, 224)");
   await page.getByRole("button", { name: "Account", exact: true }).click();
   await expect(
     page.locator(".account-menu").getByRole("link", { name: "Choose ledger", exact: true }),
