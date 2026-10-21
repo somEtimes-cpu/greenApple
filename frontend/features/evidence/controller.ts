@@ -1,3 +1,5 @@
+import { createExternalStore } from "../../lib/external-store";
+import { createOperationTracker } from "../../lib/operation-tracker";
 import type { useAuth } from "../../app/auth-provider";
 import { ApiFailure } from "../../lib/api";
 import type { WorkspaceScope, WorkspaceScopeSource } from "../transactions/workspace";
@@ -69,17 +71,14 @@ export function createEvidenceController(
   scope: WorkspaceScopeSource,
   transactionId?: string,
 ) {
-  let state = closedEvidence;
+  const store = createExternalStore(closedEvidence);
+  const { publish } = store;
   let connected = false;
   let navigation = "";
   let owner: ReadyScope | null = null;
   const addedLinks = new Set<string>();
-  const listeners = new Set<() => void>();
-  const operations = new Map<string, { scope: ReadyScope; controller: AbortController }>();
-  function publish(next: EvidenceState) {
-    state = next;
-    for (const listener of listeners) listener();
-  }
+  const operations = createOperationTracker<string, { scope: ReadyScope }>();
+  const { cancel } = operations;
   function authorized() {
     const active = scope.getSnapshot();
     const identity = auth.getSnapshot();
@@ -92,23 +91,18 @@ export function createEvidenceController(
       ? active
       : null;
   }
-  function cancel(key: string) {
-    operations.get(key)?.controller.abort();
-    operations.delete(key);
-  }
   function clearImages(variant?: EvidenceVariant) {
-    const images = { ...state.images };
+    const images = { ...store.snapshot.images };
     for (const [key, image] of Object.entries(images)) {
       if (variant && !key.endsWith(`/${variant}`)) continue;
       cancel(key);
       if (image.tag === "ready") URL.revokeObjectURL(image.url);
       delete images[key];
     }
-    state = { ...state, images };
+    store.snapshot = { ...store.snapshot, images };
   }
   function purge() {
-    for (const operation of operations.values()) operation.controller.abort();
-    operations.clear();
+    operations.cancelAll();
     clearImages();
     addedLinks.clear();
     owner = null;
@@ -117,18 +111,15 @@ export function createEvidenceController(
   function begin(key: string) {
     const active = authorized();
     if (!active || active !== owner) return null;
-    cancel(key);
-    const operation = { scope: active, controller: new AbortController() };
-    operations.set(key, operation);
-    return operation;
+    return operations.begin(key, { scope: active });
   }
   type Operation = NonNullable<ReturnType<typeof begin>>;
   function current(key: string, operation: Operation) {
+    // A replaced scope object invalidates private previews, even for the same ledger.
     return (
       authorized() === operation.scope &&
       owner === operation.scope &&
-      operations.get(key) === operation &&
-      !operation.controller.signal.aborted
+      operations.current(key, operation)
     );
   }
   function reject(error: unknown, operation: Operation, collection = false) {
@@ -148,25 +139,29 @@ export function createEvidenceController(
   }
   async function refresh(append = false) {
     if (
-      state.more ||
-      state.upload.tag === "pending" ||
-      state.reorder.pending ||
-      state.processing.pending
+      store.snapshot.more ||
+      store.snapshot.upload.tag === "pending" ||
+      store.snapshot.reorder.pending ||
+      store.snapshot.processing.pending
     )
       return;
-    const cursor = append && state.list.tag === "ready" ? state.list.data.next_cursor : undefined;
+    const cursor =
+      append && store.snapshot.list.tag === "ready"
+        ? store.snapshot.list.data.next_cursor
+        : undefined;
     if (append && !cursor) return;
     const operation = begin("list");
     if (!operation) return;
-    const previous = append && state.list.tag === "ready" ? state.list.data.items : [];
+    const previous =
+      append && store.snapshot.list.tag === "ready" ? store.snapshot.list.data.items : [];
     if (!append) {
       cancel("poll");
       cancel("bundle");
       if (!transactionId) clearImages();
     }
     publish({
-      ...state,
-      list: append ? state.list : { tag: "loading" },
+      ...store.snapshot,
+      list: append ? store.snapshot.list : { tag: "loading" },
       bundle: { tag: "idle" },
       selected: null,
       more: append,
@@ -191,10 +186,10 @@ export function createEvidenceController(
             )
           : null;
       if (!current("list", operation)) return;
-      const attachedIds = append ? state.attachedIds : [];
+      const attachedIds = append ? store.snapshot.attachedIds : [];
       const incoming = new Set(result.items.map((item) => item.id));
       publish({
-        ...state,
+        ...store.snapshot,
         attachedIds: [
           ...new Set([...attachedIds, ...(attached?.items.map((row) => row.id) ?? [])]),
         ],
@@ -210,20 +205,24 @@ export function createEvidenceController(
     } catch (error) {
       if (!current("list", operation) || reject(error, operation, true)) return;
       publish({
-        ...state,
+        ...store.snapshot,
         more: false,
         ...(append
           ? { error: "More evidence could not be loaded." }
           : { list: { tag: "failed", error: "Evidence could not be loaded." } as const }),
       });
     } finally {
-      if (operations.get("list") === operation) operations.delete("list");
+      operations.finish("list", operation);
     }
   }
   async function openBundle(bundleId: string, append = false): Promise<boolean> {
-    if (state.reorder.pending || state.processing.pending) return false;
-    const previous = append && state.bundle.tag === "ready" ? state.bundle.data : null;
-    if (append && (previous?.id !== bundleId || previous.next_file_order === null || state.more))
+    if (store.snapshot.reorder.pending || store.snapshot.processing.pending) return false;
+    const previous =
+      append && store.snapshot.bundle.tag === "ready" ? store.snapshot.bundle.data : null;
+    if (
+      append &&
+      (previous?.id !== bundleId || previous.next_file_order === null || store.snapshot.more)
+    )
       return false;
     const operation = begin("bundle");
     if (!operation) return false;
@@ -233,13 +232,13 @@ export function createEvidenceController(
       clearImages(transactionId ? "archival" : undefined);
     }
     publish({
-      ...state,
-      bundle: previous ? state.bundle : { tag: "loading" },
+      ...store.snapshot,
+      bundle: previous ? store.snapshot.bundle : { tag: "loading" },
       selected: null,
       more: append,
       error: null,
       reorder: closedEvidence.reorder,
-      processing: previous ? state.processing : closedEvidence.processing,
+      processing: previous ? store.snapshot.processing : closedEvidence.processing,
     });
     try {
       const bundle = await getEvidenceBundle(
@@ -256,7 +255,7 @@ export function createEvidenceController(
       )
         throw new ApiFailure("contract");
       publish({
-        ...state,
+        ...store.snapshot,
         bundle: {
           tag: "ready",
           data: { ...bundle, files: [...(previous?.files ?? []), ...bundle.files] },
@@ -267,7 +266,7 @@ export function createEvidenceController(
     } catch (error) {
       if (!current("bundle", operation) || reject(error, operation)) return false;
       publish({
-        ...state,
+        ...store.snapshot,
         more: false,
         ...(previous
           ? { error: "More files could not be loaded." }
@@ -280,21 +279,21 @@ export function createEvidenceController(
       });
       return false;
     } finally {
-      if (operations.get("bundle") === operation) operations.delete("bundle");
+      operations.finish("bundle", operation);
     }
   }
   async function pollBundle(bundleId: string) {
     if (
       operations.has("poll") ||
       operations.has("bundle") ||
-      state.reorder.pending ||
-      state.processing.pending ||
-      state.more ||
-      state.bundle.tag !== "ready" ||
-      state.bundle.data.id !== bundleId
+      store.snapshot.reorder.pending ||
+      store.snapshot.processing.pending ||
+      store.snapshot.more ||
+      store.snapshot.bundle.tag !== "ready" ||
+      store.snapshot.bundle.data.id !== bundleId
     )
       return;
-    const previous = state.bundle.data;
+    const previous = store.snapshot.bundle.data;
     const operation = begin("poll");
     if (!operation) return;
     try {
@@ -322,15 +321,17 @@ export function createEvidenceController(
       }
       if (
         !current("poll", operation) ||
-        state.bundle.tag !== "ready" ||
-        state.bundle.data.id !== bundleId
+        store.snapshot.bundle.tag !== "ready" ||
+        store.snapshot.bundle.data.id !== bundleId
       )
         return;
       if (new Set(files.map((file) => file.id)).size !== files.length)
         throw new ApiFailure("contract");
-      const prior = new Map(state.bundle.data.files.map((file) => [file.id, file]));
+      const prior = new Map(store.snapshot.bundle.data.files.map((file) => [file.id, file]));
       const selectedId =
-        state.selected === null ? null : state.bundle.data.files[state.selected]?.id;
+        store.snapshot.selected === null
+          ? null
+          : store.snapshot.bundle.data.files[store.snapshot.selected]?.id;
       const merged = files.map((file) => {
         const old = prior.get(file.id);
         return old &&
@@ -342,7 +343,7 @@ export function createEvidenceController(
       });
       const index = selectedId ? merged.findIndex((file) => file.id === selectedId) : -1;
       publish({
-        ...state,
+        ...store.snapshot,
         bundle: { tag: "ready", data: { ...bundle, files: merged } },
         selected: index < 0 ? null : index,
       });
@@ -350,15 +351,15 @@ export function createEvidenceController(
       if (!current("poll", operation) || reject(error, operation)) return;
       // A temporary polling failure keeps the durable upload and current preview visible.
     } finally {
-      if (operations.get("poll") === operation) operations.delete("poll");
+      operations.finish("poll", operation);
     }
   }
   async function loadImage(file: EvidenceFile, variant: EvidenceVariant) {
     const key = imageKey(file.id, variant);
-    if (file.state !== "processed" || state.images[key]) return;
+    if (file.state !== "processed" || store.snapshot.images[key]) return;
     const operation = begin(key);
     if (!operation) return;
-    publish({ ...state, images: { ...state.images, [key]: { tag: "loading" } } });
+    publish({ ...store.snapshot, images: { ...store.snapshot.images, [key]: { tag: "loading" } } });
     try {
       const blob = await getEvidenceImage(
         auth.request,
@@ -369,30 +370,40 @@ export function createEvidenceController(
       );
       if (!current(key, operation)) return;
       const url = URL.createObjectURL(blob);
-      publish({ ...state, images: { ...state.images, [key]: { tag: "ready", url } } });
+      publish({
+        ...store.snapshot,
+        images: { ...store.snapshot.images, [key]: { tag: "ready", url } },
+      });
     } catch (error) {
       if (!current(key, operation) || reject(error, operation)) return;
-      publish({ ...state, images: { ...state.images, [key]: { tag: "failed" } } });
+      publish({
+        ...store.snapshot,
+        images: { ...store.snapshot.images, [key]: { tag: "failed" } },
+      });
     } finally {
-      if (operations.get(key) === operation) operations.delete(key);
+      operations.finish(key, operation);
     }
   }
   async function retryProcessing() {
     if (
-      state.readOnly ||
-      state.processing.pending ||
-      state.reorder.pending ||
-      state.more ||
-      state.upload.tag === "pending" ||
-      state.bundle.tag !== "ready" ||
-      !needsProcessingRecovery(state.bundle.data, state.processing.stalled)
+      store.snapshot.readOnly ||
+      store.snapshot.processing.pending ||
+      store.snapshot.reorder.pending ||
+      store.snapshot.more ||
+      store.snapshot.upload.tag === "pending" ||
+      store.snapshot.bundle.tag !== "ready" ||
+      !needsProcessingRecovery(store.snapshot.bundle.data, store.snapshot.processing.stalled)
     )
       return;
-    const bundleId = state.bundle.data.id;
+    const bundleId = store.snapshot.bundle.data.id;
     const operation = begin("process");
     if (!operation) return;
     cancel("poll");
-    publish({ ...state, processing: { ...state.processing, pending: true }, error: null });
+    publish({
+      ...store.snapshot,
+      processing: { ...store.snapshot.processing, pending: true },
+      error: null,
+    });
     try {
       const result = await processEvidence(
         auth.request,
@@ -402,65 +413,72 @@ export function createEvidenceController(
       );
       if (
         !current("process", operation) ||
-        state.bundle.tag !== "ready" ||
-        state.bundle.data.id !== bundleId
+        store.snapshot.bundle.tag !== "ready" ||
+        store.snapshot.bundle.data.id !== bundleId
       )
         return;
       publish({
-        ...state,
-        bundle: { tag: "ready", data: { ...state.bundle.data, status: result.status } },
-        processing: { pending: false, stalled: false, version: state.processing.version + 1 },
+        ...store.snapshot,
+        bundle: { tag: "ready", data: { ...store.snapshot.bundle.data, status: result.status } },
+        processing: {
+          pending: false,
+          stalled: false,
+          version: store.snapshot.processing.version + 1,
+        },
       });
       await pollBundle(bundleId);
     } catch (error) {
       if (!current("process", operation) || reject(error, operation)) return;
       publish({
-        ...state,
-        processing: { ...state.processing, pending: false },
+        ...store.snapshot,
+        processing: { ...store.snapshot.processing, pending: false },
         error: "Processing could not be started. Try again.",
       });
     } finally {
-      if (operations.get("process") === operation) operations.delete("process");
+      operations.finish("process", operation);
     }
   }
   function processingStalled(bundleId: string) {
-    if (state.bundle.tag !== "ready" || state.bundle.data.id !== bundleId) return;
+    if (store.snapshot.bundle.tag !== "ready" || store.snapshot.bundle.data.id !== bundleId) return;
     cancel("poll");
-    publish({ ...state, processing: { ...state.processing, stalled: true } });
+    publish({ ...store.snapshot, processing: { ...store.snapshot.processing, stalled: true } });
   }
   function releaseImage(fileId: string, variant: EvidenceVariant) {
     const key = imageKey(fileId, variant);
     cancel(key);
-    const image = state.images[key];
+    const image = store.snapshot.images[key];
     if (!image) return;
     if (image.tag === "ready") URL.revokeObjectURL(image.url);
-    const images = { ...state.images };
+    const images = { ...store.snapshot.images };
     delete images[key];
-    publish({ ...state, images });
+    publish({ ...store.snapshot, images });
   }
   function select(index: number | null) {
+    const active = authorized();
     if (
-      !authorized() ||
-      owner !== authorized() ||
-      state.bundle.tag !== "ready" ||
+      !active ||
+      owner !== active ||
+      store.snapshot.bundle.tag !== "ready" ||
       (index !== null &&
-        (!Number.isSafeInteger(index) || index < 0 || index >= state.bundle.data.files.length))
+        (!Number.isSafeInteger(index) ||
+          index < 0 ||
+          index >= store.snapshot.bundle.data.files.length))
     )
       return;
     clearImages("archival");
-    publish({ ...state, selected: index });
+    publish({ ...store.snapshot, selected: index });
   }
   async function moveFile(fileId: string, direction: -1 | 1) {
     if (
-      state.readOnly ||
-      state.reorder.pending ||
-      state.processing.pending ||
-      state.upload.tag === "pending" ||
-      state.more ||
-      state.bundle.tag !== "ready"
+      store.snapshot.readOnly ||
+      store.snapshot.reorder.pending ||
+      store.snapshot.processing.pending ||
+      store.snapshot.upload.tag === "pending" ||
+      store.snapshot.more ||
+      store.snapshot.bundle.tag !== "ready"
     )
       return;
-    const previous = state.bundle.data;
+    const previous = store.snapshot.bundle.data;
     if (!isReorderable(previous) || previous.next_file_order !== null) return;
     const index = previous.files.findIndex((file) => file.id === fileId);
     const target = index + direction;
@@ -470,7 +488,7 @@ export function createEvidenceController(
     const ids = previous.files.map((file) => file.id);
     [ids[index], ids[target]] = [ids[target], ids[index]];
     cancel("poll");
-    publish({ ...state, reorder: { pending: true, announcement: "" }, error: null });
+    publish({ ...store.snapshot, reorder: { pending: true, announcement: "" }, error: null });
     try {
       const bundle = await reorderEvidence(
         auth.request,
@@ -480,9 +498,10 @@ export function createEvidenceController(
         operation.controller.signal,
       );
       if (!current("reorder", operation)) return;
-      const selectedId = state.selected === null ? null : previous.files[state.selected].id;
+      const selectedId =
+        store.snapshot.selected === null ? null : previous.files[store.snapshot.selected].id;
       publish({
-        ...state,
+        ...store.snapshot,
         bundle: { tag: "ready", data: bundle },
         selected:
           selectedId === null ? null : bundle.files.findIndex((file) => file.id === selectedId),
@@ -496,32 +515,32 @@ export function createEvidenceController(
       const stopped =
         error instanceof ApiFailure && error.code === "evidence_bundle_not_reorderable";
       publish({
-        ...state,
+        ...store.snapshot,
         reorder: { pending: false, announcement: "" },
         error: stopped
           ? "This bundle can no longer be reordered. Refresh evidence."
           : "The file order could not be saved. Refresh evidence before trying again.",
       });
     } finally {
-      if (operations.get("reorder") === operation) operations.delete("reorder");
+      operations.finish("reorder", operation);
     }
   }
   async function upload(files: readonly File[]) {
     if (
-      state.readOnly ||
-      state.upload.tag === "pending" ||
-      state.reorder.pending ||
-      state.processing.pending
+      store.snapshot.readOnly ||
+      store.snapshot.upload.tag === "pending" ||
+      store.snapshot.reorder.pending ||
+      store.snapshot.processing.pending
     )
       return;
     const error = uploadSelectionError(files);
     if (error) {
-      publish({ ...state, upload: { tag: "rejected", error } });
+      publish({ ...store.snapshot, upload: { tag: "rejected", error } });
       return;
     }
     const operation = begin("upload");
     if (!operation) return;
-    publish({ ...state, upload: { tag: "pending" } });
+    publish({ ...store.snapshot, upload: { tag: "pending" } });
     try {
       const result = await uploadEvidence(
         auth.request,
@@ -530,7 +549,7 @@ export function createEvidenceController(
         operation.controller.signal,
       );
       if (!current("upload", operation)) return;
-      publish({ ...state, upload: { tag: "succeeded" } });
+      publish({ ...store.snapshot, upload: { tag: "succeeded" } });
       await refresh();
       await openBundle(result.id);
     } catch (error) {
@@ -541,7 +560,7 @@ export function createEvidenceController(
         error.status >= 400 &&
         error.status < 500;
       publish({
-        ...state,
+        ...store.snapshot,
         upload: {
           tag: definite ? "rejected" : "uncertain",
           error: definite
@@ -550,21 +569,25 @@ export function createEvidenceController(
         },
       });
     } finally {
-      if (operations.get("upload") === operation) operations.delete("upload");
+      operations.finish("upload", operation);
     }
   }
   async function refreshAttachments(append = false) {
-    if (!transactionId || state.attachmentMore || state.linkPending) return;
+    if (!transactionId || store.snapshot.attachmentMore || store.snapshot.linkPending) return;
     const cursor =
-      append && state.attachments.tag === "ready" ? state.attachments.data.next_cursor : undefined;
+      append && store.snapshot.attachments.tag === "ready"
+        ? store.snapshot.attachments.data.next_cursor
+        : undefined;
     if (append && !cursor) return;
     const operation = begin("attachments");
     if (!operation) return;
     const previous =
-      append && state.attachments.tag === "ready" ? state.attachments.data.items : [];
+      append && store.snapshot.attachments.tag === "ready"
+        ? store.snapshot.attachments.data.items
+        : [];
     publish({
-      ...state,
-      attachments: append ? state.attachments : { tag: "loading" },
+      ...store.snapshot,
+      attachments: append ? store.snapshot.attachments : { tag: "loading" },
       attachmentMore: append,
       error: null,
     });
@@ -586,14 +609,14 @@ export function createEvidenceController(
       ];
       for (const id of incoming) addedLinks.delete(id);
       publish({
-        ...state,
+        ...store.snapshot,
         attachments: { tag: "ready", data: { ...page, items } },
         attachmentMore: false,
       });
     } catch (error) {
       if (!current("attachments", operation) || reject(error, operation)) return;
       publish({
-        ...state,
+        ...store.snapshot,
         attachmentMore: false,
         ...(append
           ? { error: "More attached evidence could not be loaded." }
@@ -605,17 +628,28 @@ export function createEvidenceController(
             }),
       });
     } finally {
-      if (operations.get("attachments") === operation) operations.delete("attachments");
+      operations.finish("attachments", operation);
     }
   }
   async function changeLink(bundle: EvidenceSummary, attach: boolean): Promise<boolean> {
-    if (!transactionId || state.readOnly || state.linkPending || state.attachments.tag !== "ready")
+    if (
+      !transactionId ||
+      store.snapshot.readOnly ||
+      store.snapshot.linkPending ||
+      store.snapshot.attachments.tag !== "ready"
+    )
       return false;
     const operation = begin("link");
     if (!operation) return false;
     cancel("attachments");
     cancel("list");
-    publish({ ...state, linkPending: true, attachmentMore: false, more: false, error: null });
+    publish({
+      ...store.snapshot,
+      linkPending: true,
+      attachmentMore: false,
+      more: false,
+      error: null,
+    });
     try {
       const change = attach ? attachTransactionEvidence : detachTransactionEvidence;
       await change(
@@ -627,8 +661,8 @@ export function createEvidenceController(
       );
       if (!current("link", operation)) return false;
       const prior =
-        state.attachments.tag === "ready"
-          ? state.attachments.data
+        store.snapshot.attachments.tag === "ready"
+          ? store.snapshot.attachments.data
           : { items: [], next_cursor: null };
       let items = prior.items;
       if (attach && !items.some((row) => row.id === bundle.id)) {
@@ -640,12 +674,12 @@ export function createEvidenceController(
         addedLinks.delete(bundle.id);
       }
       publish({
-        ...state,
+        ...store.snapshot,
         linkPending: false,
         attachments: { tag: "ready", data: { ...prior, items } },
         attachedIds: attach
-          ? [...new Set([...state.attachedIds, bundle.id])]
-          : state.attachedIds.filter((id) => id !== bundle.id),
+          ? [...new Set([...store.snapshot.attachedIds, bundle.id])]
+          : store.snapshot.attachedIds.filter((id) => id !== bundle.id),
       });
       if (!attach && prior.next_cursor === bundle.id) await refreshAttachments();
       return true;
@@ -653,7 +687,7 @@ export function createEvidenceController(
       if (!current("link", operation) || reject(error, operation)) return false;
       const voided = error instanceof ApiFailure && error.code === "transaction_voided";
       publish({
-        ...state,
+        ...store.snapshot,
         linkPending: false,
         error: voided
           ? "Voided transaction cannot be changed."
@@ -661,7 +695,7 @@ export function createEvidenceController(
       });
       return false;
     } finally {
-      if (operations.get("link") === operation) operations.delete("link");
+      operations.finish("link", operation);
     }
   }
   function attachBundle(bundle: EvidenceSummary) {
@@ -689,13 +723,8 @@ export function createEvidenceController(
     else void refresh();
   }
   return {
-    getSnapshot: () => state,
-    subscribe: (listener: () => void) => {
-      listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-      };
-    },
+    getSnapshot: store.getSnapshot,
+    subscribe: store.subscribe,
     connect: () => {
       connected = true;
       const off = scope.subscribe(reconcile);
@@ -733,7 +762,7 @@ export function createEvidenceController(
       cancel("process");
       clearImages(transactionId ? "archival" : undefined);
       publish({
-        ...state,
+        ...store.snapshot,
         bundle: { tag: "idle" },
         selected: null,
         more: false,
