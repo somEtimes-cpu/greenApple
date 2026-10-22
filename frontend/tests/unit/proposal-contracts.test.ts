@@ -21,6 +21,23 @@ test("complete backend candidate, nullable unknowns and all review codes", () =>
     }).success,
   ).toBe(false);
 });
+
+test("natural-language candidates accept only a UUID or null payment selection", () => {
+  const raw = proposalFixture();
+  for (const payment_method_id of [undefined, null, raw.id, "invented payment"])
+    expect(
+      ProposalViewSchema.safeParse({
+        ...raw,
+        origin: "natural_language",
+        evidence_bundle_id: null,
+        candidate: {
+          ...raw.candidate,
+          transaction: { ...raw.candidate.transaction, payment_method_id },
+          review_reasons: ["ambiguous_amount", "ambiguous_currency"],
+        },
+      }).success,
+    ).toBe(payment_method_id !== "invented payment");
+});
 test.each([1, -1, "-1", "1e2", ".1", "1.", "0.00001", "1000000000000000", "NaN"])(
   "rejects non-wire money %s",
   (amount) => {

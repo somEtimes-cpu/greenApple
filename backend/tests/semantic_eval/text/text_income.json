@@ -1,0 +1,21 @@
+{
+  "name": "text_income",
+  "raw_user_input": "salary 3200 from Acme",
+  "amount_candidate_index": 0,
+  "expected": {
+    "direction": "inflow",
+    "transaction_kind": "income",
+    "category_id": "00000000-0000-0000-0000-000000000007",
+    "occurred_on": null,
+    "review_reasons": [
+      "missing_date"
+    ],
+    "amount": "3200",
+    "currency": "USD",
+    "payment_method_id": null,
+    "payment_method_hint": null,
+    "merchant_display_name": null,
+    "source_name": "Acme"
+  },
+  "adversarial": false
+}

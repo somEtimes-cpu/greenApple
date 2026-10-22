@@ -1,7 +1,31 @@
 import { ApiFailure } from "../../lib/api";
 import type { EvidenceRequest } from "../evidence/api";
 import { TransactionDetailSchema, UUIDSchema } from "../transactions/contracts";
-import { ProposalViewSchema } from "./contracts";
+import { ProposalViewSchema, TextProposalInputSchema } from "./contracts";
+export async function createTextProposal(
+  request: EvidenceRequest,
+  ledgerId: string,
+  text: string,
+  signal: AbortSignal,
+) {
+  const input = TextProposalInputSchema.safeParse({ text });
+  if (!UUIDSchema.safeParse(ledgerId).success || !input.success) throw new ApiFailure("contract");
+  const result = await request({
+    path: `/api/v1/ledgers/${ledgerId}/proposals`,
+    method: "POST",
+    json: input.data,
+    schema: ProposalViewSchema,
+    cache: "no-store",
+    signal,
+  });
+  if (
+    result.origin !== "natural_language" ||
+    result.evidence_bundle_id !== null ||
+    result.status !== "pending"
+  )
+    throw new ApiFailure("contract");
+  return result;
+}
 function path(ledgerId: string, proposalId: string) {
   if (!UUIDSchema.safeParse(ledgerId).success || !UUIDSchema.safeParse(proposalId).success)
     throw new ApiFailure("contract");

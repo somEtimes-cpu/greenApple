@@ -82,9 +82,27 @@ test("every reason has the prescribed advisory field and deduplicates", () => {
   const p = proposal();
   p.candidate.review_reasons = [...reviewReasons, "unclassified"];
   const hints = proposalHints(p);
-  expect(Object.values(hints).flat()).toHaveLength(19);
+  expect(Object.values(hints).flat()).toHaveLength(21);
   expect(hints.allocations).toContain("Unclassified is allowed; you can accept this allocation.");
   expect(hints.body).toContain("Item totals differ; item cleanup is not required.");
   expect(hints.direction).toContain("Check that kind and direction agree.");
   expect(hints.payment_method_id).toContain("Synthetic card");
+});
+
+test("text proposal prefills a grounded payment ID and keeps missing dates unknown", () => {
+  const p = proposal();
+  p.origin = "natural_language";
+  p.evidence_bundle_id = null;
+  p.candidate.transaction.payment_method_id = fallback.id;
+  p.candidate.transaction.occurred_on = null;
+  p.candidate.review_reasons = ["missing_date", "ambiguous_amount", "ambiguous_currency"];
+  const draft = proposalDraft(p, [fallback]);
+  expect(draft.fields.payment_method_id).toBe(fallback.id);
+  expect(draft.fields.occurred_on).toBe("");
+  expect(proposalHints(p)).toMatchObject({
+    occurred_on: ["Enter the transaction date."],
+    amount: ["More than one amount was mentioned. Check the total."],
+    currency: ["The currency is unclear. Check the transaction currency."],
+  });
+  expect(serializeCreate(draft, refs).tag).toBe("invalid");
 });

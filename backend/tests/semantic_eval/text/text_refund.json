@@ -1,0 +1,21 @@
+{
+  "name": "text_refund",
+  "raw_user_input": "got 12.50 back from Amazon",
+  "amount_candidate_index": 0,
+  "expected": {
+    "direction": "inflow",
+    "transaction_kind": "refund",
+    "category_id": "00000000-0000-0000-0000-000000000006",
+    "occurred_on": null,
+    "review_reasons": [
+      "missing_date"
+    ],
+    "amount": "12.50",
+    "currency": "USD",
+    "payment_method_id": null,
+    "payment_method_hint": null,
+    "merchant_display_name": "Amazon",
+    "source_name": null
+  },
+  "adversarial": false
+}

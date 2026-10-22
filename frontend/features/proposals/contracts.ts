@@ -25,6 +25,8 @@ export const reviewReasons = [
   "direction_kind_conflict",
   "unsupported_reimbursement",
   "unknown_payment_method",
+  "ambiguous_amount",
+  "ambiguous_currency",
 ] as const;
 const money = z
   .string()
@@ -87,6 +89,7 @@ const candidate = z
       merchant_display_name: label.nullable().optional(),
       source_name: label.nullable().optional(),
       payment_method_hint: label.nullable().optional(),
+      payment_method_id: UUIDSchema.nullable().optional(),
       notes: z.string().max(4000).nullable().optional(),
     }),
     allocations: z
@@ -141,3 +144,10 @@ export const ProposalViewSchema = z.strictObject({
   candidate,
 });
 export type ProposalView = z.infer<typeof ProposalViewSchema>;
+export const TextProposalInputSchema = z.strictObject({
+  text: z
+    .string()
+    .min(1)
+    .max(4000)
+    .refine((value) => value.trim().length > 0),
+});

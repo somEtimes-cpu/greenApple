@@ -1,18 +1,32 @@
 """Proposal reads and explicit reviewed actions; private payloads stay out of errors."""
 
+from datetime import UTC, datetime
 from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import Response
+from pydantic import ValidationError
+from sqlalchemy.exc import DataError, IntegrityError
 
 from app.auth.ledger import LedgerAccess
 from app.auth.ledger_http import require_ledger_role
-from app.http.errors import GuardedRoute
-from app.http.inputs import no_query, parse_json_body, path_uuid, read_empty_body
+from app.http.errors import ErrorMap, GuardedRoute, mapped_error
+from app.http.inputs import (
+    no_query,
+    parse_json_body,
+    path_uuid,
+    read_empty_body,
+    read_json_body,
+)
 from app.http.responses import json_response
 from app.http.schemas import request_schema
 from app.http.session import run_in_session
+from app.proposals.context import (
+    InterpretationContextUnavailable,
+    build_interpretation_context,
+)
+from app.proposals.semantic import SemanticError, SemanticUnavailable, interpret
 from app.proposals.service import (
     ProposalNotFound,
     ProposalView,
@@ -20,9 +34,11 @@ from app.proposals.service import (
     get_proposal_for_ledger,
     reject_proposal,
 )
+from app.proposals.text_entry import TextProposalCreate, persist_text_proposal
 from app.transactions.contracts import TransactionCreate, TransactionDetail
 from app.transactions.http import (
     INVALID_TRANSACTION,
+    TRANSACTION_ERRORS,
     read_transaction_body,
     run_transaction_operation,
 )
@@ -32,6 +48,83 @@ router = APIRouter(
     tags=["proposals"],
     route_class=GuardedRoute,
 )
+
+
+INVALID_TEXT = (422, "validation_error", "Invalid text proposal request.")
+TEXT_ERRORS: ErrorMap = {
+    SemanticUnavailable: (
+        503,
+        "semantic_unavailable",
+        "Interpretation temporarily unavailable.",
+    ),
+    **{
+        kind: (502, "semantic_failed", "Interpretation could not be completed.")
+        for kind in (SemanticError, ValidationError, DataError, IntegrityError)
+    },
+    InterpretationContextUnavailable: (
+        503,
+        "semantic_unavailable",
+        "Interpretation temporarily unavailable.",
+    ),
+    **TRANSACTION_ERRORS,
+}
+
+
+@router.post(
+    "",
+    response_model=ProposalView,
+    status_code=201,
+    openapi_extra=request_schema(TextProposalCreate.model_json_schema()),
+)
+async def post_text_proposal(
+    request: Request,
+    access: Annotated[LedgerAccess, Depends(require_ledger_role("editor"))],
+) -> Response:
+    no_query(request, invalid=INVALID_TEXT)
+    data = parse_json_body(
+        await read_json_body(
+            request,
+            max_bytes=65536,
+            invalid=INVALID_TEXT,
+            too_large=(
+                413,
+                "request_body_too_large",
+                "Text proposal request too large.",
+            ),
+        ),
+        TextProposalCreate.model_validate,
+        invalid=INVALID_TEXT,
+    )
+    context = await run_in_session(
+        request,
+        lambda session: build_interpretation_context(
+            session,
+            access=access,
+            now=datetime.now(UTC),
+            merchant_hint=None,
+        ),
+        TEXT_ERRORS,
+    )
+    provider = request.app.state.semantic_provider
+    try:
+        result = await interpret(
+            provider, extraction=None, context=context, raw_user_input=data.text
+        )
+    except SemanticError as error:
+        raise mapped_error(error, TEXT_ERRORS) from None
+    view = await run_in_session(
+        request,
+        lambda session: persist_text_proposal(
+            session=session,
+            access=access,
+            text=data.text,
+            result=result,
+            provider=provider,
+            today=context.today,
+        ),
+        TEXT_ERRORS,
+    )
+    return json_response(view, status=201)
 
 
 @router.get("/{proposal_id}", response_model=ProposalView)

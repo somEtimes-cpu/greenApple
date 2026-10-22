@@ -327,6 +327,33 @@ test("multipart and JSON cannot be mixed", async () => {
   expect(fetch).not.toHaveBeenCalled();
 });
 
+test("synchronous text proposal deadline allows interpretation but stays bounded without replay", async () => {
+  vi.useFakeTimers();
+  const delayed = gate<Response>();
+  vi.mocked(fetch).mockReturnValueOnce(delayed.promise);
+  let settled = false;
+  const pending = requestApi(
+    {
+      ...options,
+      path: "/api/v1/ledgers/00000000-0000-4000-8000-000000000002/proposals",
+      method: "POST",
+      json: { text: "synthetic description" },
+    },
+    wiring,
+  ).catch((error: unknown) => {
+    settled = true;
+    return error;
+  });
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(settled).toBe(false);
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(await pending).toMatchObject({ kind: "unavailable" });
+  expect(fetch).toHaveBeenCalledOnce();
+  delayed.resolve(Response.json({ ok: true }));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(vi.getTimerCount()).toBe(0);
+});
+
 const pngSignature = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
 const imageOptions = {
   path: "/api/v1/ledgers/synthetic/evidence/files/synthetic/download?variant=archival",

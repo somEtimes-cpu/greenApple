@@ -1,5 +1,10 @@
 import { expect, test } from "vitest";
-import { getProposal, acceptProposal, rejectProposal } from "../../features/proposals/api";
+import {
+  getProposal,
+  acceptProposal,
+  rejectProposal,
+  createTextProposal,
+} from "../../features/proposals/api";
 import { proposalFixture } from "../e2e/proposal-support";
 import { evidenceEnvironment, ledger } from "./evidence-support";
 test("proposal reads and rejection have bounded identities, no-store, cancellation and no reject body", async () => {
@@ -27,6 +32,36 @@ test("proposal reads and rejection have bounded identities, no-store, cancellati
     await expect(getProposal(auth.request, ledger.id, id, signal)).rejects.toMatchObject({
       kind: "contract",
     });
+  }
+});
+
+test("text create preserves the bounded input and only accepts a pending natural-language response", async () => {
+  const { auth, request } = evidenceEnvironment();
+  const proposal = { ...proposalFixture(), evidence_bundle_id: null, origin: "natural_language" };
+  request.mockResolvedValue(proposal);
+  const signal = new AbortController().signal;
+  await createTextProposal(auth.request, ledger.id, " paid 18 cash ", signal);
+  expect(request.mock.lastCall![0]).toMatchObject({
+    path: `/api/v1/ledgers/${ledger.id}/proposals`,
+    method: "POST",
+    json: { text: " paid 18 cash " },
+    cache: "no-store",
+    signal,
+  });
+  for (const text of ["", " ", "x".repeat(4001)])
+    await expect(createTextProposal(auth.request, ledger.id, text, signal)).rejects.toMatchObject({
+      kind: "contract",
+    });
+  expect(request).toHaveBeenCalledOnce();
+  for (const response of [
+    proposalFixture(),
+    { ...proposal, status: "accepted" },
+    { ...proposal, raw_user_input: "private" },
+  ]) {
+    request.mockResolvedValue(response);
+    await expect(
+      createTextProposal(auth.request, ledger.id, "salary 3200", signal),
+    ).rejects.toThrow();
   }
 });
 test("accept validates returned transaction for either successful HTTP outcome and sends reviewed JSON", async () => {

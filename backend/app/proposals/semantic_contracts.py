@@ -57,6 +57,8 @@ ReviewReason = Literal[
     "direction_kind_conflict",
     "unsupported_reimbursement",
     "unknown_payment_method",
+    "ambiguous_amount",
+    "ambiguous_currency",
 ]
 RationaleCode = Literal["unclassified"]
 
@@ -77,6 +79,7 @@ class TransactionCandidate(_ExtractionModel):
     occurred_on: date | None
     merchant_display_name: Label | None = None
     source_name: Label | None = None
+    payment_method_id: UUID | None = None
     payment_method_hint: Label | None = None
     notes: str | None = Field(default=None, max_length=4000)
 

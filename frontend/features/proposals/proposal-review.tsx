@@ -25,17 +25,46 @@ import { useEvidence } from "../evidence/provider";
 import type { EvidenceSummary, EvidenceFile } from "../evidence/contracts";
 import { closedReview, createProposalReviewController } from "./controller";
 import { isProposalDirty, proposalHints } from "./draft";
+import type { ProposalView } from "./contracts";
 
-export function ProposalReview({
+type ReviewActions = {
+  onClose: () => void;
+  onSettled: (outcome: "accepted" | "rejected") => void;
+};
+type ReceiptReviewProps = ReviewActions & {
+  bundle: Pick<EvidenceSummary, "id" | "pending_proposal_id">;
+  renderImage: (file: EvidenceFile) => ReactNode;
+};
+export function ProposalReview(
+  props: ReceiptReviewProps | (ReviewActions & { proposal: ProposalView }),
+) {
+  return "bundle" in props ? (
+    <ReceiptReview {...props} />
+  ) : (
+    <ReviewBody
+      {...props}
+      bundle={{ id: null, pending_proposal_id: props.proposal.id }}
+      initialProposal={props.proposal}
+      evidence={null}
+    />
+  );
+}
+function ReceiptReview(props: ReceiptReviewProps) {
+  const evidence = useEvidence();
+  return <ReviewBody {...props} evidence={evidence} />;
+}
+function ReviewBody({
   bundle: requestedBundle,
   onClose,
   onSettled,
   renderImage,
-}: {
-  bundle: Pick<EvidenceSummary, "id" | "pending_proposal_id">;
-  onClose: () => void;
-  onSettled: (outcome: "accepted" | "rejected") => void;
-  renderImage: (file: EvidenceFile) => ReactNode;
+  initialProposal,
+  evidence,
+}: ReviewActions & {
+  bundle: { id: string | null; pending_proposal_id: string | null };
+  renderImage?: (file: EvidenceFile) => ReactNode;
+  initialProposal?: ProposalView;
+  evidence: ReturnType<typeof useEvidence> | null;
 }) {
   const [bundle] = useState(requestedBundle);
   const opened = useRef(false);
@@ -43,11 +72,11 @@ export function ProposalReview({
   const auth = useAuth();
   const scope = useWorkspaceScope();
   const workspace = useTransactionWorkspace();
-  const evidence = useEvidence();
   const router = useRouter();
-  const { openBundle } = evidence;
+  const openBundle = evidence?.openBundle;
   const [needsBundle] = useState(
-    evidence.state.bundle.tag !== "ready" || evidence.state.bundle.data.id !== bundle.id,
+    !!evidence &&
+      (evidence.state.bundle.tag !== "ready" || evidence.state.bundle.data.id !== bundle.id),
   );
   const [controller] = useState(() => createProposalReviewController(auth, scope));
   const state = useSyncExternalStore(
@@ -71,15 +100,16 @@ export function ProposalReview({
   );
   useLayoutEffect(() => controller.connect(), [controller]);
   useEffect(() => {
-    if (bundle.pending_proposal_id) void controller.open(bundle.id, bundle.pending_proposal_id);
+    if (bundle.pending_proposal_id)
+      void controller.open(bundle.id, bundle.pending_proposal_id, initialProposal);
     // Let the native dialog capture its opener before the list becomes bundle detail.
-    if (needsBundle) void openBundle(bundle.id);
-  }, [controller, bundle.id, bundle.pending_proposal_id, needsBundle, openBundle]);
+    if (needsBundle && bundle.id) void openBundle?.(bundle.id);
+  }, [controller, bundle.id, bundle.pending_proposal_id, needsBundle, openBundle, initialProposal]);
   useEffect(() => {
     if (workspace.state.refs.categories.tag === "ready")
       controller.initializeDraft(workspace.state.refs.categories.data);
   }, [controller, workspace.state.refs.categories, state.proposal]);
-  const bundleFailed = evidence.state.bundle.tag === "failed";
+  const bundleFailed = evidence?.state.bundle.tag === "failed";
   useEffect(() => {
     if (state.tag !== "closed") opened.current = true;
     else if (opened.current && !closing.current && !bundleFailed) {
@@ -93,11 +123,11 @@ export function ProposalReview({
   }, [bundleFailed, controller]);
   const unavailable = state.tag === "unavailable" || bundleFailed;
   const detail =
-    evidence.state.bundle.tag === "ready" && evidence.state.bundle.data.id === bundle.id
+    evidence?.state.bundle.tag === "ready" && evidence.state.bundle.data.id === bundle.id
       ? evidence.state.bundle.data
       : null;
   const disabled =
-    !detail ||
+    (!!bundle.id && !detail) ||
     state.readOnly ||
     state.proposal?.status !== "pending" ||
     state.action !== "idle" ||
@@ -130,9 +160,11 @@ export function ProposalReview({
   return (
     <MagneticSheet
       open
-      title="Review receipt"
+      title={bundle.id ? "Review receipt" : "Review transaction"}
       onClose={close}
-      fallbackFocus={document.getElementById("receipts-heading")}
+      fallbackFocus={document.getElementById(
+        bundle.id ? "receipts-heading" : "new-transaction-heading",
+      )}
     >
       <p className="sr-only" aria-live="polite">
         {busy ? announcement : ""}
@@ -149,7 +181,7 @@ export function ProposalReview({
               onClick={() => {
                 if (bundle.pending_proposal_id) {
                   void controller.open(bundle.id, bundle.pending_proposal_id);
-                  void evidence.openBundle(bundle.id);
+                  if (bundle.id) void openBundle?.(bundle.id);
                 }
               }}
             >
@@ -157,43 +189,45 @@ export function ProposalReview({
             </Button>
           )}
           {state.proposal && (
-            <div className="proposal-comparison">
-              <section className="proposal-receipt" aria-label="Receipt preview">
-                {file ? (
-                  renderImage(file)
-                ) : (
-                  <p>{detail ? "No files in this bundle." : "Loading files…"}</p>
-                )}
-                {detail && (
-                  <div className="evidence-viewer-controls">
+            <div className={`proposal-comparison${bundle.id ? "" : " proposal-text"}`}>
+              {bundle.id && (
+                <section className="proposal-receipt" aria-label="Receipt preview">
+                  {file && renderImage ? (
+                    renderImage(file)
+                  ) : (
+                    <p>{detail ? "No files in this bundle." : "Loading files…"}</p>
+                  )}
+                  {detail && (
+                    <div className="evidence-viewer-controls">
+                      <Button
+                        disabled={index === 0}
+                        onClick={() => setIndex((i) => Math.max(0, i - 1))}
+                      >
+                        Previous image
+                      </Button>
+                      <span>
+                        File {detail.files.length ? index + 1 : 0} of {detail.files.length}
+                      </span>
+                      <Button
+                        disabled={index >= detail.files.length - 1}
+                        onClick={() => setIndex((i) => i + 1)}
+                      >
+                        Next image
+                      </Button>
+                    </div>
+                  )}
+                  {detail?.next_file_order != null && (
                     <Button
-                      disabled={index === 0}
-                      onClick={() => setIndex((i) => Math.max(0, i - 1))}
+                      disabled={evidence?.state.more}
+                      onClick={() => {
+                        if (bundle.id) void openBundle?.(bundle.id, true);
+                      }}
                     >
-                      Previous image
+                      Load more files
                     </Button>
-                    <span>
-                      File {detail.files.length ? index + 1 : 0} of {detail.files.length}
-                    </span>
-                    <Button
-                      disabled={index >= detail.files.length - 1}
-                      onClick={() => setIndex((i) => i + 1)}
-                    >
-                      Next image
-                    </Button>
-                  </div>
-                )}
-                {detail?.next_file_order != null && (
-                  <Button
-                    disabled={evidence.state.more}
-                    onClick={() => {
-                      void evidence.openBundle(bundle.id, true);
-                    }}
-                  >
-                    Load more files
-                  </Button>
-                )}
-              </section>
+                  )}
+                </section>
+              )}
               <section className="proposal-editor" aria-label="Review transaction proposal">
                 {state.proposal.status !== "pending" && (
                   <InlineNotice>
@@ -273,7 +307,9 @@ export function ProposalReview({
       )}
       {confirmation === "reject" && (
         <Dialog open title="Reject proposal?" onClose={() => setConfirmation(null)}>
-          <p>The receipt files will stay available.</p>
+          <p>
+            {bundle.id ? "The receipt files will stay available." : "No transaction will be saved."}
+          </p>
           <Button onClick={() => setConfirmation(null)}>Cancel</Button>
           <Button
             variant="quiet"

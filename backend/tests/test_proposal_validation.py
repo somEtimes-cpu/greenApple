@@ -232,7 +232,7 @@ def test_payment_hint_exact_normalized_match(hint: str | None, unknown: bool) ->
     actual = check(candidate(payment_method_hint=hint))
     assert actual.transaction.payment_method_hint == hint
     assert ("unknown_payment_method" in actual.review_reasons) == unknown
-    assert "payment_method_id" not in actual.transaction.model_dump()
+    assert actual.transaction.payment_method_id is None
 
 
 def money(value: str, currency: str = "USD") -> ConfidenceField[Money]:
