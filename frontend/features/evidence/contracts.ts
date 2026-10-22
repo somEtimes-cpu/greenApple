@@ -35,6 +35,8 @@ export const EvidenceListSchema = z
       .array(
         z.strictObject({
           ...metadata,
+          status: bundleStatus,
+          pending_proposal_id: UUIDSchema.nullable(),
           file_count: z.number().int().nonnegative(),
           first_file: EvidenceFileSchema.nullable(),
         }),

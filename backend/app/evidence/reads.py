@@ -33,6 +33,8 @@ class EvidenceBundleSummary(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     id: UUID
+    status: EvidenceBundleStatus
+    pending_proposal_id: UUID | None
     title: str | None
     created_at: datetime
     file_count: int
@@ -121,7 +123,23 @@ def summarize_evidence_bundles_for_ledger(
         raise ValueError("Invalid evidence summary scope")
     first_files: dict[UUID, EvidenceFileView] = {}
     counts: dict[UUID, int] = {}
+    pending_proposals: dict[UUID | None, UUID] = {}
     if bundles:
+        pending_proposals = dict(
+            session.execute(
+                select(
+                    TransactionProposal.evidence_bundle_id, TransactionProposal.id
+                ).where(
+                    TransactionProposal.ledger_id == access.ledger_id,
+                    TransactionProposal.evidence_bundle_id.in_(
+                        [row.id for row in bundles]
+                    ),
+                    TransactionProposal.status == "pending",
+                )
+            )
+            .tuples()
+            .all()
+        )
         totals = (
             select(
                 EvidenceFile.evidence_bundle_id.label("bundle_id"),
@@ -150,6 +168,8 @@ def summarize_evidence_bundles_for_ledger(
     return [
         EvidenceBundleSummary(
             id=row.id,
+            status=row.status,
+            pending_proposal_id=pending_proposals.get(row.id),
             title=row.title,
             created_at=row.created_at,
             file_count=counts.get(row.id, 0),

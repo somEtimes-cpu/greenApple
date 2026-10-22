@@ -198,3 +198,16 @@ test("selection caps are only early feedback and upload errors use fixed copy", 
     "The upload could not be accepted.",
   );
 });
+
+test("list summaries require authoritative status and nullable pending proposal identity", () => {
+  const item = { ...list.items[0], status: "review_required", pending_proposal_id: bundle.id };
+  const parse = (row: unknown) =>
+    EvidenceListSchema.safeParse({ items: [row], next_cursor: null }).success;
+  expect(parse(item)).toBe(true);
+  expect(parse({ ...item, pending_proposal_id: null })).toBe(true);
+  for (const status of [undefined, "rejected", "bad"])
+    expect(parse({ ...item, status })).toBe(false);
+  for (const pending_proposal_id of [undefined, "bad", 123])
+    expect(parse({ ...item, pending_proposal_id })).toBe(false);
+  expect(parse({ ...item, raw_model_output: {} })).toBe(false);
+});

@@ -30,6 +30,8 @@ export const list: EvidenceList = {
   items: [
     {
       id: bundle.id,
+      status: bundle.status,
+      pending_proposal_id: bundle.pending_proposal_id,
       title: bundle.title,
       created_at: bundle.created_at,
       file_count: bundle.files.length,

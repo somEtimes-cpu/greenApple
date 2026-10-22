@@ -2,6 +2,7 @@
 
 import asyncio
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -14,7 +15,12 @@ from test_evidence_upload_http_postgres import PNG, UploadSetup, code, upload_se
 
 from app.auth.ledger import LedgerAccess
 from app.evidence.preprocessing_service import preprocess_evidence_file
-from app.models import EvidenceBundle, EvidenceFile, LedgerMembership
+from app.models import (
+    EvidenceBundle,
+    EvidenceFile,
+    LedgerMembership,
+    TransactionProposal,
+)
 
 __all__ = ["upload_setup"]
 
@@ -392,3 +398,71 @@ def test_content_failures_do_not_leak_or_cache(
         "not_found" if failure == "missing" else "evidence_unavailable",
     )
     assert "private-sentinel" not in response.text
+
+
+def test_list_proposal_metadata_is_page_batched_and_ledger_scoped(
+    viewer_setup: UploadSetup,
+) -> None:
+    setup = viewer_setup
+    ids = [UUID(setup.post([PNG + str(i).encode()]).json()["id"]) for i in range(4)]
+    pending_id = uuid4()
+    with Session(setup.engine) as session, session.begin():
+        for bundle_id, status in zip(ids, ("pending", "rejected", "accepted")):
+            session.add(
+                TransactionProposal(
+                    id=pending_id if status == "pending" else uuid4(),
+                    ledger_id=setup.access.ledger_id,
+                    evidence_bundle_id=bundle_id,
+                    origin="evidence",
+                    status=status,
+                    normalized_candidate={},
+                    accepted_at=datetime.now(UTC) if status == "accepted" else None,
+                    rejected_at=datetime.now(UTC) if status == "rejected" else None,
+                )
+            )
+        session.execute(
+            update(EvidenceBundle)
+            .where(EvidenceBundle.id.in_(ids[:2]))
+            .values(status="review_required")
+        )
+        session.execute(
+            update(EvidenceBundle)
+            .where(EvidenceBundle.id == ids[2])
+            .values(status="saved")
+        )
+    statements: list[tuple[str, Any]] = []
+
+    def observe(*args: Any) -> None:
+        if args[2].lstrip().startswith("SELECT") and "transaction_proposals" in args[2]:
+            statements.append((args[2], args[3]))
+
+    engine = setup.app.state.provisioning_engine
+    event.listen(engine, "before_cursor_execute", observe)
+    try:
+        page = get(setup, "bundles?limit=4").json()
+    finally:
+        event.remove(engine, "before_cursor_execute", observe)
+    rows = {UUID(row["id"]): row for row in page["items"]}
+    assert [rows[id]["status"] for id in ids] == [
+        "review_required",
+        "review_required",
+        "saved",
+        "uploaded",
+    ]
+    assert [rows[id]["pending_proposal_id"] for id in ids] == [
+        str(pending_id),
+        None,
+        None,
+        None,
+    ]
+    assert len(statements) == 1
+    sql, parameters = statements[0]
+    assert "transaction_proposals.evidence_bundle_id IN (" in sql
+    assert "transaction_proposals.ledger_id =" in sql
+    assert "transaction_proposals.status =" in sql
+    assert set(ids).issubset(set(parameters.values()))
+    assert (
+        setup.access.ledger_id in parameters.values()
+        and "pending" in parameters.values()
+    )
+    assert get(setup, "bundles", other=True).json()["items"] == []
