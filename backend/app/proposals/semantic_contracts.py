@@ -1,12 +1,13 @@
 """Bounded semantic suggestions; proposal_validation owns financial/ownership rules."""
 
+from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
 from typing import Annotated, Literal, Protocol, Self
 from uuid import UUID
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import AfterValidator, Field, model_validator
+from pydantic import AfterValidator, Field, JsonValue, model_validator
 
 from app.extraction.contracts import (
     Confidence,
@@ -161,6 +162,23 @@ class InterpretationContext(_ExtractionModel):
     )
 
 
+TokenCount = Annotated[int, Field(ge=0, le=2_147_483_647)]
+
+
+class SemanticUsage(_ExtractionModel):
+    prompt_tokens: TokenCount | None = None
+    output_tokens: TokenCount | None = None
+    thinking_tokens: TokenCount | None = None
+
+
+@dataclass(frozen=True)
+class SemanticResult:
+    raw_output: JsonValue = field(repr=False)
+    proposal: SemanticProposal = field(repr=False)
+    usage: SemanticUsage = field(default_factory=SemanticUsage, repr=False)
+    prompt_version: str | None = None
+
+
 class SemanticModelProvider(Protocol):
     @property
     def provider(self) -> str: ...
@@ -174,4 +192,4 @@ class SemanticModelProvider(Protocol):
         extraction: DocumentExtraction | None,
         context: InterpretationContext,
         raw_user_input: str | None = None,
-    ) -> SemanticProposal: ...
+    ) -> SemanticProposal | SemanticResult: ...

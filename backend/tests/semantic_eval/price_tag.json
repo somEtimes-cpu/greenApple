@@ -1,0 +1,38 @@
+{
+  "name": "price_tag",
+  "document_type": "price_tag",
+  "extraction": {
+    "raw_text": "SYNTHETIC PARTIAL EVIDENCE\nSYNTHETIC WIDGET 2.49",
+    "items": [
+      {
+        "raw_description": "SYNTHETIC WIDGET",
+        "total_amount": "2.49",
+        "confidence": "0.99",
+        "sources": [
+          {
+            "evidence_file_id": "00000000-0000-0000-0000-000000000042",
+            "line_index": 0,
+            "raw_text": "SYNTHETIC WIDGET 2.49",
+            "confidence": "0.99"
+          }
+        ]
+      }
+    ],
+    "overlaps": []
+  },
+  "expected": {
+    "direction": null,
+    "transaction_kind": null,
+    "category_id": null,
+    "review_reasons": [
+      "missing_total",
+      "missing_currency",
+      "missing_date",
+      "missing_direction",
+      "missing_transaction_kind",
+      "unclassified"
+    ],
+    "occurred_on": null
+  },
+  "adversarial": false
+}

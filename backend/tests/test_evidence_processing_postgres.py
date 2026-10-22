@@ -141,11 +141,15 @@ def test_concurrent_process_delivers_one_real_job(
     raw_url = os.environ.get("PEI_TEST_REDIS_URL")
     if not raw_url:
         pytest.skip("PEI_TEST_REDIS_URL is required for Redis integration tests")
-    # Use the same strict local/DB-15 boundary as the PEI-040 worker tests.
+    # Use the same strict local/dedicated-DB boundary as the PEI-040 worker tests.
     from urllib.parse import urlsplit
 
     parsed = urlsplit(raw_url)
-    assert parsed.hostname in {"127.0.0.1", "localhost"} and parsed.path == "/15"
+    assert parsed.hostname in {"127.0.0.1", "localhost"} and parsed.path in {
+        "/13",
+        "/14",
+        "/15",
+    }
     setup = upload_setup
     receipt = setup.post([PNG]).json()
     with Redis.from_url(raw_url) as connection:
@@ -189,7 +193,11 @@ def test_concurrent_missing_job_read_cannot_remove_new_delivery(
     from urllib.parse import urlsplit
 
     parsed = urlsplit(raw_url)
-    assert parsed.hostname in {"127.0.0.1", "localhost"} and parsed.path == "/15"
+    assert parsed.hostname in {"127.0.0.1", "localhost"} and parsed.path in {
+        "/13",
+        "/14",
+        "/15",
+    }
     setup = upload_setup
     receipt = setup.post([PNG]).json()
     missing, delivered = Event(), Event()

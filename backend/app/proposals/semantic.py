@@ -3,10 +3,10 @@
 import asyncio
 import json
 import os
-from dataclasses import dataclass, field
 from decimal import Decimal
+from typing import Annotated
 
-from pydantic import JsonValue, TypeAdapter
+from pydantic import Field, JsonValue, TypeAdapter
 
 from app.extraction.contracts import DocumentExtraction
 from app.proposals.semantic_contracts import (
@@ -16,13 +16,20 @@ from app.proposals.semantic_contracts import (
     ReviewReason,
     SemanticModelProvider,
     SemanticProposal,
+    SemanticUsage,
     TransactionCandidate,
+)
+from app.proposals.semantic_contracts import (
+    SemanticResult as SemanticResult,
 )
 
 PROVIDER_TIMEOUT_SECONDS = 60
 MAX_SEMANTIC_OUTPUT_BYTES = 4 * 1024 * 1024
 _JSON: TypeAdapter[JsonValue] = TypeAdapter(JsonValue)
 _RAW_USER_INPUT: TypeAdapter[str | None] = TypeAdapter(RawUserInput | None)
+_PROMPT_VERSION: TypeAdapter[str | None] = TypeAdapter(
+    Annotated[str, Field(min_length=1, max_length=64)] | None
+)
 
 
 class SemanticError(Exception):
@@ -30,10 +37,8 @@ class SemanticError(Exception):
         super().__init__("semantic_failed")
 
 
-@dataclass(frozen=True)
-class SemanticResult:
-    raw_output: JsonValue = field(repr=False)
-    proposal: SemanticProposal = field(repr=False)
+class SemanticUnavailable(SemanticError):
+    """A sanitized transient provider failure eligible for bounded job retries."""
 
 
 def validate_semantic_result(result: SemanticResult) -> SemanticResult:
@@ -49,7 +54,14 @@ def validate_semantic_result(result: SemanticResult) -> SemanticResult:
             raise SemanticError
         if len(proposal.model_dump_json().encode("utf-8")) > MAX_SEMANTIC_OUTPUT_BYTES:
             raise SemanticError
-        return SemanticResult(raw_output=json.loads(encoded), proposal=proposal)
+        return SemanticResult(
+            raw_output=json.loads(encoded),
+            proposal=proposal,
+            usage=SemanticUsage.model_validate(result.usage, strict=True),
+            prompt_version=_PROMPT_VERSION.validate_python(
+                result.prompt_version, strict=True
+            ),
+        )
     except Exception:
         raise SemanticError from None
 
@@ -125,22 +137,33 @@ async def interpret(
                 context=checked_context,
                 raw_user_input=checked_input,
             )
-        if type(result) is not SemanticProposal:
-            raise SemanticError
-        # Catch model_copy extras before a dump can discard them.
-        SemanticProposal.model_validate(result, strict=True)
-        return validate_semantic_result(
-            SemanticResult(
+        if type(result) is SemanticProposal:
+            # Catch model_copy extras before a dump can discard them.
+            SemanticProposal.model_validate(result, strict=True)
+            result = SemanticResult(
                 raw_output=result.model_dump(mode="json", warnings="error"),
                 proposal=result,
             )
-        )
+        if type(result) is not SemanticResult:
+            raise SemanticError
+        return validate_semantic_result(result)
+    except (SemanticUnavailable, TimeoutError):
+        raise SemanticUnavailable from None
     except Exception:
         # Provider/validation failures may contain private text or amounts.
         raise SemanticError from None
 
 
 def create_semantic_provider() -> SemanticModelProvider:
-    if os.environ.get("SEMANTIC_PROVIDER", "mock") != "mock":
-        raise ValueError("Invalid semantic provider configuration")
-    return MockSemanticProvider()
+    match os.environ.get("SEMANTIC_PROVIDER", "mock"):
+        case "mock":
+            return MockSemanticProvider()
+        case "gemini":
+            from app.proposals.gemini import GeminiSemanticProvider
+
+            return GeminiSemanticProvider(
+                api_key=os.environ.get("GEMINI_API_KEY", ""),
+                model=os.environ.get("GEMINI_SEMANTIC_MODEL", ""),
+            )
+        case _:
+            raise ValueError("Invalid semantic provider configuration")

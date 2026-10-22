@@ -247,7 +247,7 @@ def test_original_key_from_another_file_is_rejected(upload_setup: UploadSetup) -
     assert other.original_storage_key in setup.storage._objects
 
 
-def test_pdf_retains_original_without_raster_derivatives(
+def test_pdf_publishes_verified_raster_derivatives_and_retires_original(
     upload_setup: UploadSetup,
 ) -> None:
     setup = upload_setup
@@ -255,7 +255,7 @@ def test_pdf_retains_original_without_raster_derivatives(
     row = uploaded(setup, data)
     asyncio.run(preprocess(setup, row.id))
     result = file_row(setup, row.id)
-    assert result.original_storage_key == row.original_storage_key
-    assert result.archival_storage_key is None and result.thumbnail_storage_key is None
+    assert result.original_storage_key is None
+    assert result.archival_storage_key and result.thumbnail_storage_key
     assert result.sha256 == sha256(data).hexdigest()
-    assert not audits(setup, row.id)
+    assert len(audits(setup, row.id)) == 2

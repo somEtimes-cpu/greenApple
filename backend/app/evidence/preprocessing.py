@@ -2,7 +2,7 @@
 
 import subprocess
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from tempfile import TemporaryDirectory, TemporaryFile
 
@@ -25,6 +25,10 @@ class DerivativeInfo(BaseModel):
     sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
 
 
+class ProcessingPageInfo(DerivativeInfo):
+    byte_size: int = Field(gt=0, le=MAX_OBJECT_BYTES)
+
+
 class ImageManifest(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
     source_width: int = Field(gt=0, le=MAX_IMAGE_PIXELS)
@@ -32,6 +36,9 @@ class ImageManifest(BaseModel):
     archival: DerivativeInfo
     processing: DerivativeInfo
     thumb: DerivativeInfo
+    additional_pages: list[ProcessingPageInfo] = Field(
+        default_factory=list, max_length=19
+    )
 
     def derivative(self, variant: ImageVariant) -> DerivativeInfo:
         return {
@@ -45,13 +52,15 @@ class ImageManifest(BaseModel):
 class ProcessedImage:
     manifest: ImageManifest
     derivatives: dict[ImageVariant, bytes]
+    additional_pages: list[bytes] = field(default_factory=list, repr=False)
 
 
 def generate_image_derivatives(*, data: bytes, media_type: str) -> ProcessedImage:
     try:
         if (
             len(data) > MAX_OBJECT_BYTES
-            or media_type not in {"image/jpeg", "image/png", "image/webp"}
+            or media_type
+            not in {"image/jpeg", "image/png", "image/webp", "application/pdf"}
             or sniff_media_type(data[:16]) != media_type
         ):
             raise EvidencePreprocessingError
@@ -79,8 +88,12 @@ def generate_image_derivatives(*, data: bytes, media_type: str) -> ProcessedImag
                 raise EvidencePreprocessingError
             root = Path(directory)
             with (root / "manifest.json").open("rb") as file:
-                manifest = ImageManifest.model_validate_json(file.read(4097))
-            if manifest.source_width * manifest.source_height > MAX_IMAGE_PIXELS:
+                manifest = ImageManifest.model_validate_json(file.read(8193))
+            if manifest.source_width * manifest.source_height + sum(
+                page.width * page.height for page in manifest.additional_pages
+            ) > MAX_IMAGE_PIXELS or (
+                media_type != "application/pdf" and manifest.additional_pages
+            ):
                 raise EvidencePreprocessingError
             derivatives: dict[ImageVariant, bytes] = {}
             for variant, (_, edge, _) in IMAGE_DERIVATIVES.items():
@@ -95,6 +108,18 @@ def generate_image_derivatives(*, data: bytes, media_type: str) -> ProcessedImag
                     raise EvidencePreprocessingError
                 verify_hash(output, info.sha256)
                 derivatives[variant] = output
-            return ProcessedImage(manifest=manifest, derivatives=derivatives)
+            pages = []
+            for number, page in enumerate(manifest.additional_pages, start=2):
+                with (root / f"page-{number}").open("rb") as file:
+                    output = file.read(MAX_OBJECT_BYTES + 1)
+                if len(output) != page.byte_size:
+                    raise EvidencePreprocessingError
+                verify_hash(output, page.sha256)
+                pages.append(output)
+            if sum(map(len, [*derivatives.values(), *pages])) > 100 * 1024 * 1024:
+                raise EvidencePreprocessingError
+            return ProcessedImage(
+                manifest=manifest, derivatives=derivatives, additional_pages=pages
+            )
     except (OSError, subprocess.SubprocessError, ValidationError, EvidenceUploadError):
         raise EvidencePreprocessingError from None

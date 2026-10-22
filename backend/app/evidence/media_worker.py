@@ -1,9 +1,11 @@
 """Private bounded decoder subprocess; stdin is a completed, size-checked spool."""
 
 import json
+import math
 import resource
 import sys
 import warnings
+from contextlib import closing
 from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
@@ -17,6 +19,7 @@ from pypdf.generic import ArrayObject, DictionaryObject, IndirectObject, NameObj
 MAX_IMAGE_PIXELS = 25_000_000
 MAX_IMAGE_FRAMES = 20
 MAX_PDF_PAGES = 100
+MAX_PDF_RENDER_PAGES = 20
 MAX_PDF_OBJECTS = 50_000
 Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS
 
@@ -157,6 +160,80 @@ def _preprocess(stream: BinaryIO, directory: Path) -> None:
         (directory / "manifest.json").write_text(json.dumps(manifest))
 
 
+def _preprocess_pdf(stream: BinaryIO, directory: Path) -> None:
+    # Import the native renderer only in the rlimited decoder, never in a parent.
+    import pypdfium2 as pdfium  # type: ignore[import-untyped]
+
+    stream.seek(0)
+    pages: list[Image.Image] = []
+    infos: list[dict[str, object]] = []
+    pixels = 0
+    with pdfium.PdfDocument(stream) as document:
+        # Preserve visible form values without a JS platform or action callbacks.
+        document.init_forms(
+            config=pdfium.raw.FPDF_FORMFILLINFO(version=2, xfa_disabled=True)
+        )
+        if not 1 <= len(document) <= MAX_PDF_RENDER_PAGES:
+            raise ValueError
+        for index in range(len(document)):
+            with closing(document[index]) as page:
+                width, height = page.get_size()
+                if not all(math.isfinite(n) and n > 0 for n in (width, height)):
+                    raise ValueError
+                scale = min(150 / 72, 2200 / max(width, height))
+                pixels += math.ceil(width * scale) * math.ceil(height * scale)
+                if pixels > MAX_IMAGE_PIXELS:
+                    raise ValueError
+                with closing(page.render(scale=scale)) as bitmap:
+                    canvas = bitmap.to_pil().convert("RGB")
+            canvas.info.clear()
+            pages.append(canvas)
+            path = directory / ("processing" if index == 0 else f"page-{index + 1}")
+            canvas.save(path, "PNG")
+            with path.open("rb") as encoded:
+                _image(encoded, "image/png")
+            data = path.read_bytes()
+            infos.append(
+                {
+                    "width": canvas.width,
+                    "height": canvas.height,
+                    "sha256": sha256(data).hexdigest(),
+                    "byte_size": len(data),
+                }
+            )
+    archival = directory / "archival"
+    pages[0].save(
+        archival,
+        "PDF",
+        save_all=True,
+        append_images=pages[1:],
+        resolution=150,
+        quality=95,
+        subsampling=0,
+    )
+    with archival.open("rb") as encoded:
+        _pdf(encoded)
+    thumb = pages[0].copy()
+    thumb.thumbnail((320, 320), Image.Resampling.LANCZOS)
+    thumb.save(directory / "thumb", "WEBP", quality=85)
+    with (directory / "thumb").open("rb") as encoded:
+        _image(encoded, "image/webp")
+    first = {k: v for k, v in infos[0].items() if k != "byte_size"}
+    manifest = {
+        "source_width": pages[0].width,
+        "source_height": pages[0].height,
+        "processing": first,
+        "archival": {**first, "sha256": sha256(archival.read_bytes()).hexdigest()},
+        "thumb": {
+            "width": thumb.width,
+            "height": thumb.height,
+            "sha256": sha256((directory / "thumb").read_bytes()).hexdigest(),
+        },
+        "additional_pages": infos[1:],
+    }
+    (directory / "manifest.json").write_text(json.dumps(manifest))
+
+
 def main() -> int:
     # Separate process bounds parser CPU and memory without changing API limits.
     resource.setrlimit(resource.RLIMIT_CPU, (5, 5))
@@ -167,6 +244,8 @@ def main() -> int:
         stream = sys.stdin.buffer
         if sys.argv[1] == "application/pdf":
             _pdf(stream)
+            if len(sys.argv) == 3:
+                _preprocess_pdf(stream, Path(sys.argv[2]))
         else:
             _image(stream, sys.argv[1])
             if len(sys.argv) == 3:

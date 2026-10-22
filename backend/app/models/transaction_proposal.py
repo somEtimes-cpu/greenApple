@@ -13,6 +13,7 @@ from sqlalchemy import (
     ForeignKey,
     ForeignKeyConstraint,
     Index,
+    Integer,
     Numeric,
     String,
     Text,
@@ -56,6 +57,13 @@ class TransactionProposal(Base):
         CheckConstraint(
             "overall_confidence >= 0 AND overall_confidence <= 1",
             name="ck_transaction_proposals_confidence",
+        ),
+        *(
+            CheckConstraint(
+                f"{field} >= 0 AND {field} <= 2147483647",
+                name=f"ck_transaction_proposals_{field}",
+            )
+            for field in ("prompt_tokens", "output_tokens", "thinking_tokens")
         ),
         CheckConstraint(
             "(status = 'accepted') = (accepted_at IS NOT NULL)",
@@ -102,6 +110,9 @@ class TransactionProposal(Base):
     semantic_provider: Mapped[str | None] = mapped_column(String(100))
     semantic_model: Mapped[str | None] = mapped_column(String(150))
     prompt_version: Mapped[str | None] = mapped_column(String(64))
+    prompt_tokens: Mapped[int | None] = mapped_column(Integer)
+    output_tokens: Mapped[int | None] = mapped_column(Integer)
+    thinking_tokens: Mapped[int | None] = mapped_column(Integer)
     raw_model_output: Mapped[Any | None] = mapped_column(
         JSON(none_as_null=True).with_variant(JSONB(none_as_null=True), "postgresql")
     )

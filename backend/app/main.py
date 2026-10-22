@@ -25,6 +25,7 @@ from app.http.errors import ApiError, api_error_response
 from app.monthly_targets.http import router as monthly_target_router
 from app.payment_methods.http import router as payment_method_router
 from app.proposals.http import router as proposal_router
+from app.proposals.semantic import create_semantic_provider
 from app.provisioning.http import (
     me_auth_error_response,
     router,
@@ -55,6 +56,7 @@ def create_app(
     @asynccontextmanager
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         application.state.ocr_provider = create_ocr_provider()
+        application.state.semantic_provider = create_semantic_provider()
         try:
             settings = auth_settings or AuthSettings.from_environment()
         except ValueError:

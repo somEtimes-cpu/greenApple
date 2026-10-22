@@ -85,9 +85,6 @@ async def _load_inputs(
                 .where(
                     EvidenceFile.ledger_id == access.ledger_id,
                     EvidenceFile.evidence_bundle_id == bundle_id,
-                    EvidenceFile.media_type.in_(
-                        ("image/png", "image/jpeg", "image/webp")
-                    ),
                 )
                 .order_by(EvidenceFile.file_order)
                 .limit(MAX_EXTRACTION_FILES + 1)
@@ -136,20 +133,44 @@ async def _load_inputs(
                 )
             )
             manifest = ImageManifest.model_validate(metadata)
-            expected_size, order = row.byte_size_processing, row.file_order
-        data = await storage.get(access=access, key=key)
-        if len(data) != expected_size or len(data) > MAX_OBJECT_BYTES:
-            raise ExtractionError
-        verify_hash(data, manifest.processing.sha256)
-        total_bytes += len(data)
-        files.append(
-            ProcessedEvidenceFile(
-                file_id=file_id,
-                file_order=order,
-                media_type="image/png",
-                processing_bytes=data,
+            expected_size, order, media_type = (
+                row.byte_size_processing,
+                row.file_order,
+                row.media_type,
             )
-        )
+        if media_type != "application/pdf" and manifest.additional_pages:
+            raise ExtractionError
+        pages = [(manifest.processing, expected_size)] + [
+            (page, page.byte_size) for page in manifest.additional_pages
+        ]
+        if len(files) + len(pages) > MAX_EXTRACTION_FILES:
+            raise ExtractionError
+        for number, (info, size) in enumerate(pages, start=1):
+            if total_bytes + size > MAX_EXTRACTION_BYTES:
+                raise ExtractionError
+            with Session(engine) as session, session.begin():
+                _lock_run(session, access, bundle_id, run_id)
+            key = evidence_key(
+                access=access,
+                bundle_id=bundle_id,
+                file_id=file_id,
+                variant="processing",
+                page_number=number,
+            )
+            data = await storage.get(access=access, key=key)
+            if len(data) != size or len(data) > MAX_OBJECT_BYTES:
+                raise ExtractionError
+            verify_hash(data, info.sha256)
+            total_bytes += len(data)
+            files.append(
+                ProcessedEvidenceFile(
+                    file_id=file_id,
+                    file_order=order,
+                    page_number=number,
+                    media_type="image/png",
+                    processing_bytes=data,
+                )
+            )
     return files
 
 

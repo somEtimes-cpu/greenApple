@@ -29,12 +29,20 @@ from app.evidence.state import (
     lock_bundle,
     transition_bundle,
 )
-from app.extraction.ocr import ExtractionError, create_ocr_provider
+from app.extraction.ocr import (
+    ExtractionError,
+    ExtractionUnavailable,
+    create_ocr_provider,
+)
 from app.extraction.service import extract_evidence_bundle, has_extraction_for_run
 from app.models import EvidenceBundle, EvidenceFile, LedgerMembership
 from app.models import EvidenceBundleStatus as S
 from app.proposals.context import InterpretationContextUnavailable
-from app.proposals.semantic import SemanticError, create_semantic_provider
+from app.proposals.semantic import (
+    SemanticError,
+    SemanticUnavailable,
+    create_semantic_provider,
+)
 from app.proposals.service import interpret_evidence_bundle
 from app.provisioning.settings import ProvisioningSettings, make_engine
 from app.storage import (
@@ -101,18 +109,22 @@ def _classify_error(
     ):
         return _Failure(Outcome.DONE)
     if boundary == "extract" and isinstance(error, ExtractionError):
+        retry = isinstance(error, ExtractionUnavailable) and not final
         return _Failure(
-            Outcome.FAILED,
+            Outcome.RETRY if retry else Outcome.FAILED,
             "extraction_failed",
             "extraction_failed",
-            "evidence_extraction_failed",
+            "evidence_extraction_retry" if retry else "evidence_extraction_failed",
         )
     if boundary == "interpret" and isinstance(error, SemanticError):
+        retry = isinstance(error, SemanticUnavailable) and not final
         return _Failure(
-            Outcome.FAILED,
+            Outcome.RETRY if retry else Outcome.FAILED,
             "semantic_failed",
             "semantic_failed",
-            "evidence_interpretation_failed",
+            "evidence_interpretation_retry"
+            if retry
+            else "evidence_interpretation_failed",
         )
     transient = isinstance(error, _TRANSIENT)
     outcome = Outcome.RETRY if transient and not final else Outcome.FAILED
@@ -181,7 +193,6 @@ def _pending_file_ids(
             query = select(EvidenceFile.id).where(
                 EvidenceFile.ledger_id == access.ledger_id,
                 EvidenceFile.evidence_bundle_id == bundle_id,
-                EvidenceFile.media_type != "application/pdf",
                 EvidenceFile.preprocessing_failure_code.is_(None),
                 (
                     EvidenceFile.original_storage_key.is_not(None)
@@ -240,7 +251,7 @@ async def _run_pipeline(
         if access is None:
             return Outcome.DONE
         if _has_stored_extraction(engine, access, bundle_id, run_id):
-            return await _interpret(engine, access, bundle_id, run_id)
+            return await _interpret(engine, access, bundle_id, run_id, final)
         storage = await S3EvidenceStorage.open(
             EvidenceStorageSettings.from_environment()
         )
@@ -250,12 +261,16 @@ async def _run_pipeline(
             )
             if outcome == Outcome.RETRY:
                 return outcome
-            await _extract(engine, storage, access, bundle_id, run_id)
+            outcome = await _extract(engine, storage, access, bundle_id, run_id, final)
+            if outcome == Outcome.RETRY:
+                return outcome
         finally:
             await storage.aclose()
         # Cleanup can overlap revocation; recheck before constructing the provider.
         if _has_stored_extraction(engine, access, bundle_id, run_id):
-            await _interpret(engine, access, bundle_id, run_id)
+            outcome = await _interpret(engine, access, bundle_id, run_id, final)
+            if outcome == Outcome.RETRY:
+                return outcome
         return _finish_run(engine, access, bundle_id, run_id)
     except EvidenceJobFailed:
         raise
@@ -317,6 +332,7 @@ async def _extract(
     access: LedgerAccess,
     bundle_id: UUID,
     run_id: UUID,
+    final: bool,
 ) -> Outcome:
     """Skip ineligible bundles and persist extraction before closing storage."""
     if not _prepare_extraction(engine, access, bundle_id, run_id):
@@ -331,15 +347,18 @@ async def _extract(
             provider=create_ocr_provider(),
         )
     except ExtractionError as error:
+        failure = _classify_error(error, final, "extract")
+        if failure.outcome == Outcome.RETRY:
+            failure.log(access.ledger_id, bundle_id)
+            return failure.outcome
         _finish_run(engine, access, bundle_id, run_id)
-        failure = _classify_error(error, False, "extract")
         failure.log(access.ledger_id, bundle_id)
         raise EvidenceJobFailed(failure.public_code) from None
     return Outcome.DONE
 
 
 async def _interpret(
-    engine: Engine, access: LedgerAccess, bundle_id: UUID, run_id: UUID
+    engine: Engine, access: LedgerAccess, bundle_id: UUID, run_id: UUID, final: bool
 ) -> Outcome:
     """Publish only through the service's membership and processing-run fences."""
     try:
@@ -351,8 +370,11 @@ async def _interpret(
             provider=create_semantic_provider(),
         )
     except SemanticError as error:
+        failure = _classify_error(error, final, "interpret")
+        if failure.outcome == Outcome.RETRY:
+            failure.log(access.ledger_id, bundle_id)
+            return failure.outcome
         _finish_run(engine, access, bundle_id, run_id, True)
-        failure = _classify_error(error, False, "interpret")
         failure.log(access.ledger_id, bundle_id)
         raise EvidenceJobFailed(failure.public_code) from None
     return Outcome.DONE
@@ -433,16 +455,15 @@ def _prepare_extraction(
             session, access.ledger_id, bundle_id
         ):
             return False
-        image = session.scalar(
+        evidence_file = session.scalar(
             select(EvidenceFile.id)
             .where(
                 EvidenceFile.ledger_id == access.ledger_id,
                 EvidenceFile.evidence_bundle_id == bundle_id,
-                EvidenceFile.media_type.in_(("image/png", "image/jpeg", "image/webp")),
             )
             .limit(1)
         )
-        if image is None:
+        if evidence_file is None:
             return False
         transition_bundle(
             session=session,

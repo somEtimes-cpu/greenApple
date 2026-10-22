@@ -3,7 +3,7 @@
 import re
 from hashlib import sha256 as digest_sha256
 from typing import Literal, Protocol
-from uuid import UUID
+from uuid import UUID, uuid5
 
 from app.auth.ledger import LedgerAccess, require_minimum_role
 
@@ -29,8 +29,19 @@ class EvidenceStorageUnavailable(Exception):
 
 
 def evidence_key(
-    *, access: LedgerAccess, bundle_id: UUID, file_id: UUID, variant: EvidenceVariant
+    *,
+    access: LedgerAccess,
+    bundle_id: UUID,
+    file_id: UUID,
+    variant: EvidenceVariant,
+    page_number: int = 1,
 ) -> str:
+    if type(page_number) is not int or not 1 <= page_number <= 20:
+        raise EvidenceObjectNotFound
+    if page_number != 1:
+        if variant != "processing":
+            raise EvidenceObjectNotFound
+        file_id = uuid5(file_id, f"processing.page.{page_number}")
     key = f"ledgers/{access.ledger_id}/evidence/{bundle_id}/{variant}/{file_id}"
     authorize_key(access=access, key=key)
     return key

@@ -26,6 +26,44 @@ KEY = (
 )
 
 
+@pytest.mark.parametrize("page_number", [0, -1, 21, True])
+def test_processing_page_key_rejects_invalid_page_number(page_number: int) -> None:
+    with pytest.raises(EvidenceObjectNotFound):
+        evidence_key(
+            access=OWNER,
+            bundle_id=BUNDLE,
+            file_id=FILE,
+            variant="processing",
+            page_number=page_number,
+        )
+
+
+def test_processing_pages_have_distinct_ledger_scoped_keys() -> None:
+    keys = {
+        evidence_key(
+            access=OWNER,
+            bundle_id=BUNDLE,
+            file_id=FILE,
+            variant="processing",
+            page_number=number,
+        )
+        for number in range(1, 21)
+    }
+    assert len(keys) == 20
+    assert all(
+        f"ledgers/{OWNER.ledger_id}/evidence/{BUNDLE}/processing/" in key
+        for key in keys
+    )
+    with pytest.raises(EvidenceObjectNotFound):
+        evidence_key(
+            access=OWNER,
+            bundle_id=BUNDLE,
+            file_id=FILE,
+            variant="original",
+            page_number=2,
+        )
+
+
 @pytest.mark.parametrize("role", ["owner", "editor"])
 def test_private_storage_round_trip_and_idempotent_delete(role: str) -> None:
     storage: EvidenceStorage = MemoryEvidenceStorage()

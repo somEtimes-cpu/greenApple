@@ -1,0 +1,57 @@
+{
+  "name": "refund",
+  "document_type": "refund",
+  "extraction": {
+    "raw_text": "SYNTHETIC REFUND\nReturned shirt -15.00\n10/18/2026 14:32\nUSD\nTotal USD 15.00",
+    "items": [
+      {
+        "raw_description": "Returned shirt",
+        "total_amount": "-15.00",
+        "confidence": "0.99",
+        "sources": [
+          {
+            "evidence_file_id": "00000000-0000-0000-0000-000000000042",
+            "line_index": 0,
+            "raw_text": "Returned shirt -15.00",
+            "confidence": "0.99"
+          }
+        ]
+      }
+    ],
+    "overlaps": [],
+    "merchant_raw": {
+      "value": "SYNTHETIC REFUND",
+      "confidence": "0.99",
+      "sources": [
+        "00000000-0000-0000-0000-000000000042"
+      ]
+    },
+    "date_raw": {
+      "value": "10/18/2026 14:32",
+      "confidence": "0.99",
+      "sources": [
+        "00000000-0000-0000-0000-000000000042"
+      ]
+    },
+    "total": {
+      "value": {
+        "amount": "15.00",
+        "currency": "USD"
+      },
+      "confidence": "0.99",
+      "sources": [
+        "00000000-0000-0000-0000-000000000042"
+      ]
+    }
+  },
+  "expected": {
+    "direction": "inflow",
+    "transaction_kind": "refund",
+    "category_id": "00000000-0000-0000-0000-000000000006",
+    "review_reasons": [
+      "item_sum_mismatch"
+    ],
+    "occurred_on": "2026-10-18"
+  },
+  "adversarial": false
+}
