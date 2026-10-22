@@ -11,7 +11,7 @@ export function SegmentedControl({
   ...props
 }: {
   name?: string;
-  value: "outflow" | "inflow";
+  value: "outflow" | "inflow" | "";
   onChange: (value: "outflow" | "inflow") => void;
   disabled?: boolean;
   label?: string;

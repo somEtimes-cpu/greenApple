@@ -16,8 +16,8 @@ export type ReferenceState = {
   methods: LoadState<PaymentMethod[]>;
 };
 export type DraftFields = {
-  direction: TransactionDetail["direction"];
-  transaction_kind: TransactionDetail["transaction_kind"];
+  direction: TransactionDetail["direction"] | "";
+  transaction_kind: TransactionDetail["transaction_kind"] | "";
   amount: string;
   currency: string;
   occurred_on: string;

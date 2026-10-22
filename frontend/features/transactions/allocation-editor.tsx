@@ -1,5 +1,5 @@
 "use client";
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { allocationBalance, formatMoneyUnits, parseDraftMoney, parseWireMoney } from "./money";
 import type { Draft, LoadState } from "./draft";
 import { fallbackCategory, type Category } from "./references";
@@ -35,6 +35,7 @@ export function AllocationEditor({
   onAnnounce,
   disabled = false,
   error = false,
+  hint,
 }: {
   draft: Draft;
   categories: LoadState<Category[]>;
@@ -44,6 +45,7 @@ export function AllocationEditor({
   onAnnounce: (draft: Draft) => void;
   disabled?: boolean;
   error?: boolean;
+  hint?: ReactNode;
 }) {
   const id = useId();
   const cooling = useReadCooldown(categories.tag === "failed" ? categories.retryAt : 0);
@@ -121,7 +123,7 @@ export function AllocationEditor({
   return (
     <fieldset
       className={`allocation-editor allocation-${draft.mode}`}
-      aria-describedby={`${id}-help`}
+      aria-describedby={`${id}-help${hint ? ` ${id}-hint` : ""}`}
       aria-invalid={error}
       onBlur={() => onAnnounce(draft)}
     >
@@ -129,6 +131,11 @@ export function AllocationEditor({
       <p className="field-error" id={`${id}-help`}>
         {error && "Review all allocations. They must exactly equal the total."}
       </p>
+      {hint && (
+        <p className="proposal-hint" id={`${id}-hint`}>
+          {hint}
+        </p>
+      )}
       {categories.tag === "failed" && (
         <p>
           Categories could not be loaded. Your draft is kept. Positive amounts cannot be saved until
@@ -236,7 +243,7 @@ export function AllocationEditor({
                     disabled={disabled}
                     readOnly={!!retained}
                     aria-invalid={error}
-                    aria-describedby={`${id}-help`}
+                    aria-describedby={`${id}-help${hint ? ` ${id}-hint` : ""}`}
                     onChange={(event) =>
                       change({
                         ...draft,

@@ -21,6 +21,8 @@ test("manual transaction attaches, views and detaches generated evidence", async
     id: bundleId,
     title: null,
     created_at: "2026-10-18T12:00:00Z",
+    status: "uploaded",
+    pending_proposal_id: null,
     file_count: 1,
     first_file: file,
   };
@@ -123,9 +125,9 @@ test("manual transaction attaches, views and detaches generated evidence", async
   await expect(page.getByRole("heading", { name: "Transaction", exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Receipts", exact: true }).click();
   await page
-    .getByLabel("Add evidence", { exact: true })
+    .getByLabel("Upload files", { exact: true })
     .setInputFiles({ name: "synthetic-attachment.png", mimeType: "image/png", buffer: image });
-  await expect(page.getByText("Evidence uploaded.", { exact: true })).toBeVisible();
+  await expect(page.getByText("Files uploaded.", { exact: true })).toBeVisible();
   await page.getByRole("link", { name: "History", exact: true }).click();
   await page.getByRole("link", { name: "Synthetic evidence purchase", exact: true }).click();
   if (testInfo.project.name.startsWith("desktop"))
@@ -149,7 +151,7 @@ test("manual transaction attaches, views and detaches generated evidence", async
     )
     .toBe(true);
   await thumbnail.click();
-  const viewer = page.getByRole("dialog", { name: "Evidence image", exact: true });
+  const viewer = page.getByRole("dialog", { name: "Receipt image", exact: true });
   await expect(viewer).toBeVisible();
   await expect
     .poll(async () =>

@@ -1,0 +1,303 @@
+"use client";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useAuth } from "../../app/auth-provider";
+import { Button } from "../../components/ui/button";
+import { Dialog } from "../../components/ui/dialog";
+import { MagneticSheet } from "../../components/ui/magnetic-sheet";
+import { InlineNotice } from "../../components/ui/inline-notice";
+import {
+  useWorkspaceScope,
+  useTransactionWorkspace,
+  useReadCooldown,
+} from "../transactions/workspace";
+import { TransactionDraftForm } from "../transactions/transaction-draft-form";
+import { ConfirmDialog } from "../transactions/confirm-dialog";
+import { useEvidence } from "../evidence/provider";
+import type { EvidenceSummary, EvidenceFile } from "../evidence/contracts";
+import { closedReview, createProposalReviewController } from "./controller";
+import { isProposalDirty, proposalHints } from "./draft";
+
+export function ProposalReview({
+  bundle: requestedBundle,
+  onClose,
+  onSettled,
+  renderImage,
+}: {
+  bundle: Pick<EvidenceSummary, "id" | "pending_proposal_id">;
+  onClose: () => void;
+  onSettled: (outcome: "accepted" | "rejected") => void;
+  renderImage: (file: EvidenceFile) => ReactNode;
+}) {
+  const [bundle] = useState(requestedBundle);
+  const opened = useRef(false);
+  const closing = useRef(false);
+  const auth = useAuth();
+  const scope = useWorkspaceScope();
+  const workspace = useTransactionWorkspace();
+  const evidence = useEvidence();
+  const router = useRouter();
+  const { openBundle } = evidence;
+  const [needsBundle] = useState(
+    evidence.state.bundle.tag !== "ready" || evidence.state.bundle.data.id !== bundle.id,
+  );
+  const [controller] = useState(() => createProposalReviewController(auth, scope));
+  const state = useSyncExternalStore(
+    controller.subscribe,
+    controller.getSnapshot,
+    () => closedReview,
+  );
+  const [confirmation, setConfirmation] = useState<"discard" | "reject" | null>(null);
+  const [announcement, setAnnouncement] = useState("");
+  const [index, setIndex] = useState(0);
+  const [trigger, setTrigger] = useState<HTMLElement | null>(null);
+  const requestedKey = `${requestedBundle.id}:${requestedBundle.pending_proposal_id}`;
+  const [lastRequest, setLastRequest] = useState(requestedKey);
+  if (lastRequest !== requestedKey) {
+    setLastRequest(requestedKey);
+    setConfirmation("discard");
+  }
+  const cooling = useReadCooldown(state.retryAt);
+  const categoriesCooling = useReadCooldown(
+    workspace.state.refs.categories.tag === "failed" ? workspace.state.refs.categories.retryAt : 0,
+  );
+  useLayoutEffect(() => controller.connect(), [controller]);
+  useEffect(() => {
+    if (bundle.pending_proposal_id) void controller.open(bundle.id, bundle.pending_proposal_id);
+    // Let the native dialog capture its opener before the list becomes bundle detail.
+    if (needsBundle) void openBundle(bundle.id);
+  }, [controller, bundle.id, bundle.pending_proposal_id, needsBundle, openBundle]);
+  useEffect(() => {
+    if (workspace.state.refs.categories.tag === "ready")
+      controller.initializeDraft(workspace.state.refs.categories.data);
+  }, [controller, workspace.state.refs.categories, state.proposal]);
+  const bundleFailed = evidence.state.bundle.tag === "failed";
+  useEffect(() => {
+    if (state.tag !== "closed") opened.current = true;
+    else if (opened.current && !closing.current && !bundleFailed) {
+      closing.current = true;
+      onClose();
+    }
+  }, [state.tag, onClose, bundleFailed]);
+  const busy = state.action === "submitting";
+  useEffect(() => {
+    if (bundleFailed) controller.close();
+  }, [bundleFailed, controller]);
+  const unavailable = state.tag === "unavailable" || bundleFailed;
+  const detail =
+    evidence.state.bundle.tag === "ready" && evidence.state.bundle.data.id === bundle.id
+      ? evidence.state.bundle.data
+      : null;
+  const disabled =
+    !detail ||
+    state.readOnly ||
+    state.proposal?.status !== "pending" ||
+    state.action !== "idle" ||
+    state.tag !== "ready";
+  function close() {
+    if (busy) {
+      setAnnouncement("Please wait for the proposal action to finish.");
+      return;
+    }
+    if (
+      state.draft &&
+      state.initial &&
+      (isProposalDirty(state.draft, state.initial) || state.action === "uncertain")
+    ) {
+      setTrigger(document.activeElement as HTMLElement);
+      setConfirmation("discard");
+      return;
+    }
+    closing.current = true;
+    if (controller.close()) onClose();
+  }
+  function settled() {
+    const latest = controller.getSnapshot();
+    if (latest.action !== "settled") return;
+    onSettled(latest.result ? "accepted" : "rejected");
+    onClose();
+    if (latest.result) router.push(`/transactions/${latest.result.id}`);
+  }
+  const file = detail?.files[Math.min(index, detail.files.length - 1)];
+  return (
+    <MagneticSheet
+      open
+      title="Review receipt"
+      onClose={close}
+      fallbackFocus={document.getElementById("receipts-heading")}
+    >
+      <p className="sr-only" aria-live="polite">
+        {busy ? announcement : ""}
+      </p>
+      {unavailable ? (
+        <InlineNotice>This proposal is unavailable.</InlineNotice>
+      ) : (
+        <>
+          {state.error && <InlineNotice tone="warn">{state.error}</InlineNotice>}
+          {state.tag === "loading" && !state.draft && <p role="status">Loading proposal…</p>}
+          {(state.tag === "failed" || state.action === "conflict") && (
+            <Button
+              disabled={cooling}
+              onClick={() => {
+                if (bundle.pending_proposal_id) {
+                  void controller.open(bundle.id, bundle.pending_proposal_id);
+                  void evidence.openBundle(bundle.id);
+                }
+              }}
+            >
+              Reload proposal status
+            </Button>
+          )}
+          {state.proposal && (
+            <div className="proposal-comparison">
+              <section className="proposal-receipt" aria-label="Receipt preview">
+                {file ? (
+                  renderImage(file)
+                ) : (
+                  <p>{detail ? "No files in this bundle." : "Loading files…"}</p>
+                )}
+                {detail && (
+                  <div className="evidence-viewer-controls">
+                    <Button
+                      disabled={index === 0}
+                      onClick={() => setIndex((i) => Math.max(0, i - 1))}
+                    >
+                      Previous image
+                    </Button>
+                    <span>
+                      File {detail.files.length ? index + 1 : 0} of {detail.files.length}
+                    </span>
+                    <Button
+                      disabled={index >= detail.files.length - 1}
+                      onClick={() => setIndex((i) => i + 1)}
+                    >
+                      Next image
+                    </Button>
+                  </div>
+                )}
+                {detail?.next_file_order != null && (
+                  <Button
+                    disabled={evidence.state.more}
+                    onClick={() => {
+                      void evidence.openBundle(bundle.id, true);
+                    }}
+                  >
+                    Load more files
+                  </Button>
+                )}
+              </section>
+              <section className="proposal-editor" aria-label="Review transaction proposal">
+                {state.proposal.status !== "pending" && (
+                  <InlineNotice>
+                    This proposal is {state.proposal.status}.{" "}
+                    <Link href="/transactions">View history</Link>
+                  </InlineNotice>
+                )}
+                {!state.draft ? (
+                  <InlineNotice>
+                    {workspace.state.refs.categories.tag === "failed" ? (
+                      <>
+                        Categories could not be loaded.{" "}
+                        <Button disabled={categoriesCooling} onClick={workspace.refreshCategories}>
+                          Retry Categories
+                        </Button>
+                      </>
+                    ) : (
+                      "Loading Categories…"
+                    )}
+                  </InlineNotice>
+                ) : (
+                  <TransactionDraftForm
+                    draft={state.draft}
+                    refs={workspace.state.refs}
+                    errors={state.errors}
+                    disabled={disabled}
+                    busy={busy}
+                    label="Proposal review"
+                    hints={proposalHints(state.proposal)}
+                    getDraft={() => controller.getSnapshot().draft}
+                    onChange={controller.updateDraft}
+                    onSubmit={async () => {
+                      await controller.accept(workspace.state.refs);
+                      settled();
+                    }}
+                    onRetryCategories={workspace.refreshCategories}
+                    onRetryMethods={workspace.refreshMethods}
+                    footer={
+                      <div className="proposal-actions glass">
+                        <Button variant="primary" size="lg" type="submit" disabled={disabled}>
+                          Accept
+                        </Button>
+                        <Button
+                          variant="quiet"
+                          size="lg"
+                          disabled={disabled}
+                          onClick={(event) => {
+                            setTrigger(event.currentTarget);
+                            setConfirmation("reject");
+                          }}
+                        >
+                          Reject
+                        </Button>
+                      </div>
+                    }
+                  >
+                    {state.readOnly && <InlineNotice>This ledger is read-only.</InlineNotice>}
+                    {state.action === "uncertain" && (
+                      <Button
+                        disabled={cooling}
+                        onClick={async () => {
+                          await controller.retryAction();
+                          settled();
+                        }}
+                      >
+                        {state.submitted?.kind === "accept"
+                          ? "Check acceptance"
+                          : "Retry rejection"}
+                      </Button>
+                    )}
+                  </TransactionDraftForm>
+                )}
+              </section>
+            </div>
+          )}
+        </>
+      )}
+      {confirmation === "reject" && (
+        <Dialog open title="Reject proposal?" onClose={() => setConfirmation(null)}>
+          <p>The receipt files will stay available.</p>
+          <Button onClick={() => setConfirmation(null)}>Cancel</Button>
+          <Button
+            variant="quiet"
+            onClick={async () => {
+              setConfirmation(null);
+              await controller.reject();
+              settled();
+            }}
+          >
+            Reject
+          </Button>
+        </Dialog>
+      )}
+      <ConfirmDialog
+        open={confirmation === "discard"}
+        intent="discard"
+        returnFocus={trigger}
+        onCancel={() => setConfirmation(null)}
+        onConfirm={() => {
+          setConfirmation(null);
+          closing.current = true;
+          if (controller.close()) onClose();
+        }}
+      />
+    </MagneticSheet>
+  );
+}

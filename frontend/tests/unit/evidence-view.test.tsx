@@ -154,7 +154,7 @@ test("retry pending disables duplicate submission and safely displays a failed r
   await act(flush);
   expect(retry.disabled).toBe(true);
   expect(retry.getAttribute("aria-busy")).toBe("true");
-  expect((screen.getByLabelText("Add evidence") as HTMLInputElement).disabled).toBe(true);
+  expect((screen.getByLabelText("Upload files") as HTMLInputElement).disabled).toBe(true);
   await act(async () => {
     delayed.reject(
       Object.assign(new ApiFailure("unavailable", 503), { message: "private queue sentinel" }),
@@ -262,13 +262,14 @@ test("bundle grid shows count/date, ordered files, PDF/unprocessed fallbacks and
   expect(screen.getByRole("heading", { name: "Receipts" })).toBeTruthy();
   expect(screen.getByText(/4 files/)).toBeTruthy();
   expect(document.querySelector("time")?.dateTime).toBe(bundle.created_at);
-  const input = screen.getByLabelText("Add evidence") as HTMLInputElement;
+  const input = screen.getByLabelText("Upload files") as HTMLInputElement;
   expect(input.multiple).toBe(true);
-  expect(input.getAttribute("capture")).toBe("environment");
+  expect(input.getAttribute("capture")).toBeNull();
+  expect(screen.getByLabelText("Receipt photo").getAttribute("capture")).toBe("environment");
   expect(input.accept).toContain("application/pdf");
   fireEvent.click(screen.getByRole("button", { name: "Open Synthetic evidence" }));
   await act(flush);
-  const files = screen.getByRole("list", { name: "Evidence files" });
+  const files = screen.getByRole("list", { name: "Receipt files" });
   expect(
     within(files)
       .getAllByRole("button", { name: /^Open file/ })
@@ -280,7 +281,7 @@ test("bundle grid shows count/date, ordered files, PDF/unprocessed fallbacks and
   trigger.focus();
   fireEvent.click(trigger);
   await act(flush);
-  const dialog = screen.getByRole("dialog", { name: "Evidence image" });
+  const dialog = screen.getByRole("dialog", { name: "Receipt image" });
   const close = within(dialog).getByRole("button", { name: "Close dialog" });
   expect(document.activeElement).toBe(close);
   const previous = within(dialog).getByRole("button", {
@@ -367,7 +368,7 @@ test.each(["viewer", "extracting", "interpreting", "review_required", "ready", "
     await mount();
     fireEvent.click(screen.getByRole("button", { name: "Open Synthetic evidence" }));
     await act(flush);
-    expect(screen.getByRole("list", { name: "Evidence files" })).toBeTruthy();
+    expect(screen.getByRole("list", { name: "Receipt files" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /^Move file/ })).toBeNull();
   },
 );
@@ -380,6 +381,8 @@ test("failed thumbnail bytes and decoded image failures show the same private fa
           id: bundle.id,
           title: null,
           created_at: bundle.created_at,
+          status: "uploaded",
+          pending_proposal_id: null,
           file_count: 1,
           first_file: bundle.files[0],
         },
@@ -395,7 +398,7 @@ test("failed thumbnail bytes and decoded image failures show the same private fa
   await mount();
   expect(screen.getByText("Preview unavailable")).toBeTruthy();
   expect(document.body.textContent).not.toContain("private failure");
-  fireEvent.click(screen.getByRole("button", { name: "Refresh evidence" }));
+  fireEvent.click(screen.getByRole("button", { name: "Refresh receipts" }));
   await act(flush);
   fireEvent.error(document.querySelector(".evidence-image img")!);
   expect(screen.getByText("Preview unavailable")).toBeTruthy();
@@ -404,12 +407,12 @@ test("failed thumbnail bytes and decoded image failures show the same private fa
 test("upload has pending, known rejection and unknown-outcome states without exposing file names", async () => {
   await mount();
   const file = new File(["synthetic"], "private-receipt-name.png", { type: "image/png" });
-  const input = screen.getByLabelText("Add evidence") as HTMLInputElement;
+  const input = screen.getByLabelText("Upload files") as HTMLInputElement;
   const delayed = deferred<never>();
   control.env.request.mockImplementationOnce(() => delayed.promise);
   fireEvent.change(input, { target: { files: [file] } });
   await act(flush);
-  expect(screen.getByRole("progressbar", { name: "Uploading evidence" })).toBeTruthy();
+  expect(screen.getByRole("progressbar", { name: "Uploading files" })).toBeTruthy();
   expect(input.disabled).toBe(true);
   expect(document.body.textContent).not.toContain(file.name);
   expect(input.value).toBe("");
@@ -428,7 +431,7 @@ test("upload has pending, known rejection and unknown-outcome states without exp
 test("read-only has four destinations and no upload; writable navigation has five balanced slots", async () => {
   control.env = evidenceEnvironment("viewer");
   const root = await mount();
-  expect(screen.queryByLabelText("Add evidence")).toBeNull();
+  expect(screen.queryByLabelText("Upload files")).toBeNull();
   root.unmount();
   const shell = (readOnly: boolean) => (
     <AppShell readOnly={readOnly} activePath="/evidence" accountAction={null}>
@@ -488,6 +491,8 @@ test("scrolling through multiple pages releases offscreen thumbnails and reloads
     id: bundle.id,
     title: "First bundle",
     created_at: bundle.created_at,
+    status: "uploaded",
+    pending_proposal_id: null,
     file_count: 1,
     first_file: bundle.files[0],
   };
@@ -524,7 +529,7 @@ test("scrolling through multiple pages releases offscreen thumbnails and reloads
       next_cursor: null,
     }),
   );
-  fireEvent.click(screen.getByRole("button", { name: "Load more evidence" }));
+  fireEvent.click(screen.getByRole("button", { name: "Load more receipts" }));
   await act(flush);
   const secondImage = screen
     .getByRole("button", { name: "Open Second bundle" })
@@ -564,14 +569,14 @@ test("full-size viewer can load subsequent bounded file pages", async () => {
   await act(flush);
   fireEvent.click(screen.getByRole("button", { name: "Open file 1" }));
   await act(flush);
-  const viewer = screen.getByRole("dialog", { name: "Evidence image" });
+  const viewer = screen.getByRole("dialog", { name: "Receipt image" });
   fireEvent.click(within(viewer).getByRole("button", { name: "Load more files" }));
   await act(flush);
-  expect(screen.getByRole("dialog", { name: "Evidence image" }).textContent).toContain(
+  expect(screen.getByRole("dialog", { name: "Receipt image" }).textContent).toContain(
     "File 1 of 2",
   );
   expect(
-    within(screen.getByRole("dialog", { name: "Evidence image" })).queryByRole("button", {
+    within(screen.getByRole("dialog", { name: "Receipt image" })).queryByRole("button", {
       name: "Load more files",
     }),
   ).toBeNull();
@@ -637,7 +642,7 @@ test.each(["close", "unmount", "scope", "route", "deadline"])(
       });
       const signal = control.env.request.mock.calls.at(-1)![0].signal;
       if (reason === "close")
-        fireEvent.click(screen.getByRole("button", { name: "Back to evidence" }));
+        fireEvent.click(screen.getByRole("button", { name: "Back to receipts" }));
       if (reason === "unmount") root.unmount();
       if (reason === "scope") act(() => control.env.change({ tag: "closed" }));
       if (reason === "route") {
@@ -660,6 +665,134 @@ test.each(["close", "unmount", "scope", "route", "deadline"])(
         await vi.advanceTimersByTimeAsync(120_000);
       });
       expect(control.env.request).toHaveBeenCalledTimes(count);
+    } finally {
+      cleanup();
+      vi.useRealTimers();
+    }
+  },
+);
+
+test("separate capture and upload buttons activate correctly constrained inputs", async () => {
+  await mount();
+  const camera = screen.getByLabelText("Receipt photo") as HTMLInputElement;
+  const upload = screen.getByLabelText("Upload files") as HTMLInputElement;
+  expect(camera.multiple).toBe(false);
+  expect(camera.accept).toBe("image/jpeg,image/png,image/webp");
+  const cameraClick = vi.spyOn(camera, "click");
+  const uploadClick = vi.spyOn(upload, "click");
+  const captureButton = screen.getByRole("button", { name: "Capture receipt" });
+  expect(captureButton.className).toContain("ui-button-capture");
+  fireEvent.click(captureButton);
+  fireEvent.click(screen.getByRole("button", { name: "Upload files" }));
+  expect(cameraClick).toHaveBeenCalledOnce();
+  expect(uploadClick).toHaveBeenCalledOnce();
+});
+
+test.each([
+  ["uploaded", null, "Uploaded"],
+  ["queued", null, "Processing"],
+  ["preprocessing", null, "Processing"],
+  ["extracting", null, "Processing"],
+  ["interpreting", null, "Processing"],
+  ["failed", null, "Failed"],
+  ["ready", null, "Ready"],
+  ["saved", null, "Saved"],
+  ["review_required", null, "Review unavailable"],
+  ["review_required", "00000000-0000-4000-8000-000000000021", "Needs review"],
+])(
+  "authoritative %s list and detail status, no fan-out",
+  async (status, pending_proposal_id, label) => {
+    const original = control.env.request.getMockImplementation()!;
+    control.env.request.mockImplementation(async (options) => {
+      if (options.path.includes("after_file_order"))
+        return options.schema.parse({ ...bundle, status, pending_proposal_id });
+      const value = await original(options);
+      if (options.path.endsWith("limit=20"))
+        return {
+          ...(value as object),
+          items: [
+            {
+              id: bundle.id,
+              title: bundle.title,
+              created_at: bundle.created_at,
+              file_count: 0,
+              first_file: null,
+              status,
+              pending_proposal_id,
+            },
+          ],
+        };
+      return value;
+    });
+    await mount();
+    expect(screen.getAllByText(label, { exact: true }).length).toBeGreaterThan(0);
+    expect(control.env.request.mock.calls.filter(([o]) => !o.responseType)).toHaveLength(1);
+    expect(
+      Boolean(screen.queryByRole("button", { name: "Needs review: Synthetic evidence" })),
+    ).toBe(!!pending_proposal_id);
+    fireEvent.click(screen.getByRole("button", { name: "Open Synthetic evidence" }));
+    await act(flush);
+    expect(screen.getAllByText(label, { exact: true }).length).toBeGreaterThan(0);
+    expect(screen.queryByRole("dialog", { name: "Review receipt" })).toBeNull();
+  },
+);
+
+test("pending proposal reprocessing requires explicit confirmation; cancel sends no POST", async () => {
+  const original = control.env.request.getMockImplementation()!;
+  control.env.request.mockImplementation(async (options) =>
+    options.path.includes("after_file_order")
+      ? options.schema.parse({
+          ...bundle,
+          status: "review_required",
+          pending_proposal_id: bundle.id,
+        })
+      : original(options),
+  );
+  await mount();
+  fireEvent.click(screen.getByRole("button", { name: "Open Synthetic evidence" }));
+  await act(flush);
+  fireEvent.click(screen.getByRole("button", { name: "Retry processing" }));
+  const confirm = screen.getByRole("dialog", { name: "Reprocess receipt?" });
+  fireEvent.click(within(confirm).getByRole("button", { name: "Cancel" }));
+  expect(control.env.request.mock.calls.filter(([o]) => o.method === "POST")).toHaveLength(0);
+  fireEvent.click(screen.getByRole("button", { name: "Retry processing" }));
+  control.env.request.mockResolvedValueOnce({ id: bundle.id, status: "queued" });
+  fireEvent.click(
+    within(screen.getByRole("dialog", { name: "Reprocess receipt?" })).getByRole("button", {
+      name: "Retry processing",
+    }),
+  );
+  await act(flush);
+  expect(control.env.request.mock.calls.filter(([o]) => o.path.endsWith("/process"))).toHaveLength(
+    1,
+  );
+});
+
+test.each(["extracting", "interpreting"])(
+  "%s failure uses generic failed status and retains receipts",
+  async (stage) => {
+    vi.useFakeTimers();
+    try {
+      let status = stage;
+      const original = control.env.request.getMockImplementation()!;
+      control.env.request.mockImplementation(async (o) =>
+        o.path.includes("after_file_order")
+          ? o.schema.parse({ ...bundle, status, files: [bundle.files[0]] })
+          : original(o),
+      );
+      await mount();
+      fireEvent.click(screen.getByRole("button", { name: "Open Synthetic evidence" }));
+      await act(flush);
+      status = "failed";
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2000);
+        await flush();
+      });
+      expect(screen.getByText("Failed", { exact: true })).toBeTruthy();
+      expect(
+        screen.getByText("Receipt processing failed. You can retry or add a transaction manually."),
+      ).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Open file 1" })).toBeTruthy();
     } finally {
       cleanup();
       vi.useRealTimers();

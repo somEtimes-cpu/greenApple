@@ -135,3 +135,25 @@ test("failed and empty payment lookups differ and neither invents Cash", () => {
       (screen.getByLabelText("Payment method") as HTMLSelectElement).options.length === 1,
   ).toBe(true);
 });
+
+test("proposal payment hint remains described alongside failure recovery and validation", () => {
+  render(
+    <PaymentMethodSelector
+      value=""
+      originalId={null}
+      load={{ tag: "failed" }}
+      onChange={() => {}}
+      error
+      hint="Choose an available method or leave it blank."
+    />,
+  );
+  const control = screen.getByLabelText("Payment method");
+  const described = control
+    .getAttribute("aria-describedby")!
+    .split(" ")
+    .map((id) => document.getElementById(id)?.textContent)
+    .join(" ");
+  expect(described).toContain("Choose an available method or leave it blank.");
+  expect(described).toContain("Payment methods could not be loaded.");
+  expect(described).toContain("Review the selected payment method.");
+});

@@ -1,8 +1,12 @@
 "use client";
 /* eslint-disable @next/next/no-img-element -- Private authenticated bytes use temporary blob URLs, without an image proxy. */
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
+import { useWorkspaceScope } from "../transactions/workspace";
+import { ProposalReview } from "../proposals/proposal-review";
+import { Icon } from "../../components/icon";
+import { Chip } from "../../components/ui/chip";
 import { Button } from "../../components/ui/button";
 import { Card } from "../../components/ui/card";
 import { Dialog } from "../../components/ui/dialog";
@@ -14,6 +18,7 @@ import {
   isReorderable,
   needsProcessingRecovery,
   type EvidenceFile,
+  type EvidenceSummary,
   type EvidenceVariant,
 } from "./contracts";
 import { useEvidence } from "./provider";
@@ -64,7 +69,7 @@ export function EvidenceImage({
       ) : image?.tag === "ready" ? (
         <img
           src={image.url}
-          alt={variant === "archival" ? `Evidence file ${file.file_order + 1}` : ""}
+          alt={variant === "archival" ? `Receipt file ${file.file_order + 1}` : ""}
           loading={eager ? "eager" : "lazy"}
           onError={() => setFailedUrl(image.url)}
         />
@@ -87,27 +92,60 @@ function DateLabel({ value }: { value: string }) {
 function UploadCard() {
   const { state, upload } = useEvidence();
   const pending = state.upload.tag === "pending";
+  const camera = useRef<HTMLInputElement>(null);
+  const filesInput = useRef<HTMLInputElement>(null);
+  const disabled = pending || state.reorder.pending || state.processing.pending;
   if (state.readOnly) return null;
   return (
     <Card className="evidence-upload">
-      <Field label="Add evidence" hint="JPEG, PNG, WEBP or PDF · Up to 20 files">
-        <Input
-          type="file"
-          accept="image/jpeg,image/png,image/webp,application/pdf"
-          multiple
-          capture="environment"
-          disabled={pending || state.reorder.pending || state.processing.pending}
-          onChange={(event) => {
-            const files = Array.from(event.currentTarget.files ?? []);
-            event.currentTarget.value = "";
-            if (files.length) void upload(files);
-          }}
-        />
-      </Field>
+      <div className="receipt-capture-actions">
+        <Button
+          variant="capture"
+          size="lg"
+          disabled={disabled}
+          onClick={() => camera.current?.click()}
+        >
+          <Icon name="camera" />
+          Capture receipt
+        </Button>
+        <Button
+          variant="secondary"
+          size="lg"
+          disabled={disabled}
+          onClick={() => filesInput.current?.click()}
+        >
+          Upload files
+        </Button>
+      </div>
+      <div className="sr-only">
+        {([true, false] as const).map((capture) => (
+          <Field key={String(capture)} label={capture ? "Receipt photo" : "Upload files"}>
+            <Input
+              ref={capture ? camera : filesInput}
+              type="file"
+              tabIndex={-1}
+              accept={
+                capture
+                  ? "image/jpeg,image/png,image/webp"
+                  : "image/jpeg,image/png,image/webp,application/pdf"
+              }
+              multiple={!capture}
+              capture={capture ? "environment" : undefined}
+              disabled={disabled}
+              onChange={(event) => {
+                const files = Array.from(event.currentTarget.files ?? []);
+                event.currentTarget.value = "";
+                if (files.length) void upload(files);
+              }}
+            />
+          </Field>
+        ))}
+      </div>
+      <p className="field-hint">JPEG, PNG, WEBP or PDF · Up to 20 files</p>
       {pending && (
         <div className="evidence-progress" role="status">
-          <progress aria-label="Uploading evidence" />
-          <span>Uploading evidence…</span>
+          <progress aria-label="Uploading files" />
+          <span>Uploading files…</span>
         </div>
       )}
       {state.upload.error && (
@@ -115,7 +153,7 @@ function UploadCard() {
           {state.upload.error}
         </InlineNotice>
       )}
-      {state.upload.tag === "succeeded" && <InlineNotice>Evidence uploaded.</InlineNotice>}
+      {state.upload.tag === "succeeded" && <InlineNotice>Files uploaded.</InlineNotice>}
     </Card>
   );
 }
@@ -179,7 +217,7 @@ export function ImageViewer() {
   return (
     <Dialog
       open
-      title="Evidence image"
+      title="Receipt image"
       onClose={() => select(null)}
       onKeyDown={(event) => {
         if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
@@ -229,15 +267,39 @@ export function ImageViewer() {
   );
 }
 export function EvidenceView() {
+  const { state } = useEvidence();
+  const scope = useWorkspaceScope();
+  const owner = useSyncExternalStore(scope.subscribe, scope.getSnapshot, scope.getSnapshot);
+  if (state.tag !== "ready" || owner.tag !== "ready")
+    return <p role="status">Select an available ledger to view receipts.</p>;
+  return (
+    <ReadyEvidenceView
+      key={`${owner.userId}:${owner.ledgerId}:${owner.epoch}:${owner.ledger.role}`}
+    />
+  );
+}
+function ReadyEvidenceView() {
   const { state, refresh, openBundle, closeBundle, select, retryProcessing } = useEvidence();
+  const [review, setReview] = useState<Pick<EvidenceSummary, "id" | "pending_proposal_id"> | null>(
+    null,
+  );
+  const [reprocess, setReprocess] = useState(false);
+  const [notice, setNotice] = useState("");
+  function reviewBundle(row: Pick<EvidenceSummary, "id" | "pending_proposal_id">) {
+    if (review || !row.pending_proposal_id) return;
+    select(null);
+    setReview({ id: row.id, pending_proposal_id: row.pending_proposal_id });
+  }
   if (state.tag !== "ready")
-    return <p role="status">Select an available ledger to view evidence.</p>;
+    return <p role="status">Select an available ledger to view receipts.</p>;
   const showingBundle = state.bundle.tag !== "idle";
   const bundle = state.bundle.tag === "ready" ? state.bundle.data : null;
   return (
     <div className="evidence-workspace">
       <div className="section-heading">
-        <h1>Receipts</h1>
+        <h1 id="receipts-heading" tabIndex={-1}>
+          Receipts
+        </h1>
         <Button
           variant="quiet"
           disabled={
@@ -250,18 +312,19 @@ export function EvidenceView() {
             void refresh();
           }}
         >
-          Refresh evidence
+          Refresh receipts
         </Button>
       </div>
       <UploadCard />
+      {notice && <InlineNotice>{notice}</InlineNotice>}
       {state.error && <InlineNotice tone="error">{state.error}</InlineNotice>}
       <p className="sr-only" aria-live="polite" aria-atomic="true">
         {state.reorder.announcement}
       </p>
       {showingBundle ? (
-        <section aria-label="Evidence bundle" className="evidence-section">
+        <section aria-label="Receipt bundle" className="evidence-section">
           <Button variant="quiet" onClick={closeBundle}>
-            Back to evidence
+            Back to receipts
           </Button>
           {state.bundle.tag === "loading" && <p role="status">Loading files…</p>}
           {state.bundle.tag === "failed" && (
@@ -270,9 +333,24 @@ export function EvidenceView() {
           {bundle && (
             <>
               <div className="section-heading">
-                <h2>{bundle.title || "Evidence bundle"}</h2>
+                <h2>{bundle.title || "Receipt bundle"}</h2>
                 <DateLabel value={bundle.created_at} />
               </div>
+              <ReceiptStatus bundle={bundle} />
+              {bundle.status === "failed" && (
+                <InlineNotice tone="warn">
+                  Receipt processing failed. You can retry or add a transaction manually.
+                </InlineNotice>
+              )}
+              {bundle.pending_proposal_id && (
+                <Button
+                  variant="primary"
+                  aria-label={`Needs review: ${bundle.title || "Receipt bundle"}`}
+                  onClick={() => reviewBundle(bundle)}
+                >
+                  Review
+                </Button>
+              )}
               {!state.readOnly &&
                 (state.processing.pending ||
                   needsProcessingRecovery(bundle, state.processing.stalled)) && (
@@ -280,6 +358,7 @@ export function EvidenceView() {
                     <Button
                       variant="quiet"
                       disabled={
+                        !!review ||
                         state.processing.pending ||
                         state.reorder.pending ||
                         state.more ||
@@ -287,7 +366,8 @@ export function EvidenceView() {
                       }
                       aria-busy={state.processing.pending}
                       onClick={() => {
-                        void retryProcessing();
+                        if (bundle.pending_proposal_id) setReprocess(true);
+                        else void retryProcessing();
                       }}
                     >
                       Retry processing
@@ -303,7 +383,7 @@ export function EvidenceView() {
               {bundle.files.length === 0 ? (
                 <p>No files in this bundle.</p>
               ) : (
-                <ol className="evidence-grid" aria-label="Evidence files">
+                <ol className="evidence-grid" aria-label="Receipt files">
                   {bundle.files.map((file, index) => (
                     <li key={file.id}>
                       <Card>
@@ -337,8 +417,8 @@ export function EvidenceView() {
           )}
         </section>
       ) : (
-        <section className="evidence-section" aria-label="Evidence library">
-          {state.list.tag === "loading" && <p role="status">Loading evidence…</p>}
+        <section className="evidence-section" aria-label="Receipts library">
+          {state.list.tag === "loading" && <p role="status">Loading receipts…</p>}
           {state.list.tag === "failed" && (
             <InlineNotice tone="error">
               {state.list.error}{" "}
@@ -353,16 +433,16 @@ export function EvidenceView() {
           )}
           {state.list.tag === "ready" &&
             (state.list.data.items.length === 0 ? (
-              <EmptyState action={null}>No evidence yet</EmptyState>
+              <EmptyState action={null}>No receipts yet</EmptyState>
             ) : (
               <>
-                <ul className="evidence-grid" aria-label="Evidence bundles">
+                <ul className="receipt-list" aria-label="Receipt bundles">
                   {state.list.data.items.map((bundle) => (
                     <li key={bundle.id}>
                       <Card>
                         <button
                           className="evidence-tile"
-                          aria-label={`Open ${bundle.title || "evidence bundle"}`}
+                          aria-label={`Open ${bundle.title || "receipt bundle"}`}
                           onClick={() => {
                             void openBundle(bundle.id);
                           }}
@@ -373,13 +453,23 @@ export function EvidenceView() {
                             <div className="evidence-image">No files</div>
                           )}
                           <span className="evidence-tile-meta">
-                            <strong>{bundle.title || "Evidence bundle"}</strong>
+                            <strong>{bundle.title || "Receipt bundle"}</strong>
+                            <ReceiptStatus bundle={bundle} />
                             <span>
                               {bundle.file_count} {bundle.file_count === 1 ? "file" : "files"} ·{" "}
                               <DateLabel value={bundle.created_at} />
                             </span>
                           </span>
                         </button>
+                        {bundle.pending_proposal_id && (
+                          <Button
+                            variant="primary"
+                            aria-label={`Needs review: ${bundle.title || "Receipt bundle"}`}
+                            onClick={() => reviewBundle(bundle)}
+                          >
+                            Review
+                          </Button>
+                        )}
                       </Card>
                     </li>
                   ))}
@@ -391,14 +481,67 @@ export function EvidenceView() {
                       void refresh(true);
                     }}
                   >
-                    {state.more ? "Loading…" : "Load more evidence"}
+                    {state.more ? "Loading…" : "Load more receipts"}
                   </Button>
                 )}
               </>
             ))}
         </section>
       )}
-      <ImageViewer />
+      {!review && <ImageViewer />}
+      {reprocess && (
+        <Dialog open title="Reprocess receipt?" onClose={() => setReprocess(false)}>
+          <p>A new proposal can replace this one. The receipt files will stay available.</p>
+          <Button onClick={() => setReprocess(false)}>Cancel</Button>
+          <Button
+            onClick={() => {
+              setReprocess(false);
+              void retryProcessing();
+            }}
+          >
+            Retry processing
+          </Button>
+        </Dialog>
+      )}
+      {review && (
+        <ProposalReview
+          bundle={review}
+          onClose={() => setReview(null)}
+          onSettled={(outcome) => {
+            if (outcome === "rejected") setNotice("Proposal rejected.");
+            void openBundle(review.id);
+          }}
+          renderImage={(file) => (
+            <EvidenceImage key={file.id} file={file} variant="archival" eager />
+          )}
+        />
+      )}
     </div>
+  );
+}
+
+function ReceiptStatus({
+  bundle,
+}: {
+  bundle: Pick<EvidenceSummary, "status" | "pending_proposal_id">;
+}) {
+  const labels = {
+    uploaded: "Uploaded",
+    queued: "Processing",
+    preprocessing: "Processing",
+    extracting: "Processing",
+    interpreting: "Processing",
+    review_required: bundle.pending_proposal_id ? "Needs review" : "Review unavailable",
+    ready: "Ready",
+    saved: "Saved",
+    failed: "Failed",
+  };
+  return (
+    <Chip
+      tone={bundle.status === "review_required" && bundle.pending_proposal_id ? "leaf" : "neutral"}
+      className={bundle.status === "failed" ? "receipt-status-failed" : ""}
+    >
+      {labels[bundle.status]}
+    </Chip>
   );
 }

@@ -432,3 +432,17 @@ test("outgoing JSON byte guard accepts exactly 65536 UTF-8 bytes and rejects one
   const rejected = serializePatch(draft, refs);
   expect(rejected.tag === "invalid" && rejected.errors.notes === "text").toBe(true);
 });
+
+test("unknown proposal direction and kind fail existing validation while manual defaults stay intact", () => {
+  const draft = valid();
+  draft.fields.direction = "";
+  draft.fields.transaction_kind = "";
+  const result = serializeCreate(draft, refs);
+  expect(result.tag).toBe("invalid");
+  if (result.tag === "invalid") {
+    expect(result.errors.direction).toBe("direction_kind");
+    expect(result.errors.transaction_kind).toBe("direction_kind");
+  }
+  expect(valid().fields.direction).toBe("outflow");
+  expect(valid().fields.transaction_kind).toBe("purchase");
+});

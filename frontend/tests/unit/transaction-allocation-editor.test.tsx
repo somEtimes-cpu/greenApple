@@ -149,3 +149,27 @@ test("hundred-row limit prevents additions while preserving every row", () => {
       screen.getAllByRole("combobox").length === 100,
   ).toBe(true);
 });
+
+test("proposal allocation hint is described without losing the existing error or retry", () => {
+  render(
+    <AllocationEditor
+      draft={draft()}
+      categories={{ tag: "failed" }}
+      onChange={() => {}}
+      onRetry={() => {}}
+      announcement=""
+      onAnnounce={() => {}}
+      error
+      hint="Unmatched money was kept as Unclassified."
+    />,
+  );
+  const control = screen.getByRole("group", { name: "Allocations" });
+  const described = control
+    .getAttribute("aria-describedby")!
+    .split(" ")
+    .map((id) => document.getElementById(id)?.textContent)
+    .join(" ");
+  expect(described).toContain("Unmatched money was kept as Unclassified.");
+  expect(described).toContain("They must exactly equal the total.");
+  expect(screen.getByRole("button", { name: "Retry Categories" })).toBeTruthy();
+});

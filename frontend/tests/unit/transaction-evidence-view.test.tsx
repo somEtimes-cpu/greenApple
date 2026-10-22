@@ -83,8 +83,8 @@ test("empty section is quiet; sheet attaches and closes, thumbnail opens reused 
   row.focus();
   fireEvent.click(row);
   await act(flush);
-  const viewer = screen.getByRole("dialog", { name: "Evidence image" });
-  expect(within(viewer).getByRole("img").getAttribute("alt")).toBe("Evidence file 1");
+  const viewer = screen.getByRole("dialog", { name: "Receipt image" });
+  expect(within(viewer).getByRole("img").getAttribute("alt")).toBe("Receipt file 1");
   fireEvent.click(within(viewer).getByRole("button", { name: "Close dialog" }));
   await act(flush);
   expect(document.activeElement).toBe(row);

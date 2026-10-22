@@ -180,3 +180,19 @@ test("responsive shell exposes navigation and account actions in both themes", a
   await signOutFromAccount(page);
   await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeEnabled();
 });
+
+test("Receipts preserves navigation labels and compact-title reduced-motion fallback", async ({
+  page,
+  context,
+}) => {
+  const { reviewEnvironment } = await import("./proposal-support");
+  const e = await reviewEnvironment(page, context);
+  const nav = page.locator(page.viewportSize()!.width < 1024 ? ".tab-bar" : ".side-nav");
+  await expect(nav.locator('a[href="/evidence"]').first()).toHaveAccessibleName("Receipts");
+  await expect(page.locator(".top-bar-compact-title")).toHaveText("Receipts");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(page.locator("#receipts-heading")).toHaveCSS("animation-name", "none");
+  await expect(page.locator(".top-bar-compact-title")).toHaveCSS("opacity", "0");
+  expect(e.controls.listReads).toBe(1);
+  expect(e.controls.proposalReads).toBe(0);
+});

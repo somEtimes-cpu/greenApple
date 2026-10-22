@@ -91,6 +91,7 @@ export function PaymentMethodSelector({
   onRetry,
   disabled = false,
   error = false,
+  hint,
 }: {
   value: string;
   originalId: string | null;
@@ -99,6 +100,7 @@ export function PaymentMethodSelector({
   onRetry?: () => void;
   disabled?: boolean;
   error?: boolean;
+  hint?: ReactNode;
 }) {
   const id = useId();
   const cooling = useReadCooldown(load.tag === "failed" ? load.retryAt : 0);
@@ -110,18 +112,21 @@ export function PaymentMethodSelector({
       label="Payment method"
       error={error ? "Review the selected payment method." : undefined}
       hint={
-        load.tag === "failed" ? (
-          <>
-            Payment methods could not be loaded.{" "}
-            <button type="button" disabled={disabled || cooling} onClick={onRetry}>
-              Retry payment methods
-            </button>
-          </>
-        ) : load.tag === "loading" ? (
-          "Loading payment methods…"
-        ) : rows.length === 0 ? (
-          "No saved payment methods. You can save without one."
-        ) : undefined
+        <>
+          {hint && <span className="proposal-hint">{hint}</span>}
+          {load.tag === "failed" ? (
+            <>
+              Payment methods could not be loaded.{" "}
+              <button type="button" disabled={disabled || cooling} onClick={onRetry}>
+                Retry payment methods
+              </button>
+            </>
+          ) : load.tag === "loading" ? (
+            "Loading payment methods…"
+          ) : rows.length === 0 ? (
+            "No saved payment methods. You can save without one."
+          ) : undefined}
+        </>
       }
     >
       <Select

@@ -50,7 +50,15 @@ test("failed evidence retries processing and reaches a processed preview", async
       await route.fulfill({
         headers,
         json: {
-          items: [{ ...metadata, file_count: 1, first_file: { ...file, state: "failed" } }],
+          items: [
+            {
+              ...metadata,
+              status: "failed",
+              pending_proposal_id: null,
+              file_count: 1,
+              first_file: { ...file, state: "failed" },
+            },
+          ],
           next_cursor: null,
         },
       });
@@ -199,7 +207,15 @@ test("three synthetic images reorder persistently with responsive keyboard viewi
         headers,
         json: {
           items: controls.uploaded
-            ? [{ ...metadata, file_count: 3, first_file: orderedFiles[0] }]
+            ? [
+                {
+                  ...metadata,
+                  status: "uploaded",
+                  pending_proposal_id: null,
+                  file_count: 3,
+                  first_file: orderedFiles[0],
+                },
+              ]
             : [],
           next_cursor: null,
         },
@@ -209,9 +225,10 @@ test("three synthetic images reorder persistently with responsive keyboard viewi
   await login(page);
   await page.getByRole("button", { name: `Open ledger: ${actor.ledgerName}`, exact: true }).click();
   await page.getByRole("link", { name: "Receipts", exact: true }).click();
-  await expect(page.getByText("No evidence yet", { exact: true })).toBeVisible();
-  const upload = page.getByLabel("Add evidence", { exact: true });
-  await expect(upload).toHaveAttribute("capture", "environment");
+  await expect(page.getByText("No receipts yet", { exact: true })).toBeVisible();
+  const upload = page.getByLabel("Upload files", { exact: true });
+  await expect(upload).not.toHaveAttribute("capture");
+  await expect(page.getByLabel("Receipt photo")).toHaveAttribute("capture", "environment");
   await upload.setInputFiles(
     images.map((buffer, index) => ({
       name: ["synthetic-front.png", "synthetic-back.png", "synthetic-third.png"][index],
@@ -219,8 +236,8 @@ test("three synthetic images reorder persistently with responsive keyboard viewi
       buffer,
     })),
   );
-  await expect(page.getByText("Evidence uploaded.", { exact: true })).toBeVisible();
-  await expect(page.getByRole("list", { name: "Evidence files" })).toBeVisible();
+  await expect(page.getByText("Files uploaded.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Receipt files" })).toBeVisible();
   await expect(page.getByText("Processing…", { exact: true })).toHaveCount(3);
   await expect(page.getByText("Processing…", { exact: true })).toHaveCount(0);
   expect(bundleReads).toBeGreaterThanOrEqual(2);
@@ -237,7 +254,7 @@ test("three synthetic images reorder persistently with responsive keyboard viewi
   ).toBeFocused();
   expect(controls.reorders).toBe(1);
   await page.reload();
-  const tile = page.getByRole("button", { name: "Open evidence bundle", exact: true });
+  const tile = page.getByRole("button", { name: "Open receipt bundle", exact: true });
   await expect(tile).toContainText("3 files");
   await expect
     .poll(async () =>
@@ -253,7 +270,7 @@ test("three synthetic images reorder persistently with responsive keyboard viewi
   await tile.click();
   const first = page.getByRole("button", { name: "Open file 1", exact: true });
   await first.click();
-  const dialog = page.getByRole("dialog", { name: "Evidence image", exact: true });
+  const dialog = page.getByRole("dialog", { name: "Receipt image", exact: true });
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Close dialog", exact: true })).toBeFocused();
   await expect

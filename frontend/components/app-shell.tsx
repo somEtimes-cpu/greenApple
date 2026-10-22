@@ -7,6 +7,7 @@ const compactTitles: Record<string, string> = {
   "/transactions": "History",
   "/reports": "Monthly cash flow",
   "/targets": "Monthly targets",
+  "/evidence": "Receipts",
 };
 
 export function AppShell({

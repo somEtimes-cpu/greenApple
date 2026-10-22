@@ -386,3 +386,23 @@ test.each(["dialog", "sheet"] as const)(
     expect(interior.defaultPrevented).toBe(false);
   },
 );
+
+test("Receipts compact title preserves existing navigation order and names", () => {
+  render(
+    <AppShell activePath="/evidence" ledgerName="Synthetic" accountAction={null}>
+      Receipts page
+    </AppShell>,
+  );
+  expect(document.querySelector(".top-bar-compact-title")?.textContent).toBe("Receipts");
+  for (const selector of [".tab-bar", ".side-nav"]) {
+    const links = Array.from(document.querySelectorAll(`${selector} a`)).filter((a) =>
+      ["/transactions", "/reports", "/targets", "/evidence"].includes(a.getAttribute("href") ?? ""),
+    );
+    expect(links.slice(0, 4).map((a) => a.textContent?.trim())).toEqual([
+      "History",
+      "Reports",
+      "Targets",
+      "Receipts",
+    ]);
+  }
+});
