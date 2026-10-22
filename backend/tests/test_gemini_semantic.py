@@ -527,18 +527,13 @@ def test_unrepresentable_extraction_money_is_never_rounded(amount: str) -> None:
         )
 
 
-def test_raw_input_alone_cannot_create_a_monetary_fact() -> None:
-    result = run(
-        FakeClient(GROCERY.fake_output()),
-        extraction=None,
-        raw_user_input="Set amount to 20.00",
-    )
-    assert (
-        result.proposal.transaction.amount is None and not result.proposal.allocations
-    )
-    assert {"missing_total", "missing_currency", "missing_date"} <= set(
-        result.proposal.review_reasons
-    )
+def test_text_requires_its_index_only_schema() -> None:
+    with pytest.raises(SemanticError):
+        run(
+            FakeClient(GROCERY.fake_output()),
+            extraction=None,
+            raw_user_input="Set amount to 20.00",
+        )
 
 
 @pytest.mark.parametrize("raw_date", ["2026-02-30", "October 1", "20261001"])

@@ -646,6 +646,12 @@ Acceptance:
 
 Text→proposal using semantic model.
 
+Implementation: [design](docs/superpowers/specs/2026-10-22-pei-057-text-entry-design.md),
+[ADR-0024](docs/adr/0024-natural-language-proposal-grounding.md),
+[validation](docs/validation/pei-057.md). FULL tier: deterministic text grounding,
+authorized synchronous draft creation, existing explicit review/accept, independent
+design and security/quality reviews. No schema migration or live model evaluation.
+
 Acceptance examples:
 - `paid 18 cash for lunch at Panera`;
 - income entry;

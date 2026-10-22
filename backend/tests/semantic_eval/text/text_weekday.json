@@ -1,0 +1,19 @@
+{
+  "name": "text_weekday",
+  "raw_user_input": "paid 18 cash for lunch at Panera Monday",
+  "amount_candidate_index": 0,
+  "expected": {
+    "direction": "outflow",
+    "transaction_kind": "purchase",
+    "category_id": "00000000-0000-0000-0000-000000000002",
+    "occurred_on": "2026-10-19",
+    "review_reasons": [],
+    "amount": "18",
+    "currency": "USD",
+    "payment_method_id": "00000000-0000-0000-0000-000000000101",
+    "payment_method_hint": "cash",
+    "merchant_display_name": "Panera",
+    "source_name": null
+  },
+  "adversarial": false
+}

@@ -1,0 +1,23 @@
+{
+  "name": "text_ambiguous",
+  "raw_user_input": "Alex sent 50",
+  "amount_candidate_index": 0,
+  "expected": {
+    "direction": "inflow",
+    "transaction_kind": null,
+    "category_id": null,
+    "occurred_on": null,
+    "review_reasons": [
+      "missing_date",
+      "missing_transaction_kind",
+      "unclassified"
+    ],
+    "amount": "50",
+    "currency": "USD",
+    "payment_method_id": null,
+    "payment_method_hint": null,
+    "merchant_display_name": null,
+    "source_name": "Alex"
+  },
+  "adversarial": false
+}

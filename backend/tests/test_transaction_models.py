@@ -117,6 +117,7 @@ def test_exact_metadata_and_route_inventory() -> None:
             "put",
             "delete",
         },
+        "/api/v1/ledgers/{ledger_id}/proposals": {"post"},
         "/api/v1/ledgers/{ledger_id}/proposals/{proposal_id}": {"get"},
         "/api/v1/ledgers/{ledger_id}/proposals/{proposal_id}/accept": {"post"},
         "/api/v1/ledgers/{ledger_id}/proposals/{proposal_id}/reject": {"post"},

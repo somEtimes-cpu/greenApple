@@ -1,0 +1,69 @@
+"use client";
+import { useLayoutEffect, useState, useSyncExternalStore } from "react";
+import { useAuth } from "../../app/auth-provider";
+import { Button } from "../../components/ui/button";
+import { Field, Textarea } from "../../components/ui/field";
+import { InlineNotice } from "../../components/ui/inline-notice";
+import { useReadCooldown, useWorkspaceScope } from "../transactions/workspace";
+import { ProposalReview } from "./proposal-review";
+import { createTextEntryController, emptyTextEntry } from "./text-entry-controller";
+
+export function DescribeIt() {
+  const auth = useAuth();
+  const scope = useWorkspaceScope();
+  const [controller] = useState(() => createTextEntryController(auth, scope));
+  const state = useSyncExternalStore(
+    controller.subscribe,
+    controller.getSnapshot,
+    () => emptyTextEntry,
+  );
+  const cooling = useReadCooldown(state.retryAt);
+  useLayoutEffect(() => controller.connect(), [controller]);
+  if (!state.writable) return null;
+  return (
+    <>
+      <form
+        className="describe-entry"
+        aria-label="Describe a transaction"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void controller.submit();
+        }}
+      >
+        <Field label="Describe it" hint="Review the draft before saving.">
+          <Textarea
+            aria-label="Describe it"
+            rows={2}
+            maxLength={4000}
+            required
+            disabled={state.busy || !!state.proposal}
+            value={state.text}
+            onChange={(event) => controller.updateText(event.target.value)}
+            placeholder="paid 18 cash for lunch at Panera yesterday"
+          />
+        </Field>
+        {state.error && <InlineNotice tone="warn">{state.error}</InlineNotice>}
+        <Button
+          type="submit"
+          disabled={state.busy || cooling || !!state.proposal || !state.text.trim()}
+        >
+          {state.busy
+            ? "Creating draft…"
+            : cooling
+              ? "Please wait before retrying"
+              : "Create draft"}
+        </Button>
+        <span role="status" className="sr-only">
+          {state.busy ? "Creating a draft for review." : ""}
+        </span>
+      </form>
+      {state.proposal && (
+        <ProposalReview
+          proposal={state.proposal}
+          onClose={controller.closeReview}
+          onSettled={controller.settled}
+        />
+      )}
+    </>
+  );
+}

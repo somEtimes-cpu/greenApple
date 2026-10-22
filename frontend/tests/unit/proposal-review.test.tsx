@@ -5,6 +5,7 @@ import { ProposalReview } from "../../features/proposals/proposal-review";
 import { bundle, evidenceEnvironment, flush, deferred } from "./evidence-support";
 import { fallback, proposalFixture } from "../e2e/proposal-support";
 import { ApiFailure } from "../../lib/api";
+import { ProposalViewSchema } from "../../features/proposals/contracts";
 const control = vi.hoisted(() => ({
   env: null as unknown as ReturnType<typeof evidenceEnvironment>,
   push: vi.fn(),
@@ -48,6 +49,46 @@ beforeEach(() => {
       this.open = false;
     },
   });
+});
+
+test("text review uses its create response without receipt reads and accepts exact money", async () => {
+  const raw = proposalFixture();
+  const proposal = ProposalViewSchema.parse({
+    ...raw,
+    origin: "natural_language",
+    evidence_bundle_id: null,
+  });
+  const close = vi.fn();
+  const settled = vi.fn();
+  render(<ProposalReview proposal={proposal} onClose={close} onSettled={settled} />);
+  await act(flush);
+  expect(screen.getByRole("dialog", { name: "Review transaction" })).toBeTruthy();
+  expect(screen.queryByRole("region", { name: "Receipt preview" })).toBeNull();
+  expect(control.env.request).not.toHaveBeenCalled();
+  expect(control.openBundle).not.toHaveBeenCalled();
+  expect(control.loadImage).not.toHaveBeenCalled();
+  control.env.request.mockResolvedValue({
+    id: proposal.id,
+    direction: "outflow",
+    transaction_kind: "purchase",
+    amount: "54.7525",
+    currency: "USD",
+    occurred_on: "2026-10-18",
+    occurred_at: null,
+    merchant_display_name: "Synthetic grocer",
+    source_name: null,
+    payment_method_id: null,
+    notes: null,
+    status: "confirmed",
+    created_at: proposal.created_at,
+    updated_at: proposal.created_at,
+    allocations: [{ category_id: fallback.id, amount: "54.7525" }],
+  });
+  fireEvent.submit(screen.getByRole("form", { name: "Proposal review" }));
+  await act(flush);
+  expect(settled).toHaveBeenCalledWith("accepted");
+  expect(control.push).toHaveBeenCalledWith(`/transactions/${proposal.id}`);
+  expect(control.env.request.mock.lastCall![0].path).toMatch(/\/proposals\/[^/]+\/accept$/);
 });
 afterEach(() => {
   cleanup();

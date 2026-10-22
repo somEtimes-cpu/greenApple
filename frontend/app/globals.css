@@ -3023,3 +3023,19 @@ main .danger-quiet {
   }
 }
 /* D4 END */
+
+.describe-entry {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 24px;
+  padding: 16px;
+  background: var(--card);
+  border-radius: 18px;
+}
+.describe-entry .ui-button {
+  justify-self: start;
+  min-height: 44px;
+}
+.proposal-comparison.proposal-text {
+  grid-template-columns: minmax(0, 1fr);
+}

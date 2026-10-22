@@ -180,6 +180,12 @@ def validate_proposal(
         _check_extraction(proposal, extraction, reasons)
     if proposal.candidate_reimbursement_group_ids:
         reasons.append("unsupported_reimbursement")
+    method_id = transaction.payment_method_id
+    if method_id is not None and not any(
+        m.id == method_id for m in refs.payment_methods
+    ):
+        transaction = transaction.model_copy(update={"payment_method_id": None})
+        reasons.append("unknown_payment_method")
     hint = transaction.payment_method_hint
     if hint is not None and not any(
         payment_method_key(hint) == payment_method_key(method.label)
@@ -189,6 +195,7 @@ def validate_proposal(
     return SemanticProposal.model_validate(
         {
             **proposal.model_dump(mode="python", warnings="error"),
+            "transaction": transaction,
             "allocations": allocations,
             "items": items,
             "candidate_reimbursement_group_ids": [],

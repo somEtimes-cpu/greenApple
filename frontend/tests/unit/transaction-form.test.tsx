@@ -1,10 +1,12 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { TransactionWorkspaceProvider } from "../../features/transactions/workspace";
 import { TransactionForm } from "../../features/transactions/transaction-form";
 import { parseDraftMoney } from "../../features/transactions/money";
 import type { AuthState } from "../../lib/auth/session";
 import { ApiFailure, type ApiRequest } from "../../lib/api";
+import { DescribeIt } from "../../features/proposals/describe-it";
+import { proposalFixture } from "../e2e/proposal-support";
 const control = vi.hoisted(() => ({
   state: { tag: "initializing", pending: false } as AuthState,
   observers: new Set<(state: AuthState) => void>(),
@@ -99,6 +101,78 @@ function mutations() {
     ([options]) => options.method === "POST" || options.method === "PATCH",
   );
 }
+
+test("Describe it opens the shared review while the manual draft remains unchanged", async () => {
+  const root = render(
+    <TransactionWorkspaceProvider>
+      <DescribeIt />
+      <TransactionForm />
+    </TransactionWorkspaceProvider>,
+  );
+  const manual = await screen.findByRole("form", { name: "Manual transaction" });
+  await act(async () => {});
+  fireEvent.change(within(manual).getByLabelText("Amount"), { target: { value: "77" } });
+  fireEvent.change(within(manual).getByLabelText("Merchant"), {
+    target: { value: "Manual draft" },
+  });
+  fireEvent.change(screen.getByLabelText("Describe it"), {
+    target: { value: "paid 18 cash yesterday" },
+  });
+  const raw = proposalFixture();
+  const proposal = { ...raw, origin: "natural_language", evidence_bundle_id: null };
+  control.request.mockResolvedValueOnce(proposal);
+  fireEvent.submit(screen.getByRole("form", { name: "Describe a transaction" }));
+  const review = await screen.findByRole("form", { name: "Proposal review" });
+  expect((within(review).getByLabelText("Amount") as HTMLInputElement).value).toBe("54.7525");
+  expect((within(manual).getByLabelText("Amount") as HTMLInputElement).value).toBe("77");
+  expect((within(manual).getByLabelText("Merchant") as HTMLInputElement).value).toBe(
+    "Manual draft",
+  );
+  fireEvent.click(within(review).getByRole("button", { name: "Reject" }));
+  control.request.mockResolvedValueOnce({ ...proposal, status: "rejected" });
+  fireEvent.click(
+    within(screen.getByRole("dialog", { name: "Reject proposal?" })).getByRole("button", {
+      name: "Reject",
+    }),
+  );
+  await act(async () => {});
+  expect(screen.queryByRole("form", { name: "Proposal review" })).toBeNull();
+  expect((screen.getByLabelText("Describe it") as HTMLTextAreaElement).value).toBe("");
+  expect((within(manual).getByLabelText("Merchant") as HTMLInputElement).value).toBe(
+    "Manual draft",
+  );
+  expect(mutations().map(([request]) => request.path)).toEqual([
+    `/api/v1/ledgers/${id}/proposals`,
+    `/api/v1/ledgers/${id}/proposals/${proposal.id}/reject`,
+  ]);
+  root.unmount();
+});
+
+test("Describe it hides for viewers and removes private text on session loss", async () => {
+  const root = render(
+    <TransactionWorkspaceProvider>
+      <DescribeIt />
+    </TransactionWorkspaceProvider>,
+  );
+  const input = await screen.findByLabelText("Describe it");
+  expect(input.getAttribute("maxlength")).toBe("4000");
+  fireEvent.change(input, { target: { value: "private description" } });
+  await act(async () => {
+    control.state = {
+      tag: "authenticated",
+      pending: false,
+      me: { ...me, ledgers: [{ ...me.ledgers[0], role: "viewer" }] },
+    };
+    for (const observer of control.observers) observer(control.state);
+  });
+  expect(screen.queryByLabelText("Describe it")).toBeNull();
+  await act(async () => {
+    control.state = { tag: "authenticated", pending: false, me };
+    for (const observer of control.observers) observer(control.state);
+  });
+  expect(((await screen.findByLabelText("Describe it")) as HTMLTextAreaElement).value).toBe("");
+  root.unmount();
+});
 test("defaults and controlled exact text produce complete create with one full Category", async () => {
   await mount();
   const amount = screen.getByLabelText("Amount") as HTMLInputElement;

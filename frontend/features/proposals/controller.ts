@@ -116,7 +116,7 @@ export function createProposalReviewController(
   function cooldown(error: unknown) {
     return error instanceof ApiFailure ? Date.now() + Math.max(0, error.retryAfter) * 1000 : 0;
   }
-  async function open(bundleId: string, proposalId: string) {
+  async function open(bundleId: string | null, proposalId: string, initialProposal?: ProposalView) {
     const state = store.snapshot;
     if (state.action === "submitting" || state.action === "uncertain" || Date.now() < state.retryAt)
       return;
@@ -125,14 +125,11 @@ export function createProposalReviewController(
     if (!op) return;
     publish({ ...state, tag: "loading", bundleId, proposalId, readOnly: !writable(), error: null });
     try {
-      const proposal = await getProposal(
-        auth.request,
-        op.scope.ledgerId,
-        proposalId,
-        op.controller.signal,
-      );
+      const proposal =
+        initialProposal ??
+        (await getProposal(auth.request, op.scope.ledgerId, proposalId, op.controller.signal));
       if (!current("read", op)) return;
-      if (proposal.evidence_bundle_id !== bundleId) {
+      if (proposal.id !== proposalId || proposal.evidence_bundle_id !== bundleId) {
         unavailable();
         return;
       }

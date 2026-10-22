@@ -105,7 +105,11 @@ export async function requestApi<T>(request: ApiRequest<T>, wiring: Wiring): Pro
       rejectStop(new ApiFailure("unavailable"));
       // PEI-034 preprocesses up to 20 files inline; never replay an uncertain upload.
     },
-    request.multipart ? 8 * 60_000 : 20_000,
+    request.multipart
+      ? 8 * 60_000
+      : request.method === "POST" && /^\/api\/v1\/ledgers\/[^/]+\/proposals$/.test(pathname)
+        ? 70_000 // Allow the semantic wrapper's 60-second deadline to return its sanitized response.
+        : 20_000,
   );
   const signals = [request.signal, wiring.signal].filter(
     (signal): signal is AbortSignal => !!signal,

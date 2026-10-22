@@ -13,7 +13,7 @@ export function proposalDraft(proposal: ProposalView, categories: Category[]): D
     occurred_at: "",
     merchant_display_name: t.merchant_display_name ?? "",
     source_name: t.source_name ?? "",
-    payment_method_id: "",
+    payment_method_id: t.payment_method_id ?? "",
     notes: t.notes ?? "",
   };
   const fallback = fallbackCategory(categories);
@@ -77,11 +77,17 @@ const hints: Record<
     "Reimbursement matching is not supported here; review the kind.",
   ],
   unknown_payment_method: ["payment_method_id", "Choose an available method or leave it blank."],
+  ambiguous_amount: ["amount", "More than one amount was mentioned. Check the total."],
+  ambiguous_currency: ["currency", "The currency is unclear. Check the transaction currency."],
 };
 export function proposalHints(proposal: ProposalView): ProposalHints {
   const result: ProposalHints = {};
   for (const reason of new Set(proposal.candidate.review_reasons)) {
-    const [field, text] = hints[reason];
+    const [field, hint] = hints[reason];
+    const text =
+      reason === "missing_total" && proposal.origin === "natural_language"
+        ? "Enter the transaction total."
+        : hint;
     (result[field] ??= []).push(text);
     if (reason === "direction_kind_conflict") (result.direction ??= []).push(text);
   }
