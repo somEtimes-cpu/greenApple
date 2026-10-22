@@ -6,11 +6,26 @@ import {
   EvidenceListSchema,
   EvidenceProcessingSchema,
   EvidenceReorderSchema,
+  EvidenceReviewCountSchema,
   EvidenceUploadSchema,
   type EvidenceVariant,
 } from "./contracts";
 
 export type EvidenceRequest = <T>(options: ApiRequest<T>) => Promise<T>;
+
+export function getEvidenceReviewCount(
+  request: EvidenceRequest,
+  ledgerId: string,
+  signal: AbortSignal,
+) {
+  return request({
+    path: `${root(ledgerId)}/review-count`,
+    schema: EvidenceReviewCountSchema,
+    signal,
+    cache: "no-store",
+  });
+}
+
 function root(ledgerId: string) {
   if (!UUIDSchema.safeParse(ledgerId).success) throw new ApiFailure("contract");
   return `/api/v1/ledgers/${ledgerId}/evidence`;

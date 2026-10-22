@@ -1,3 +1,7 @@
+export function isZeroMoney(amount: string): boolean {
+  return /^-?0+(?:\.0+)?$/.test(amount);
+}
+
 /** Format exact Decimal text without converting its magnitude to a JS number. */
 export function formatMoney(
   amount: string,
@@ -21,7 +25,7 @@ export function formatMoney(
   const localizedFraction = fraction.replace(/\d/g, (digit) => digits.format(BigInt(digit)));
   const number = integer + (fraction ? decimal + localizedFraction : "");
   // A signed template also preserves the sign of negative values smaller than one.
-  const zero = !/[1-9]/.test(amount);
+  const zero = isZeroMoney(amount);
   const template = new Intl.NumberFormat(locale, {
     style: "currency",
     currency,

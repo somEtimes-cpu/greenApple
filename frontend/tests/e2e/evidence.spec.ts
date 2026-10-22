@@ -312,3 +312,34 @@ test("three synthetic images reorder persistently with responsive keyboard viewi
   expect(errors.page + errors.csp).toBe(0);
   expect(errors.sensitive).toBe(false);
 });
+
+for (const outcome of ["accepted", "rejected"] as const) {
+  test(`Receipts count refreshes after a proposal is ${outcome} without a polling loop`, async ({
+    page,
+    context,
+  }) => {
+    const { reviewEnvironment } = await import("./proposal-support");
+    const e = await reviewEnvironment(page, context);
+    await expect(
+      page.getByRole("link", { name: "Receipts, 1 to review", exact: true }),
+    ).toBeVisible();
+    const before = e.controls.reviewCountReads;
+    await e.open();
+    if (outcome === "accepted") {
+      await page.getByRole("button", { name: "Accept", exact: true }).click();
+      await expect(page).toHaveURL(/\/transactions\/00000000-0000-4000-8000-000000000601$/);
+    } else {
+      await page.getByRole("button", { name: "Reject", exact: true }).click();
+      await page
+        .getByRole("dialog", { name: "Reject proposal?", exact: true })
+        .getByRole("button", { name: "Reject", exact: true })
+        .click();
+      await expect(page.getByText("Proposal rejected.", { exact: true })).toBeVisible();
+    }
+    await expect.poll(() => e.controls.reviewCountReads).toBeGreaterThan(before);
+    await expect(page.getByRole("link", { name: "Receipts", exact: true })).toBeVisible();
+    await expect(page.locator(".review-count-chip")).toHaveCount(0);
+    expect(e.controls.proposalReads).toBe(1);
+    expect(e.errors).toEqual({ page: 0, csp: 0, sensitive: false });
+  });
+}

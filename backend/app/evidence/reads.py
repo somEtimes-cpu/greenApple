@@ -48,6 +48,29 @@ class EvidenceBundlePage(BaseModel):
     next_cursor: UUID | None
 
 
+class EvidenceReviewCount(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
+
+    count: int
+
+
+def get_evidence_review_count_for_ledger(
+    *, session: Session, access: LedgerAccess
+) -> EvidenceReviewCount:
+    require_minimum_role(access=access, minimum_role="viewer")
+    # The partial unique pending-bundle index makes this a bundle count.
+    count = session.execute(
+        select(func.count())
+        .select_from(TransactionProposal)
+        .where(
+            TransactionProposal.ledger_id == access.ledger_id,
+            TransactionProposal.status == "pending",
+            TransactionProposal.evidence_bundle_id.is_not(None),
+        )
+    ).scalar_one()
+    return EvidenceReviewCount(count=count)
+
+
 class EvidenceBundleView(BaseModel):
     model_config = ConfigDict(frozen=True)
 

@@ -328,7 +328,7 @@ test("response-owned instruments keep currency order, signed readouts and positi
   expect(reads()).toHaveLength(1);
 });
 
-test("both lists keep all API categories and exact backend amounts while bars scale by currency outflows only", async () => {
+test("money in omits exact zero categories while money out keeps every category and exact amount", async () => {
   mount();
   await act(async () => {});
   const out = within(screen.getByRole("list", { name: "USD category cash flow" })).getAllByRole(
@@ -344,10 +344,9 @@ test("both lists keep all API categories and exact backend amounts while bars sc
     "Private inflow category",
   ];
   expect(out).toHaveLength(4);
-  expect(incoming).toHaveLength(4);
+  expect(incoming).toHaveLength(2);
   names.forEach((name, i) => {
     expect(within(out[i]).getByText(name)).toBeTruthy();
-    expect(within(incoming[i]).getByText(name)).toBeTruthy();
   });
   expect(
     out.map((row) =>
@@ -361,12 +360,20 @@ test("both lists keep all API categories and exact backend amounts while bars sc
     ["$0.10", "-$0.10"],
     ["$0.00", "+$0.075"],
   ]);
+  expect(incoming.map((row) => within(row).getByRole("heading").textContent)).toEqual([
+    "Renamed shared categoryInactive",
+    "Private inflow category",
+  ]);
   expect(incoming.map((row) => within(row).getByRole("definition").textContent)).toEqual([
     "+$1.0252",
-    "$0.00",
-    "$0.00",
     "+$0.075",
   ]);
+  expect(
+    within(screen.getByRole("region", { name: "EUR cash flow" })).getByText(
+      "No money in this month.",
+    ),
+  ).toBeTruthy();
+  expect(screen.queryByRole("list", { name: "EUR money in" })).toBeNull();
   expect(out.map((row) => row.querySelector("meter")?.value)).toEqual([3331, 10000, 6662, 0]);
   expect(
     screen.getByRole("list", { name: "EUR category cash flow" }).querySelector("meter")?.value,
@@ -377,7 +384,7 @@ test("both lists keep all API categories and exact backend amounts while bars sc
   expect(within(incoming[0]).getByText("In")).toBeTruthy();
 });
 
-test("genuine zero has no glow and empty categories have one message and no lists", async () => {
+test("genuine zero has no glow and empty categories have quiet messages and no lists", async () => {
   mount();
   await act(async () => {});
   control.request.mockImplementationOnce(async (options: ApiRequest<unknown>) =>
@@ -391,6 +398,7 @@ test("genuine zero has no glow and empty categories have one message and no list
       .querySelector(".instrument-glow"),
   ).toBeNull();
   expect(screen.getAllByText("No category allocations in this currency.")).toHaveLength(1);
+  expect(screen.getAllByText("No money in this month.")).toHaveLength(1);
   expect(screen.queryByRole("list")).toBeNull();
 });
 
@@ -540,4 +548,28 @@ test("ledger scope replacement resets month entry to neutral", async () => {
     cleanup();
     authState.me.ledgers.pop();
   }
+});
+
+test("money in keeps the smallest positive decimal and a 34-digit aggregate exactly", async () => {
+  const wire = reportGold("2026-09");
+  const currency = wire.currencies[1];
+  currency.categories[0].inflows = "0.0001";
+  currency.categories[3].inflows = "9999999999999999999999999999999999.9999";
+  control.request.mockImplementation(async (options: ApiRequest<unknown>) =>
+    options.schema.parse(
+      options.path.includes("/categories?")
+        ? { categories: [] }
+        : options.path.includes("/payment-methods?")
+          ? { payment_methods: [] }
+          : wire,
+    ),
+  );
+  mount();
+  await act(async () => {});
+  const incoming = screen.getByRole("list", { name: "USD money in" });
+  expect(within(incoming).getAllByRole("listitem")).toHaveLength(2);
+  expect(within(incoming).getByText("+$0.0001")).toBeTruthy();
+  expect(
+    within(incoming).getByText("+$9,999,999,999,999,999,999,999,999,999,999,999.9999"),
+  ).toBeTruthy();
 });

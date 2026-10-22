@@ -1335,9 +1335,9 @@ test("phone History keeps sticky day titles below the glass bar and collapses th
   resources.records.push(...Array.from({ length: 40 }, () => saved()));
   await page.getByRole("button", { name: "Discard", exact: true }).click();
   await expect(page.locator(".history-day li")).toHaveCount(40);
-  const carousel = page.locator(".instrument-readouts");
-  await expect(carousel).toHaveCSS("scroll-snap-type", "x mandatory");
-  await expect(carousel).toHaveAttribute("tabindex", "0");
+  const readouts = page.locator(".instrument-readouts");
+  await expect(readouts).toHaveCSS("display", "grid");
+  await expect(readouts.getByText("Net", { exact: true })).toBeInViewport();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   await page.evaluate(() => window.scrollTo(0, 400));
   const title = page.locator(".history-day h2").first();
@@ -1360,4 +1360,50 @@ test("phone History keeps sticky day titles below the glass bar and collapses th
   await expect(page.locator(".history-day li")).toHaveCount(40);
   await page.evaluate(() => window.scrollTo(0, 400));
   await expect(page.locator(".top-bar-compact-title")).toHaveCSS("opacity", "0");
+});
+
+test("History Net stays visible without sideways navigation and preserves 34-digit amounts", async ({
+  page,
+  context,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await startCapture(page, context);
+  await context.route("**/reports/monthly?**", (route) =>
+    route.fulfill({
+      headers: { "cache-control": "no-store" },
+      json: {
+        month: new URL(route.request().url()).searchParams.get("month"),
+        transaction_count: "1",
+        currencies: [
+          {
+            currency: "USD",
+            transaction_count: "1",
+            categories: [],
+            outflows: "9999999999999999999999999999999999.9999",
+            inflows: "0.0001",
+            net: "-9999999999999999999999999999999999.9998",
+          },
+        ],
+      },
+    }),
+  );
+  await page.getByRole("button", { name: "Discard", exact: true }).click();
+  const summary = page.getByRole("region", { name: /summary$/ });
+  await expect(summary.getByRole("definition").last()).toHaveText(
+    "-$9,999,999,999,999,999,999,999,999,999,999,999.9998",
+  );
+  for (const width of [320, 375, 390, 430, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await summary.scrollIntoViewIfNeeded();
+    await expect(summary.getByRole("term")).toHaveText(["Money out", "Money in", "Net"]);
+    await expect(summary.getByText("Net", { exact: true })).toBeInViewport();
+    expect(
+      await summary.evaluate((node) =>
+        [...node.querySelectorAll("dl, dd")].every((el) => el.scrollWidth <= el.clientWidth),
+      ),
+    ).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+  }
 });

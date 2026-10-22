@@ -1,8 +1,17 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
 import { formatMoney, Money } from "../../components/ui/money";
+import { isZeroMoney } from "../../components/ui/format-money";
 
 afterEach(cleanup);
+
+test.each(["0", "0.0000", "-0.0000", "000.00"])("exact zero check accepts %s", (amount) => {
+  expect(isZeroMoney(amount)).toBe(true);
+});
+test.each(["0.0001", "-0.0001", "9999999999999999999999999999999999.9999", "", "invalid"])(
+  "exact zero check rejects %s",
+  (amount) => expect(isZeroMoney(amount)).toBe(false),
+);
 
 test.each([
   ["54.7500", "USD", "$54.75"],

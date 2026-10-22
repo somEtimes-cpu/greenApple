@@ -1227,6 +1227,7 @@ main dialog::backdrop {
   border-radius: var(--radius-pill);
 }
 .tab-bar > a {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1242,6 +1243,24 @@ main dialog::backdrop {
 .tab-bar .icon {
   width: 22px;
   height: 22px;
+}
+.review-count-chip {
+  min-width: 0;
+  height: auto;
+  min-height: 22px;
+  padding: 4px 6px;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+.tab-bar .review-count-chip {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  right: 0;
+  width: max-content;
+  max-width: 180px;
+}
+.side-links .review-count-chip {
+  margin-left: auto;
 }
 .tab-bar > a[aria-current] {
   color: var(--leaf-ink);
@@ -2188,7 +2207,8 @@ main .danger-quiet {
   margin: 6px 0 0;
   font-size: 28px;
   font-weight: 600;
-  overflow-x: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .instrument-glow dd {
   color: var(--instrument-glow);
@@ -2202,14 +2222,11 @@ main .danger-quiet {
     padding: 16px;
   }
   .instrument-readouts {
-    display: flex;
-    overflow-x: auto;
-    scroll-snap-type: x mandatory;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 16px;
   }
-  .instrument-readout {
-    flex: 0 0 max(46%, 130px);
-    scroll-snap-align: start;
+  .instrument-readout:last-child:nth-child(3) {
+    grid-column: 1 / -1;
   }
   .instrument-readout dd {
     font-size: 24px;
@@ -2678,10 +2695,6 @@ main .danger-quiet {
   flex-wrap: wrap;
   gap: 8px;
 }
-.monthly-report .instrument-readout dd {
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
 @media (min-width: 1024px) {
   .report-breakdown {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2739,6 +2752,15 @@ main .danger-quiet {
 .monthly-targets .target-saved {
   gap: 16px;
 }
+.monthly-targets .target-unset {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px;
+}
+.monthly-targets .target-unset .target-empty {
+  min-height: 0;
+  margin: 0;
+}
 .monthly-targets .transaction-notes {
   padding-block: 16px;
   border-block: 1px solid var(--line);
@@ -2758,6 +2780,9 @@ main .danger-quiet {
   border-top: 1px solid var(--line);
 }
 @media (max-width: 1023px) {
+  .monthly-targets .target-unset {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .monthly-targets .target-group {
     padding: 16px;
   }

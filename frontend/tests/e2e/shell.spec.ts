@@ -188,11 +188,98 @@ test("Receipts preserves navigation labels and compact-title reduced-motion fall
   const { reviewEnvironment } = await import("./proposal-support");
   const e = await reviewEnvironment(page, context);
   const nav = page.locator(page.viewportSize()!.width < 1024 ? ".tab-bar" : ".side-nav");
-  await expect(nav.locator('a[href="/evidence"]').first()).toHaveAccessibleName("Receipts");
+  // The fixture has a pending proposal, so the review count joins the link name.
+  await expect(nav.locator('a[href="/evidence"]').first()).toHaveAccessibleName(
+    /^Receipts(, \d+ to review)?$/,
+  );
   await expect(page.locator(".top-bar-compact-title")).toHaveText("Receipts");
   await page.emulateMedia({ reducedMotion: "reduce" });
   await expect(page.locator("#receipts-heading")).toHaveCSS("animation-name", "none");
   await expect(page.locator(".top-bar-compact-title")).toHaveCSS("opacity", "0");
   expect(e.controls.listReads).toBe(1);
   expect(e.controls.proposalReads).toBe(0);
+});
+
+test("Receipts review count is shared by nav surfaces, refreshes across routes, and fails quietly", async ({
+  page,
+  context,
+}) => {
+  const auth = await provider(context);
+  await mockMe(context, auth);
+  await financialResources(context, auth);
+  let count = 3;
+  let status = 200;
+  const requests: string[] = [];
+  await context.route("**/evidence/review-count", async (route) => {
+    const request = route.request();
+    requests.push(request.url());
+    expect(auth.issuedTokens.has((request.headers().authorization ?? "").slice(7))).toBe(true);
+    expect(request.headers().cookie).toBeUndefined();
+    await route.fulfill({
+      status,
+      headers: { "cache-control": "no-store" },
+      json:
+        status === 200
+          ? { count }
+          : {
+              error: { code: "evidence_unavailable", message: "private-count-error", details: {} },
+            },
+    });
+  });
+  await context.route("**/evidence/bundles?**", (route) =>
+    route.fulfill({
+      headers: { "cache-control": "no-store" },
+      json: { items: [], next_cursor: null },
+    }),
+  );
+  await page.goto("/login");
+  await login(page);
+  await page.getByRole("button", { name: `Open ledger: ${actor.ledgerName}`, exact: true }).click();
+  const link = page.getByRole("link", { name: "Receipts, 3 to review", exact: true });
+  await expect(link).toBeVisible();
+  for (const width of [320, 430, 1440]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect(link).toBeVisible();
+    const chip = link.locator(".review-count-chip");
+    await expect(chip).toHaveCSS("background-color", "rgb(220, 232, 200)");
+    const box = (await link.boundingBox())!;
+    expect(box.width).toBeGreaterThanOrEqual(44);
+    if (width < 1024) expect(box.height).toBeGreaterThanOrEqual(44);
+    else {
+      // The shipped 40px sidebar lens has a 44px pseudo-element pointer target.
+      expect(
+        await link.evaluate((node) => parseFloat(getComputedStyle(node, "::after").height)),
+      ).toBeGreaterThanOrEqual(44);
+    }
+    const chipBox = (await chip.boundingBox())!;
+    expect(chipBox.x).toBeGreaterThanOrEqual(0);
+    expect(chipBox.x + chipBox.width).toBeLessThanOrEqual(width);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+  }
+  count = 2;
+  await link.click();
+  await expect(
+    page.getByRole("link", { name: "Receipts, 2 to review", exact: true }),
+  ).toBeVisible();
+  count = 0;
+  await page.getByRole("link", { name: "History", exact: true }).click();
+  await expect(page.getByRole("link", { name: "Receipts", exact: true })).toBeVisible();
+  count = 1;
+  await page.getByRole("link", { name: "Receipts", exact: true }).click();
+  await expect(
+    page.getByRole("link", { name: "Receipts, 1 to review", exact: true }),
+  ).toBeVisible();
+  status = 503;
+  await page.getByRole("link", { name: "History", exact: true }).click();
+  await expect(page.getByRole("link", { name: "Receipts", exact: true })).toBeVisible();
+  await expect(page.getByText("private-count-error")).toHaveCount(0);
+  expect(
+    requests.every(
+      (url) => new URL(url).pathname === `/api/v1/ledgers/${actor.ledgerId}/evidence/review-count`,
+    ),
+  ).toBe(true);
+  await signOutFromAccount(page);
+  await expect(page.locator(".review-count-chip")).toHaveCount(0);
 });

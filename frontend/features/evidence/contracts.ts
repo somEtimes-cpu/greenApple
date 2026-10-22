@@ -1,4 +1,6 @@
 import { z } from "zod";
+
+export const EvidenceReviewCountSchema = z.strictObject({ count: z.number().int().nonnegative() });
 import { UUIDSchema } from "../transactions/contracts";
 
 z.config({ jitless: true });

@@ -33,8 +33,10 @@ from app.evidence.processing import (
 from app.evidence.reads import (
     EvidenceBundlePage,
     EvidenceBundleView,
+    EvidenceReviewCount,
     get_evidence_bundle_view_for_ledger,
     get_evidence_content_for_ledger,
+    get_evidence_review_count_for_ledger,
     list_evidence_bundles_for_ledger,
 )
 from app.evidence.reorder import reorder_evidence_files_for_ledger
@@ -258,6 +260,22 @@ def process_bundle(
         bundle_id=path_uuid(bundle_id, canonical=False),
     )
     return json_response(result, status=200 if result.complete else 202)
+
+
+@router.get("/review-count", response_model=EvidenceReviewCount)
+async def get_review_count(
+    request: Request,
+    access: Annotated[LedgerAccess, Depends(require_ledger_role("viewer"))],
+) -> Response:
+    query_values(request, set(), invalid=_INVALID)
+    result = await run_in_session(
+        request,
+        lambda session: get_evidence_review_count_for_ledger(
+            session=session, access=access
+        ),
+        _ERROR_MAP,
+    )
+    return json_response(result)
 
 
 @router.get("/bundles", response_model=EvidenceBundlePage)

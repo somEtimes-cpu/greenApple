@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } fr
 import Link from "next/link";
 import { useWorkspaceScope } from "../transactions/workspace";
 import { ProposalReview } from "../proposals/proposal-review";
+import { notifyEvidenceReviewSettled } from "./use-review-count";
 import { Icon } from "../../components/icon";
 import { Chip } from "../../components/ui/chip";
 import { Button } from "../../components/ui/button";
@@ -508,6 +509,7 @@ function ReadyEvidenceView() {
           bundle={review}
           onClose={() => setReview(null)}
           onSettled={(outcome) => {
+            notifyEvidenceReviewSettled();
             if (outcome === "rejected") setNotice("Proposal rejected.");
             void openBundle(review.id);
           }}

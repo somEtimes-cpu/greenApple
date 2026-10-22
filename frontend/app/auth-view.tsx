@@ -1,6 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { useAuth } from "./auth-provider";
@@ -10,6 +17,12 @@ import { Card } from "../components/ui/card";
 import { Button } from "../components/ui/button";
 import { DotField } from "../components/ui/dot-field";
 import { AppShell } from "../components/app-shell";
+import { useEvidenceReviewCount } from "../features/evidence/use-review-count";
+
+function WorkspaceAppShell(props: ComponentProps<typeof AppShell>) {
+  const reviewCount = useEvidenceReviewCount(props.activePath);
+  return <AppShell {...props} reviewCount={reviewCount} />;
+}
 
 const control = "ui-input";
 
@@ -315,9 +328,10 @@ export function AuthView({
       </>
     );
   } else content = <p role="status">Connecting securely…</p>;
+  const Shell = ledgerActions ? WorkspaceAppShell : AppShell;
   if (route === "app" && state.tag === "authenticated" && !workspaceLocked)
     return (
-      <AppShell
+      <Shell
         ledgerName={ledgerName}
         readOnly={readOnly}
         activePath={activePath}
@@ -344,7 +358,7 @@ export function AuthView({
             </div>
           )}
         </div>
-      </AppShell>
+      </Shell>
     );
   return (
     <main className="auth-content">

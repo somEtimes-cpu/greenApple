@@ -85,6 +85,7 @@ export async function reviewEnvironment(
     listReads: 0,
     bundleReads: 0,
     proposalReads: 0,
+    reviewCountReads: 0,
     imageReads: 0,
     proposalMissing: false,
     bundleMissing: false,
@@ -124,6 +125,15 @@ export async function reviewEnvironment(
       pending_proposal_id:
         !controls.processing && proposal.status === "pending" ? proposalId : null,
     };
+    if (url.pathname.endsWith("/review-count")) {
+      controls.reviewCountReads++;
+      return route.fulfill({
+        headers,
+        json: {
+          count: controls.exists && proposal.status === "pending" && !controls.processing ? 1 : 0,
+        },
+      });
+    }
     if (url.pathname.includes("/proposals/")) {
       if (request.method() === "GET") {
         controls.proposalReads++;
@@ -228,7 +238,7 @@ export async function reviewEnvironment(
   await page.goto("/login");
   await login(page);
   await page.getByRole("button", { name: `Open ledger: ${actor.ledgerName}`, exact: true }).click();
-  await page.getByRole("link", { name: "Receipts", exact: true }).click();
+  await page.getByRole("link", { name: /^Receipts(?:, 1 to review)?$/ }).click();
   await expect(
     options.capture
       ? page.getByText("No receipts yet", { exact: true })

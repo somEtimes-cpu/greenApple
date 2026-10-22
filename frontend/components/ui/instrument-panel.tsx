@@ -25,7 +25,7 @@ function InstrumentReadout({ label, amount, currency, tone, signed }: Readout) {
 export function InstrumentPanel({ label, readouts }: { label: string; readouts: Readout[] }) {
   return (
     <section aria-label={label} className="instrument">
-      <dl className="instrument-readouts" tabIndex={0} aria-label={`${label} readouts`}>
+      <dl className="instrument-readouts" aria-label={`${label} readouts`}>
         {readouts.map((readout) => (
           <InstrumentReadout key={readout.label} {...readout} />
         ))}

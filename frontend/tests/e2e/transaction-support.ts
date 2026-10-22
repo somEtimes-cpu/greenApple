@@ -146,6 +146,10 @@ export async function financialResources(
         json: { error: { code, message: "financial-private-error-sentinel", details: {} } },
       });
     }
+    if (resource === "evidence" && id === "review-count") {
+      await route.fulfill({ headers, json: { count: 0 } });
+      return;
+    }
     if (resource === "reports" && id === "monthly") {
       if (ledgerId !== actor.ledgerId) {
         await error(404, "not_found");

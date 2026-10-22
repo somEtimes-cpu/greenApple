@@ -351,7 +351,7 @@ test("month arrows retain focus throughout cooldown without replay", async ({ pa
   expect(reports.calls).toBe(count + 1);
 });
 
-test("both report lists preserve exact values metadata and zero rows with independent currency scales", async ({
+test("report lists preserve exact values and metadata, with zero rows only in Money out", async ({
   page,
   context,
 }) => {
@@ -359,15 +359,16 @@ test("both report lists preserve exact values metadata and zero rows with indepe
   const out = view.getByRole("list", { name: "USD category cash flow", exact: true });
   const incoming = view.getByRole("list", { name: "USD money in", exact: true });
   await expect(out.getByRole("listitem")).toHaveCount(4);
-  await expect(incoming.getByRole("listitem")).toHaveCount(4);
+  await expect(incoming.getByRole("listitem")).toHaveCount(2);
   for (const list of [out, incoming]) {
     await expect(list.getByText("Inactive", { exact: true })).toHaveCount(1);
-    await expect(list.getByText("Unclassified", { exact: true })).toHaveCount(1);
     await expect(list.getByText("Private inflow category", { exact: true })).toHaveCount(1);
   }
+  await expect(out.getByText("Unclassified", { exact: true })).toHaveCount(1);
+  await expect(incoming.getByText("Unclassified", { exact: true })).toHaveCount(0);
   await expect(out.getByRole("listitem").first()).toContainText("Net+$0.9752");
   await expect(incoming.getByRole("listitem").first()).toContainText("In+$1.0252");
-  await expect(incoming.getByText("$0.00", { exact: true })).toHaveCount(2);
+  await expect(incoming.getByText("$0.00", { exact: true })).toHaveCount(0);
   expect(
     await out
       .locator("meter")
@@ -468,7 +469,7 @@ test("sticky report controls and currency titles leave the first row visible wit
 });
 
 for (const preference of ["default", "reduced", "unsupported"] as const) {
-  test(`phone Reports title and instrument snapping retain the ${preference} scroll behavior`, async ({
+  test(`phone Reports title and instrument grid retain the ${preference} scroll behavior`, async ({
     page,
     context,
   }) => {
@@ -492,12 +493,10 @@ for (const preference of ["default", "reduced", "unsupported"] as const) {
         }
         for (const sheet of document.styleSheets) removeTimelines(sheet);
       });
-    const carousel = view.locator(".instrument-readouts").first();
-    await expect(carousel).toHaveAttribute("tabindex", "0");
-    await expect(carousel).toHaveCSS("scroll-snap-type", "x mandatory");
-    await carousel.focus();
-    await carousel.press("ArrowRight");
-    await expect.poll(() => carousel.evaluate((node) => node.scrollLeft)).toBeGreaterThan(0);
+    const readouts = view.locator(".instrument-readouts").first();
+    await expect(readouts).toHaveCSS("display", "grid");
+    expect(await readouts.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+    await expect(readouts.getByText("Net", { exact: true })).toBeInViewport();
     await page.evaluate(() => window.scrollTo(0, 350));
     const supported = await page.evaluate(() => CSS.supports("animation-timeline: scroll()"));
     const collapsed = preference === "default" && supported;
@@ -512,3 +511,62 @@ for (const preference of ["default", "reduced", "unsupported"] as const) {
     await expect(page.locator(".top-bar-compact-title")).toHaveAttribute("aria-hidden", "true");
   });
 }
+
+test("money in hides zero rows and shows one quiet empty line for a currency without inflows", async ({
+  page,
+  context,
+}) => {
+  const { view } = await startReport(page, context);
+  const incoming = view.getByRole("list", { name: "USD money in", exact: true });
+  await expect(incoming.getByRole("listitem")).toHaveCount(2);
+  await expect(incoming.getByText("Unclassified")).toHaveCount(0);
+  await expect(incoming.getByText("Private outflow category")).toHaveCount(0);
+  await expect(incoming.getByText("+$0.075", { exact: true })).toBeVisible();
+  await expect(
+    view.getByRole("list", { name: "USD category cash flow", exact: true }).getByRole("listitem"),
+  ).toHaveCount(4);
+  const eur = view.getByRole("region", { name: "EUR cash flow", exact: true });
+  await expect(eur.getByText("No money in this month.", { exact: true })).toHaveCount(1);
+  await expect(eur.getByRole("list", { name: "EUR money in", exact: true })).toHaveCount(0);
+});
+
+test("every currency keeps Net visible in DOM order at phone widths with exact 34-digit readouts", async ({
+  page,
+  context,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const { view, reports, form } = await startReport(page, context);
+  const wire = reportGold("2026-09");
+  for (const currency of wire.currencies) {
+    currency.inflows = "9999999999999999999999999999999999.9999";
+    currency.outflows = "0.0001";
+    currency.net = "9999999999999999999999999999999999.9998";
+  }
+  reports.queue.push({ body: wire });
+  await form.getByRole("button", { name: "Refresh", exact: true }).click();
+  await expect(instrumentNet(view, "USD")).toHaveText(
+    "+$9,999,999,999,999,999,999,999,999,999,999,999.9998",
+  );
+  for (const width of [320, 375, 390, 430, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const currency of ["EUR", "USD"]) {
+      const panel = view.getByRole("region", {
+        name: `September 2026 ${currency} summary`,
+        exact: true,
+      });
+      await panel.scrollIntoViewIfNeeded();
+      await expect(panel.getByRole("term")).toHaveText(["Money out", "Money in", "Net"]);
+      await expect(panel.getByText("Net", { exact: true })).toBeInViewport();
+      const fits = await panel.evaluate((node) =>
+        [...node.querySelectorAll("dl, dd")].every((el) => el.scrollWidth <= el.clientWidth),
+      );
+      expect(fits).toBe(true);
+      const net = await panel.locator(".instrument-readout").last().boundingBox();
+      expect(net!.x).toBeGreaterThanOrEqual(0);
+      expect(net!.x + net!.width).toBeLessThanOrEqual(width);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+  }
+});

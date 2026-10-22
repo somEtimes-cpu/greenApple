@@ -16,6 +16,7 @@ export function AppShell({
   activePath,
   accountAction,
   topBarAction,
+  reviewCount,
   children,
 }: {
   ledgerName?: string;
@@ -23,6 +24,7 @@ export function AppShell({
   activePath: string;
   accountAction: ReactNode;
   topBarAction?: ReactNode;
+  reviewCount?: number | null;
   children: ReactNode;
 }) {
   return (
@@ -31,8 +33,13 @@ export function AppShell({
         Skip to content
       </a>
       <nav aria-label="Transactions">
-        <SideNav ledgerName={ledgerName} readOnly={readOnly} activePath={activePath} />
-        <TabBar readOnly={readOnly} activePath={activePath} />
+        <SideNav
+          ledgerName={ledgerName}
+          readOnly={readOnly}
+          activePath={activePath}
+          reviewCount={reviewCount}
+        />
+        <TabBar readOnly={readOnly} activePath={activePath} reviewCount={reviewCount} />
       </nav>
       <div className="shell-body">
         <TopBar

@@ -10,6 +10,7 @@ import {
 } from "react";
 import { BarList } from "../../components/ui/bar-list";
 import { InstrumentPanel } from "../../components/ui/instrument-panel";
+import { isZeroMoney } from "../../components/ui/format-money";
 import { ListRow } from "../../components/ui/list-row";
 import { Card } from "../../components/ui/card";
 import { springLinear, springSettle, springs } from "../../lib/motion";
@@ -48,6 +49,7 @@ function CurrencySection({
   direction: EntryDirection;
 }) {
   const heading = `report-currency-${currency.currency}`;
+  const moneyIn = currency.categories.filter((category) => !isZeroMoney(category.inflows));
   const monthLabel = new Intl.DateTimeFormat("en-US", {
     month: "long",
     year: "numeric",
@@ -77,7 +79,10 @@ function CurrencySection({
           ]}
         />
         {currency.categories.length === 0 ? (
-          <p className="field-help">No category allocations in this currency.</p>
+          <>
+            <p className="field-help">No category allocations in this currency.</p>
+            <p className="field-help">No money in this month.</p>
+          </>
         ) : (
           <div className="report-breakdown">
             <Card className="report-category-group">
@@ -106,31 +111,35 @@ function CurrencySection({
             </Card>
             <Card className="report-category-group">
               <h3>Money in</h3>
-              <ul className="report-money-in" aria-label={`${currency.currency} money in`}>
-                {currency.categories.map((category) => (
-                  <li key={category.category_id}>
-                    <ListRow
-                      title={
-                        <h4>
-                          <CategoryName category={category} />
-                        </h4>
-                      }
-                      trailing={
-                        <dl>
-                          <dt>In</dt>
-                          <dd>
-                            <Money
-                              amount={category.inflows}
-                              currency={currency.currency}
-                              direction="inflow"
-                            />
-                          </dd>
-                        </dl>
-                      }
-                    />
-                  </li>
-                ))}
-              </ul>
+              {moneyIn.length === 0 ? (
+                <p className="field-help">No money in this month.</p>
+              ) : (
+                <ul className="report-money-in" aria-label={`${currency.currency} money in`}>
+                  {moneyIn.map((category) => (
+                    <li key={category.category_id}>
+                      <ListRow
+                        title={
+                          <h4>
+                            <CategoryName category={category} />
+                          </h4>
+                        }
+                        trailing={
+                          <dl>
+                            <dt>In</dt>
+                            <dd>
+                              <Money
+                                amount={category.inflows}
+                                currency={currency.currency}
+                                direction="inflow"
+                              />
+                            </dd>
+                          </dl>
+                        }
+                      />
+                    </li>
+                  ))}
+                </ul>
+              )}
             </Card>
           </div>
         )}

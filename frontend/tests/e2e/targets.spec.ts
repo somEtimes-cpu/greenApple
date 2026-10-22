@@ -303,3 +303,37 @@ for (const preference of ["default", "reduced", "unsupported"] as const) {
     ).toBeVisible();
   });
 }
+
+test("empty target is a compact phone stack and a single desktop row with the same inline editor", async ({
+  page,
+  context,
+}) => {
+  const { view } = await startTargets(page, context);
+  const saved = view.getByRole("region", { name: "Saved reference", exact: true });
+  const label = saved.getByText("No target for September", { exact: true });
+  const action = saved.getByRole("button", { name: "Set target", exact: true });
+  for (const width of [320, 430, 1440]) {
+    await page.setViewportSize({ width, height: 800 });
+    const textBox = (await label.boundingBox())!;
+    const actionBox = (await action.boundingBox())!;
+    expect(actionBox.width).toBeGreaterThanOrEqual(44);
+    expect(actionBox.height).toBeGreaterThanOrEqual(44);
+    if (width < 1024) {
+      expect(Math.abs(actionBox.x - textBox.x)).toBeLessThanOrEqual(1);
+      expect(actionBox.y - textBox.y - textBox.height).toBeLessThanOrEqual(4);
+      expect(actionBox.y).toBeGreaterThanOrEqual(textBox.y + textBox.height);
+    } else {
+      expect(actionBox.x).toBeGreaterThan(textBox.x + textBox.width);
+      expect(
+        Math.abs(actionBox.y + actionBox.height / 2 - textBox.y - textBox.height / 2),
+      ).toBeLessThanOrEqual(1);
+    }
+  }
+  await action.focus();
+  await page.keyboard.press("Enter");
+  await expect(
+    view
+      .getByRole("form", { name: "Reference editor", exact: true })
+      .getByLabel("Amount", { exact: true }),
+  ).toBeFocused();
+});

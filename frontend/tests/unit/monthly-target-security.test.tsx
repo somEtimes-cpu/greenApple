@@ -602,6 +602,10 @@ test("target groups keep a quiet opener, primary inline submit and amount focus 
   const saved = screen.getByRole("region", { name: "Saved reference" });
   expect(selection.classList.contains("target-group")).toBe(true);
   expect(saved.classList.contains("target-group")).toBe(true);
+  expect(saved.classList.contains("target-unset")).toBe(true);
+  expect(within(saved).getByText("No target for September").nextElementSibling?.textContent).toBe(
+    "Set target",
+  );
   const group = saved.closest(".target-card");
   expect(group).toBe(selection.closest(".target-card"));
   const opener = within(saved).getByRole("button", { name: "Set target" });

@@ -7,7 +7,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-test("instrument exposes a labelled, focusable readout list in supplied order with optional glow", () => {
+test("instrument exposes a labelled readout grid without a redundant tab stop in supplied order with optional glow", () => {
   vi.stubGlobal("matchMedia", () => ({ matches: true }));
   render(
     <InstrumentPanel
@@ -22,7 +22,7 @@ test("instrument exposes a labelled, focusable readout list in supplied order wi
   const panel = screen.getByRole("region", { name: "September 2026 USD summary" });
   const list = within(panel).getByLabelText("September 2026 USD summary readouts");
   expect(list.tagName).toBe("DL");
-  expect(list.tabIndex).toBe(0);
+  expect(list.tabIndex).toBe(-1);
   expect(
     within(list)
       .getAllByRole("term")

@@ -173,7 +173,10 @@ export function MonthlyTargetsView(): ReactNode {
           </div>
         )}
         {resource.tag === "ready" && (!showEditor || needsReview) && (
-          <section className="target-saved target-group" aria-label="Saved reference">
+          <section
+            className={`target-saved target-group${!saved && !needsReview ? " target-unset" : ""}`}
+            aria-label="Saved reference"
+          >
             {needsReview && <h2>Latest saved target</h2>}
             {saved ? (
               <>
