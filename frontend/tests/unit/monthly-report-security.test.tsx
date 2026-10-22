@@ -764,7 +764,9 @@ test("cooldown view keeps focus and guards auto-apply Refresh and Retry handlers
   const applied = mounted.report.getSnapshot().appliedMonth;
   const failed = mounted.report.getSnapshot().resource;
   const count = reportRequests().length;
-  fireEvent.change(screen.getByLabelText(/month/i), { target: { value: "2026-10" } });
+  fireEvent.change(screen.getByLabelText("Month", { exact: true }), {
+    target: { value: "2026-10" },
+  });
   await flush();
   expect(reportRequests()).toHaveLength(count);
   expect(mounted.report.getSnapshot().appliedMonth).toBe(applied);

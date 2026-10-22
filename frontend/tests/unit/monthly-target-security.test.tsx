@@ -593,3 +593,74 @@ test("Home exposes responsive authenticated Targets links and hides it again on 
   expect(screen.queryByRole("link", { name: "Targets" })).toBeNull();
   root.unmount();
 });
+
+test("target groups keep a quiet opener, primary inline submit and amount focus without report reads", async () => {
+  const frames: FrameRequestCallback[] = [];
+  vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => frames.push(callback));
+  await mount();
+  const selection = screen.getByRole("form", { name: "Target selection" });
+  const saved = screen.getByRole("region", { name: "Saved reference" });
+  expect(selection.classList.contains("target-group")).toBe(true);
+  expect(saved.classList.contains("target-group")).toBe(true);
+  const group = saved.closest(".target-card");
+  expect(group).toBe(selection.closest(".target-card"));
+  const opener = within(saved).getByRole("button", { name: "Set target" });
+  expect(opener.classList.contains("ui-button-quiet")).toBe(true);
+  opener.focus();
+  fireEvent.click(opener);
+  act(() => frames.splice(0).forEach((callback) => callback(0)));
+  const editor = screen.getByRole("form", { name: "Reference editor" });
+  expect(editor.classList.contains("target-group")).toBe(true);
+  expect(editor.closest(".target-card")).toBe(group);
+  expect(
+    within(editor)
+      .getByRole("button", { name: "Set target" })
+      .classList.contains("ui-button-primary"),
+  ).toBe(true);
+  expect(document.activeElement).toBe(within(editor).getByLabelText("Amount", { exact: true }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(
+    vi.mocked(fetch).mock.calls.filter(([url]) => String(url).includes("/reports/")),
+  ).toHaveLength(0);
+});
+
+test.each([
+  ["0.0000", "$0.00"],
+  ["999999999999999.9999", "$999,999,999,999,999.9999"],
+])(
+  "saved grouped reference preserves exact %s and the named edit action",
+  async (amount, formatted) => {
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) =>
+      frames.push(callback),
+    );
+    stored = { ...record, target_amount: amount, notes: "Reference note" };
+    await mount();
+    const saved = screen.getByRole("region", { name: "Saved reference" });
+    expect(saved.classList.contains("target-group")).toBe(true);
+    expect(within(saved).getByText(formatted)).toBeTruthy();
+    expect(within(saved).getByText("Reference note")).toBeTruthy();
+    fireEvent.click(within(saved).getByRole("button", { name: "Edit target" }));
+    act(() => frames.splice(0).forEach((callback) => callback(0)));
+    const editor = screen.getByRole("form", { name: "Reference editor" });
+    expect(document.activeElement).toBe(within(editor).getByLabelText("Amount", { exact: true }));
+    expect(
+      within(editor).getByRole("button", { name: "Save" }).classList.contains("ui-button-primary"),
+    ).toBe(true);
+  },
+);
+
+test("read-only target groups expose selection and exact reference without editor actions", async () => {
+  profile = { ...me, ledgers: [{ ...ledger, role: "viewer" }] };
+  stored = { ...record };
+  await mount();
+  expect(
+    screen.getByRole("form", { name: "Target selection" }).classList.contains("target-group"),
+  ).toBe(true);
+  const saved = screen.getByRole("region", { name: "Saved reference" });
+  expect(within(saved).getByText("$0.00")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Refresh reference" })).toBeTruthy();
+  expect(screen.queryByRole("form", { name: "Reference editor" })).toBeNull();
+  for (const name of ["Set target", "Edit target", "Clear reference", "Discard target draft"])
+    expect(screen.queryByRole("button", { name })).toBeNull();
+});

@@ -2309,7 +2309,8 @@ main .danger-quiet {
 }
 @supports (animation-timeline: scroll()) {
   @media (max-width: 1023px) and (prefers-reduced-motion: no-preference) {
-    .transaction-history #history-heading {
+    .transaction-history #history-heading,
+    :is(.monthly-report, .monthly-targets) .page-title h1 {
       transform-origin: left center;
       animation: history-title-collapse linear both;
       animation-timeline: scroll(root);
@@ -2495,3 +2496,282 @@ main .danger-quiet {
 .history-row:hover {
   text-decoration: none;
 }
+
+/* D3 START — Reports and Targets presentation. */
+.monthly-report {
+  --report-sticky-top: 72px;
+  --report-controls-height: 100px;
+}
+.monthly-report > .report-controls {
+  position: sticky;
+  top: var(--report-sticky-top);
+  z-index: 20;
+  padding: 8px 0;
+  border: 0;
+  border-radius: 0;
+  background: var(--canvas);
+  align-items: start;
+  gap: 12px;
+  scroll-margin-top: var(--report-sticky-top);
+}
+.month-switcher {
+  min-width: 0;
+  max-width: 100%;
+}
+.month-switcher-capsule {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--radius-pill);
+  min-width: 0;
+}
+.monthly-report .month-switcher .form-field {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.month-switcher label {
+  padding-inline: 8px;
+  font-size: 13px;
+}
+.monthly-report .month-switcher input {
+  padding: 4px 8px;
+  min-height: 44px;
+  background: transparent;
+  border: 0;
+}
+.month-switcher-next svg {
+  transform: rotate(180deg);
+}
+.monthly-report .report-currency > h2 {
+  position: sticky;
+  top: calc(var(--report-sticky-top) + var(--report-controls-height));
+  z-index: 10;
+  margin: 0;
+  padding-block: 12px;
+  background: var(--canvas);
+  color: var(--walnut);
+  font-size: 15px;
+}
+.monthly-report .report-currency {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.monthly-report .report-currency li {
+  scroll-margin-top: calc(var(--report-sticky-top) + var(--report-controls-height) + 56px);
+}
+@media (min-width: 1024px) {
+  .monthly-report {
+    --report-sticky-top: 0px;
+  }
+}
+.bar-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.bar-list li {
+  min-width: 0;
+  padding: 16px;
+  border-top: 1px solid var(--line);
+}
+.bar-list .ui-list-row {
+  padding: 0;
+  border: 0;
+}
+.bar-list dt,
+.bar-list-detail {
+  color: var(--ink-muted);
+  font-size: 13px;
+}
+.bar-list meter {
+  display: block;
+  width: 100%;
+  height: 8px;
+  margin-top: 12px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--sunken);
+  appearance: none;
+}
+.bar-list meter::-webkit-meter-bar {
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--sunken);
+  box-shadow: none;
+}
+.bar-list meter::-webkit-meter-optimum-value {
+  border-radius: var(--radius-pill);
+  background: var(--ink);
+}
+.bar-list meter::-moz-meter-bar {
+  border-radius: var(--radius-pill);
+  background: var(--ink);
+}
+.report-currency-content,
+.report-breakdown {
+  display: grid;
+  gap: 24px;
+  min-width: 0;
+}
+.report-category-group {
+  padding: 0;
+  min-width: 0;
+  align-self: start;
+}
+.report-category-group > h3 {
+  padding: 16px;
+  color: var(--walnut);
+  font-size: 15px;
+  font-weight: 600;
+}
+.report-category-group h4 {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: inherit;
+  font-weight: 500;
+}
+.report-money-in {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.report-money-in li {
+  padding: 0 16px;
+  border-top: 1px solid var(--line);
+}
+.report-money-in .ui-list-row {
+  border: 0;
+}
+.report-category-group .ui-list-row {
+  flex-wrap: wrap;
+}
+/* Names shrink before the row wraps; only very long amounts drop to a new line, still right-aligned. */
+.report-category-group .ui-list-leading {
+  flex: 1 1 12rem;
+}
+.report-category-group .ui-list-trailing {
+  flex-shrink: 1;
+  min-width: 0;
+  max-width: 100%;
+  margin-left: auto;
+}
+.report-category-group dl {
+  margin: 0;
+}
+.report-category-group dd {
+  margin: 0;
+}
+.report-category-group dt {
+  color: var(--ink-muted);
+  font-size: 13px;
+}
+.report-category-group .money {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.report-category-group .category-net {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.monthly-report .instrument-readout dd {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+@media (min-width: 1024px) {
+  .report-breakdown {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .report-currency-content[data-entry="left"] {
+    --report-entry-offset: -12px;
+  }
+  .report-currency-content[data-entry="right"] {
+    --report-entry-offset: 12px;
+  }
+  .report-currency-content:not([data-entry="neutral"]) {
+    /* Duration and easing are derived from spring in monthly-report.tsx. */
+    animation: report-month-enter var(--report-entry-duration) var(--report-entry-ease) both;
+  }
+}
+@keyframes report-month-enter {
+  from {
+    transform: translateX(var(--report-entry-offset));
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+.monthly-targets .target-card {
+  padding: 0;
+  gap: 0;
+  border-radius: 22px;
+}
+.monthly-targets .target-group {
+  min-width: 0;
+  padding: 20px;
+  border: 0;
+  border-radius: 0;
+  border-bottom: 1px solid var(--line);
+  background: var(--card);
+}
+.monthly-targets .target-group:first-child {
+  border-radius: 22px 22px 0 0;
+}
+.monthly-targets .target-group:last-child {
+  border-radius: 0 0 22px 22px;
+  border-bottom: 0;
+}
+.monthly-targets .target-group label {
+  font-size: 13px;
+  color: var(--walnut);
+}
+.monthly-targets .target-group .form-field,
+.monthly-targets .target-saved > div,
+.monthly-targets .target-empty {
+  min-height: 60px;
+}
+.monthly-targets .target-saved {
+  gap: 16px;
+}
+.monthly-targets .transaction-notes {
+  padding-block: 16px;
+  border-block: 1px solid var(--line);
+}
+.monthly-targets .target-card > :not(.target-group):not(.sr-only) {
+  margin: 20px;
+}
+.monthly-targets .target-card > button {
+  justify-self: start;
+}
+.monthly-targets button {
+  min-width: 44px;
+  min-height: 44px;
+}
+.monthly-targets .target-editor > .form-field:has(textarea) {
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+@media (max-width: 1023px) {
+  .monthly-targets .target-group {
+    padding: 16px;
+  }
+  .monthly-targets .target-group .form-field,
+  .monthly-targets .target-saved > div,
+  .monthly-targets .target-empty {
+    min-height: 62px;
+  }
+  .monthly-targets .target-editor {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .monthly-targets .target-editor > .target-actions {
+    grid-column: 1;
+    grid-row: auto;
+  }
+}
+/* D3 END */

@@ -1,4 +1,4 @@
-import type { BrowserContext, Page } from "@playwright/test";
+import type { BrowserContext, Locator, Page } from "@playwright/test";
 import { actor, expect, gate, observeErrors, test } from "./auth-support";
 import {
   enterPurchase,
@@ -45,8 +45,8 @@ test("two currencies retain exact split/Unclassified totals and accessible respo
   expect(!(await response.text()).includes("0.8001")).toBe(true);
   const usd = view.getByRole("region", { name: "USD cash flow", exact: true });
   const eur = view.getByRole("region", { name: "EUR cash flow", exact: true });
-  const usdNet = usd.locator(".report-summary dd.report-net");
-  const eurNet = eur.locator(".report-summary dd.report-net");
+  const usdNet = instrumentNet(usd, "USD");
+  const eurNet = instrumentNet(eur, "EUR");
   await expect(usdNet).toHaveText("+$0.8001");
   await expect(usdNet).toBeVisible();
   await expect(eurNet).toHaveText("-€2.00");
@@ -110,7 +110,7 @@ test("empty, genuine zero and 409 are distinct, sanitized and explicitly recover
   ).toBeVisible();
   reports.queue.push({ body: reportZero("2026-09") });
   await form.getByRole("button", { name: "Refresh" }).click();
-  await expect(view.locator("dd.report-net")).toHaveText("$0.00");
+  await expect(instrumentNet(view, "USD")).toHaveText("$0.00");
   await expect(
     view.getByText("No category allocations in this currency.", { exact: true }),
   ).toBeVisible();
@@ -118,7 +118,7 @@ test("empty, genuine zero and 409 are distinct, sanitized and explicitly recover
   await form.getByRole("button", { name: "Refresh" }).click();
   const failure = view.getByRole("alert");
   await expect(failure).toContainText("Stored transaction state requires correction.");
-  await expect(view.locator("dd.report-net")).toHaveCount(0);
+  await expect(view.locator(".instrument")).toHaveCount(0);
   expect(
     await view.evaluate((node) => !node.textContent?.includes("report-private-server-sentinel")),
   ).toBe(true);
@@ -197,7 +197,15 @@ test("superseded and navigation-aborted gated report responses cannot publish st
   navigation.open();
   await page.getByRole("link", { name: "Reports", exact: true }).click();
   await expect(view.getByRole("status")).toContainText("Report ready");
-  await expect(view.locator("dd.report-net").filter({ hasText: "$0.00" })).toHaveCount(0);
+  await expect(
+    view
+      .locator(".instrument")
+      .getByRole("term")
+      .filter({ hasText: /^Net$/ })
+      .locator("..")
+      .getByRole("definition")
+      .filter({ hasText: "$0.00" }),
+  ).toHaveCount(0);
   await expect(view.getByText("+$0.8001", { exact: true })).toBeVisible();
 });
 
@@ -272,3 +280,235 @@ test("long exact report values fit narrow and desktop widths without page overfl
     ).toBe(true);
   }
 });
+
+function instrumentNet(view: Locator, currency: string, month = "September 2026") {
+  return view
+    .getByRole("region", { name: `${month} ${currency} summary`, exact: true })
+    .getByRole("term")
+    .filter({ hasText: /^Net$/ })
+    .locator("..")
+    .getByRole("definition");
+}
+
+test("keyboard month arrows cross years, respect both bounds and issue one read per activation", async ({
+  page,
+  context,
+}) => {
+  const { reports, view, form } = await startReport(page, context);
+  const month = form.getByLabel("Month", { exact: true });
+  const previous = form.getByRole("button", { name: "Previous month", exact: true });
+  const next = form.getByRole("button", { name: "Next month", exact: true });
+  await month.fill("2026-01");
+  await expect(view.getByRole("status")).toContainText("Report ready");
+  let count = reports.calls;
+  await previous.focus();
+  await previous.press("Enter");
+  await expect(month).toHaveValue("2025-12");
+  await expect(view.getByRole("status")).toContainText("Report ready");
+  expect(reports.calls).toBe(++count);
+  await expect(previous).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(month).toBeFocused();
+  await next.focus();
+  await next.press("Space");
+  await expect(month).toHaveValue("2026-01");
+  await expect(view.getByRole("status")).toContainText("Report ready");
+  expect(reports.calls).toBe(++count);
+  for (const [value, arrow] of [
+    ["0001-01", previous],
+    ["9999-12", next],
+  ] as const) {
+    await month.fill(value);
+    await expect(view.getByRole("status")).toContainText("Report ready");
+    count = reports.calls;
+    await expect(arrow).toHaveAttribute("aria-disabled", "true");
+    await arrow.focus();
+    await arrow.press("Enter");
+    await expect(arrow).toBeFocused();
+    await expect(month).toHaveValue(value);
+    expect(reports.calls).toBe(count);
+  }
+});
+
+test("month arrows retain focus throughout cooldown without replay", async ({ page, context }) => {
+  const { reports, view, form } = await startReport(page, context);
+  await page.clock.pauseAt(await page.evaluate(() => new Date(Date.now() + 1000).toISOString()));
+  reports.queue.push({ status: 503, code: "report_unavailable", retryAfter: "2" });
+  await form.getByRole("button", { name: "Refresh", exact: true }).click();
+  await expect(view.getByRole("alert")).toContainText("Monthly report unavailable.");
+  const count = reports.calls;
+  for (const name of ["Previous month", "Next month"]) {
+    const arrow = form.getByRole("button", { name, exact: true });
+    await expect(arrow).toHaveAttribute("aria-disabled", "true");
+    await arrow.focus();
+    await arrow.press("Space");
+    await expect(arrow).toBeFocused();
+  }
+  await page.clock.fastForward(2000);
+  expect(reports.calls).toBe(count);
+  await form.getByRole("button", { name: "Next month", exact: true }).press("Enter");
+  await expect(view.getByRole("status")).toContainText("Applied month: 2026-10. Report ready.");
+  expect(reports.calls).toBe(count + 1);
+});
+
+test("both report lists preserve exact values metadata and zero rows with independent currency scales", async ({
+  page,
+  context,
+}) => {
+  const { view } = await startReport(page, context);
+  const out = view.getByRole("list", { name: "USD category cash flow", exact: true });
+  const incoming = view.getByRole("list", { name: "USD money in", exact: true });
+  await expect(out.getByRole("listitem")).toHaveCount(4);
+  await expect(incoming.getByRole("listitem")).toHaveCount(4);
+  for (const list of [out, incoming]) {
+    await expect(list.getByText("Inactive", { exact: true })).toHaveCount(1);
+    await expect(list.getByText("Unclassified", { exact: true })).toHaveCount(1);
+    await expect(list.getByText("Private inflow category", { exact: true })).toHaveCount(1);
+  }
+  await expect(out.getByRole("listitem").first()).toContainText("Net+$0.9752");
+  await expect(incoming.getByRole("listitem").first()).toContainText("In+$1.0252");
+  await expect(incoming.getByText("$0.00", { exact: true })).toHaveCount(2);
+  expect(
+    await out
+      .locator("meter")
+      .evaluateAll((meters) => meters.map((meter) => (meter as HTMLMeterElement).value)),
+  ).toEqual([3331, 10000, 6662, 0]);
+  await expect(
+    view.getByRole("list", { name: "EUR category cash flow" }).locator("meter"),
+  ).toHaveJSProperty("value", 10000);
+});
+
+for (const reducedMotion of ["no-preference", "reduce"] as const) {
+  test(`month entry is directional with exact final readouts (${reducedMotion})`, async ({
+    page,
+    context,
+  }) => {
+    await page.emulateMedia({ reducedMotion });
+    const { view, form } = await startReport(page, context);
+    await expect(view.locator(".report-currency-content").first()).toHaveAttribute(
+      "data-entry",
+      "neutral",
+    );
+    for (const [name, direction, month] of [
+      ["Previous month", "left", "August 2026"],
+      ["Next month", "right", "September 2026"],
+    ]) {
+      await form.getByRole("button", { name, exact: true }).click();
+      await expect(view.getByRole("status")).toContainText("Report ready");
+      const content = view.locator(".report-currency-content").first();
+      await expect(content).toHaveAttribute("data-entry", direction);
+      const out = view.getByRole("list", { name: "USD category cash flow", exact: true });
+      await expect(out.getByText("$0.1501", { exact: true })).toBeVisible();
+      if (reducedMotion === "reduce") {
+        await expect(content).toHaveCSS("transform", "none");
+        expect(await content.evaluate((node) => node.getAnimations().length)).toBe(0);
+        expect(await instrumentNet(view, "USD", month).textContent()).toBe("+$0.8001");
+      } else {
+        expect(
+          await content.evaluate((node) => {
+            const animation = node
+              .getAnimations()
+              .find(
+                (animation) => (animation as CSSAnimation).animationName === "report-month-enter",
+              );
+            return (animation?.effect as KeyframeEffect)?.getKeyframes()[0].transform;
+          }),
+        ).toBe(`translateX(${direction === "left" ? "-12px" : "12px"})`);
+        await expect(instrumentNet(view, "USD", month)).toHaveText("+$0.8001");
+      }
+    }
+  });
+}
+
+test("sticky report controls and currency titles leave the first row visible with wrapped errors", async ({
+  page,
+  context,
+}) => {
+  const { reports, form, view } = await startReport(page, context);
+  const wire = reportGold("2026-09");
+  wire.currencies = [wire.currencies[1]];
+  wire.currencies[0].categories = Array.from({ length: 18 }, (_, i) => ({
+    ...wire.currencies[0].categories[0],
+    category_id: `00000000-0000-4000-8000-${String(100 + i).padStart(12, "0")}`,
+    name: `Category ${i}`,
+  }));
+  reports.queue.push({ body: wire });
+  await form.getByRole("button", { name: "Refresh", exact: true }).click();
+  await expect(view.getByRole("status")).toContainText("Report ready");
+  for (const width of [320, 1440]) {
+    await page.setViewportSize({ width, height: 640 });
+    const first = view
+      .getByRole("list", { name: "USD category cash flow" })
+      .getByRole("listitem")
+      .first();
+    const heading = view.getByRole("heading", { name: "USD cash flow", exact: true });
+    for (const error of [false, true]) {
+      if (error) await form.getByLabel("Month", { exact: true }).fill("");
+      await expect
+        .poll(async () => {
+          // Re-scroll each attempt: sticky offsets follow the controls' height a frame later.
+          await first.evaluate((node) => node.scrollIntoView({ block: "start" }));
+          const controls = (await form.boundingBox())!;
+          const title = (await heading.boundingBox())!;
+          const row = (await first.boundingBox())!;
+          const bar = (await page.locator(".top-bar").boundingBox())!;
+          return (
+            controls.y >= (width < 1024 ? bar.y + bar.height : 0) - 1 &&
+            title.y >= controls.y + controls.height - 1 &&
+            row.y >= title.y + title.height - 1 &&
+            row.y < 640
+          );
+        })
+        .toBe(true);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+        true,
+      );
+    }
+  }
+});
+
+for (const preference of ["default", "reduced", "unsupported"] as const) {
+  test(`phone Reports title and instrument snapping retain the ${preference} scroll behavior`, async ({
+    page,
+    context,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 640 });
+    await page.emulateMedia({
+      reducedMotion: preference === "reduced" ? "reduce" : "no-preference",
+    });
+    const { view } = await startReport(page, context);
+    if (preference === "unsupported")
+      await page.evaluate(() => {
+        function removeTimelines(sheet: CSSStyleSheet | CSSGroupingRule) {
+          for (let i = sheet.cssRules.length - 1; i >= 0; i--) {
+            const rule = sheet.cssRules[i];
+            if (
+              rule instanceof CSSSupportsRule &&
+              rule.conditionText.includes("animation-timeline")
+            )
+              sheet.deleteRule(i);
+            else if (rule instanceof CSSGroupingRule) removeTimelines(rule);
+          }
+        }
+        for (const sheet of document.styleSheets) removeTimelines(sheet);
+      });
+    const carousel = view.locator(".instrument-readouts").first();
+    await expect(carousel).toHaveAttribute("tabindex", "0");
+    await expect(carousel).toHaveCSS("scroll-snap-type", "x mandatory");
+    await carousel.focus();
+    await carousel.press("ArrowRight");
+    await expect.poll(() => carousel.evaluate((node) => node.scrollLeft)).toBeGreaterThan(0);
+    await page.evaluate(() => window.scrollTo(0, 350));
+    const supported = await page.evaluate(() => CSS.supports("animation-timeline: scroll()"));
+    const collapsed = preference === "default" && supported;
+    await expect(view.getByRole("heading", { level: 1 })).toHaveCSS(
+      "opacity",
+      collapsed ? "0" : "1",
+    );
+    await expect(page.locator(".top-bar-compact-title")).toHaveCSS(
+      "opacity",
+      collapsed ? "1" : "0",
+    );
+    await expect(page.locator(".top-bar-compact-title")).toHaveAttribute("aria-hidden", "true");
+  });
+}

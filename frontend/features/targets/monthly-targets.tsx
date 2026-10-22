@@ -77,7 +77,7 @@ export function MonthlyTargetsView(): ReactNode {
       </div>
       <Card className="target-card">
         <form
-          className="report-controls"
+          className="report-controls target-group"
           aria-label="Target selection"
           autoComplete="off"
           noValidate
@@ -173,7 +173,7 @@ export function MonthlyTargetsView(): ReactNode {
           </div>
         )}
         {resource.tag === "ready" && (!showEditor || needsReview) && (
-          <section className="target-saved" aria-label="Saved reference">
+          <section className="target-saved target-group" aria-label="Saved reference">
             {needsReview && <h2>Latest saved target</h2>}
             {saved ? (
               <>
@@ -187,7 +187,7 @@ export function MonthlyTargetsView(): ReactNode {
             )}
             {!state.readOnly && !needsReview && (
               <Button
-                variant={saved ? "secondary" : "primary"}
+                variant={saved ? "secondary" : "quiet"}
                 onClick={() => {
                   setEditing(true);
                   requestAnimationFrame(() => document.getElementById("target-amount")?.focus());
@@ -250,7 +250,7 @@ export function MonthlyTargetsView(): ReactNode {
           state.draft &&
           (resource.tag === "ready" || needsReview) && (
             <form
-              className="target-editor"
+              className="target-editor target-group"
               aria-label="Reference editor"
               autoComplete="off"
               noValidate

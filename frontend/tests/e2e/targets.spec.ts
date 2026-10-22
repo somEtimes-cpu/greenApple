@@ -204,3 +204,102 @@ test("targets remain responsive and keyboard operable with fresh route nonces", 
   expect(!!a && !!b && a !== b).toBe(true);
   expect(first.headers()["content-security-policy"].includes("unsafe-eval")).toBe(false);
 });
+
+test("quiet target opener keeps editing inline with keyboard focus and no report comparisons or reads", async ({
+  page,
+  context,
+}) => {
+  const { view, selection } = await startTargets(page, context);
+  let reportReads = 0;
+  page.on("request", (request) => {
+    if (request.url().includes("/reports/monthly?")) reportReads++;
+  });
+  const opener = view.getByRole("button", { name: "Set target", exact: true });
+  await expect(opener).toHaveClass(/ui-button-quiet/);
+  await opener.focus();
+  await opener.press("Enter");
+  const editor = view.getByRole("form", { name: "Reference editor", exact: true });
+  await expect(editor).toBeVisible();
+  await expect(view.getByLabel("Amount", { exact: true })).toBeFocused();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(editor.getByRole("button", { name: "Set target", exact: true })).toHaveClass(
+    /ui-button-primary/,
+  );
+  expect(
+    await selection.evaluate(
+      (node) => node.parentElement === document.querySelector(".target-editor")?.parentElement,
+    ),
+  ).toBe(true);
+  await view.getByLabel("Amount", { exact: true }).fill("999999999999999.9999");
+  await editor.getByRole("button", { name: "Set target", exact: true }).click();
+  await expect(view.getByRole("region", { name: "Saved reference", exact: true })).toContainText(
+    "$999,999,999,999,999.9999",
+  );
+  await view.getByRole("button", { name: "Edit target", exact: true }).click();
+  for (const width of [320, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const name of ["Refresh reference", "Save", "Clear reference", "Discard target draft"]) {
+      const button = view.getByRole("button", { name, exact: true });
+      const box = await button.boundingBox();
+      expect(box !== null && box.width >= 44 && box.height >= 44).toBe(true);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+  }
+  await view.getByRole("button", { name: "Clear reference", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Clear this reference?", exact: true });
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(view.getByRole("button", { name: "Clear reference", exact: true })).toBeFocused();
+  await expect(view.getByRole("progressbar")).toHaveCount(0);
+  await expect(view.locator("meter, .instrument")).toHaveCount(0);
+  await expect(view.getByText(/actual spending|difference|remaining|over budget/i)).toHaveCount(0);
+  expect(reportReads).toBe(0);
+});
+
+for (const preference of ["default", "reduced", "unsupported"] as const) {
+  test(`phone Targets title retains the ${preference} scroll behavior`, async ({
+    page,
+    context,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 640 });
+    await page.emulateMedia({
+      reducedMotion: preference === "reduced" ? "reduce" : "no-preference",
+    });
+    const { view } = await startTargets(page, context);
+    await view.getByRole("button", { name: "Set target", exact: true }).click();
+    if (preference === "unsupported")
+      await page.evaluate(() => {
+        // An unsupported browser discards these conditional rules; exercise that fallback.
+        function removeTimelines(sheet: CSSStyleSheet | CSSGroupingRule) {
+          for (let i = sheet.cssRules.length - 1; i >= 0; i--) {
+            const rule = sheet.cssRules[i];
+            if (
+              rule instanceof CSSSupportsRule &&
+              rule.conditionText.includes("animation-timeline")
+            )
+              sheet.deleteRule(i);
+            else if (rule instanceof CSSGroupingRule) removeTimelines(rule);
+          }
+        }
+        for (const sheet of document.styleSheets) removeTimelines(sheet);
+      });
+    await page.evaluate(() => window.scrollTo(0, 350));
+    await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(72);
+    const supported = await page.evaluate(() => CSS.supports("animation-timeline: scroll()"));
+    const collapsed = preference === "default" && supported;
+    await expect(view.getByRole("heading", { level: 1 })).toHaveCSS(
+      "opacity",
+      collapsed ? "0" : "1",
+    );
+    await expect(page.locator(".top-bar-compact-title")).toHaveCSS(
+      "opacity",
+      collapsed ? "1" : "0",
+    );
+    await expect(page.locator(".top-bar-compact-title")).toHaveAttribute("aria-hidden", "true");
+    await expect(
+      page.getByRole("link", { name: "Choose ledger", exact: true }).filter({ visible: true }),
+    ).toBeVisible();
+  });
+}

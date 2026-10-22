@@ -2,8 +2,12 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { useLayoutEffect } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { MonthlyReportProvider, useMonthlyReport } from "../../features/reports/provider";
-import { categoryBarValue, MonthlyReportView } from "../../features/reports/monthly-report";
-import { TransactionWorkspaceProvider } from "../../features/transactions/workspace";
+import { categoryBarValue } from "../../components/ui/bar-list";
+import { MonthlyReportView } from "../../features/reports/monthly-report";
+import {
+  TransactionWorkspaceProvider,
+  useTransactionWorkspace,
+} from "../../features/transactions/workspace";
 import { ApiFailure, type ApiRequest } from "../../lib/api";
 import { config } from "../../proxy";
 import { reportGold, reportZero } from "../e2e/report-support";
@@ -70,6 +74,7 @@ function deferred<T>() {
 }
 
 beforeEach(() => {
+  vi.stubGlobal("matchMedia", () => ({ matches: true }));
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2026-09-15T12:00:00Z"));
   control.request.mockReset();
@@ -86,6 +91,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  vi.unstubAllGlobals();
 });
 
 test("reports inherit the existing nonce CSP route boundary", () => {
@@ -109,10 +115,10 @@ test("report renders separate currencies, exact split totals and current inactiv
   expect(screen.queryByText(/current category labels/i)).toBeNull();
   expect(screen.getByRole("status").textContent).toContain("Applied month: 2026-09");
   expect(
-    within(usd.querySelector(".report-summary")! as HTMLElement)
+    within(screen.getByRole("region", { name: "September 2026 USD summary" }))
       .getAllByRole("term")
       .map((cell) => cell.textContent),
-  ).toEqual(["In", "Out", "Net"]);
+  ).toEqual(["Money out", "Money in", "Net"]);
 });
 
 test("invalid month focuses its described error and preserves applied totals without another request", async () => {
@@ -184,7 +190,10 @@ test("empty month differs from zero transactions and fixed state conflict allows
   fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
   await act(async () => {});
   expect(screen.queryByText("No contributing transactions in this month.")).toBeNull();
-  expect(screen.getByText("$0.00", { selector: "dd.report-net .money" })).toBeTruthy();
+  expect(
+    within(screen.getByRole("region", { name: "September 2026 USD summary" })).getByText("Net")
+      .nextElementSibling?.textContent,
+  ).toBe("$0.00");
   expect(screen.getByText("No category allocations in this currency.")).toBeTruthy();
   control.request.mockRejectedValueOnce(
     Object.assign(new ApiFailure("http", 409, "report_state_conflict"), {
@@ -196,7 +205,7 @@ test("empty month differs from zero transactions and fixed state conflict allows
   const error = screen.getByRole("alert");
   expect(error.textContent).toContain("Stored transaction state requires correction.");
   expect(document.body.textContent).not.toContain("Private backend copy");
-  expect(screen.queryByText("$0.00", { selector: "dd.report-net .money" })).toBeNull();
+  expect(screen.queryByRole("region", { name: "September 2026 USD summary" })).toBeNull();
   control.request.mockImplementationOnce(async (options: ApiRequest<unknown>) =>
     options.schema.parse(reportGold("2026-09")),
   );
@@ -237,4 +246,298 @@ test("bar scaling is bounded and exact for zero, tiny and 34-digit aggregates", 
   const maximum = BigInt("99999999999999999999999999999999999999");
   expect(categoryBarValue("9999999999999999999999999999999999.9999", maximum)).toBe(10000);
   expect(categoryBarValue("0.0001", maximum)).toBe(0);
+});
+
+test("month arrows read once each and rapid changes discard superseded responses", async () => {
+  mount();
+  await act(async () => {});
+  const baseline = reads().length;
+  const late = deferred<unknown>();
+  control.request.mockImplementationOnce(async (options: ApiRequest<unknown>) =>
+    options.schema.parse(await late.promise),
+  );
+  const previous = screen.getByRole("button", { name: "Previous month" });
+  previous.focus();
+  fireEvent.click(previous);
+  await act(async () => {});
+  expect(reads()).toHaveLength(baseline + 1);
+  expect(reads().at(-1)?.[0].path).toContain("month=2026-08");
+  const abandoned = reads().at(-1)?.[0].signal;
+  expect(document.activeElement).toBe(previous);
+  expect(screen.queryByText("+$0.8001")).toBeNull();
+  fireEvent.click(previous);
+  await act(async () => {});
+  expect(reads()).toHaveLength(baseline + 2);
+  expect(abandoned.aborted).toBe(true);
+  await act(async () => late.resolve(reportGold("2026-08")));
+  expect(report.getSnapshot().resource).toMatchObject({ tag: "ready", data: { month: "2026-07" } });
+  fireEvent.click(screen.getByRole("button", { name: "Next month" }));
+  await act(async () => {});
+  expect(reads()).toHaveLength(baseline + 3);
+  expect(report.getSnapshot().resource).toMatchObject({ tag: "ready", data: { month: "2026-08" } });
+});
+
+test("cooldown arrows retain focus without reads or replay after expiry", async () => {
+  mount();
+  await act(async () => {});
+  control.request.mockRejectedValueOnce(new ApiFailure("http", 503, "report_unavailable", 2));
+  fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+  await act(async () => {});
+  const count = reads().length;
+  for (const name of ["Previous month", "Next month"]) {
+    const arrow = screen.getByRole("button", { name });
+    expect(arrow.getAttribute("aria-disabled")).toBe("true");
+    arrow.focus();
+    fireEvent.click(arrow);
+    expect(document.activeElement).toBe(arrow);
+  }
+  fireEvent.change(screen.getByLabelText("Month", { exact: true }), {
+    target: { value: "2026-12" },
+  });
+  await act(async () => vi.advanceTimersByTime(30000));
+  expect(reads()).toHaveLength(count);
+  expect(report.getSnapshot().appliedMonth).toBe("2026-09");
+  expect((screen.getByLabelText("Month", { exact: true }) as HTMLInputElement).value).toBe(
+    "2026-12",
+  );
+});
+
+test("response-owned instruments keep currency order, signed readouts and positive-only glow without extra reads", async () => {
+  mount();
+  await act(async () => {});
+  const panels = screen.getAllByRole("region", { name: /September 2026 .* summary/ });
+  expect(panels.map((panel) => panel.getAttribute("aria-label"))).toEqual([
+    "September 2026 EUR summary",
+    "September 2026 USD summary",
+  ]);
+  expect(
+    within(panels[0])
+      .getAllByRole("definition")
+      .map((value) => value.textContent),
+  ).toEqual(["€2.00", "€0.00", "-€2.00"]);
+  expect(
+    within(panels[1])
+      .getAllByRole("definition")
+      .map((value) => value.textContent),
+  ).toEqual(["$0.3001", "+$1.1002", "+$0.8001"]);
+  expect(panels[0].querySelector(".instrument-glow")).toBeNull();
+  expect(panels[1].querySelector(".instrument-glow dt")?.textContent).toBe("Net");
+  expect(reads()).toHaveLength(1);
+  fireEvent.change(screen.getByLabelText("Month", { exact: true }), { target: { value: "" } });
+  expect(screen.getByRole("region", { name: "September 2026 USD summary" })).toBeTruthy();
+  expect(reads()).toHaveLength(1);
+});
+
+test("both lists keep all API categories and exact backend amounts while bars scale by currency outflows only", async () => {
+  mount();
+  await act(async () => {});
+  const out = within(screen.getByRole("list", { name: "USD category cash flow" })).getAllByRole(
+    "listitem",
+  );
+  const incoming = within(screen.getByRole("list", { name: "USD money in" })).getAllByRole(
+    "listitem",
+  );
+  const names = [
+    "Renamed shared category",
+    "Unclassified",
+    "Private outflow category",
+    "Private inflow category",
+  ];
+  expect(out).toHaveLength(4);
+  expect(incoming).toHaveLength(4);
+  names.forEach((name, i) => {
+    expect(within(out[i]).getByText(name)).toBeTruthy();
+    expect(within(incoming[i]).getByText(name)).toBeTruthy();
+  });
+  expect(
+    out.map((row) =>
+      within(row)
+        .getAllByRole("definition")
+        .map((value) => value.textContent),
+    ),
+  ).toEqual([
+    ["$0.05", "+$0.9752"],
+    ["$0.1501", "-$0.1501"],
+    ["$0.10", "-$0.10"],
+    ["$0.00", "+$0.075"],
+  ]);
+  expect(incoming.map((row) => within(row).getByRole("definition").textContent)).toEqual([
+    "+$1.0252",
+    "$0.00",
+    "$0.00",
+    "+$0.075",
+  ]);
+  expect(out.map((row) => row.querySelector("meter")?.value)).toEqual([3331, 10000, 6662, 0]);
+  expect(
+    screen.getByRole("list", { name: "EUR category cash flow" }).querySelector("meter")?.value,
+  ).toBe(10000);
+  for (const rows of [out, incoming]) expect(within(rows[0]).getByText("Inactive")).toBeTruthy();
+  expect(within(out[0]).getByText("Out")).toBeTruthy();
+  expect(within(out[0]).getByText("Net")).toBeTruthy();
+  expect(within(incoming[0]).getByText("In")).toBeTruthy();
+});
+
+test("genuine zero has no glow and empty categories have one message and no lists", async () => {
+  mount();
+  await act(async () => {});
+  control.request.mockImplementationOnce(async (options: ApiRequest<unknown>) =>
+    options.schema.parse(reportZero("2026-09")),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+  await act(async () => {});
+  expect(
+    screen
+      .getByRole("region", { name: "September 2026 USD summary" })
+      .querySelector(".instrument-glow"),
+  ).toBeNull();
+  expect(screen.getAllByText("No category allocations in this currency.")).toHaveLength(1);
+  expect(screen.queryByRole("list")).toBeNull();
+});
+
+test("accepted report entry follows applied month direction, with neutral initial refresh and retry", async () => {
+  mount();
+  await act(async () => {});
+  const entry = () =>
+    document.querySelector(".report-currency-content")?.getAttribute("data-entry");
+  expect(entry()).toBe("neutral");
+  fireEvent.click(screen.getByRole("button", { name: "Previous month" }));
+  await act(async () => {});
+  expect(entry()).toBe("left");
+  fireEvent.click(screen.getByRole("button", { name: "Next month" }));
+  await act(async () => {});
+  expect(entry()).toBe("right");
+  fireEvent.change(screen.getByLabelText("Month", { exact: true }), {
+    target: { value: "2025-01" },
+  });
+  await act(async () => {});
+  expect(entry()).toBe("left");
+  fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+  await act(async () => {});
+  expect(entry()).toBe("neutral");
+  control.request.mockRejectedValueOnce(new ApiFailure("http", 409, "report_state_conflict"));
+  fireEvent.click(screen.getByRole("button", { name: "Next month" }));
+  await act(async () => {});
+  expect(entry()).toBeUndefined();
+  fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+  await act(async () => {});
+  expect(entry()).toBe("neutral");
+});
+
+test("rapid opposite month changes animate only the accepted response and cancel old instrument frames", async () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: false }));
+  const frames = new Map<number, FrameRequestCallback>();
+  let sequence = 0;
+  vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
+    frames.set(++sequence, callback);
+    return sequence;
+  });
+  vi.stubGlobal("cancelAnimationFrame", (id: number) => frames.delete(id));
+  const { unmount } = mount();
+  await act(async () => {});
+  expect(frames.size).toBe(6);
+  const late = deferred<unknown>();
+  control.request.mockImplementationOnce(async (options: ApiRequest<unknown>) =>
+    options.schema.parse(await late.promise),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Previous month" }));
+  await act(async () => {});
+  expect(frames.size).toBe(0);
+  expect(document.querySelector(".report-currency-content")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Next month" }));
+  await act(async () => {});
+  const accepted = document.querySelector(".report-currency-content");
+  expect(accepted?.getAttribute("data-entry")).toBe("right");
+  await act(async () => late.resolve(reportGold("2026-08")));
+  expect(document.querySelector(".report-currency-content")).toBe(accepted);
+  expect(screen.queryByRole("region", { name: "August 2026 USD summary" })).toBeNull();
+  unmount();
+  expect(frames.size).toBe(0);
+});
+
+test("reduced motion renders new signed instrument and bar values immediately", async () => {
+  const frame = vi.fn();
+  vi.stubGlobal("requestAnimationFrame", frame);
+  mount();
+  await act(async () => {});
+  fireEvent.click(screen.getByRole("button", { name: "Previous month" }));
+  await act(async () => {});
+  expect(
+    within(screen.getByRole("region", { name: "August 2026 USD summary" })).getByText("Net")
+      .nextElementSibling?.textContent,
+  ).toBe("+$0.8001");
+  expect(
+    within(screen.getByRole("list", { name: "USD category cash flow" })).getByText("$0.1501"),
+  ).toBeTruthy();
+  expect(frame).not.toHaveBeenCalled();
+});
+
+test("control resize updates the sticky currency offset and disconnects on unmount", async () => {
+  let measure!: ResizeObserverCallback;
+  const observe = vi.fn();
+  const disconnect = vi.fn();
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      constructor(callback: ResizeObserverCallback) {
+        measure = callback;
+      }
+      observe = observe;
+      disconnect = disconnect;
+    },
+  );
+  const { unmount } = mount();
+  await act(async () => {});
+  const controls = screen.getByRole("form", { name: "Report controls" });
+  const rect = vi.spyOn(controls, "getBoundingClientRect");
+  expect(observe).toHaveBeenCalledWith(controls);
+  for (const height of [92, 180]) {
+    rect.mockReturnValue({ height } as DOMRect);
+    act(() => measure([], {} as ResizeObserver));
+    expect(controls.parentElement?.style.getPropertyValue("--report-controls-height")).toBe(
+      `${height}px`,
+    );
+  }
+  unmount();
+  expect(disconnect).toHaveBeenCalledOnce();
+});
+
+test("ledger scope replacement resets month entry to neutral", async () => {
+  const other = { ...authState.me.ledgers[0], id: "00000000-0000-4000-8000-000000000099" };
+  authState.me.ledgers.push(other);
+  function SwitchLedger() {
+    const workspace = useTransactionWorkspace();
+    return (
+      <>
+        <button onClick={() => workspace.selectLedger(id)}>Choose initial ledger</button>
+        <button onClick={() => workspace.selectLedger(other.id)}>Switch synthetic ledger</button>
+      </>
+    );
+  }
+  try {
+    render(
+      <TransactionWorkspaceProvider>
+        <MonthlyReportProvider>
+          <MonthlyReportView />
+          <SwitchLedger />
+        </MonthlyReportProvider>
+      </TransactionWorkspaceProvider>,
+    );
+    await act(async () => {});
+    fireEvent.click(screen.getByRole("button", { name: "Choose initial ledger" }));
+    await act(async () => {});
+    fireEvent.click(screen.getByRole("button", { name: "Previous month" }));
+    await act(async () => {});
+    expect(document.querySelector(".report-currency-content")?.getAttribute("data-entry")).toBe(
+      "left",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Switch synthetic ledger" }));
+    await act(async () => {});
+    expect(document.querySelector(".report-currency-content")?.getAttribute("data-entry")).toBe(
+      "neutral",
+    );
+    expect(reads().at(-1)?.[0].path).toContain(`/ledgers/${other.id}/`);
+  } finally {
+    cleanup();
+    authState.me.ledgers.pop();
+  }
 });

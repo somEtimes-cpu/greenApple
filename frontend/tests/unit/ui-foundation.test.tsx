@@ -272,6 +272,31 @@ test("read-only shell removes both creation entry points", () => {
   expect(screen.getByText("Read-only")).toBeTruthy();
 });
 
+test.each([
+  ["/reports", "Monthly cash flow"],
+  ["/targets", "Monthly targets"],
+  ["/transactions", "History"],
+])(
+  "shell supplies an aria-hidden compact title on %s and preserves the sole h1 and ledger link",
+  (activePath, title) => {
+    render(
+      <AppShell
+        ledgerName="Synthetic ledger"
+        activePath={activePath}
+        accountAction={<Button>Sign out</Button>}
+      >
+        <h1>{title}</h1>
+      </AppShell>,
+    );
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(title);
+    const compact = document.querySelector(".top-bar-compact-title");
+    expect(compact?.textContent).toBe(title);
+    expect(compact?.getAttribute("aria-hidden")).toBe("true");
+    expect(screen.getAllByRole("link", { name: "Choose ledger" }).length).toBeGreaterThan(0);
+  },
+);
+
 test("sheet uses a native modal, named close action, Escape callback and restored focus", () => {
   const show = vi.fn(function (this: HTMLDialogElement) {
     this.open = true;
