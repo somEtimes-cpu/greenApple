@@ -38,7 +38,11 @@ from app.extraction.service import extract_evidence_bundle, has_extraction_for_r
 from app.models import EvidenceBundle, EvidenceFile, LedgerMembership
 from app.models import EvidenceBundleStatus as S
 from app.proposals.context import InterpretationContextUnavailable
-from app.proposals.semantic import SemanticError, create_semantic_provider
+from app.proposals.semantic import (
+    SemanticError,
+    SemanticUnavailable,
+    create_semantic_provider,
+)
 from app.proposals.service import interpret_evidence_bundle
 from app.provisioning.settings import ProvisioningSettings, make_engine
 from app.storage import (
@@ -113,11 +117,14 @@ def _classify_error(
             "evidence_extraction_retry" if retry else "evidence_extraction_failed",
         )
     if boundary == "interpret" and isinstance(error, SemanticError):
+        retry = isinstance(error, SemanticUnavailable) and not final
         return _Failure(
-            Outcome.FAILED,
+            Outcome.RETRY if retry else Outcome.FAILED,
             "semantic_failed",
             "semantic_failed",
-            "evidence_interpretation_failed",
+            "evidence_interpretation_retry"
+            if retry
+            else "evidence_interpretation_failed",
         )
     transient = isinstance(error, _TRANSIENT)
     outcome = Outcome.RETRY if transient and not final else Outcome.FAILED
@@ -244,7 +251,7 @@ async def _run_pipeline(
         if access is None:
             return Outcome.DONE
         if _has_stored_extraction(engine, access, bundle_id, run_id):
-            return await _interpret(engine, access, bundle_id, run_id)
+            return await _interpret(engine, access, bundle_id, run_id, final)
         storage = await S3EvidenceStorage.open(
             EvidenceStorageSettings.from_environment()
         )
@@ -261,7 +268,9 @@ async def _run_pipeline(
             await storage.aclose()
         # Cleanup can overlap revocation; recheck before constructing the provider.
         if _has_stored_extraction(engine, access, bundle_id, run_id):
-            await _interpret(engine, access, bundle_id, run_id)
+            outcome = await _interpret(engine, access, bundle_id, run_id, final)
+            if outcome == Outcome.RETRY:
+                return outcome
         return _finish_run(engine, access, bundle_id, run_id)
     except EvidenceJobFailed:
         raise
@@ -349,7 +358,7 @@ async def _extract(
 
 
 async def _interpret(
-    engine: Engine, access: LedgerAccess, bundle_id: UUID, run_id: UUID
+    engine: Engine, access: LedgerAccess, bundle_id: UUID, run_id: UUID, final: bool
 ) -> Outcome:
     """Publish only through the service's membership and processing-run fences."""
     try:
@@ -361,8 +370,11 @@ async def _interpret(
             provider=create_semantic_provider(),
         )
     except SemanticError as error:
+        failure = _classify_error(error, final, "interpret")
+        if failure.outcome == Outcome.RETRY:
+            failure.log(access.ledger_id, bundle_id)
+            return failure.outcome
         _finish_run(engine, access, bundle_id, run_id, True)
-        failure = _classify_error(error, False, "interpret")
         failure.log(access.ledger_id, bundle_id)
         raise EvidenceJobFailed(failure.public_code) from None
     return Outcome.DONE

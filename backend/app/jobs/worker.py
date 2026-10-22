@@ -5,12 +5,16 @@ import logging
 from rq import Worker
 from rq.serializers import JSONSerializer
 
+from app.extraction.ocr import create_ocr_provider
 from app.jobs.queue import evidence_queue, redis_connection
+from app.proposals.semantic import create_semantic_provider
 
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     try:
+        create_semantic_provider()
+        create_ocr_provider()
         with redis_connection() as connection:
             Worker(
                 [evidence_queue(connection)],

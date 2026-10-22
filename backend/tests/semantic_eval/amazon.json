@@ -1,0 +1,58 @@
+{
+  "name": "amazon",
+  "document_type": "amazon",
+  "extraction": {
+    "raw_text": "Amazon SYNTHETIC ORDER\nNotebook 9.99\n10/18/2026 14:32\nUSD\nTotal USD 9.99",
+    "items": [
+      {
+        "raw_description": "Notebook",
+        "total_amount": "9.99",
+        "confidence": "0.99",
+        "sources": [
+          {
+            "evidence_file_id": "00000000-0000-0000-0000-000000000042",
+            "line_index": 0,
+            "raw_text": "Notebook 9.99",
+            "confidence": "0.99"
+          }
+        ]
+      }
+    ],
+    "overlaps": [],
+    "merchant_raw": {
+      "value": "Amazon SYNTHETIC ORDER",
+      "confidence": "0.99",
+      "sources": [
+        "00000000-0000-0000-0000-000000000042"
+      ]
+    },
+    "date_raw": {
+      "value": "10/18/2026 14:32",
+      "confidence": "0.99",
+      "sources": [
+        "00000000-0000-0000-0000-000000000042"
+      ]
+    },
+    "total": {
+      "value": {
+        "amount": "9.99",
+        "currency": "USD"
+      },
+      "confidence": "0.99",
+      "sources": [
+        "00000000-0000-0000-0000-000000000042"
+      ]
+    }
+  },
+  "expected": {
+    "direction": "outflow",
+    "transaction_kind": "purchase",
+    "category_id": [
+      "00000000-0000-0000-0000-000000000003",
+      null
+    ],
+    "review_reasons": [],
+    "occurred_on": "2026-10-18"
+  },
+  "adversarial": false
+}

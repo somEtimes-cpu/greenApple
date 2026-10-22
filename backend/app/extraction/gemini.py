@@ -1,16 +1,20 @@
 """Bounded objective transcription; Google receives only verified processing images."""
 
 import asyncio
-import logging
 import re
-from typing import Any
 from uuid import UUID
 
 import httpx
 from google import genai
 from google.genai import errors, types
-from google.genai.client import DebugConfig
 
+from app.ai.gemini_client import (
+    generate_content,
+    json_config,
+    provider_schema,
+    response_text,
+    silence_sdk_logs,
+)
 from app.extraction.contracts import (
     EXTRACTION_VERSION,
     DocumentExtraction,
@@ -45,35 +49,10 @@ return overlaps as an empty array. Return only JSON matching the response schema
 
 
 def _provider_schema() -> dict[str, object]:
-    """Keep the provider's supported shape; Pydantic enforces every constraint."""
-
-    def structural(schema: dict[str, Any]) -> dict[str, object]:
-        result: dict[str, object] = {}
-        for key, value in schema.items():
-            if key in {"properties", "$defs"}:
-                result[key] = {name: structural(child) for name, child in value.items()}
-            elif key == "items":
-                result[key] = structural(value)
-            elif key == "anyOf":
-                result[key] = [structural(child) for child in value]
-            elif key == "const":
-                result["enum"] = [value]
-            elif key in {"type", "required", "enum", "$ref", "description"}:
-                result[key] = value
-        return result
-
-    return structural(DocumentExtraction.model_json_schema(mode="serialization"))
+    return provider_schema(DocumentExtraction)
 
 
 _PROVIDER_SCHEMA = _provider_schema()
-
-
-def _silence_sdk_logs() -> None:
-    # SDK diagnostics can include private responses; applies in API and RQ workers.
-    for name in ("google_genai", "google.genai", "httpx", "httpcore"):
-        logger = logging.getLogger(name)
-        logger.handlers = [logging.NullHandler()]
-        logger.propagate = False
 
 
 class GeminiOCRProvider:
@@ -96,7 +75,7 @@ class GeminiOCRProvider:
         self._api_key = api_key
         self._model = model
         self._client = client
-        _silence_sdk_logs()
+        silence_sdk_logs()
 
     @property
     def provider(self) -> str:
@@ -147,76 +126,20 @@ class GeminiOCRProvider:
                         types.Part.from_text(text="END_UNTRUSTED_EVIDENCE"),
                     ]
                 )
-            config = types.GenerateContentConfig(
-                system_instruction=_INSTRUCTIONS,
-                response_mime_type="application/json",
-                response_json_schema=_PROVIDER_SCHEMA,
+            config = json_config(
+                instructions=_INSTRUCTIONS,
+                schema=_PROVIDER_SCHEMA,
                 max_output_tokens=MAX_OUTPUT_TOKENS,
-                candidate_count=1,
-                tools=None,
-                automatic_function_calling=types.AutomaticFunctionCallingConfig(
-                    disable=True
-                ),
-                tool_config=types.ToolConfig(
-                    function_calling_config=types.FunctionCallingConfig(
-                        mode=types.FunctionCallingConfigMode.NONE
-                    )
-                ),
             )
             async with asyncio.timeout(PROVIDER_TIMEOUT_SECONDS):
-                client = self._client or genai.Client(
+                response = await generate_content(
                     api_key=self._api_key,
-                    vertexai=False,
-                    debug_config=DebugConfig(
-                        client_mode=None, replays_directory=None, replay_id=None
-                    ),
-                    http_options=types.HttpOptions(
-                        base_url="https://generativelanguage.googleapis.com",
-                        api_version="v1beta",
-                        timeout=50_000,
-                        retry_options=types.HttpRetryOptions(attempts=1),
-                        client_args={"trust_env": False, "follow_redirects": False},
-                        async_client_args={
-                            "trust_env": False,
-                            "follow_redirects": False,
-                        },
-                    ),
+                    model=self._model,
+                    contents=types.Content(role="user", parts=parts),
+                    config=config,
+                    client=self._client,
                 )
-                try:
-                    response = await client.aio.models.generate_content(
-                        model=self._model,
-                        contents=types.Content(role="user", parts=parts),
-                        config=config,
-                    )
-                finally:
-                    if self._client is None:
-                        try:
-                            await client.aio.aclose()
-                        finally:
-                            client.close()
-            candidates = response.candidates
-            if (
-                not candidates
-                or len(candidates) != 1
-                or candidates[0].finish_reason != types.FinishReason.STOP
-            ):
-                raise ExtractionError
-            content = candidates[0].content
-            if content is None or not content.parts:
-                raise ExtractionError
-            text = ""
-            for part in content.parts:
-                if part.thought:
-                    continue
-                if part.text is None or set(part.model_dump(exclude_none=True)) - {
-                    "text",
-                    "thought",
-                    "thought_signature",
-                }:
-                    raise ExtractionError
-                text += part.text
-                if len(text) > 1_000_000:
-                    raise ExtractionError
+            text = response_text(response)
             return DocumentExtraction.model_validate_json(
                 text,
                 strict=True,

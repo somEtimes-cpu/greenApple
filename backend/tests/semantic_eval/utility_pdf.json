@@ -1,0 +1,55 @@
+{
+  "name": "utility_pdf",
+  "document_type": "utility_pdf",
+  "extraction": {
+    "raw_text": "SYNTHETIC ELECTRIC\nService 35.50\n18 Oct 2026\nUSD\nTotal USD 35.50\nPage 2\nMeter 42 kWh",
+    "items": [
+      {
+        "raw_description": "Service",
+        "total_amount": "35.50",
+        "confidence": "0.99",
+        "sources": [
+          {
+            "evidence_file_id": "00000000-0000-0000-0000-000000000042",
+            "line_index": 0,
+            "raw_text": "Service 35.50",
+            "confidence": "0.99"
+          }
+        ]
+      }
+    ],
+    "overlaps": [],
+    "merchant_raw": {
+      "value": "SYNTHETIC ELECTRIC",
+      "confidence": "0.99",
+      "sources": [
+        "00000000-0000-0000-0000-000000000042"
+      ]
+    },
+    "date_raw": {
+      "value": "18 Oct 2026",
+      "confidence": "0.99",
+      "sources": [
+        "00000000-0000-0000-0000-000000000042"
+      ]
+    },
+    "total": {
+      "value": {
+        "amount": "35.50",
+        "currency": "USD"
+      },
+      "confidence": "0.99",
+      "sources": [
+        "00000000-0000-0000-0000-000000000042"
+      ]
+    }
+  },
+  "expected": {
+    "direction": "outflow",
+    "transaction_kind": "purchase",
+    "category_id": "00000000-0000-0000-0000-000000000004",
+    "review_reasons": [],
+    "occurred_on": "2026-10-18"
+  },
+  "adversarial": false
+}

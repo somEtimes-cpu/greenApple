@@ -1,0 +1,55 @@
+{
+  "name": "email",
+  "document_type": "email",
+  "extraction": {
+    "raw_text": "SYNTHETIC EMAIL INVOICE\nHosting 10.00\n18 Oct 2026\nUSD\nTotal USD 10.00",
+    "items": [
+      {
+        "raw_description": "Hosting",
+        "total_amount": "10.00",
+        "confidence": "0.99",
+        "sources": [
+          {
+            "evidence_file_id": "00000000-0000-0000-0000-000000000042",
+            "line_index": 0,
+            "raw_text": "Hosting 10.00",
+            "confidence": "0.99"
+          }
+        ]
+      }
+    ],
+    "overlaps": [],
+    "merchant_raw": {
+      "value": "SYNTHETIC EMAIL INVOICE",
+      "confidence": "0.99",
+      "sources": [
+        "00000000-0000-0000-0000-000000000042"
+      ]
+    },
+    "date_raw": {
+      "value": "18 Oct 2026",
+      "confidence": "0.99",
+      "sources": [
+        "00000000-0000-0000-0000-000000000042"
+      ]
+    },
+    "total": {
+      "value": {
+        "amount": "10.00",
+        "currency": "USD"
+      },
+      "confidence": "0.99",
+      "sources": [
+        "00000000-0000-0000-0000-000000000042"
+      ]
+    }
+  },
+  "expected": {
+    "direction": "outflow",
+    "transaction_kind": "purchase",
+    "category_id": "00000000-0000-0000-0000-000000000005",
+    "review_reasons": [],
+    "occurred_on": "2026-10-18"
+  },
+  "adversarial": false
+}

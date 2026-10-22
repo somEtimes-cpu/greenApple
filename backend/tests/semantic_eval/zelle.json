@@ -1,0 +1,44 @@
+{
+  "name": "zelle",
+  "document_type": "zelle",
+  "extraction": {
+    "raw_text": "SYNTHETIC PARTIAL EVIDENCE\nSYNTHETIC Zelle payment from Sam 30.00\n10/18/2026 14:32\nUSD\nTotal USD 30.00",
+    "items": [],
+    "overlaps": [],
+    "date_raw": {
+      "value": "10/18/2026 14:32",
+      "confidence": "0.99",
+      "sources": [
+        "00000000-0000-0000-0000-000000000042"
+      ]
+    },
+    "total": {
+      "value": {
+        "amount": "30.00",
+        "currency": "USD"
+      },
+      "confidence": "0.99",
+      "sources": [
+        "00000000-0000-0000-0000-000000000042"
+      ]
+    },
+    "payment_raw": {
+      "value": "SYNTHETIC Zelle payment from Sam 30.00",
+      "confidence": "0.99",
+      "sources": [
+        "00000000-0000-0000-0000-000000000042"
+      ]
+    }
+  },
+  "expected": {
+    "direction": "inflow",
+    "transaction_kind": null,
+    "category_id": null,
+    "review_reasons": [
+      "missing_transaction_kind",
+      "unclassified"
+    ],
+    "occurred_on": "2026-10-18"
+  },
+  "adversarial": false
+}

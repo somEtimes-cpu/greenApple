@@ -106,6 +106,11 @@ def test_pipeline_pending_exact_money_and_reprocess(
         None,
     )
     assert isinstance(first.raw_model_output, dict)
+    assert (first.prompt_tokens, first.output_tokens, first.thinking_tokens) == (
+        None,
+        None,
+        None,
+    )
     assert (
         first.raw_model_output["transaction"]
         == first.normalized_candidate["transaction"]
@@ -184,6 +189,10 @@ def test_semantic_failure_preserves_extraction_and_pending(
     monkeypatch.setattr(semantic, "PROVIDER_TIMEOUT_SECONDS", 0.01)
     if failure == "oversized":
         monkeypatch.setattr(semantic, "MAX_SEMANTIC_OUTPUT_BYTES", 1)
+    if failure == "timeout":
+        monkeypatch.setattr(
+            evidence, "get_current_job", lambda: SimpleNamespace(number_of_retries=2)
+        )
     with pytest.raises(evidence.EvidenceJobFailed) as caught:
         case.run()
     assert_state(case, S.FAILED, "semantic_failed")
