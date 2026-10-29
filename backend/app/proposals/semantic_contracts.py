@@ -133,6 +133,10 @@ class SemanticProposal(_ExtractionModel):
 class ContextCategory(_ExtractionModel):
     id: UUID
     name: Label
+    # Shadow eligibility metadata must not change the authoritative Gemini prompt.
+    direction_scope: Literal["inflow", "outflow", "both"] = Field(
+        default="both", exclude=True
+    )
 
 
 class ContextPaymentMethod(_ExtractionModel):

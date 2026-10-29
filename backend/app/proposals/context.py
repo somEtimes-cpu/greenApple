@@ -149,7 +149,7 @@ def build_interpretation_context(
             if ledger is None:
                 raise LedgerNotFound
             categories = connection.execute(
-                select(Category.id, Category.name)
+                select(Category.id, Category.name, Category.direction_scope)
                 .where(Category.ledger_id == access.ledger_id, Category.is_active)
                 .order_by(func.lower(Category.name), Category.id)
                 .limit(501)
@@ -177,7 +177,10 @@ def build_interpretation_context(
                 ledger_timezone=ledger.timezone,
                 ledger_default_currency=ledger.base_currency,
                 categories=[
-                    ContextCategory(id=r.id, name=r.name) for r in categories[:500]
+                    ContextCategory(
+                        id=r.id, name=r.name, direction_scope=r.direction_scope
+                    )
+                    for r in categories[:500]
                 ],
                 payment_methods=[
                     ContextPaymentMethod(id=r.id, label=r.label) for r in methods[:100]

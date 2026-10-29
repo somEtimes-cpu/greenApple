@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import Response
 from pydantic import ValidationError
 from sqlalchemy.exc import DataError, IntegrityError
+from starlette.concurrency import run_in_threadpool
 
 from app.auth.ledger import LedgerAccess
 from app.auth.ledger_http import require_ledger_role
@@ -22,6 +23,7 @@ from app.http.inputs import (
 from app.http.responses import json_response
 from app.http.schemas import request_schema
 from app.http.session import run_in_session
+from app.jobs.decision_shadow import enqueue_shadow
 from app.proposals.context import (
     InterpretationContextUnavailable,
     build_interpretation_context,
@@ -124,6 +126,7 @@ async def post_text_proposal(
         ),
         TEXT_ERRORS,
     )
+    await run_in_threadpool(enqueue_shadow, access=access, proposal_id=view.id)
     return json_response(view, status=201)
 
 

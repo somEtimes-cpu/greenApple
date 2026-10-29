@@ -662,8 +662,8 @@ Acceptance examples:
 Run Microsoft-Decision-1 in shadow mode beside the interpretation step, to measure it on the user's own data (user decision 2026-10-20).
 
 Provider (user decision 2026-10-21): the Foundry quota was refused, so use OpenRouter with account-wide Zero Data Retention, no training-permitted providers, and prompt logging off.
-- One small OpenAI-compatible adapter configured by `DECISION1_ENDPOINT` (`https://openrouter.ai/api/v1`), `DECISION1_API_KEY` and `DECISION1_MODEL` (pinned model id).
-- Moving to Foundry or another gateway later is a configuration change only.
+- One small Decisions API adapter configured by `DECISION1_ENDPOINT` (`https://openrouter.ai/api`), `DECISION1_API_KEY` and `DECISION1_MODEL` (dated pinned model id); append `/alpha/decisions` (supervisor-verified 2026-10-22).
+- Another gateway must implement this protocol or receive an adapter change; it is not chat-completions.
 - Gemini stays direct with Google.
 
 - It receives only text (extracted merchant/items and the ledger's active category names), never images.
@@ -675,6 +675,14 @@ Acceptance:
 - a simple accuracy-by-confidence report;
 - a Decision-1 failure or timeout never affects proposal publication;
 - ledger isolation and the no-receipt-content-in-logs rules hold.
+
+Implementation: [design](docs/superpowers/specs/2026-10-22-pei-058-decision-shadow-design.md),
+[ADR-0025](docs/adr/0025-decision1-shadow-evaluation.md),
+[validation](docs/validation/pei-058.md). Backend only, FULL review;
+additive migration 0016, independent ID-only shadow jobs and ledger-scoped operator report.
+User decision 2026-10-29: typed entries send only their grounded merchant name,
+else source name; missing names skip. Evidence sends only merchant/item descriptions.
+Raw typed text, OCR, notes, structured prices and payment fields are excluded.
 
 ---
 
