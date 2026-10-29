@@ -20,6 +20,7 @@ from app.evidence.state import (
     transition_bundle,
 )
 from app.extraction.contracts import Confidence, DocumentExtraction, _ExtractionModel
+from app.jobs.decision_shadow import enqueue_shadow
 from app.models import (
     Category,
     DocumentExtractionRecord,
@@ -414,7 +415,7 @@ async def interpret_evidence_bundle(
         raise SemanticError from None
     try:
         with Session(engine) as session, session.begin():
-            persist_proposal(
+            proposal_id = persist_proposal(
                 session=session,
                 access=access,
                 bundle_id=bundle_id,
@@ -426,3 +427,4 @@ async def interpret_evidence_bundle(
     except (DataError, IntegrityError, ValidationError):
         # JSONB representation/constraint rejection must preserve the prior pending row.
         raise SemanticError from None
+    enqueue_shadow(access=access, proposal_id=proposal_id)

@@ -18,6 +18,7 @@ from app.auth.supabase import SupabaseIdentityVerifier
 from app.categories.http import (
     router as category_router,
 )
+from app.decision_shadow.client import DecisionSettings
 from app.evidence.contracts import EvidenceUploadLimits
 from app.evidence.http import router as evidence_router
 from app.extraction.ocr import create_ocr_provider
@@ -57,6 +58,7 @@ def create_app(
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         application.state.ocr_provider = create_ocr_provider()
         application.state.semantic_provider = create_semantic_provider()
+        DecisionSettings.from_environment()
         try:
             settings = auth_settings or AuthSettings.from_environment()
         except ValueError:
