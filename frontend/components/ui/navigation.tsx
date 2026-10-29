@@ -1,19 +1,76 @@
+"use client";
+
 import Link from "next/link";
+import type { ComponentProps } from "react";
+import { useNavigationTransition } from "../../lib/navigation-transition";
 import { Icon } from "../icon";
 import { Chip } from "./chip";
 
 type NavigationProps = {
   activePath: string;
   readOnly?: boolean;
-  ledgerName?: string;
   reviewCount?: number | null;
 };
 const destinations = [
+  { href: "/", label: "Today", icon: "today" },
   { href: "/transactions", label: "History", icon: "list" },
+  { href: "/evidence", label: "Receipts", icon: "receipt" },
   { href: "/reports", label: "Reports", icon: "chart" },
   { href: "/targets", label: "Targets", icon: "target" },
-  { href: "/evidence", label: "Receipts", icon: "receipt" },
 ] as const;
+
+function tabIndex(path: string) {
+  return destinations.findIndex(
+    ({ href }) => href === path || (href !== "/" && path.startsWith(`${href}/`)),
+  );
+}
+
+export function navigationTransitionTypes(from: string, to: string): string[] {
+  const origin = tabIndex(from);
+  const destination = tabIndex(to);
+  return origin === destination || origin < 0 || destination < 0
+    ? []
+    : [destination > origin ? "nav-forward" : "nav-back"];
+}
+
+export function NavigationLink({
+  activePath,
+  href,
+  onClick,
+  ...props
+}: Omit<ComponentProps<typeof Link>, "href" | "transitionTypes"> & {
+  activePath: string;
+  href: string;
+}) {
+  const navigate = useNavigationTransition();
+  return (
+    <Link
+      {...props}
+      href={href}
+      onClick={(event) => {
+        onClick?.(event);
+        if (
+          !navigate ||
+          event.defaultPrevented ||
+          event.button !== 0 ||
+          event.metaKey ||
+          event.ctrlKey ||
+          event.shiftKey ||
+          event.altKey ||
+          (event.currentTarget.target && event.currentTarget.target !== "_self") ||
+          event.currentTarget.hasAttribute("download")
+        )
+          return;
+        event.preventDefault();
+        const [type] = navigationTransitionTypes(activePath, href);
+        navigate(
+          href,
+          type === "nav-forward" ? "forward" : type === "nav-back" ? "back" : undefined,
+        );
+      }}
+    />
+  );
+}
 
 function Destination({
   destination,
@@ -26,16 +83,17 @@ function Destination({
 }) {
   const count =
     destination.href === "/evidence" && reviewCount && reviewCount > 0 ? reviewCount : null;
+  const active =
+    tabIndex(activePath) === destinations.indexOf(destination) &&
+    activePath !== "/transactions/new";
   return (
-    <Link
+    <NavigationLink
+      activePath={activePath}
       href={destination.href}
       aria-label={count ? `Receipts, ${count} to review` : undefined}
-      aria-current={
-        activePath.startsWith(destination.href) && activePath !== "/transactions/new"
-          ? "page"
-          : undefined
-      }
+      aria-current={active ? "page" : undefined}
     >
+      {active && <span className="navigation-lens" aria-hidden="true" />}
       <Icon name={destination.icon} />
       <span>{destination.label}</span>
       {count && (
@@ -43,52 +101,22 @@ function Destination({
           {count} to review
         </Chip>
       )}
-    </Link>
+    </NavigationLink>
   );
 }
 
-export function SideNav({ activePath, readOnly, ledgerName, reviewCount }: NavigationProps) {
+export function DesktopNavigation({ activePath, reviewCount }: NavigationProps) {
   return (
-    <div className="side-nav glass">
-      <Link
-        className="ledger-switcher"
-        href="/"
-        aria-label="Choose ledger"
-        title={ledgerName ?? "Choose ledger"}
-      >
-        <span className="ledger-mark" aria-hidden="true">
-          {ledgerName?.slice(0, 1) ?? "pe"}
-        </span>
-        <span className="ledger-name">{ledgerName ?? "Choose ledger"}</span>
-        <span aria-hidden="true">⌄</span>
-      </Link>
-      <div className="side-links">
-        <p className="side-group-title">Ledger</p>
-        {destinations.slice(0, 3).map((destination) => (
-          <Destination key={destination.href} destination={destination} activePath={activePath} />
-        ))}
-      </div>
-      <div className="side-links">
-        <p className="side-group-title">Capture</p>
+    <nav className="desktop-navigation glass" aria-label="Transactions">
+      {destinations.map((destination) => (
         <Destination
-          destination={destinations[3]}
+          key={destination.href}
+          destination={destination}
           activePath={activePath}
           reviewCount={reviewCount}
         />
-      </div>
-      {!readOnly && (
-        <div className="side-actions">
-          <Link className="ui-button ui-button-capture ui-button-lg" href="/evidence">
-            <Icon name="camera" />
-            Capture receipt
-          </Link>
-          <Link className="ui-button ui-button-secondary" href="/transactions/new">
-            <Icon name="plus" />
-            New transaction
-          </Link>
-        </div>
-      )}
-    </div>
+      ))}
+    </nav>
   );
 }
 
@@ -96,9 +124,9 @@ export function TabBar({ activePath, readOnly, reviewCount }: NavigationProps) {
   if (activePath === "/transactions/new" || /^\/transactions\/[^/]+\/edit$/.test(activePath))
     return null;
   return (
-    <div className="mobile-navigation">
+    <nav className="mobile-navigation" aria-label="Transactions">
       <div className={`tab-bar glass${readOnly ? " tab-bar-readonly" : ""}`}>
-        {destinations.map((destination) => (
+        {destinations.slice(0, 4).map((destination) => (
           <Destination
             key={destination.href}
             destination={destination}
@@ -108,12 +136,17 @@ export function TabBar({ activePath, readOnly, reviewCount }: NavigationProps) {
         ))}
       </div>
       {!readOnly && (
-        <Link className="tab-capture glass" href="/evidence" aria-label="Capture receipt">
+        <NavigationLink
+          activePath={activePath}
+          className="tab-capture glass"
+          href="/evidence"
+          aria-label="Capture receipt"
+        >
           <span>
             <Icon name="camera" />
           </span>
-        </Link>
+        </NavigationLink>
       )}
-    </div>
+    </nav>
   );
 }

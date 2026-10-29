@@ -1,5 +1,7 @@
+"use client";
+
 import type { ReactNode } from "react";
-import { SideNav, TabBar } from "./ui/navigation";
+import { TabBar } from "./ui/navigation";
 import { TopBar } from "./ui/top-bar";
 
 // Phone pages whose large title collapses into the top bar on scroll.
@@ -32,15 +34,6 @@ export function AppShell({
       <a href="#main-content" className="skip-link">
         Skip to content
       </a>
-      <nav aria-label="Transactions">
-        <SideNav
-          ledgerName={ledgerName}
-          readOnly={readOnly}
-          activePath={activePath}
-          reviewCount={reviewCount}
-        />
-        <TabBar readOnly={readOnly} activePath={activePath} reviewCount={reviewCount} />
-      </nav>
       <div className="shell-body">
         <TopBar
           ledgerName={ledgerName}
@@ -48,10 +41,13 @@ export function AppShell({
           accountAction={accountAction}
           action={topBarAction}
           compactTitle={compactTitles[activePath]}
+          activePath={activePath}
+          reviewCount={reviewCount}
         />
         <main id="main-content" className="app-content">
           {children}
         </main>
+        <TabBar readOnly={readOnly} activePath={activePath} reviewCount={reviewCount} />
       </div>
     </div>
   );

@@ -14,7 +14,7 @@ function BundleLabel({ bundle }: { bundle: EvidenceSummary }) {
     <span className="evidence-tile-meta">
       <strong>{bundle.title || "Evidence bundle"}</strong>
       <span>
-        {bundle.file_count} {bundle.file_count === 1 ? "file" : "files"} ·{" "}
+        {bundle.file_count} {bundle.file_count === 1 ? "file" : "files"},{" "}
         <time dateTime={bundle.created_at}>
           {new Intl.DateTimeFormat(undefined, {
             timeZone: state.timezone,

@@ -83,7 +83,7 @@ test("fallback assignment is explicit, preserves ordinary rows and increases exi
   ];
   render(<Harness initial={initial} />);
   expect(screen.getAllByRole("status")).toHaveLength(1);
-  expect(screen.getByRole("status").textContent).toBe("Allocated $0.30 of $1.00 · $0.70 left");
+  expect(screen.getByRole("status").textContent).toBe("Allocated $0.30 of $1.00, $0.70 left");
   fireEvent.click(screen.getByRole("button", { name: "Assign remainder to Unclassified" }));
   expect(
     last.rows.length === 2 &&
@@ -98,12 +98,12 @@ test("one live split balance updates exact amounts while typing, including sub-c
   initial.rows = [{ key: "one", category_id: id, amount: "40" }];
   render(<Harness initial={initial} />);
   const status = screen.getByRole("status");
-  expect(status.textContent).toBe("Allocated $40.00 of $54.75 · $14.75 left");
+  expect(status.textContent).toBe("Allocated $40.00 of $54.75, $14.75 left");
   const amount = screen.getByLabelText("Allocation amount 1");
   fireEvent.change(amount, { target: { value: "54.75" } });
   expect(status.textContent).toBe("Balanced");
   fireEvent.change(amount, { target: { value: "54.7501" } });
-  expect(status.textContent).toBe("Allocated $54.7501 of $54.75 · $0.0001 over");
+  expect(status.textContent).toBe("Allocated $54.7501 of $54.75, $0.0001 over");
   fireEvent.change(amount, { target: { value: "." } });
   expect(status.textContent).toBe("Complete the allocation amounts to calculate the balance.");
   expect(screen.getAllByRole("status")).toHaveLength(1);
@@ -112,11 +112,11 @@ test("balance presentation preserves the maximum exact magnitude and tolerates a
   const initial = draft("999999999999999.9999");
   initial.rows = [{ key: "one", category_id: id, amount: "999999999999999.9998" }];
   expect(describeBalance(initial)).toBe(
-    "Allocated $999,999,999,999,999.9998 of $999,999,999,999,999.9999 · $0.0001 left",
+    "Allocated $999,999,999,999,999.9998 of $999,999,999,999,999.9999, $0.0001 left",
   );
   initial.fields.currency = "U";
   expect(describeBalance(initial)).toBe(
-    "Allocated 999999999999999.9998 of 999999999999999.9999 · 0.0001 left",
+    "Allocated 999999999999999.9998 of 999999999999999.9999, 0.0001 left",
   );
 });
 test("split replacement and zero clearing require deliberate confirmation", async () => {

@@ -441,7 +441,7 @@ test("read-only has four destinations and no upload; writable navigation has fiv
   const mounted = render(shell(false));
   expect(
     Array.from(document.querySelectorAll(".tab-bar > a")).map((link) => link.textContent),
-  ).toEqual(["History", "Reports", "Targets", "Receipts"]);
+  ).toEqual(["Today", "History", "Receipts", "Reports"]);
   expect(
     screen
       .getAllByRole("link", { name: "Receipts" })

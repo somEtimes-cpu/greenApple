@@ -3,14 +3,15 @@ import "./globals.css";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { headers } from "next/headers";
-import { Geist_Mono } from "next/font/google";
+import { motionRootCSS } from "../lib/motion";
+import { NavigationTransitionProvider } from "../lib/navigation-transition";
+import { RollingMoneyScope } from "../components/ui/rolling-money-scope";
 import { AuthProvider } from "./auth-provider";
 import { TransactionWorkspaceProvider } from "../features/transactions/workspace";
 import { MonthlyReportProvider } from "../features/reports/provider";
 import { MonthlyTargetProvider } from "../features/targets/provider";
 
 export const dynamic = "force-dynamic";
-const geistMono = Geist_Mono({ subsets: ["latin"], variable: "--font-geist-mono" });
 
 export const metadata: Metadata = {
   title: "Personal Expense Intelligence",
@@ -23,16 +24,24 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   const nonce = (await headers()).get("x-nonce") ?? "";
   // Zod also requires BigInt at import time, so this fixed fallback precedes hydration.
   return (
-    <html lang="en" className={geistMono.variable}>
+    <html lang="en">
+      <head>
+        <style nonce={nonce} id="motion-tokens">
+          {motionRootCSS}
+        </style>
+      </head>
       <body>
         <script nonce={nonce} dangerouslySetInnerHTML={{ __html: exactMoneyGuard }} />
-        <AuthProvider>
-          <TransactionWorkspaceProvider>
-            <MonthlyReportProvider>
-              <MonthlyTargetProvider>{children}</MonthlyTargetProvider>
-            </MonthlyReportProvider>
-          </TransactionWorkspaceProvider>
-        </AuthProvider>
+        <NavigationTransitionProvider>
+          <AuthProvider>
+            <TransactionWorkspaceProvider>
+              <RollingMoneyScope />
+              <MonthlyReportProvider>
+                <MonthlyTargetProvider>{children}</MonthlyTargetProvider>
+              </MonthlyReportProvider>
+            </TransactionWorkspaceProvider>
+          </AuthProvider>
+        </NavigationTransitionProvider>
       </body>
     </html>
   );

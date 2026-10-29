@@ -347,7 +347,7 @@ function ReviewValues({
             state.refs.categories.data.find((item) => item.id === row.category_id);
           return (
             <li key={index}>
-              {category ? category.name : "Category unavailable"} · {fields.currency} {row.amount}
+              {category ? category.name : "Category unavailable"}, {fields.currency} {row.amount}
             </li>
           );
         })}

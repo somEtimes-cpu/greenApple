@@ -412,6 +412,7 @@ function HistoryMonthSummary({ currency }: { currency: string }) {
       {summary.tag === "ready" ? (
         <>
           <InstrumentPanel
+            memoryKey="history-summary"
             label={`${new Intl.DateTimeFormat("en-US", { month: "long", timeZone: "UTC" }).format(new Date(`${summary.month}-01T12:00:00Z`))} summary`}
             readouts={[
               {

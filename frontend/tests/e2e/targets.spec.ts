@@ -20,6 +20,12 @@ import {
 import { reportResources } from "./report-support";
 import { targetResources } from "./target-support";
 
+async function openTargets(page: Page) {
+  if (page.viewportSize()!.width < 1024)
+    await page.getByRole("button", { name: "Account", exact: true }).click();
+  await page.getByRole("link", { name: "Targets", exact: true }).click();
+}
+
 async function startTargets(page: Page, context: BrowserContext, viewer = false) {
   const auth = await provider(context);
   await mockMe(context, auth);
@@ -37,13 +43,13 @@ async function startTargets(page: Page, context: BrowserContext, viewer = false)
   await login(page);
   await expect(page.getByRole("list", { name: "Ledgers" })).toBeVisible();
   await page.getByRole("button", { name: `Open ledger: ${actor.ledgerName}`, exact: true }).click();
-  await page.getByRole("link", { name: "Targets", exact: true }).click();
+  await openTargets(page);
   const view = page.getByRole("region", { name: "Monthly reference targets", exact: true });
   const selection = view.getByRole("form", { name: "Target selection" });
   await expect(view.getByRole("region", { name: "Saved reference", exact: true })).toBeVisible();
   await selection.getByLabel("Month", { exact: true }).fill("2026-09");
   await selection.getByLabel("Currency", { exact: true }).fill("USD");
-  await expect(view.getByRole("status")).toContainText("Selected: 2026-09 · USD.");
+  await expect(view.getByRole("status")).toContainText("Selected: 2026-09, USD.");
   await expect(view.getByRole("region", { name: "Saved reference", exact: true })).toBeVisible();
   return { auth, targets, view, selection };
 }
@@ -100,13 +106,13 @@ test("dirty selection and navigation retain only same-scope draft", async ({ pag
     .locator(".transaction-breadcrumb")
     .getByRole("link", { name: "History", exact: true })
     .click();
-  await page.getByRole("link", { name: "Targets", exact: true }).click();
+  await openTargets(page);
   await view.getByRole("button", { name: "Set target", exact: true }).click();
   await expect(view.getByRole("form", { name: "Reference editor" })).toBeVisible();
   await view.getByLabel("Amount", { exact: true }).fill("12");
   await view.getByLabel("Notes", { exact: true }).fill("Fictional retained target");
   await page.getByRole("link", { name: "Reports", exact: true }).click();
-  await page.getByRole("link", { name: "Targets", exact: true }).click();
+  await openTargets(page);
   await view.getByRole("button", { name: "Resume target draft", exact: true }).click();
   await expect(view.getByLabel("Amount", { exact: true })).toHaveValue("12.00");
   await selection.getByLabel("Month", { exact: true }).fill("2026-10");
@@ -116,7 +122,7 @@ test("dirty selection and navigation retain only same-scope draft", async ({ pag
   await page
     .getByRole("button", { name: "Discard target draft and change selection", exact: true })
     .click();
-  await expect(view.getByRole("status")).toContainText("Selected: 2026-10 · USD.");
+  await expect(view.getByRole("status")).toContainText("Selected: 2026-10, USD.");
   await view.getByRole("button", { name: "Set target", exact: true }).click();
   await expect(view.getByLabel("Amount", { exact: true })).toHaveValue("");
   await page.getByRole("link", { name: "Resume draft", exact: true }).click();

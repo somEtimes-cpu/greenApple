@@ -33,7 +33,7 @@ test("chip defaults to the leaf tone", () => {
   expect(screen.getByText("Balanced").className).toContain("ui-chip-leaf");
 });
 
-test("sidebar groups destinations, marks the current one and offers capture first", () => {
+test("desktop capsule orders destinations and the top bar offers New then capture", () => {
   render(
     <AppShell
       ledgerName="Synthetic ledger"
@@ -43,12 +43,10 @@ test("sidebar groups destinations, marks the current one and offers capture firs
       <h1>R</h1>
     </AppShell>,
   );
-  const side = document.querySelector(".side-nav") as HTMLElement;
-  expect(within(side).getByText("Ledger")).toBeTruthy();
-  expect(within(side).getByText("Capture")).toBeTruthy();
-  expect(within(side).getByRole("link", { name: "Choose ledger" }).getAttribute("title")).toBe(
-    "Synthetic ledger",
-  );
+  const side = document.querySelector(".top-bar") as HTMLElement;
+  expect(within(side).getByRole("navigation", { name: "Transactions" })).toBeTruthy();
+  expect(within(side).getByRole("link", { name: "Today" }).getAttribute("href")).toBe("/");
+  expect(side.querySelector(".top-bar-ledger")?.getAttribute("title")).toBe("Synthetic ledger");
   expect(within(side).getByRole("link", { name: "Reports" }).getAttribute("aria-current")).toBe(
     "page",
   );
@@ -58,7 +56,7 @@ test("sidebar groups destinations, marks the current one and offers capture firs
   const links = within(side)
     .getAllByRole("link")
     .map((link) => link.textContent?.trim());
-  expect(links.indexOf("Capture receipt")).toBeLessThan(links.indexOf("New transaction"));
+  expect(links.indexOf("New")).toBeLessThan(links.indexOf("Capture receipt"));
   expect(screen.getAllByRole("link", { name: "Capture receipt" })).toHaveLength(2);
 });
 
@@ -220,7 +218,7 @@ test("shell owns navigation, ledger title, account actions and a single content 
     "#main-content",
   );
   expect(screen.getAllByRole("link", { name: "History" })).toHaveLength(2);
-  expect(screen.getAllByRole("link", { name: "New transaction" })).toHaveLength(2);
+  expect(screen.getAllByRole("link", { name: "New transaction" })).toHaveLength(1);
   expect(
     screen
       .getAllByRole("link", { name: "Reports" })
@@ -253,7 +251,7 @@ test.each(["/transactions/new", "/transactions/00000000-0000-4000-8000-000000000
       </AppShell>,
     );
     expect(document.querySelector(".tab-bar")).toBeNull();
-    expect(document.querySelector(".side-nav")).toBeTruthy();
+    expect(document.querySelector(".desktop-navigation")).toBeTruthy();
   },
 );
 
@@ -387,22 +385,18 @@ test.each(["dialog", "sheet"] as const)(
   },
 );
 
-test("Receipts compact title preserves existing navigation order and names", () => {
+test("Receipts compact title preserves names in the fluid tab order", () => {
   render(
     <AppShell activePath="/evidence" ledgerName="Synthetic" accountAction={null}>
       Receipts page
     </AppShell>,
   );
   expect(document.querySelector(".top-bar-compact-title")?.textContent).toBe("Receipts");
-  for (const selector of [".tab-bar", ".side-nav"]) {
-    const links = Array.from(document.querySelectorAll(`${selector} a`)).filter((a) =>
-      ["/transactions", "/reports", "/targets", "/evidence"].includes(a.getAttribute("href") ?? ""),
-    );
-    expect(links.slice(0, 4).map((a) => a.textContent?.trim())).toEqual([
-      "History",
-      "Reports",
-      "Targets",
-      "Receipts",
-    ]);
+  for (const [selector, expected] of [
+    [".tab-bar", ["Today", "History", "Receipts", "Reports"]],
+    [".desktop-navigation", ["Today", "History", "Receipts", "Reports", "Targets"]],
+  ] as const) {
+    const links = Array.from(document.querySelectorAll(`${selector} a`));
+    expect(links.map((a) => a.textContent?.trim())).toEqual(expected);
   }
 });

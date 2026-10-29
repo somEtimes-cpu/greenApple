@@ -1,9 +1,9 @@
 "use client";
 
-import Link from "next/link";
 import { useRef, type ReactNode } from "react";
 import { Tag } from "./tag";
 import { Icon } from "../icon";
+import { DesktopNavigation, NavigationLink } from "./navigation";
 
 export function TopBar({
   ledgerName,
@@ -11,18 +11,22 @@ export function TopBar({
   accountAction,
   action,
   compactTitle,
+  activePath,
+  reviewCount,
 }: {
   ledgerName?: string;
   readOnly?: boolean;
   accountAction: ReactNode;
   action?: ReactNode;
   compactTitle?: string;
+  activePath: string;
+  reviewCount?: number | null;
 }) {
   const menu = useRef<HTMLDetailsElement>(null);
   return (
     <header className="top-bar">
-      <span className="sr-only top-bar-desktop-title">{ledgerName ?? "Choose ledger"}</span>
-      <Link
+      <NavigationLink
+        activePath={activePath}
         className="top-bar-ledger glass"
         href="/"
         aria-label="Choose ledger"
@@ -40,13 +44,30 @@ export function TopBar({
           )}
         </span>
         <span aria-hidden="true">⌄</span>
-      </Link>
+      </NavigationLink>
       {readOnly && ledgerName && <Tag>Read-only</Tag>}
-      <div className="top-bar-actions glass">
+      <DesktopNavigation activePath={activePath} reviewCount={reviewCount} />
+      <div className="top-bar-actions">
         {!readOnly && (
-          <Link className="top-bar-new glass" href="/transactions/new" aria-label="New transaction">
+          <NavigationLink
+            activePath={activePath}
+            className="top-bar-new glass"
+            href="/transactions/new"
+            aria-label="New transaction"
+          >
             <Icon name="plus" />
-          </Link>
+            <span>New</span>
+          </NavigationLink>
+        )}
+        {!readOnly && (
+          <NavigationLink
+            activePath={activePath}
+            className="top-bar-capture ui-button ui-button-capture"
+            href="/evidence"
+          >
+            <Icon name="camera" />
+            <span>Capture receipt</span>
+          </NavigationLink>
         )}
         {action && <div className="top-bar-action glass">{action}</div>}
         <details
@@ -66,15 +87,27 @@ export function TopBar({
           <summary className="glass" role="button" aria-label="Account">
             <Icon name="account" />
           </summary>
-          <div className="account-menu-content">
-            <Link
+          <div className="account-menu-content glass">
+            <NavigationLink
+              activePath={activePath}
               href="/"
               onClick={() => {
                 menu.current!.open = false;
               }}
             >
               Choose ledger
-            </Link>
+            </NavigationLink>
+            <NavigationLink
+              activePath={activePath}
+              className="account-targets"
+              href="/targets"
+              aria-current={activePath === "/targets" ? "page" : undefined}
+              onClick={() => {
+                menu.current!.open = false;
+              }}
+            >
+              Targets
+            </NavigationLink>
             {accountAction}
           </div>
         </details>

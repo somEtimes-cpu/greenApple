@@ -24,7 +24,7 @@ export function describeBalance(draft: Draft): string {
   const money = (amount: string) =>
     /^[A-Z]{3}$/.test(draft.fields.currency) ? formatMoney(amount, draft.fields.currency) : amount;
   const total = parseDraftMoney(draft.fields.amount);
-  return `Allocated ${money(balance.allocated)} of ${money(total.tag === "valid" ? total.canonical : draft.fields.amount)} · ${money(balance.difference)} ${balance.tag === "remaining" ? "left" : "over"}`;
+  return `Allocated ${money(balance.allocated)} of ${money(total.tag === "valid" ? total.canonical : draft.fields.amount)}, ${money(balance.difference)} ${balance.tag === "remaining" ? "left" : "over"}`;
 }
 export function AllocationEditor({
   draft,

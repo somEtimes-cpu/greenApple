@@ -6,10 +6,10 @@ import type {
   TransactionDetail,
 } from "../../features/transactions/contracts";
 const timestamp = "2026-10-08T12:00:00.123456Z";
-// The phone layout puts New transaction in the top bar, desktop in the sidebar.
+// The shared top bar owns New transaction at both breakpoints.
 export function newTransactionLink(page: Page) {
   return page
-    .locator(".side-nav, .top-bar")
+    .locator(".top-bar")
     .getByRole("link", { name: "New transaction", exact: true })
     .filter({ visible: true });
 }

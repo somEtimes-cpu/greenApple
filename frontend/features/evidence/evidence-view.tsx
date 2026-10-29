@@ -142,7 +142,7 @@ function UploadCard() {
           </Field>
         ))}
       </div>
-      <p className="field-hint">JPEG, PNG, WEBP or PDF · Up to 20 files</p>
+      <p className="field-hint">JPEG, PNG, WEBP or PDF, Up to 20 files</p>
       {pending && (
         <div className="evidence-progress" role="status">
           <progress aria-label="Uploading files" />
@@ -457,7 +457,7 @@ function ReadyEvidenceView() {
                             <strong>{bundle.title || "Receipt bundle"}</strong>
                             <ReceiptStatus bundle={bundle} />
                             <span>
-                              {bundle.file_count} {bundle.file_count === 1 ? "file" : "files"} ·{" "}
+                              {bundle.file_count} {bundle.file_count === 1 ? "file" : "files"},{" "}
                               <DateLabel value={bundle.created_at} />
                             </span>
                           </span>

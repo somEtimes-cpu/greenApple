@@ -132,7 +132,7 @@ export function MonthlyTargetsView(): ReactNode {
         </form>
         <p className="report-status sr-only" role="status" aria-atomic="true">
           {state.applied
-            ? `Selected: ${state.applied.month} · ${state.applied.currency}. `
+            ? `Selected: ${state.applied.month}, ${state.applied.currency}. `
             : "No applied selection. "}
           {submitting
             ? "Saving reference…"

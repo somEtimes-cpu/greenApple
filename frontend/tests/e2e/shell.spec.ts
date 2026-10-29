@@ -116,12 +116,12 @@ test("responsive shell exposes navigation and account actions in both themes", a
       await page.setViewportSize({ width, height: 900 });
       await expect(navigation.getByRole("link", { name: "History", exact: true })).toBeVisible();
       await expect(
-        (width < 1024 ? page.locator(".top-bar") : navigation).getByRole("link", {
+        page.locator(".top-bar").getByRole("link", {
           name: "New transaction",
           exact: true,
         }),
       ).toBeVisible();
-      await expect(page.locator(width < 1024 ? ".tab-bar" : ".side-nav")).toBeVisible();
+      await expect(page.locator(width < 1024 ? ".tab-bar" : ".desktop-navigation")).toBeVisible();
       const skip = page.getByRole("link", { name: "Skip to content", exact: true });
       await expect(skip).toHaveCSS("clip-path", "inset(50%)");
       await skip.focus();
@@ -154,13 +154,13 @@ test("responsive shell exposes navigation and account actions in both themes", a
         const gaps = slots.slice(1).map((center, index) => center - slots[index]);
         expect(Math.max(...gaps) - Math.min(...gaps)).toBeLessThan(1);
       } else {
-        await expect(page.locator(".side-nav")).toHaveCSS("position", "sticky");
-        await expect(page.locator(".side-nav")).toHaveCSS("top", "12px");
+        await expect(page.locator(".top-bar")).toHaveCSS("position", "sticky");
+        await expect(page.locator(".top-bar")).toHaveCSS("top", "12px");
         expect(
           await page
-            .locator(".side-nav")
+            .locator(".desktop-navigation")
             .evaluate((element) => element.getBoundingClientRect().height),
-        ).toBe(await page.evaluate(() => window.innerHeight - 24));
+        ).toBeLessThan(80);
       }
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
@@ -187,7 +187,7 @@ test("Receipts preserves navigation labels and compact-title reduced-motion fall
 }) => {
   const { reviewEnvironment } = await import("./proposal-support");
   const e = await reviewEnvironment(page, context);
-  const nav = page.locator(page.viewportSize()!.width < 1024 ? ".tab-bar" : ".side-nav");
+  const nav = page.locator(page.viewportSize()!.width < 1024 ? ".tab-bar" : ".desktop-navigation");
   // The fixture has a pending proposal, so the review count joins the link name.
   await expect(nav.locator('a[href="/evidence"]').first()).toHaveAccessibleName(
     /^Receipts(, \d+ to review)?$/,
@@ -244,13 +244,7 @@ test("Receipts review count is shared by nav surfaces, refreshes across routes, 
     await expect(chip).toHaveCSS("background-color", "rgb(220, 232, 200)");
     const box = (await link.boundingBox())!;
     expect(box.width).toBeGreaterThanOrEqual(44);
-    if (width < 1024) expect(box.height).toBeGreaterThanOrEqual(44);
-    else {
-      // The shipped 40px sidebar lens has a 44px pseudo-element pointer target.
-      expect(
-        await link.evaluate((node) => parseFloat(getComputedStyle(node, "::after").height)),
-      ).toBeGreaterThanOrEqual(44);
-    }
+    expect(box.height).toBeGreaterThanOrEqual(44);
     const chipBox = (await chip.boundingBox())!;
     expect(chipBox.x).toBeGreaterThanOrEqual(0);
     expect(chipBox.x + chipBox.width).toBeLessThanOrEqual(width);

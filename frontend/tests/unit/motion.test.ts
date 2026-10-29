@@ -1,7 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { formatMoney } from "../../components/ui/format-money";
 import {
-  countUpMoney,
+  motionRootCSS,
   prefersReducedMotion,
   springEase,
   springLinear,
@@ -25,58 +24,22 @@ test("spring tokens have exact endpoints, a monotonic gentle response and CSS sa
   expect(springSettle(springs.snappy)).toBeLessThan(0.8);
 });
 
-test.each(["9999999999.99", "9999999999999999999999999999999999.9999", "-0.0001", "0.0000"])(
-  "count-up finishes exactly for %s",
-  (amount) => {
-    vi.useFakeTimers();
-    vi.stubGlobal("matchMedia", () => ({ matches: false }));
-    vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) =>
-      setTimeout(() => callback(performance.now()), 16),
-    );
-    vi.stubGlobal("cancelAnimationFrame", clearTimeout);
-    const element = document.createElement("span");
-    countUpMoney(element, amount, "USD");
-    vi.runAllTimers();
-    expect(element.textContent).toBe(formatMoney(amount, "USD"));
-  },
-);
+test("F1 springs and server stylesheet derive every easing and duration", () => {
+  expect(springs).toEqual({
+    snappy: { response: 0.26, dampingFraction: 0.86 },
+    gentle: { response: 0.4, dampingFraction: 1 },
+    fluid: { response: 0.34, dampingFraction: 0.88 },
+  });
+  for (const [name, spring] of Object.entries(springs)) {
+    expect(springEase(spring)(0)).toBe(0);
+    expect(springEase(spring)(1)).toBe(1);
+    expect(motionRootCSS).toContain(`--ease-${name}:${springLinear(spring)}`);
+    expect(motionRootCSS).toContain(`--dur-${name}:${springSettle(spring)}s`);
+  }
+  expect(motionRootCSS).toMatch(/^:root\{/);
+});
 
-test("reduced motion sets exact money synchronously", () => {
+test("reduced motion preference remains available to other spring consumers", () => {
   vi.stubGlobal("matchMedia", () => ({ matches: true }));
-  const element = document.createElement("span");
-  countUpMoney(element, "9999999999.99", "USD");
   expect(prefersReducedMotion()).toBe(true);
-  expect(element.textContent).toBe(formatMoney("9999999999.99", "USD"));
-});
-
-test("cancel stops pending frames and leaves exact final money", () => {
-  vi.useFakeTimers();
-  vi.stubGlobal("matchMedia", () => ({ matches: false }));
-  vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) =>
-    setTimeout(() => callback(performance.now()), 16),
-  );
-  vi.stubGlobal("cancelAnimationFrame", clearTimeout);
-  const element = document.createElement("span");
-  const cancel = countUpMoney(element, "9999999999.99", "USD");
-  vi.advanceTimersByTime(32);
-  cancel();
-  expect(element.textContent).toBe(formatMoney("9999999999.99", "USD"));
-  expect(vi.getTimerCount()).toBe(0);
-});
-
-test("enabling reduced motion finishes an active count-up on the next frame", () => {
-  vi.useFakeTimers();
-  const preference = { matches: false };
-  vi.stubGlobal("matchMedia", () => preference);
-  vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) =>
-    setTimeout(() => callback(performance.now()), 16),
-  );
-  vi.stubGlobal("cancelAnimationFrame", clearTimeout);
-  const element = document.createElement("span");
-  countUpMoney(element, "9999999999.99", "USD");
-  vi.advanceTimersByTime(32);
-  preference.matches = true;
-  vi.advanceTimersByTime(16);
-  expect(element.textContent).toBe(formatMoney("9999999999.99", "USD"));
-  expect(vi.getTimerCount()).toBe(0);
 });

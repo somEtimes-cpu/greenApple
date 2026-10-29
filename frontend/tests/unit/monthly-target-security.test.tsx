@@ -420,7 +420,7 @@ test("target navigation preserves the actual financial draft and target draft ac
   expect(financial).not.toBeNull();
   expect(
     screen.getAllByRole("link", { name: "Targets" }).map((link) => link.getAttribute("href")),
-  ).toEqual(["/targets"]);
+  ).toEqual(["/targets", "/targets"]);
   act(() => {
     navigation.pathname = "/targets";
     root.rerender(tree());

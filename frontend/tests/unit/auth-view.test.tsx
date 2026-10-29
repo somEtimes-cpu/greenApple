@@ -247,7 +247,7 @@ test("each ledger has one full-row button with its metadata and unchanged access
   for (const ledger of me.ledgers) {
     const button = screen.getByRole("button", { name: `Open ledger: ${ledger.name}` });
     expect(button.textContent).toContain(
-      `${ledger.role} · ${ledger.base_currency} · ${ledger.timezone}`,
+      `${ledger.role}, ${ledger.base_currency}, ${ledger.timezone}`,
     );
     expect(within(button.closest("li")!).getAllByRole("button")).toHaveLength(1);
   }

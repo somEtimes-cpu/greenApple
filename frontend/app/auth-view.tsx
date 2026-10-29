@@ -11,7 +11,7 @@ import {
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { useAuth } from "./auth-provider";
-import { useTransactionWorkspace } from "../features/transactions/workspace";
+import { useReadCooldown, useTransactionWorkspace } from "../features/transactions/workspace";
 import { ConfirmDialog } from "../features/transactions/confirm-dialog";
 import { Card } from "../components/ui/card";
 import { Button } from "../components/ui/button";
@@ -110,13 +110,9 @@ function LoginForm() {
 
 function RetryButton({ retryAt = 0 }: { retryAt?: number }) {
   const { state, retry } = useAuth();
-  const [clock, setClock] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = setTimeout(() => setClock(Date.now()), Math.max(0, retryAt - Date.now()));
-    return () => clearTimeout(timer);
-  }, [retryAt]);
+  const coolingDown = useReadCooldown(retryAt);
   return (
-    <button className={control} disabled={state.pending || clock < retryAt} onClick={retry}>
+    <button className={control} disabled={state.pending || coolingDown} onClick={retry}>
       Retry
     </button>
   );
@@ -254,7 +250,7 @@ export function AuthView({
                     {ledger.name}
                   </span>
                   <span className="ledger-row-meta">
-                    {ledger.role} · {ledger.base_currency} · {ledger.timezone}
+                    {ledger.role}, {ledger.base_currency}, {ledger.timezone}
                   </span>
                 </span>
               );

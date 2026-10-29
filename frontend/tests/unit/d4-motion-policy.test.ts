@@ -1,3 +1,4 @@
+import { violations } from "../motion-policy";
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 
@@ -19,16 +20,6 @@ function d4Block(css: string) {
   )
     throw new Error("D4 CSS needs unique, ordered markers");
   return css.slice(css.indexOf(start) + start.length, css.indexOf(end));
-}
-
-function violations(source: string) {
-  const executable = source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
-  return [
-    /cubic-bezier\s*\(/i,
-    /\b(?:transition|animation)(?:-(?:duration|delay))?\s*:[^;}]*?(?:\d*\.)?\d+(?:ms|s)\b/i,
-    /\b(?:duration|delay|animationDuration|animationDelay|transitionDuration|transitionDelay)\s*:\s*["']?(?:\d*\.)?\d+/,
-    /\bset(?:Timeout|Interval)\s*\(/,
-  ].filter((pattern) => pattern.test(executable));
 }
 
 test.each([

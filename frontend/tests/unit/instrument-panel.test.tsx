@@ -1,9 +1,12 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
+import { purgeRollingMoney } from "../../components/ui/rolling-money";
 import { InstrumentPanel } from "../../components/ui/instrument-panel";
 
 afterEach(() => {
   cleanup();
+  purgeRollingMoney();
+  Reflect.deleteProperty(Element.prototype, "animate");
   vi.unstubAllGlobals();
 });
 
@@ -59,31 +62,21 @@ test.each([
   expect(screen.getByRole("definition").textContent).toBe(expected);
 });
 
-test("replacing readouts and unmounting cancel pending count-up frames", () => {
+test("replacing readouts and unmounting cancel pending digit rolls", () => {
   vi.stubGlobal("matchMedia", () => ({ matches: false }));
-  const frames = new Map<number, FrameRequestCallback>();
-  let next = 0;
-  vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
-    frames.set(++next, callback);
-    return next;
-  });
-  vi.stubGlobal("cancelAnimationFrame", (id: number) => frames.delete(id));
-  const { rerender, unmount } = render(
-    <InstrumentPanel
-      label="Summary"
-      readouts={[{ label: "Net", amount: "1.0000", currency: "USD" }]}
-    />,
+  const cancel = vi.fn();
+  const animate = vi.fn(() => ({ cancel }));
+  Object.defineProperty(Element.prototype, "animate", { configurable: true, value: animate });
+  const panel = (amount: string) => (
+    <InstrumentPanel label="Summary" readouts={[{ label: "Net", amount, currency: "USD" }]} />
   );
-  const oldFrame = next;
-  expect(frames.size).toBe(1);
-  rerender(
-    <InstrumentPanel
-      label="Summary"
-      readouts={[{ label: "Net", amount: "2.0000", currency: "EUR" }]}
-    />,
-  );
-  expect(frames.has(oldFrame)).toBe(false);
-  expect(frames.size).toBe(1);
+  const { rerender, unmount } = render(panel("1.0000"));
+  expect(animate).not.toHaveBeenCalled();
+  rerender(panel("2.0000"));
+  expect(animate).toHaveBeenCalledOnce();
+  rerender(panel("3.0000"));
+  expect(cancel).toHaveBeenCalledOnce();
+  expect(animate).toHaveBeenCalledTimes(2);
   unmount();
-  expect(frames.size).toBe(0);
+  expect(cancel).toHaveBeenCalledTimes(2);
 });

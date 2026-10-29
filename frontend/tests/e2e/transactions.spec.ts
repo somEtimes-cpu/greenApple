@@ -1265,7 +1265,7 @@ test("restyled entry keeps exact split balance, accessible errors and responsive
     "16px",
   );
   const balance = form.locator(".allocation-balance");
-  await expect(balance).toHaveText("Allocated $40.00 of $54.75 · $14.75 left");
+  await expect(balance).toHaveText("Allocated $40.00 of $54.75, $14.75 left");
   await form.getByRole("button", { name: "Save", exact: true }).click();
   expect(resources.writes).toHaveLength(0);
   await form.getByRole("button", { name: "Assign remainder to Unclassified", exact: true }).click();

@@ -431,7 +431,7 @@ test("accepted report entry follows applied month direction, with neutral initia
   expect(entry()).toBe("neutral");
 });
 
-test("rapid opposite month changes animate only the accepted response and cancel old instrument frames", async () => {
+test("rapid opposite month changes animate only the accepted response without count-up frames", async () => {
   vi.stubGlobal("matchMedia", () => ({ matches: false }));
   const frames = new Map<number, FrameRequestCallback>();
   let sequence = 0;
@@ -442,7 +442,7 @@ test("rapid opposite month changes animate only the accepted response and cancel
   vi.stubGlobal("cancelAnimationFrame", (id: number) => frames.delete(id));
   const { unmount } = mount();
   await act(async () => {});
-  expect(frames.size).toBe(6);
+  expect(frames.size).toBe(0);
   const late = deferred<unknown>();
   control.request.mockImplementationOnce(async (options: ApiRequest<unknown>) =>
     options.schema.parse(await late.promise),

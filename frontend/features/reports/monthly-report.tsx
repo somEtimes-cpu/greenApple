@@ -60,6 +60,7 @@ function CurrencySection({
       <h2 id={heading}>{currency.currency} cash flow</h2>
       <div className="report-currency-content" data-entry={direction}>
         <InstrumentPanel
+          memoryKey="report-summary"
           label={`${monthLabel} ${currency.currency} summary`}
           readouts={[
             { label: "Money out", amount: currency.outflows, currency: currency.currency },

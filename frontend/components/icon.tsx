@@ -1,4 +1,5 @@
 const paths = {
+  today: <path d="M4 12h4l3-7 3 14 3-7h3" />,
   camera: (
     <>
       <path d="M4 8h3l2-3h6l2 3h3v11H4z" />

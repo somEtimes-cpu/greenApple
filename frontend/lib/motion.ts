@@ -1,9 +1,8 @@
-import { formatMoney } from "../components/ui/format-money";
-
 export type Spring = { response: number; dampingFraction: number };
 export const springs = {
-  snappy: { response: 0.32, dampingFraction: 0.86 },
-  gentle: { response: 0.5, dampingFraction: 1 },
+  snappy: { response: 0.26, dampingFraction: 0.86 },
+  gentle: { response: 0.4, dampingFraction: 1 },
+  fluid: { response: 0.34, dampingFraction: 0.88 },
 } satisfies Record<string, Spring>;
 
 export function springSettle({ response, dampingFraction: damping }: Spring): number {
@@ -51,41 +50,18 @@ export function prefersReducedMotion(): boolean {
   );
 }
 
-export function countUpMoney(
-  element: HTMLElement,
-  amount: string,
-  currency: string,
-  signed = false,
-): () => void {
-  const final = formatMoney(amount, currency, undefined, signed);
-  let frame = 0;
-  function finish() {
-    if (frame) cancelAnimationFrame(frame);
-    element.textContent = final;
-  }
-  if (prefersReducedMotion()) {
-    finish();
-    return finish;
-  }
-  const [whole, fraction = ""] = amount.replace("-", "").split(".");
-  const units = BigInt(whole + fraction);
-  const scale = BigInt(10) ** BigInt(fraction.length);
-  const ease = springEase(springs.gentle);
-  const duration = springSettle(springs.gentle) * 1000;
-  const start = performance.now();
-  element.textContent = formatMoney("0", currency, undefined, signed);
-  function tick(now: number) {
-    const progress = Math.min(1, (now - start) / duration);
-    if (progress >= 1 || prefersReducedMotion()) {
-      finish();
-      return;
-    }
-    // Only progress uses floating point; the amount and every interpolated frame stay exact.
-    const value = (units * BigInt(Math.round(ease(progress) * 1_000_000))) / BigInt(1_000_000);
-    const decimal = `${amount.startsWith("-") ? "-" : ""}${value / scale}.${(value % scale).toString().padStart(fraction.length, "0")}`;
-    element.textContent = formatMoney(decimal, currency, undefined, signed);
-    frame = requestAnimationFrame(tick);
-  }
-  frame = requestAnimationFrame(tick);
-  return finish;
-}
+// Generated once on the server and delivered in the root nonce-authorized stylesheet.
+export const motionRootCSS = `:root{${Object.entries(springs)
+  .map(
+    ([name, spring]) =>
+      `--ease-${name}:${springLinear(spring)};--dur-${name}:${springSettle(spring)}s;`,
+  )
+  .join("")}--dur-none:0s;${Object.entries({ float: 44, drift: 102, march: 15, slow: 24 })
+  .map(([name, cycles]) => `--dur-ambient-${name}:${springSettle(springs.gentle) * cycles}s;`)
+  .join("")}}`;
+
+export const moneyRollTiming = {
+  duration: springSettle(springs.gentle) * 1000,
+  easing: springLinear(springs.gentle),
+};
+export const moneyRollStagger = moneyRollTiming.duration / 24;

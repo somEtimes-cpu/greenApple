@@ -19,7 +19,7 @@ test.each([
   ["--in", "#3f6b2a"],
   ["--leaf", "#7fb24a"],
   ["--leaf-soft", "#dce8c8"],
-  ["--leaf-ink", "#2f5320"],
+  ["--leaf-ink", "oklch(31% 0.072 137)"],
   ["--instrument", "#16181a"],
   ["--instrument-ink", "#f2ede3"],
   ["--instrument-label", "#a8b0a0"],

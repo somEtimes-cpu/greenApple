@@ -1,33 +1,46 @@
 "use client";
 
-import { useEffect, useRef } from "react";
-import { countUpMoney } from "../../lib/motion";
-import { formatMoney } from "./format-money";
+import { RollingMoney } from "./rolling-money";
 
 type Readout = { label: string; amount: string; currency: string; tone?: "glow"; signed?: boolean };
 
-function InstrumentReadout({ label, amount, currency, tone, signed }: Readout) {
-  const figure = useRef<HTMLSpanElement>(null);
-  useEffect(
-    () => countUpMoney(figure.current!, amount, currency, signed),
-    [amount, currency, signed],
-  );
+function InstrumentReadout({
+  label,
+  amount,
+  currency,
+  tone,
+  signed,
+  memoryKey,
+}: Readout & { memoryKey: string }) {
   return (
     <div className={`instrument-readout${tone === "glow" ? " instrument-glow" : ""}`}>
       <dt>{label}</dt>
       <dd className="money">
-        <span ref={figure}>{formatMoney(amount, currency, undefined, signed)}</span>
+        <RollingMoney
+          memoryKey={`${memoryKey}:${currency}:${label}`}
+          amount={amount}
+          currency={currency}
+          signed={signed}
+        />
       </dd>
     </div>
   );
 }
 
-export function InstrumentPanel({ label, readouts }: { label: string; readouts: Readout[] }) {
+export function InstrumentPanel({
+  label,
+  readouts,
+  memoryKey = label,
+}: {
+  label: string;
+  readouts: Readout[];
+  memoryKey?: string;
+}) {
   return (
     <section aria-label={label} className="instrument">
       <dl className="instrument-readouts" aria-label={`${label} readouts`}>
         {readouts.map((readout) => (
-          <InstrumentReadout key={readout.label} {...readout} />
+          <InstrumentReadout key={readout.label} {...readout} memoryKey={memoryKey} />
         ))}
       </dl>
     </section>
