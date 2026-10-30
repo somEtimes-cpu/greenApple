@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { TransactionWorkspaceProvider } from "../../features/transactions/workspace";
 import { TransactionDetailView } from "../../features/transactions/detail";
 import { ApiFailure, type ApiRequest } from "../../lib/api";
+import { bundle, deferred, flush, list } from "./evidence-support";
 const control = vi.hoisted(() => ({ request: vi.fn(), viewer: false, timezone: "UTC" }));
 const id = "00000000-0000-4000-8000-000000000001";
 const time = "2026-10-08T00:00:00.123456Z";
@@ -228,4 +229,91 @@ test("detail uses the Receipts heading, balanced chip and primary Edit without c
   expect(document.querySelector(".detail-hero .merchant-mark")?.getAttribute("aria-hidden")).toBe(
     "true",
   );
+});
+
+test("equal evidence-file objects preserve an intersecting detail thumbnail's pending load", async () => {
+  const observers = new Map<Element, IntersectionObserverCallback>();
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      constructor(private readonly callback: IntersectionObserverCallback) {}
+      observe(element: Element) {
+        observers.set(element, this.callback);
+      }
+      disconnect() {
+        for (const [element, callback] of observers)
+          if (callback === this.callback) observers.delete(element);
+      }
+    },
+  );
+  vi.stubGlobal(
+    "URL",
+    class extends URL {
+      static createObjectURL = vi.fn(() => "blob:detail-evidence");
+      static revokeObjectURL = vi.fn();
+    },
+  );
+  const download = deferred<Blob>();
+  const original = control.request.getMockImplementation()!;
+  let signal: AbortSignal | undefined;
+  const files: unknown[] = [];
+  control.request.mockImplementation(async (options: ApiRequest<unknown>) => {
+    if (options.responseType === "image") {
+      signal = options.signal;
+      return download.promise;
+    }
+    if (options.path.includes("/evidence?")) {
+      const page = options.schema.parse({
+        ...list,
+        next_cursor: options.path.includes("cursor=") ? null : bundle.id,
+      }) as typeof list;
+      files.push(page.items[0].first_file);
+      return page;
+    }
+    return original(options);
+  });
+  try {
+    const view = render(
+      <TransactionWorkspaceProvider>
+        <TransactionDetailView transactionId={id} />
+      </TransactionWorkspaceProvider>,
+    );
+    await screen.findByRole("button", { name: "View Synthetic evidence" });
+    await act(flush);
+    const section = screen.getByRole("region", { name: "Transaction evidence" });
+    const thumbnail = section.querySelector(".evidence-image")!;
+    const observer = observers.get(thumbnail)!;
+    await act(async () => {
+      observer(
+        [{ target: thumbnail, isIntersecting: true } as IntersectionObserverEntry],
+        {} as IntersectionObserver,
+      );
+      await flush();
+    });
+    expect(signal?.aborted).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Load more attached evidence" }));
+    await act(flush);
+    view.rerender(
+      <TransactionWorkspaceProvider>
+        <TransactionDetailView transactionId={id} />
+      </TransactionWorkspaceProvider>,
+    );
+    expect(files.at(-1)).toEqual(files[0]);
+    expect(files.at(-1)).not.toBe(files[0]);
+    expect(screen.getByRole("region", { name: "Transaction evidence" })).toBe(section);
+    expect(section.querySelector(".evidence-image")).toBe(thumbnail);
+    await act(async () => {
+      download.resolve(new Blob(["synthetic"], { type: "image/png" }));
+      await flush();
+    });
+    expect(thumbnail.querySelector("img")?.getAttribute("src")).toBe("blob:detail-evidence");
+    expect(signal?.aborted).toBe(false);
+    expect(thumbnail.querySelector("img")?.getAttribute("loading")).toBe("lazy");
+    expect(
+      control.request.mock.calls.filter(([options]) => options.responseType === "image"),
+    ).toHaveLength(1);
+  } finally {
+    cleanup();
+    vi.unstubAllGlobals();
+  }
 });

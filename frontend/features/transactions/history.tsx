@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useState } from "react";
 import { useReadCooldown, useTransactionWorkspace } from "./workspace";
 import type { TransactionSummary } from "./contracts";
 import type { HistoryFilterDraft } from "./history-filters";
@@ -13,14 +13,14 @@ import { Sheet } from "../../components/ui/dialog";
 import { TransactionDetailView } from "./detail";
 import { InstrumentPanel } from "../../components/ui/instrument-panel";
 import { useMonthSummary } from "../reports/use-month-summary";
-import { springLinear, springSettle, springs } from "../../lib/motion";
+import { useNavigationTransition, withViewTransition } from "../../lib/navigation-transition";
+import { historyCapture } from "./history-motion";
+import { TransactionForm } from "./transaction-form";
 
-const panelMotion = {
-  "--panel-duration": `${springSettle(springs.snappy)}s`,
-  "--panel-ease": springLinear(springs.snappy),
-} as CSSProperties;
+const noRows: TransactionSummary[] = [];
 
 export function TransactionHistory() {
+  const navigate = useNavigationTransition();
   const {
     state,
     getSnapshot,
@@ -34,7 +34,11 @@ export function TransactionHistory() {
     closeDetail,
   } = useTransactionWorkspace();
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [selected, setSelected] = useState<{ id: string; ledgerId: string } | null>(null);
+  const [selected, setSelected] = useState<{
+    id: string;
+    ledgerId: string;
+    editing?: boolean;
+  } | null>(null);
   const ledgerId = state.ledger?.id;
   const cooling = useReadCooldown(
     state.history.tag === "failed"
@@ -89,8 +93,30 @@ export function TransactionHistory() {
     await applyHistoryFilters();
   }
   function closePanel() {
-    closeDetail();
-    setSelected(null);
+    if (!selected) return;
+    if (selected.editing) {
+      const discard = document.querySelector<HTMLButtonElement>(
+        ".transaction-sheet [data-discard-transaction]",
+      );
+      if (discard) discard.click();
+      else
+        withViewTransition(
+          () => {
+            closeDetail();
+            setSelected({ ...selected, editing: false });
+          },
+          historyCapture({ id: selected.id, destination: "surface" }),
+        );
+      return;
+    }
+    const id = selected.id;
+    withViewTransition(
+      () => {
+        closeDetail();
+        setSelected(null);
+      },
+      historyCapture({ id, destination: "row", returnFocus: true }),
+    );
   }
   const filterForm = (
     <form
@@ -235,7 +261,11 @@ export function TransactionHistory() {
     </form>
   );
   return (
-    <section className="transaction-history" aria-labelledby="history-heading">
+    <section
+      className="transaction-history"
+      aria-labelledby="history-heading"
+      data-history-ready={history.tag === "ready" || history.tag === "failed"}
+    >
       <div className="page-toolbar">
         <TransactionHeading id="history-heading">History</TransactionHeading>
         <Button className="mobile-filter-trigger" onClick={() => setFiltersOpen(true)}>
@@ -307,8 +337,14 @@ export function TransactionHistory() {
       )}
       <HistoryGroups
         key={ledgerId}
-        rows={history.tag === "ready" ? history.data.transactions : []}
+        rows={history.tag === "ready" ? history.data.transactions : noRows}
         timezone={state.ledger.timezone}
+        ledgerId={ledgerId}
+        voidedId={
+          state.detail.tag === "ready" && state.detail.data.status === "voided"
+            ? state.detail.data.id
+            : undefined
+        }
         selectedId={selected && selected.ledgerId === ledgerId ? selected.id : undefined}
         payment={payment}
         onOpen={(event, id) => {
@@ -317,11 +353,22 @@ export function TransactionHistory() {
             !event.metaKey &&
             !event.ctrlKey &&
             !event.shiftKey &&
-            !event.altKey &&
-            window.matchMedia("(min-width: 1024px)").matches
+            !event.altKey
           ) {
-            event.preventDefault();
-            setSelected({ id, ledgerId: state.ledger!.id });
+            if (window.matchMedia("(min-width: 1024px)").matches) {
+              event.preventDefault();
+              withViewTransition(
+                () => setSelected({ id, ledgerId: state.ledger!.id }),
+                historyCapture({ id, destination: "surface" }),
+              );
+            } else if (navigate) {
+              event.preventDefault();
+              navigate(
+                `/transactions/${id}`,
+                undefined,
+                historyCapture({ id, destination: "surface" }),
+              );
+            }
           }
         }}
       />
@@ -392,13 +439,51 @@ export function TransactionHistory() {
         <Sheet
           open
           hideTitle
-          title="Transaction detail"
+          title={selected.editing ? "Edit transaction" : "Transaction detail"}
           className="transaction-sheet glass glass-strong"
-          style={panelMotion}
           onClose={closePanel}
           fallbackFocus={document.getElementById("history-heading")}
         >
-          <TransactionDetailView transactionId={selected.id} onBack={closePanel} />
+          {selected.editing ? (
+            <>
+              <TransactionHeading>Edit transaction</TransactionHeading>
+              <TransactionForm
+                transactionId={selected.id}
+                onHistory={() => {
+                  withViewTransition(
+                    () => {
+                      closeDetail();
+                      setSelected(null);
+                    },
+                    historyCapture({ id: selected.id, destination: "row", returnFocus: true }),
+                  );
+                }}
+                onSaved={() => {
+                  withViewTransition(
+                    () => setSelected({ ...selected, editing: false }),
+                    historyCapture({ id: selected.id, destination: "surface" }),
+                  );
+                }}
+                onDiscard={() => {
+                  withViewTransition(
+                    () => setSelected({ ...selected, editing: false }),
+                    historyCapture({ id: selected.id, destination: "surface" }),
+                  );
+                }}
+              />
+            </>
+          ) : (
+            <TransactionDetailView
+              transactionId={selected.id}
+              onBack={closePanel}
+              onEdit={() =>
+                withViewTransition(
+                  () => setSelected({ ...selected, editing: true }),
+                  historyCapture({ id: selected.id, destination: "surface" }),
+                )
+              }
+            />
+          )}
         </Sheet>
       )}
     </section>

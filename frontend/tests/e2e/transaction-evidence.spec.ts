@@ -141,6 +141,8 @@ test("manual transaction attaches, views and detaches generated evidence", async
   await picker.getByRole("button", { name: /Evidence bundle.*1 file/ }).click();
   await expect(picker).toHaveCount(0);
   const thumbnail = section.getByRole("button", { name: "View evidence bundle", exact: true });
+  // The detail scrolls inside its panel; lazy previews load once scrolled into view.
+  await thumbnail.scrollIntoViewIfNeeded();
   await expect
     .poll(async () =>
       thumbnail

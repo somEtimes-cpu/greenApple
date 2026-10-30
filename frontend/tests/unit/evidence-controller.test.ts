@@ -235,6 +235,35 @@ test("releasing an offscreen thumbnail cancels bytes and fences late completion 
   expect(URL.createObjectURL).toHaveBeenCalledOnce();
 });
 
+test.each(["success", "failure"])(
+  "release and immediate reload ignore the old download's late %s",
+  async (outcome) => {
+    const { controller, request } = await mount();
+    const old = deferred<Blob>();
+    const replacement = deferred<Blob>();
+    request.mockImplementationOnce(() => old.promise);
+    const pending = controller.loadImage(bundle.files[0], "thumbnail");
+    const signal = request.mock.calls.at(-1)![0].signal;
+    controller.releaseImage(bundle.files[0].id, "thumbnail");
+    expect(signal?.aborted).toBe(true);
+    request.mockImplementationOnce(() => replacement.promise);
+    const reloaded = controller.loadImage({ ...bundle.files[0] }, "thumbnail");
+    if (outcome === "success") old.resolve(new Blob(["obsolete"]));
+    else old.reject(new Error("aborted"));
+    await pending;
+    expect(controller.getSnapshot().images[imageKey(bundle.files[0].id, "thumbnail")]).toEqual({
+      tag: "loading",
+    });
+    replacement.resolve(new Blob(["replacement"]));
+    await reloaded;
+    expect(controller.getSnapshot().images[imageKey(bundle.files[0].id, "thumbnail")]).toEqual({
+      tag: "ready",
+      url: "blob:synthetic-private-image",
+    });
+    expect(URL.createObjectURL).toHaveBeenCalledOnce();
+  },
+);
+
 test("move sends a complete permutation, keeps old order while pending, applies server order and rejects ends", async () => {
   const { controller, request } = await mount();
   await controller.openBundle(bundle.id);

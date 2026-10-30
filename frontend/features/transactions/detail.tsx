@@ -1,8 +1,9 @@
 "use client";
-import Link from "next/link";
+import { TransactionLink } from "./transaction-link";
 import { TransactionEvidenceSection } from "../evidence/transaction-evidence";
 import { Money } from "../../components/ui/money";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { washSavedTransaction } from "./saved-wash";
 import { useReadCooldown, useTransactionWorkspace } from "./workspace";
 import { ConfirmDialog } from "./confirm-dialog";
 import { TransactionHeading } from "./page-heading";
@@ -12,13 +13,50 @@ import { ListRow } from "../../components/ui/list-row";
 import { paymentLabel } from "./references";
 import { allocationBalance } from "./money";
 import { Chip } from "../../components/ui/chip";
-export function TransactionDetailView({
-  transactionId,
-  onBack,
-}: {
+type DetailProps = {
   transactionId: string;
   onBack?: () => void;
-}) {
+  onEdit?: () => void;
+};
+
+export function TransactionDetailView(props: DetailProps) {
+  const { state, loadDetail } = useTransactionWorkspace();
+  const ledgerId = state.ledger?.id;
+  const [loaded, setLoaded] = useState<string | null>(null);
+  useEffect(() => {
+    let current = true;
+    if (state.tag === "ready" && ledgerId)
+      void loadDetail(props.transactionId).then(() => {
+        if (current) setLoaded(`${ledgerId}/${props.transactionId}`);
+      });
+    return () => {
+      current = false;
+    };
+  }, [state.tag, ledgerId, props.transactionId, loadDetail]);
+  const surface = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (
+      loaded === `${ledgerId}/${props.transactionId}` &&
+      state.ledger &&
+      state.detail.tag === "ready" &&
+      state.detail.data.id === props.transactionId &&
+      surface.current
+    )
+      return washSavedTransaction(state.ledger.id, props.transactionId, surface.current);
+  }, [state.ledger, state.detail, props.transactionId, loaded, ledgerId]);
+  return (
+    <div
+      ref={surface}
+      data-transaction-surface={props.transactionId}
+      data-transition-ready={loaded === `${ledgerId}/${props.transactionId}`}
+      className={props.onBack ? undefined : "detail-standalone glass glass-strong"}
+    >
+      <DetailContent {...props} />
+    </div>
+  );
+}
+
+function DetailContent({ transactionId, onBack, onEdit }: DetailProps) {
   const { state, loadDetail, voidDetail } = useTransactionWorkspace();
   const [confirm, setConfirm] = useState(false);
   const [trigger, setTrigger] = useState<{
@@ -27,9 +65,6 @@ export function TransactionDetailView({
   } | null>(null);
   const ledgerId = state.ledger?.id;
   const cooling = useReadCooldown(state.detail.tag === "failed" ? state.detail.retryAt : 0);
-  useEffect(() => {
-    if (state.tag === "ready" && ledgerId) void loadDetail(transactionId);
-  }, [state.tag, ledgerId, transactionId, loadDetail]);
   if (state.tag !== "ready" || !state.ledger)
     return <p>Select an available ledger to see this transaction.</p>;
   const resource = state.detail;
@@ -67,10 +102,7 @@ export function TransactionDetailView({
     (detail.direction === "outflow" ? detail.merchant_display_name : detail.source_name) ??
     detail.transaction_kind;
   return (
-    <section
-      className={`transaction-detail${onBack ? "" : " detail-standalone glass glass-strong"}`}
-      aria-labelledby="detail-heading"
-    >
+    <section className="transaction-detail" aria-labelledby="detail-heading">
       <div className="detail-scroll">
         <TransactionHeading id="detail-heading">Transaction</TransactionHeading>
         <div className="detail-hero">
@@ -227,9 +259,21 @@ export function TransactionDetailView({
       <footer className="detail-footer">
         {!state.readOnly && detail.status === "confirmed" && (
           <div className="detail-actions">
-            <Link className="ui-button ui-button-primary" href={`/transactions/${detail.id}/edit`}>
+            <TransactionLink
+              transactionId={detail.id}
+              className="ui-button ui-button-primary"
+              href={`/transactions/${detail.id}/edit`}
+              onClick={
+                onEdit
+                  ? (event) => {
+                      event.preventDefault();
+                      onEdit();
+                    }
+                  : undefined
+              }
+            >
               Edit transaction
-            </Link>
+            </TransactionLink>
             <Button
               variant="danger"
               disabled={attempt.tag === "submitting" || attempt.tag === "uncertain"}
@@ -247,7 +291,9 @@ export function TransactionDetailView({
             </Button>
           </div>
         )}
-        <Link
+        <TransactionLink
+          transactionId={detail.id}
+          destination="row"
           href="/transactions"
           onClick={
             onBack
@@ -259,7 +305,7 @@ export function TransactionDetailView({
           }
         >
           Back to history
-        </Link>
+        </TransactionLink>
       </footer>
     </section>
   );

@@ -5,6 +5,7 @@ import { useLayoutEffect, type ReactNode } from "react";
 import { AuthView } from "../auth-view";
 import { Button } from "../../components/ui/button";
 import { useReadCooldown, useTransactionWorkspace } from "../../features/transactions/workspace";
+import { TransactionLink } from "../../features/transactions/transaction-link";
 import { Icon } from "../../components/icon";
 export default function TransactionsLayout({ children }: { children: ReactNode }) {
   const { state, setNavigation, signOut, loadHistory } = useTransactionWorkspace();
@@ -51,10 +52,14 @@ export default function TransactionsLayout({ children }: { children: ReactNode }
         <div className={`transaction-workspace${entry ? " transaction-entry" : ""}`}>
           {pathname !== "/transactions" && (
             <div className="transaction-breadcrumb">
-              <Link href="/transactions">
+              <TransactionLink
+                href="/transactions"
+                transactionId={pathname.split("/")[2]}
+                destination="row"
+              >
                 <Icon name="back" />
                 History
-              </Link>
+              </TransactionLink>
             </div>
           )}
           {state.draft &&

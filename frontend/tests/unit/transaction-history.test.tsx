@@ -1,13 +1,19 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { useLayoutEffect } from "react";
+import { readFileSync } from "node:fs";
 import {
   TransactionWorkspaceProvider,
   useTransactionWorkspace,
 } from "../../features/transactions/workspace";
 import { TransactionHistory } from "../../features/transactions/history";
+import { cancelHistoryMotion } from "../../features/transactions/history-motion";
 import { ApiFailure, type ApiRequest } from "../../lib/api";
 const control = vi.hoisted(() => ({ request: vi.fn(), viewer: false, timezone: "UTC" }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn() }),
+  usePathname: () => "/transactions",
+}));
 const id = "00000000-0000-4000-8000-000000000001";
 const time = "2026-10-08T00:00:00.123456Z";
 vi.mock("../../app/auth-provider", () => ({
@@ -524,8 +530,103 @@ test("desktop detail reuses a Sheet; void and closing restore focus within the c
     );
     fireEvent.click(within(panel).getByRole("button", { name: "Close dialog" }));
     expect(screen.queryByRole("dialog", { name: "Transaction detail" })).toBeNull();
-    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "History" }));
+    expect(document.activeElement).toBe(screen.getByRole("link", { name: "Market" }));
   } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+test("Back to history exposes one Voided status while the native close snapshot is pending", async () => {
+  vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("min-width") }));
+  Object.defineProperty(HTMLDialogElement.prototype, "showModal", {
+    configurable: true,
+    value: function (this: HTMLDialogElement) {
+      this.open = true;
+    },
+  });
+  Object.defineProperty(HTMLDialogElement.prototype, "close", {
+    configurable: true,
+    value: function (this: HTMLDialogElement) {
+      this.open = false;
+    },
+  });
+  const css = document.createElement("style");
+  css.textContent = readFileSync("app/fluid-history.css", "utf8");
+  document.head.append(css);
+  let closeUpdate: (() => void | Promise<void>) | undefined;
+  let finishClose!: () => void;
+  let closing = false;
+  Object.defineProperty(document, "startViewTransition", {
+    configurable: true,
+    value: (update: () => void | Promise<void>) => {
+      const done = closing
+        ? new Promise<void>((resolve) => {
+            closeUpdate = update;
+            finishClose = resolve;
+          })
+        : Promise.resolve().then(update);
+      return { ready: done, finished: done, skipTransition: vi.fn() };
+    },
+  });
+  let voided = false;
+  control.request.mockImplementation(async (options: ApiRequest<unknown>) => {
+    if (options.path.includes("categories?")) return { categories: [] };
+    if (options.path.includes("payment-methods?")) return { payment_methods: [] };
+    if (options.method === "POST") voided = true;
+    const saved = {
+      ...row,
+      status: voided ? "voided" : "confirmed",
+      merchant_display_name: "Market",
+      notes: null,
+      allocations: [],
+    };
+    return options.path.includes("transactions?")
+      ? { transactions: [saved], next_cursor: null }
+      : saved;
+  });
+  const visibleStatuses = () =>
+    screen
+      .getAllByText("Voided", { exact: true })
+      .filter((element) => getComputedStyle(element).visibility !== "hidden");
+  try {
+    mount();
+    fireEvent.click(await screen.findByRole("link", { name: "Market" }));
+    const panel = await screen.findByRole("dialog", { name: "Transaction detail" });
+    fireEvent.click(await within(panel).findByRole("button", { name: "Void transaction" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog", { name: "Void this transaction?" })).getByRole("button", {
+        name: "Void transaction",
+      }),
+    );
+    await within(panel).findByText("Voided");
+    await act(async () => {});
+    expect(
+      visibleStatuses().map(
+        (element) => element.closest(".history-row, .transaction-detail")?.className,
+      ),
+    ).toEqual(["history-row", "transaction-detail"]);
+    closing = true;
+    fireEvent.click(within(panel).getByRole("link", { name: "Back to history" }));
+    expect(closeUpdate).toBeDefined();
+    expect(visibleStatuses()).toHaveLength(1);
+    await act(async () => {
+      await workspace.loadHistory();
+    });
+    expect(visibleStatuses()).toHaveLength(1);
+    await act(async () => {
+      await closeUpdate!();
+      finishClose();
+    });
+    expect(screen.queryByRole("dialog", { name: "Transaction detail" })).toBeNull();
+    expect(visibleStatuses()).toHaveLength(1);
+    expect(visibleStatuses()[0].closest(".history-row")).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole("link", { name: "Market" }));
+  } finally {
+    cleanup();
+    cancelHistoryMotion();
+    finishClose?.();
+    css.remove();
+    Reflect.deleteProperty(document, "startViewTransition");
     vi.unstubAllGlobals();
   }
 });
@@ -626,9 +727,11 @@ test("HistoryGroups renders day links and exactly one selected row without a wor
 test("HistoryGroups settles appended and replaced rows, never the first load or reduced motion", async () => {
   const { HistoryGroups } = await import("../../features/transactions/history-groups");
   vi.stubGlobal("matchMedia", () => ({ matches: false }));
-  const animate = vi.fn(() => ({ finish: vi.fn(), cancel: vi.fn() }) as unknown as Animation);
-  const original = Element.prototype.animate;
-  Element.prototype.animate = animate;
+  const start = vi.fn((update: () => void) => {
+    const done = Promise.resolve().then(update);
+    return { ready: done, finished: done, skipTransition: vi.fn() };
+  });
+  Object.defineProperty(document, "startViewTransition", { configurable: true, value: start });
   const first = {
     ...row,
     direction: "outflow" as const,
@@ -640,31 +743,37 @@ test("HistoryGroups settles appended and replaced rows, never the first load or 
   try {
     const root = render(<HistoryGroups rows={[]} timezone="UTC" />);
     root.rerender(<HistoryGroups rows={[first]} timezone="UTC" />);
-    expect(animate).not.toHaveBeenCalled();
+    expect(start).not.toHaveBeenCalled();
     root.rerender(<HistoryGroups rows={[first, next]} timezone="UTC" />);
-    expect(animate).toHaveBeenCalledTimes(1);
+    await act(async () => {});
+    expect(start).toHaveBeenCalledTimes(1);
     root.rerender(<HistoryGroups rows={[]} timezone="UTC" />);
+    await act(async () => {});
     expect(screen.queryByRole("link")).toBeNull();
-    expect(animate).toHaveBeenCalledTimes(1);
+    expect(start).toHaveBeenCalledTimes(2);
     root.rerender(<HistoryGroups rows={[replacement]} timezone="UTC" />);
-    expect(animate).toHaveBeenCalledTimes(2);
+    await act(async () => {});
+    expect(start).toHaveBeenCalledTimes(3);
     vi.stubGlobal("matchMedia", () => ({ matches: true }));
     root.rerender(<HistoryGroups rows={[first, replacement]} timezone="UTC" />);
-    expect(animate).toHaveBeenCalledTimes(2);
+    expect(start).toHaveBeenCalledTimes(3);
   } finally {
-    Element.prototype.animate = original;
+    Reflect.deleteProperty(document, "startViewTransition");
     vi.unstubAllGlobals();
   }
 });
 
-test("HistoryGroups finishes an active settle when reduced motion is enabled", async () => {
+test("HistoryGroups skips an active snapshot when reduced motion is enabled", async () => {
   const { HistoryGroups } = await import("../../features/transactions/history-groups");
   const preference = Object.assign(new EventTarget(), { matches: false });
   vi.stubGlobal("matchMedia", () => preference);
-  const finish = vi.fn();
-  const cancel = vi.fn();
-  const original = Element.prototype.animate;
-  Element.prototype.animate = vi.fn(() => ({ finish, cancel }) as unknown as Animation);
+  const skipTransition = vi.fn();
+  const start = vi.fn((update: () => void) => ({
+    ready: Promise.resolve().then(update),
+    finished: new Promise(() => {}),
+    skipTransition,
+  }));
+  Object.defineProperty(document, "startViewTransition", { configurable: true, value: start });
   const first = {
     ...row,
     direction: "outflow" as const,
@@ -675,13 +784,99 @@ test("HistoryGroups finishes an active settle when reduced motion is enabled", a
   try {
     const root = render(<HistoryGroups rows={[first]} timezone="UTC" />);
     root.rerender(<HistoryGroups rows={[first, next]} timezone="UTC" />);
-    expect(Element.prototype.animate).toHaveBeenCalledOnce();
+    await act(async () => {});
+    expect(start).toHaveBeenCalledOnce();
     preference.matches = true;
     act(() => preference.dispatchEvent(new Event("change")));
-    expect(finish).toHaveBeenCalledOnce();
+    expect(skipTransition).toHaveBeenCalled();
     root.unmount();
   } finally {
-    Element.prototype.animate = original;
+    Reflect.deleteProperty(document, "startViewTransition");
+    vi.unstubAllGlobals();
+  }
+});
+
+test("inline editing preserves uncertain recovery and lets View history retain the draft", async () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: true }));
+  const detail = {
+    ...row,
+    status: "confirmed",
+    transaction_kind: "purchase",
+    amount: "1.0000",
+    merchant_display_name: "Market",
+    notes: null,
+    allocations: [{ category_id: id, amount: "1.0000" }],
+  };
+  control.request.mockImplementation(async (options: ApiRequest<unknown>) => {
+    if (options.path.includes("categories?"))
+      return {
+        categories: [
+          {
+            id,
+            name: "Ordinary",
+            direction_scope: "both",
+            is_active: true,
+            is_system: false,
+            sort_order: 0,
+            created_at: time,
+            updated_at: time,
+          },
+        ],
+      };
+    if (options.path.includes("payment-methods?")) return { payment_methods: [] };
+    if (options.method === "PATCH") throw new Error("unknown write outcome");
+    return options.path.includes("transactions?")
+      ? { transactions: [detail], next_cursor: null }
+      : detail;
+  });
+  try {
+    mount();
+    const rowLink = await screen.findByRole("link", { name: "Market" });
+    rowLink.focus();
+    fireEvent.click(rowLink);
+    fireEvent.click(await screen.findByRole("link", { name: "Edit transaction" }));
+    await screen.findByRole("form", { name: "Manual transaction" });
+    fireEvent.change(screen.getByLabelText("Notes"), { target: { value: "Retain this edit" } });
+    fireEvent.submit(screen.getByRole("form", { name: "Manual transaction" }));
+    const back = await screen.findByRole("link", { name: "View history" });
+    expect(workspace.state.save.tag).toBe("uncertain");
+    fireEvent.click(back, { ctrlKey: true });
+    expect(screen.getByRole("form", { name: "Manual transaction" })).toBeTruthy();
+    fireEvent.click(back);
+    expect(screen.queryByRole("dialog", { name: "Edit transaction" })).toBeNull();
+    expect(workspace.state.save.tag).toBe("uncertain");
+    expect(workspace.state.draft?.fields.notes).toBe("Retain this edit");
+    expect(document.activeElement).toBe(rowLink);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+test("closing detail falls back to History when the originating row disappeared", async () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: true }));
+  const detail = { ...row, merchant_display_name: "Market", notes: null, allocations: [] };
+  let present = true;
+  control.request.mockImplementation(async (options: ApiRequest<unknown>) => {
+    if (options.path.includes("categories?")) return { categories: [] };
+    if (options.path.includes("payment-methods?")) return { payment_methods: [] };
+    return options.path.includes("transactions?")
+      ? { transactions: present ? [detail] : [], next_cursor: null }
+      : detail;
+  });
+  try {
+    mount();
+    const opener = await screen.findByRole("link", { name: "Market" });
+    opener.focus();
+    fireEvent.click(opener);
+    const panel = await screen.findByRole("dialog", { name: "Transaction detail" });
+    await within(panel).findByRole("heading", { name: "Transaction" });
+    present = false;
+    await act(async () => {
+      await workspace.loadHistory();
+    });
+    fireEvent.click(within(panel).getByRole("button", { name: "Close dialog" }));
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "History" }));
+  } finally {
     vi.unstubAllGlobals();
   }
 });

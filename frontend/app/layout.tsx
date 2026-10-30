@@ -1,4 +1,5 @@
 import "./globals.css";
+import "./fluid-history.css";
 
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
@@ -8,6 +9,7 @@ import { NavigationTransitionProvider } from "../lib/navigation-transition";
 import { RollingMoneyScope } from "../components/ui/rolling-money-scope";
 import { AuthProvider } from "./auth-provider";
 import { TransactionWorkspaceProvider } from "../features/transactions/workspace";
+import { TransactionMotionScope } from "../features/transactions/motion-scope";
 import { MonthlyReportProvider } from "../features/reports/provider";
 import { MonthlyTargetProvider } from "../features/targets/provider";
 
@@ -36,6 +38,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
           <AuthProvider>
             <TransactionWorkspaceProvider>
               <RollingMoneyScope />
+              <TransactionMotionScope />
               <MonthlyReportProvider>
                 <MonthlyTargetProvider>{children}</MonthlyTargetProvider>
               </MonthlyReportProvider>

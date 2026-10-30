@@ -222,3 +222,104 @@ test.each(["supported", "unsupported", "reduced"])(
     expect(document.documentElement.dataset.nav).toBeUndefined();
   },
 );
+
+test("F3 route capture waits for destination data and cleans names after completion", async () => {
+  const { TransactionLink } = await import("../../features/transactions/transaction-link");
+  const id = "00000000-0000-4000-8000-000000000001";
+  function Route({ ready = false }: { ready?: boolean }) {
+    return (
+      <NavigationTransitionProvider>
+        {router.pathname === "/transactions" ? (
+          <TransactionLink
+            className="history-row"
+            data-transaction-id={id}
+            transactionId={id}
+            href={`/transactions/${id}`}
+          >
+            Market
+          </TransactionLink>
+        ) : (
+          <div data-transaction-surface={id} data-transition-ready={ready}>
+            Detail
+          </div>
+        )}
+      </NavigationTransitionProvider>
+    );
+  }
+  const view = render(<Route />);
+  fireEvent.click(screen.getByText("Market"));
+  expect(screen.getByText("Market").style.viewTransitionName).toBe(`transaction-${id}`);
+  let released = false;
+  const done = transitions[0].update() as Promise<void>;
+  void done.then(() => {
+    released = true;
+  });
+  router.pathname = `/transactions/${id}`;
+  view.rerender(<Route />);
+  await act(async () => {});
+  expect(released).toBe(false);
+  expect(screen.getByText("Detail").style.viewTransitionName).toBe("");
+  view.rerender(<Route ready />);
+  await act(async () => {});
+  expect(released).toBe(true);
+  expect(screen.getByText("Detail").style.viewTransitionName).toBe(`transaction-${id}`);
+  transitions[0].finished.resolve();
+  await act(async () => {});
+  expect(screen.getByText("Detail").style.viewTransitionName).toBe("");
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+test.each([
+  [false, false],
+  [false, true],
+  [true, false],
+  [true, true],
+])(
+  "F3 route return focuses its row after the History heading (reduce=%s, ready=%s)",
+  async (reduced, immediate) => {
+    reduce = reduced;
+    const { TransactionLink } = await import("../../features/transactions/transaction-link");
+    const { TransactionHeading } = await import("../../features/transactions/page-heading");
+    const id = "00000000-0000-4000-8000-000000000001";
+    router.pathname = `/transactions/${id}`;
+    function Route({ ready = false }: { ready?: boolean }) {
+      return (
+        <NavigationTransitionProvider>
+          {router.pathname !== "/transactions" ? (
+            <div data-transaction-surface={id}>
+              <TransactionLink transactionId={id} destination="row" href="/transactions">
+                Back
+              </TransactionLink>
+            </div>
+          ) : (
+            <section data-history-ready={ready}>
+              <TransactionHeading id="history-heading">History</TransactionHeading>
+              {ready && (
+                <a href="#" className="history-row" data-transaction-id={id}>
+                  Market
+                </a>
+              )}
+            </section>
+          )}
+        </NavigationTransitionProvider>
+      );
+    }
+    const view = render(<Route />);
+    fireEvent.click(screen.getByText("Back"));
+    if (!reduced) transitions[0].update();
+    router.pathname = "/transactions";
+    view.rerender(<Route ready={immediate} />);
+    if (!immediate)
+      expect(document.activeElement).toBe(screen.getByRole("heading", { name: "History" }));
+    view.rerender(<Route ready />);
+    await act(async () => {});
+    expect(document.activeElement).toBe(screen.getByText("Market"));
+    if (reduced) expect(start).not.toHaveBeenCalled();
+    else {
+      transitions[0].finished.resolve();
+      await act(async () => {});
+    }
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(vi.getTimerCount()).toBe(0);
+  },
+);
