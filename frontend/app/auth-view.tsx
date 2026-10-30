@@ -336,7 +336,7 @@ export function AuthView({
       >
         <div className={!children ? "ledger-select" : undefined}>
           {!children ? (
-            <Card className="auth-card">
+            <Card className="auth-card fluid-ledger-picker">
               <div className="auth-brand">
                 <span className="auth-mark" aria-hidden="true">
                   pe

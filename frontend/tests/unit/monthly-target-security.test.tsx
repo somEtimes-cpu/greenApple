@@ -46,6 +46,7 @@ vi.mock("../../lib/auth/provider", async (load) => ({
   }),
 }));
 vi.mock("next/navigation", () => ({
+  useSearchParams: () => new URLSearchParams(),
   usePathname: () => navigation.pathname,
   useRouter: () => navigation,
 }));
@@ -265,6 +266,8 @@ beforeEach(() => {
           transaction_count: "0",
           currencies: [],
         });
+      if (url.pathname.endsWith("/evidence/bundles"))
+        return Response.json({ items: [], next_cursor: null });
       if (url.pathname.endsWith("/transactions")) {
         if (options?.method === "POST" && failFinancial)
           throw new Error("Synthetic financial transport loss");
@@ -581,12 +584,13 @@ test("beforeunload warns only for unsaved work; StrictMode SSR is neutral and te
   expect(gone.defaultPrevented).toBe(false);
 });
 test("Home exposes responsive authenticated Targets links and hides it again on sign-out", async () => {
+  navigation.pathname = "/";
   const root = render(tree(true));
   expect(screen.queryByRole("link", { name: "Targets" })).toBeNull();
   await flush();
   expect(
     screen.getAllByRole("link", { name: "Targets" }).map((link) => link.getAttribute("href")),
-  ).toEqual(["/targets", "/targets"]);
+  ).toEqual(["/targets", "/targets", "/targets"]);
   await act(async () => {
     await workspace.signOut();
   });

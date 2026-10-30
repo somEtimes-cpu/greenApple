@@ -230,7 +230,7 @@ test("shell owns navigation, ledger title, account actions and a single content 
     details.open = true;
   });
   expect(within(details).getByRole("link", { name: "Choose ledger" }).getAttribute("href")).toBe(
-    "/",
+    "/?ledgers",
   );
   expect(within(details).getByRole("button", { name: "Sign out" })).toBeTruthy();
   fireEvent.keyDown(account, { key: "Escape" });

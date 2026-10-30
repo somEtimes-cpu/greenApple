@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { actor, expect, login, mockMe, observeErrors, provider, test } from "./auth-support";
+import { expect, login, mockMe, observeErrors, provider, test } from "./auth-support";
 import { financialResources } from "./transaction-support";
 import { reportGold, reportResources } from "./report-support";
 
@@ -113,14 +113,14 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
     await watchMotion(page);
     await page.goto("/login");
     await login(page);
-    await expect(page.getByRole("list", { name: "Ledgers" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Today", level: 1 })).toBeVisible();
     for (const width of [1440, 1024, 390, 320]) {
       await page.setViewportSize({ width, height: 900 });
       const nav = page.locator(width < 1024 ? ".tab-bar" : ".desktop-navigation");
       const expected = [
         "Today",
         "History",
-        "Receipts, 3 to review",
+        "Receipts",
         "Reports",
         ...(width < 1024 ? [] : ["Targets"]),
       ];
@@ -216,7 +216,8 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
     await page.goto("/login");
     await login(page);
     await page
-      .getByRole("button", { name: `Open ledger: ${actor.ledgerName}`, exact: true })
+      .getByRole("link", { name: "History", exact: true })
+      .filter({ visible: true })
       .click();
     await page.getByRole("link", { name: "Reports", exact: true }).click();
     const view = page.getByRole("region", { name: "Cash flow report", exact: true });

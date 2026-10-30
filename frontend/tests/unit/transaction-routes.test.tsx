@@ -5,6 +5,7 @@ import RootLayout from "../../app/layout";
 import Home from "../../app/page";
 import { config } from "../../proxy";
 vi.mock("next/navigation", () => ({
+  useSearchParams: () => new URLSearchParams(),
   useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
   usePathname: () => "/transactions",
 }));

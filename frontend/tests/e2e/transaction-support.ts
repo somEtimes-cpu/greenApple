@@ -146,12 +146,32 @@ export async function financialResources(
         json: { error: { code, message: "financial-private-error-sentinel", details: {} } },
       });
     }
+    if (request.method() === "GET" && resource === "monthly-targets") {
+      await route.fulfill({
+        headers,
+        json: {
+          month: url.searchParams.get("month"),
+          currency: url.searchParams.get("currency"),
+          target: null,
+        },
+      });
+      return;
+    }
+    if (
+      request.method() === "GET" &&
+      resource === "evidence" &&
+      id === "bundles" &&
+      parts.length === 7
+    ) {
+      await route.fulfill({ headers, json: { items: [], next_cursor: null } });
+      return;
+    }
     if (resource === "evidence" && id === "review-count") {
       await route.fulfill({ headers, json: { count: 0 } });
       return;
     }
     if (resource === "reports" && id === "monthly") {
-      if (ledgerId !== actor.ledgerId) {
+      if (ledgerId !== auth.who.ledgerId) {
         await error(404, "not_found");
         return;
       }
@@ -322,8 +342,9 @@ export async function startCapture(page: Page, context: BrowserContext, expiresA
   const resources = await financialResources(context, auth);
   await page.goto("/login");
   await login(page);
-  await expect(page.getByRole("list", { name: "Ledgers" })).toBeVisible();
-  await page.getByRole("button", { name: `Open ledger: ${actor.ledgerName}`, exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Today", level: 1 })).toBeVisible();
+  await expect(page.locator(".today-skeleton")).toHaveCount(0);
+  await page.getByRole("link", { name: "History", exact: true }).filter({ visible: true }).click();
   await expect(page.getByRole("heading", { name: "History", exact: true })).toBeVisible();
   await newTransactionLink(page).click();
   await expect(page.getByRole("form", { name: "Manual transaction" })).toBeVisible();

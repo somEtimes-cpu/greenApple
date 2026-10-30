@@ -20,7 +20,7 @@ test("mobile capture has an external keyboard focus ring and a touch target", as
   await financialResources(context, auth);
   await page.goto("/login");
   await login(page);
-  await page.getByRole("button", { name: `Open ledger: ${actor.ledgerName}`, exact: true }).click();
+  await page.getByRole("link", { name: "History", exact: true }).filter({ visible: true }).click();
   await expect(page.getByRole("heading", { name: "History", exact: true })).toBeVisible();
   const capture = page.getByRole("link", { name: "Capture receipt", exact: true });
   await expect(capture).toBeVisible();
@@ -102,7 +102,7 @@ test("responsive shell exposes navigation and account actions in both themes", a
   await financialResources(context, auth);
   await page.goto("/login");
   await login(page);
-  await page.getByRole("button", { name: `Open ledger: ${actor.ledgerName}`, exact: true }).click();
+  await page.getByRole("link", { name: "History", exact: true }).filter({ visible: true }).click();
   const navigation = page.getByRole("navigation", { name: "Transactions", exact: true });
   await expect(page.getByRole("heading", { name: "History", exact: true })).toBeVisible();
   await expect(page.getByText(actor.displayName, { exact: true })).toHaveCount(0);
@@ -196,7 +196,7 @@ test("Receipts preserves navigation labels and compact-title reduced-motion fall
   await page.emulateMedia({ reducedMotion: "reduce" });
   await expect(page.locator("#receipts-heading")).toHaveCSS("animation-name", "none");
   await expect(page.locator(".top-bar-compact-title")).toHaveCSS("opacity", "0");
-  expect(e.controls.listReads).toBe(1);
+  expect(e.controls.listReads).toBe(2);
   expect(e.controls.proposalReads).toBe(0);
 });
 
@@ -234,7 +234,7 @@ test("Receipts review count is shared by nav surfaces, refreshes across routes, 
   );
   await page.goto("/login");
   await login(page);
-  await page.getByRole("button", { name: `Open ledger: ${actor.ledgerName}`, exact: true }).click();
+  await page.getByRole("link", { name: "History", exact: true }).filter({ visible: true }).click();
   const link = page.getByRole("link", { name: "Receipts, 3 to review", exact: true });
   await expect(link).toBeVisible();
   for (const width of [320, 430, 1440]) {

@@ -12,7 +12,7 @@ type MonthSummary =
   | { tag: "unavailable" }
   | { tag: "ready"; month: MonthString; currency: CurrencyReport | null; otherCurrencies: number };
 
-export function useMonthSummary(): MonthSummary {
+export function useMonthSummary(retry = 0): MonthSummary {
   const { request } = useAuth();
   const scope = useWorkspaceScope();
   const [summary, setSummary] = useState<MonthSummary>({ tag: "loading" });
@@ -77,6 +77,6 @@ export function useMonthSummary(): MonthSummary {
       controller?.abort();
       unsubscribe();
     };
-  }, [request, scope]);
+  }, [request, scope, retry]);
   return summary;
 }

@@ -28,7 +28,7 @@ export function TopBar({
       <NavigationLink
         activePath={activePath}
         className="top-bar-ledger glass"
-        href="/"
+        href="/?ledgers"
         aria-label="Choose ledger"
         title={ledgerName ?? "Choose ledger"}
       >
@@ -90,7 +90,7 @@ export function TopBar({
           <div className="account-menu-content glass">
             <NavigationLink
               activePath={activePath}
-              href="/"
+              href="/?ledgers"
               onClick={() => {
                 menu.current!.open = false;
               }}

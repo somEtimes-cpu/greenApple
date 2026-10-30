@@ -1,7 +1,6 @@
 import type { BrowserContext, Page } from "@playwright/test";
 import {
   signOutFromAccount,
-  actor,
   expect,
   gate,
   login,
@@ -21,9 +20,15 @@ import { reportResources } from "./report-support";
 import { targetResources } from "./target-support";
 
 async function openTargets(page: Page) {
-  if (page.viewportSize()!.width < 1024)
+  // Today also links to Targets from its target card, so open it from the navigation.
+  if (page.viewportSize()!.width < 1024) {
     await page.getByRole("button", { name: "Account", exact: true }).click();
-  await page.getByRole("link", { name: "Targets", exact: true }).click();
+    await page.locator(".account-menu").getByRole("link", { name: "Targets", exact: true }).click();
+  } else
+    await page
+      .locator(".desktop-navigation")
+      .getByRole("link", { name: "Targets", exact: true })
+      .click();
 }
 
 async function startTargets(page: Page, context: BrowserContext, viewer = false) {
@@ -41,8 +46,8 @@ async function startTargets(page: Page, context: BrowserContext, viewer = false)
     );
   await page.goto("/login");
   await login(page);
-  await expect(page.getByRole("list", { name: "Ledgers" })).toBeVisible();
-  await page.getByRole("button", { name: `Open ledger: ${actor.ledgerName}`, exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Today", level: 1 })).toBeVisible();
+  await page.getByRole("link", { name: "History", exact: true }).filter({ visible: true }).click();
   await openTargets(page);
   const view = page.getByRole("region", { name: "Monthly reference targets", exact: true });
   const selection = view.getByRole("form", { name: "Target selection" });

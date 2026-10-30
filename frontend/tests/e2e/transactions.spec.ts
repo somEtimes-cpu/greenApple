@@ -575,8 +575,8 @@ test("Category initial/refresh failures and optional method failure recover with
   resources.methodsStatus = 503;
   await page.goto("/login");
   await login(page);
-  await expect(page.getByRole("list", { name: "Ledgers" })).toBeVisible();
-  await page.getByRole("button", { name: `Open ledger: ${actor.ledgerName}`, exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Today", level: 1 })).toBeVisible();
+  await page.getByRole("link", { name: "History", exact: true }).filter({ visible: true }).click();
   await newTransactionLink(page).click();
   await page.getByLabel("Amount", { exact: true }).fill("2");
   await moreDetails(page);
@@ -753,18 +753,16 @@ test("two-tab logout and account replacement purge a pending financial draft bef
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect.poll(() => resources.writes.length).toBe(1);
     await other.goto("/");
-    await expect(other.getByRole("list", { name: "Ledgers" })).toBeVisible();
+    await expect(other.locator(".top-bar-ledger")).toBeVisible();
     await signOutFromAccount(other);
     await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeEnabled();
     await assertPrivateValuesAbsent(page, [privateNote, actor.ledgerName]);
     auth.who = replacement;
     backend.who = replacement;
     await login(other, replacement);
-    await expect(other.getByRole("list", { name: "Ledgers" })).toContainText(
-      replacement.ledgerName,
-    );
+    await expect(other.locator(".top-bar-ledger")).toContainText(replacement.ledgerName);
     pending.open();
-    await expect(page.getByRole("list", { name: "Ledgers" })).toContainText(replacement.ledgerName);
+    await expect(page.locator(".top-bar-ledger")).toContainText(replacement.ledgerName);
     await assertPrivateValuesAbsent(page, [privateNote, actor.ledgerName]);
     expect(resources.writes.length === 1).toBe(true);
   } finally {
@@ -1053,12 +1051,13 @@ test("stale gated history cannot replace a newer same-ledger page or draft", asy
   resources.records.push(saved({ merchant_display_name: "Old financial counterparty" }));
   const old = gate();
   resources.readGate = old;
+  const beforeHistory = resources.reads.history;
   try {
     await page
       .locator(".transaction-breadcrumb")
       .getByRole("link", { name: "History", exact: true })
       .click();
-    await expect.poll(() => resources.reads.history).toBe(2);
+    await expect.poll(() => resources.reads.history).toBe(beforeHistory + 1);
     await page.getByRole("link", { name: "Resume draft", exact: true }).click();
     await expect(page.getByRole("form", { name: "Manual transaction" })).toBeVisible();
     resources.readGate = undefined;

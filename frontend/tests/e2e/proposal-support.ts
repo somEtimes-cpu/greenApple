@@ -55,8 +55,7 @@ export async function reviewEnvironment(
   context: import("@playwright/test").BrowserContext,
   options: { viewer?: boolean; capture?: boolean } = {},
 ) {
-  const { actor, provider, mockMe, me, login, expect, observeErrors } =
-    await import("./auth-support");
+  const { provider, mockMe, me, login, expect, observeErrors } = await import("./auth-support");
   const { financialResources, saved } = await import("./transaction-support");
   const { syntheticPng } = await import("./evidence-support");
   const auth = await provider(context);
@@ -237,7 +236,10 @@ export async function reviewEnvironment(
   });
   await page.goto("/login");
   await login(page);
-  await page.getByRole("button", { name: `Open ledger: ${actor.ledgerName}`, exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Today", level: 1 })).toBeVisible();
+  await expect(page.locator(".today-skeleton")).toHaveCount(0);
+  await page.getByRole("link", { name: "History", exact: true }).filter({ visible: true }).click();
+  await expect(page.getByRole("heading", { name: "History", exact: true })).toBeVisible();
   await page.getByRole("link", { name: /^Receipts(?:, 1 to review)?$/ }).click();
   await expect(
     options.capture

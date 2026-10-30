@@ -50,7 +50,7 @@ export function createWorkspaceHistory(model: WorkspaceModel, session: Workspace
         owner.ledgerId,
         owner.controller.signal,
         starts.at(-1),
-        filters,
+        navigation === "/" ? {} : filters,
       );
       if (!current(owner, "history") || filters !== model.data.historyFilters) return;
       model.pageStarts = starts;

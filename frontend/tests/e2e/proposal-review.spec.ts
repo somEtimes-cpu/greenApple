@@ -45,7 +45,7 @@ test("pending list uses one page, no proposal fan-out; Unclassified accepts with
   context,
 }) => {
   const e = await reviewEnvironment(page, context);
-  expect(e.controls.listReads).toBe(1);
+  expect(e.controls.listReads).toBe(2);
   expect(e.controls.bundleReads).toBe(0);
   expect(e.controls.proposalReads).toBe(0);
   await e.open();

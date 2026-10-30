@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { syntheticPng } from "./evidence-support";
-import { actor, expect, login, mockMe, observeErrors, provider, test } from "./auth-support";
+import { expect, login, mockMe, observeErrors, provider, test } from "./auth-support";
 import { financialResources } from "./transaction-support";
 
 test("failed evidence retries processing and reaches a processed preview", async ({
@@ -66,7 +66,8 @@ test("failed evidence retries processing and reaches a processed preview", async
   });
   await page.goto("/login");
   await login(page);
-  await page.getByRole("button", { name: `Open ledger: ${actor.ledgerName}`, exact: true }).click();
+  await page.getByRole("link", { name: "History", exact: true }).filter({ visible: true }).click();
+  await expect(page.getByRole("heading", { name: "History", exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Receipts", exact: true }).click();
   await page.getByRole("button", { name: "Open Retry evidence", exact: true }).click();
   await expect(
@@ -223,7 +224,8 @@ test("three synthetic images reorder persistently with responsive keyboard viewi
   });
   await page.goto("/login");
   await login(page);
-  await page.getByRole("button", { name: `Open ledger: ${actor.ledgerName}`, exact: true }).click();
+  await page.getByRole("link", { name: "History", exact: true }).filter({ visible: true }).click();
+  await expect(page.getByRole("heading", { name: "History", exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Receipts", exact: true }).click();
   await expect(page.getByText("No receipts yet", { exact: true })).toBeVisible();
   const upload = page.getByLabel("Upload files", { exact: true });

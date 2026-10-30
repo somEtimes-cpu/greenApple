@@ -15,7 +15,10 @@ export function useEvidenceReviewCount(activePath: string): number | null {
   const scope = useWorkspaceScope();
   const [count, setCount] = useState<number | null>(null);
   const receipts = activePath === "/evidence" || activePath.startsWith("/evidence/");
+  const today = activePath === "/";
   useEffect(() => {
+    // Today reads the bounded bundle list; do not add a separate decorative count request.
+    if (today) return;
     let controller: AbortController | undefined;
     function refresh() {
       controller?.abort();
@@ -53,6 +56,6 @@ export function useEvidenceReviewCount(activePath: string): number | null {
       unsubscribe();
       unsubscribeReview();
     };
-  }, [request, scope, receipts]);
-  return count;
+  }, [request, scope, receipts, today]);
+  return today ? null : count;
 }

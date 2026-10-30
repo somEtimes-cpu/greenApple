@@ -3,7 +3,10 @@ import { afterEach, expect, test, vi } from "vitest";
 import Home from "../../app/page";
 import { TransactionWorkspaceProvider } from "../../features/transactions/workspace";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn() }) }));
+vi.mock("next/navigation", () => ({
+  useSearchParams: () => new URLSearchParams(),
+  useRouter: () => ({ replace: vi.fn() }),
+}));
 
 afterEach(cleanup);
 

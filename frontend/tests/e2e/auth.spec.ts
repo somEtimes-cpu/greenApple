@@ -18,6 +18,21 @@ import { mockReferences } from "./transaction-support";
 
 test.beforeEach(async ({ context }) => {
   await mockReferences(context);
+  await context.route(
+    /\/api\/v1\/ledgers\/[^/]+\/(?:reports\/monthly|monthly-targets|transactions|evidence\/bundles)(?:\?|$)/,
+    (route) => {
+      const url = new URL(route.request().url());
+      const month = url.searchParams.get("month");
+      const json = url.pathname.endsWith("reports/monthly")
+        ? { month, transaction_count: "0", currencies: [] }
+        : url.pathname.endsWith("monthly-targets")
+          ? { month, currency: url.searchParams.get("currency"), target: null }
+          : url.pathname.endsWith("transactions")
+            ? { transactions: [], next_cursor: null }
+            : { items: [], next_cursor: null };
+      return route.fulfill({ headers: { "cache-control": "no-store" }, json });
+    },
+  );
 });
 
 let upstream: Server;
@@ -83,9 +98,9 @@ test("SDK login waits for me, renders shell, and clears before logout completes"
     await expect.poll(() => backend.calls).toBe(1);
     await expect(page.getByRole("status")).toHaveText("Connecting securely…");
     expect(new URL(page.url()).pathname).toBe("/login");
-    expect(await page.getByRole("list", { name: "Ledgers" }).count()).toBe(0);
+    expect(await page.locator(".top-bar-ledger").count()).toBe(0);
     bootstrap.open();
-    await expect(page.getByRole("list", { name: "Ledgers" })).toBeVisible();
+    await expect(page.locator(".top-bar-ledger")).toBeVisible();
     await expect(page).toHaveURL("/");
     expect(auth.calls.login).toBe(1);
     expect(auth.calls.passwordCorrect).toBe(true);
@@ -94,7 +109,7 @@ test("SDK login waits for me, renders shell, and clears before logout completes"
     await assertPrivateValuesAbsent(page, [PASSWORD, auth.token]);
     await signOutFromAccount(page);
     await expect.poll(() => auth.calls.logout).toBe(1);
-    expect(await page.getByRole("list", { name: "Ledgers" }).count()).toBe(0);
+    expect(await page.locator(".top-bar-ledger").count()).toBe(0);
     await expect(page).toHaveURL("/login");
     await assertPrivateValuesAbsent(page, [
       actor.displayName,
@@ -120,7 +135,7 @@ test("malformed native logout barrier fails closed across a persisted SDK reload
   const backend = await mockMe(context, auth);
   await page.goto("/login");
   await login(page);
-  await expect(page.getByRole("list", { name: "Ledgers" })).toBeVisible();
+  await expect(page.locator(".top-bar-ledger")).toBeVisible();
   await page.evaluate(() =>
     window.localStorage.setItem(
       "pei:logout:https://synthetic.supabase.co",
@@ -131,7 +146,7 @@ test("malformed native logout barrier fails closed across a persisted SDK reload
   await expect(page.getByRole("main").getByRole("alert")).toContainText(
     "Sign-in requires available browser storage",
   );
-  expect(await page.getByRole("list", { name: "Ledgers" }).count()).toBe(0);
+  expect(await page.locator(".top-bar-ledger").count()).toBe(0);
   expect(backend.calls).toBe(1);
   expect(auth.calls.login).toBe(1);
   await assertPrivateValuesAbsent(page, [auth.token, PASSWORD, "malformed-private-error-sentinel"]);
@@ -146,7 +161,7 @@ test("native barrier write failure hides the shell and cannot restore it", async
   const errors = observeErrors(page, () => [...auth.issuedTokens]);
   await page.goto("/login");
   await login(page);
-  await expect(page.getByRole("list", { name: "Ledgers" })).toBeVisible();
+  await expect(page.locator(".top-bar-ledger")).toBeVisible();
   // Fault the browser storage API only, not SDK/application state. Other SDK
   // keys still use the native method; this fault remains on reload.
   await page.addInitScript(() => {
@@ -166,7 +181,7 @@ test("native barrier write failure hides the shell and cannot restore it", async
     };
   });
   await signOutFromAccount(page);
-  await expect(page.getByRole("list", { name: "Ledgers" })).toHaveCount(0);
+  await expect(page.locator(".top-bar-ledger")).toHaveCount(0);
   await page.reload();
   await expect(page.getByRole("main").getByRole("alert")).toContainText(
     "Sign-in requires available browser storage",
@@ -184,7 +199,7 @@ test("startup probe cannot erase a concurrent logout with persisted SDK credenti
   const backend = await mockMe(context, auth);
   await page.goto("/login");
   await login(page);
-  await expect(page.getByRole("list", { name: "Ledgers" })).toBeVisible();
+  await expect(page.locator(".top-bar-ledger")).toBeVisible();
   const restored = await context.newPage();
   const errors = observeErrors(restored, () => [...auth.issuedTokens]);
   await restored.addInitScript(() => {
@@ -235,7 +250,7 @@ test("login acknowledgement cannot erase a concurrent logout after failed cleanu
   const errors = observeErrors(page, () => [...auth.issuedTokens]);
   await page.goto("/login");
   await login(page);
-  await expect(page.getByRole("list", { name: "Ledgers" })).toBeVisible();
+  await expect(page.locator(".top-bar-ledger")).toBeVisible();
   auth.logoutStatus = 503;
   await signOutFromAccount(page);
   await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeEnabled();
@@ -281,7 +296,7 @@ test("foreground lifecycle requires a fresh owned me before exposing the shell",
   const backend = await mockMe(context, auth);
   await page.goto("/login");
   await login(page);
-  await expect(page.getByRole("list", { name: "Ledgers" })).toBeVisible();
+  await expect(page.locator(".top-bar-ledger")).toBeVisible();
   const restore = gate();
   backend.gate = restore;
   try {
@@ -295,9 +310,9 @@ test("foreground lifecycle requires a fresh owned me before exposing the shell",
     });
     await expect.poll(() => backend.calls).toBe(2);
     await expect(page.getByRole("status")).toHaveText("Connecting securely…");
-    expect(await page.getByRole("list", { name: "Ledgers" }).count()).toBe(0);
+    expect(await page.locator(".top-bar-ledger").count()).toBe(0);
     restore.open();
-    await expect(page.getByRole("list", { name: "Ledgers" })).toBeVisible();
+    await expect(page.locator(".top-bar-ledger")).toBeVisible();
     expect(auth.calls.login).toBe(1);
     expect(backend.bearerCorrect).toBe(true);
   } finally {
@@ -329,16 +344,16 @@ test("persisted SDK session reload requires a fresh me before shell", async ({ p
   const backend = await mockMe(context, auth);
   await page.goto("/login");
   await login(page);
-  await expect(page.getByRole("list", { name: "Ledgers" })).toBeVisible();
+  await expect(page.locator(".top-bar-ledger")).toBeVisible();
   const restored = gate();
   backend.gate = restored;
   try {
     await page.reload();
     await expect.poll(() => backend.calls).toBe(2);
     await expect(page.getByRole("status")).toHaveText("Connecting securely…");
-    expect(await page.getByRole("list", { name: "Ledgers" }).count()).toBe(0);
+    expect(await page.locator(".top-bar-ledger").count()).toBe(0);
     restored.open();
-    await expect(page.getByRole("list", { name: "Ledgers" })).toBeVisible();
+    await expect(page.locator(".top-bar-ledger")).toBeVisible();
     expect(auth.calls.login).toBe(1);
     expect(backend.bearerCorrect).toBe(true);
   } finally {
@@ -356,7 +371,7 @@ for (const cleanup of ["success", "failure"])
     const errors = observeErrors(page, () => [...auth.issuedTokens]);
     await page.goto("/login");
     await login(page);
-    await expect(page.getByRole("list", { name: "Ledgers" })).toBeVisible();
+    await expect(page.locator(".top-bar-ledger")).toBeVisible();
     auth.logoutStatus = cleanup === "failure" ? 503 : 204;
     await signOutFromAccount(page);
     await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeEnabled();
@@ -368,7 +383,7 @@ for (const cleanup of ["success", "failure"])
     await expect(page.getByRole("main").getByRole("alert")).toHaveText(
       "Sign-in is temporarily unavailable. Please retry.",
     );
-    expect(await page.getByRole("list", { name: "Ledgers" }).count()).toBe(0);
+    expect(await page.locator(".top-bar-ledger").count()).toBe(0);
     expect(await page.getByLabel("Password").count()).toBe(0);
     expect(
       (await page.evaluate(() =>
@@ -387,7 +402,7 @@ for (const cleanup of ["success", "failure"])
     await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeEnabled();
     auth.loginStatus = 200;
     await login(page);
-    await expect(page.getByRole("list", { name: "Ledgers" })).toBeVisible();
+    await expect(page.locator(".top-bar-ledger")).toBeVisible();
     expect(backend.calls).toBe(2);
     expect(errors.page + errors.csp).toBe(0);
     expect(errors.sensitive).toBe(false);
@@ -428,7 +443,7 @@ for (const status of [503, 409])
     backend.status = 200;
     await expect(page.getByRole("button", { name: "Retry" })).toBeEnabled();
     await page.getByRole("button", { name: "Retry" }).click();
-    await expect(page.getByRole("list", { name: "Ledgers" })).toBeVisible();
+    await expect(page.locator(".top-bar-ledger")).toBeVisible();
     expect(backend.calls).toBe(2);
     expect(auth.calls.login).toBe(1);
     expect(auth.calls.refresh).toBe(0);
@@ -451,13 +466,13 @@ test("native SDK two-tab login/logout discards a deferred other-tab bootstrap", 
     await login(page);
     await expect.poll(() => backend.gateReached).toBe(true);
     await expect.poll(() => backend.calls).toBe(2);
-    await expect(other.getByRole("list", { name: "Ledgers" })).toBeVisible();
-    expect(await page.getByRole("list", { name: "Ledgers" }).count()).toBe(0);
+    await expect(other.locator(".top-bar-ledger")).toBeVisible();
+    expect(await page.locator(".top-bar-ledger").count()).toBe(0);
     await signOutFromAccount(other);
     await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeEnabled();
     stale.open();
     await expect(other.getByRole("button", { name: "Sign in", exact: true })).toBeEnabled();
-    expect(await page.getByRole("list", { name: "Ledgers" }).count()).toBe(0);
+    expect(await page.locator(".top-bar-ledger").count()).toBe(0);
     expect(backend.calls).toBe(2);
     expect(auth.calls.logout).toBe(1);
     await assertPrivateValuesAbsent(page, [
@@ -497,14 +512,12 @@ test("SDK account replacement owns me despite colliding profile metadata", async
     await other.goto("/login");
     // This tab restores A first. Log out via its real SDK, then explicitly sign
     // in B; metadata collisions never establish session identity.
-    await expect(other.getByRole("list", { name: "Ledgers" })).toBeVisible();
+    await expect(other.locator(".top-bar-ledger")).toBeVisible();
     await signOutFromAccount(other);
     await login(other, replacement);
-    await expect(other.getByRole("list", { name: "Ledgers" })).toContainText(
-      replacement.ledgerName,
-    );
+    await expect(other.locator(".top-bar-ledger")).toContainText(replacement.ledgerName);
     stale.open();
-    await expect(page.getByRole("list", { name: "Ledgers" })).toContainText(replacement.ledgerName);
+    await expect(page.locator(".top-bar-ledger")).toContainText(replacement.ledgerName);
     expect(await page.getByText(actor.ledgerName, { exact: true }).count()).toBe(0);
     expect(auth.calls.login).toBe(2);
   } finally {
@@ -522,7 +535,7 @@ for (const outcome of ["reject", "hang"])
     const cleanup = gate();
     await page.goto("/login");
     await login(page);
-    await expect(page.getByRole("list", { name: "Ledgers" })).toBeVisible();
+    await expect(page.locator(".top-bar-ledger")).toBeVisible();
     if (hanging) auth.logoutGate = cleanup;
     else auth.logoutStatus = 503;
     try {
@@ -535,13 +548,13 @@ for (const outcome of ["reject", "hang"])
       const before = backend.calls;
       await page.reload();
       await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeEnabled();
-      expect(await page.getByRole("list", { name: "Ledgers" }).count()).toBe(0);
+      expect(await page.locator(".top-bar-ledger").count()).toBe(0);
       expect(backend.calls).toBe(before);
       cleanup.open();
       auth.logoutGate = undefined;
       auth.logoutStatus = 204;
       await login(page);
-      await expect(page.getByRole("list", { name: "Ledgers" })).toBeVisible();
+      await expect(page.locator(".top-bar-ledger")).toBeVisible();
       expect(backend.calls).toBe(before + 1);
     } finally {
       cleanup.open();
@@ -566,10 +579,10 @@ test("ordinary SDK refresh preserves the continuously mounted shell in both tabs
     await page.goto("/login");
     await other.goto("/login");
     await login(page);
-    await expect(page.getByRole("list", { name: "Ledgers" })).toBeVisible();
-    await expect(other.getByRole("list", { name: "Ledgers" })).toBeVisible();
-    const firstShell = await page.getByRole("list", { name: "Ledgers" }).elementHandle();
-    const secondShell = await other.getByRole("list", { name: "Ledgers" }).elementHandle();
+    await expect(page.locator(".top-bar-ledger")).toBeVisible();
+    await expect(other.locator(".top-bar-ledger")).toBeVisible();
+    const firstShell = await page.locator(".top-bar-ledger").elementHandle();
+    const secondShell = await other.locator(".top-bar-ledger").elementHandle();
     const before = backend.calls;
     const oldToken = auth.token;
     auth.who = { ...actor, expiresAt: Math.floor(Date.now() / 1000) + 3600 };
@@ -586,14 +599,14 @@ test("ordinary SDK refresh preserves the continuously mounted shell in both tabs
     refresh.open();
     expect(await persisted).toBe(true);
     await expect.poll(() => auth.token !== oldToken).toBe(true);
-    await expect(page.getByRole("list", { name: "Ledgers" })).toBeVisible();
-    await expect(other.getByRole("list", { name: "Ledgers" })).toBeVisible();
+    await expect(page.locator(".top-bar-ledger")).toBeVisible();
+    await expect(other.locator(".top-bar-ledger")).toBeVisible();
     expect(await firstShell!.evaluate((element) => element.isConnected)).toBe(true);
     expect(await secondShell!.evaluate((element) => element.isConnected)).toBe(true);
     expect(backend.calls).toBe(before);
     backend.forbiddenTokens.add(oldToken);
     await page.reload();
-    await expect(page.getByRole("list", { name: "Ledgers" })).toBeVisible();
+    await expect(page.locator(".top-bar-ledger")).toBeVisible();
     expect(backend.calls).toBe(before + 1);
     expect(backend.bearerCorrect).toBe(true);
   } finally {
@@ -623,11 +636,11 @@ test("SDK refresh replaces an initial bootstrap credential without accepting its
     auth.who = { ...actor, expiresAt: Math.floor(Date.now() / 1000) + 3600 };
     await page.clock.runFor(5_001);
     await expect.poll(() => auth.calls.refresh).toBe(1);
-    await expect(page.getByRole("list", { name: "Ledgers" })).toBeVisible();
+    await expect(page.locator(".top-bar-ledger")).toBeVisible();
     expect(backend.calls).toBe(2);
     expect(backend.bearerCorrect).toBe(true);
     stale.open();
-    expect(await page.getByRole("list", { name: "Ledgers" }).count()).toBe(1);
+    expect(await page.locator(".top-bar-ledger").count()).toBe(1);
   } finally {
     stale.open();
   }
@@ -646,8 +659,8 @@ for (const outcome of ["usable", "expired", "lost"])
     const backend = await mockMe(context, auth);
     await page.goto("/login");
     await login(page);
-    await expect(page.getByRole("list", { name: "Ledgers" })).toBeVisible();
-    const shell = await page.getByRole("list", { name: "Ledgers" }).elementHandle();
+    await expect(page.locator(".top-bar-ledger")).toBeVisible();
+    const shell = await page.locator(".top-bar-ledger").elementHandle();
     auth.refreshStatus = outcome === "lost" ? 400 : 503;
     await page.clock.runFor(90_001);
     await expect.poll(() => auth.calls.refresh > 0).toBe(true);
@@ -656,13 +669,13 @@ for (const outcome of ["usable", "expired", "lost"])
       await expect(page.getByRole("main").getByRole("alert")).toHaveText(
         "Sign-in is temporarily unavailable. Please retry.",
       );
-      expect(await page.getByRole("list", { name: "Ledgers" }).count()).toBe(0);
+      expect(await page.locator(".top-bar-ledger").count()).toBe(0);
       auth.refreshStatus = 200;
       auth.who = { ...actor, expiresAt: Math.floor(Date.now() / 1000) + 3600 };
       await page.clock.runFor(30_000);
       await expect(page.getByRole("button", { name: "Retry" })).toBeEnabled();
       await page.getByRole("button", { name: "Retry" }).click();
-      await expect(page.getByRole("list", { name: "Ledgers" })).toBeVisible();
+      await expect(page.locator(".top-bar-ledger")).toBeVisible();
       expect(auth.calls.login).toBe(1);
     } else if (outcome === "lost") {
       // The pinned SDK preserves a rejected proactive refresh while access is
@@ -671,10 +684,10 @@ for (const outcome of ["usable", "expired", "lost"])
       await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeEnabled();
       await page.reload();
       await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeEnabled();
-      expect(await page.getByRole("list", { name: "Ledgers" }).count()).toBe(0);
+      expect(await page.locator(".top-bar-ledger").count()).toBe(0);
       expect(backend.calls).toBe(1);
     } else {
-      await expect(page.getByRole("list", { name: "Ledgers" })).toBeVisible();
+      await expect(page.locator(".top-bar-ledger")).toBeVisible();
       expect(await shell!.evaluate((element) => element.isConnected)).toBe(true);
       expect(backend.calls).toBe(1);
     }
@@ -688,7 +701,7 @@ test("pagehide/pageshow uses fresh restoration ownership and closed root cannot 
   const backend = await mockMe(context, auth);
   await page.goto("/login");
   await login(page);
-  await expect(page.getByRole("list", { name: "Ledgers" })).toBeVisible();
+  await expect(page.locator(".top-bar-ledger")).toBeVisible();
   const restoration = gate();
   backend.gate = restoration;
   try {
@@ -697,9 +710,9 @@ test("pagehide/pageshow uses fresh restoration ownership and closed root cannot 
       window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
     });
     await expect.poll(() => backend.calls).toBe(2);
-    expect(await page.getByRole("list", { name: "Ledgers" }).count()).toBe(0);
+    expect(await page.locator(".top-bar-ledger").count()).toBe(0);
     restoration.open();
-    await expect(page.getByRole("list", { name: "Ledgers" })).toBeVisible();
+    await expect(page.locator(".top-bar-ledger")).toBeVisible();
     const other = await context.newPage();
     const disposed = gate();
     backend.gate = disposed;
@@ -708,7 +721,7 @@ test("pagehide/pageshow uses fresh restoration ownership and closed root cannot 
       await expect.poll(() => backend.calls).toBe(3);
       await other.close();
       disposed.open();
-      await expect(page.getByRole("list", { name: "Ledgers" })).toBeVisible();
+      await expect(page.locator(".top-bar-ledger")).toBeVisible();
       expect(backend.calls).toBe(3);
     } finally {
       disposed.open();

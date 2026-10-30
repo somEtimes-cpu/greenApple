@@ -267,7 +267,7 @@ export function ImageViewer() {
     </Dialog>
   );
 }
-export function EvidenceView() {
+export function EvidenceView({ reviewBundleId }: { reviewBundleId?: string } = {}) {
   const { state } = useEvidence();
   const scope = useWorkspaceScope();
   const owner = useSyncExternalStore(scope.subscribe, scope.getSnapshot, scope.getSnapshot);
@@ -275,15 +275,25 @@ export function EvidenceView() {
     return <p role="status">Select an available ledger to view receipts.</p>;
   return (
     <ReadyEvidenceView
-      key={`${owner.userId}:${owner.ledgerId}:${owner.epoch}:${owner.ledger.role}`}
+      key={`${owner.userId}:${owner.ledgerId}:${owner.epoch}:${owner.ledger.role}:${reviewBundleId ?? ""}`}
+      reviewBundleId={reviewBundleId}
     />
   );
 }
-function ReadyEvidenceView() {
+function ReadyEvidenceView({ reviewBundleId }: { reviewBundleId?: string }) {
   const { state, refresh, openBundle, closeBundle, select, retryProcessing } = useEvidence();
-  const [review, setReview] = useState<Pick<EvidenceSummary, "id" | "pending_proposal_id"> | null>(
-    null,
-  );
+  const [selectedReview, setReview] = useState<
+    Pick<EvidenceSummary, "id" | "pending_proposal_id"> | null | undefined
+  >(undefined);
+  // A URL selects only a pending proposal returned by this ledger's authorized list.
+  const review =
+    selectedReview === undefined
+      ? state.list.tag === "ready"
+        ? (state.list.data.items.find(
+            (row) => row.id === reviewBundleId && row.pending_proposal_id,
+          ) ?? null)
+        : null
+      : selectedReview;
   const [reprocess, setReprocess] = useState(false);
   const [notice, setNotice] = useState("");
   function reviewBundle(row: Pick<EvidenceSummary, "id" | "pending_proposal_id">) {
