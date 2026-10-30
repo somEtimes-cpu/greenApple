@@ -354,7 +354,7 @@ export function createEvidenceController(
       operations.finish("poll", operation);
     }
   }
-  async function loadImage(file: EvidenceFile, variant: EvidenceVariant) {
+  async function loadImage(file: Pick<EvidenceFile, "id" | "state">, variant: EvidenceVariant) {
     const key = imageKey(file.id, variant);
     if (file.state !== "processed" || store.snapshot.images[key]) return;
     const operation = begin(key);

@@ -2,9 +2,13 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { EvidenceImage } from "../../features/evidence/evidence-view";
 import { ProposalReview } from "../../features/proposals/proposal-review";
-import { bundle, evidenceEnvironment, flush, deferred } from "./evidence-support";
+import { bundle, evidenceEnvironment, flush, deferred, ledger } from "./evidence-support";
 import { fallback, proposalFixture } from "../e2e/proposal-support";
 import { ApiFailure } from "../../lib/api";
+import {
+  purgeSavedTransaction,
+  washSavedTransaction,
+} from "../../features/transactions/saved-wash";
 import { ProposalViewSchema } from "../../features/proposals/contracts";
 const control = vi.hoisted(() => ({
   env: null as unknown as ReturnType<typeof evidenceEnvironment>,
@@ -20,7 +24,10 @@ vi.mock("../../features/transactions/workspace", async (importActual) => ({
   ...(await importActual<object>()),
   useWorkspaceScope: () => control.env.scope,
   useTransactionWorkspace: () => ({
-    state: { refs: { categories: control.categories, methods: { tag: "ready", data: [] } } },
+    state: {
+      ledger,
+      refs: { categories: control.categories, methods: { tag: "ready", data: [] } },
+    },
     refreshCategories: vi.fn(),
     refreshMethods: vi.fn(),
   }),
@@ -89,9 +96,13 @@ test("text review uses its create response without receipt reads and accepts exa
   expect(settled).toHaveBeenCalledWith("accepted");
   expect(control.push).toHaveBeenCalledWith(`/transactions/${proposal.id}`);
   expect(control.env.request.mock.lastCall![0].path).toMatch(/\/proposals\/[^/]+\/accept$/);
+  const destination = document.createElement("div");
+  washSavedTransaction(ledger.id, proposal.id, destination);
+  expect(destination.classList.contains("transaction-saved-wash")).toBe(true);
 });
 afterEach(() => {
   cleanup();
+  purgeSavedTransaction();
   vi.restoreAllMocks();
 });
 async function mount() {

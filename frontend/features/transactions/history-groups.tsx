@@ -5,7 +5,10 @@ import { Component, createRef, type MouseEvent } from "react";
 import type { TransactionSummary } from "./contracts";
 import { Money } from "../../components/ui/money";
 import { Tag } from "../../components/ui/tag";
-import { prefersReducedMotion, springLinear, springSettle, springs } from "../../lib/motion";
+import { prefersReducedMotion } from "../../lib/motion";
+import { withViewTransition } from "../../lib/navigation-transition";
+import { historyCapture, historyMorphing } from "./history-motion";
+import { washSavedTransaction } from "./saved-wash";
 
 const kinds = {
   purchase: "Purchase",
@@ -46,86 +49,105 @@ function dayLabel(value: string, timezone: string) {
 type HistoryGroupsProps = {
   rows: TransactionSummary[];
   timezone: string;
+  ledgerId?: string;
+  voidedId?: string;
   selectedId?: string;
   payment?: (row: TransactionSummary) => string | null;
   onOpen?: (event: MouseEvent<HTMLAnchorElement>, id: string) => void;
 };
 
-type RowPositions = Map<string, DOMRect>;
-
-// React's pre-commit snapshot captures the old geometry before rows change (FLIP with WAAPI).
-export class HistoryGroups extends Component<HistoryGroupsProps> {
+// Keep only the rendered list until the native old snapshot is captured; controller state
+// and request scheduling stay synchronous and authoritative.
+export class HistoryGroups extends Component<HistoryGroupsProps, { rows: TransactionSummary[] }> {
+  state = { rows: this.props.rows };
   private list = createRef<HTMLDivElement>();
-  private animations: Animation[] = [];
-  private pending: RowPositions | null = null;
+  private transition?: ViewTransition;
+  private capture?: ReturnType<typeof historyCapture>;
+  private revision = 0;
+  private presenting = false;
+  private loaded = this.props.rows.length > 0;
+  private wash?: () => void;
   private motionPreference?: MediaQueryList;
 
-  private finishAnimations = () => {
-    for (const animation of this.animations) animation.finish();
-    this.animations = [];
+  private cancel = () => {
+    this.transition?.skipTransition();
+    this.capture?.cleanup();
   };
 
-  private rows() {
-    return Array.from(this.list.current?.querySelectorAll<HTMLElement>(".history-row") ?? []);
+  private savedWash() {
+    if (!this.props.ledgerId || this.state.rows !== this.props.rows) return;
+    for (const row of this.list.current?.querySelectorAll<HTMLElement>(".history-row") ?? []) {
+      const cleanup = washSavedTransaction(this.props.ledgerId, row.dataset.transactionId!, row);
+      if (cleanup) {
+        this.wash?.();
+        this.wash = cleanup;
+      }
+    }
   }
 
   componentDidMount() {
     this.motionPreference = window.matchMedia?.("(prefers-reduced-motion: reduce)");
-    this.motionPreference?.addEventListener?.("change", this.finishAnimations);
+    this.motionPreference?.addEventListener?.("change", this.cancel);
+    this.savedWash();
   }
 
-  private positions(): RowPositions {
-    return new Map(this.rows().map((row) => [row.dataset.flipId!, row.getBoundingClientRect()]));
+  componentDidUpdate(previous: HistoryGroupsProps) {
+    this.savedWash();
+    if (previous.rows === this.props.rows) return;
+    // The server still returns the voided audit row under the existing status=all query.
+    const removingVoid =
+      !!this.props.voidedId && previous.voidedId !== this.props.voidedId && !this.props.rows.length;
+    if (this.presenting && !removingVoid) return;
+    this.present(
+      removingVoid
+        ? this.state.rows.filter((row) => row.id !== this.props.voidedId)
+        : this.props.rows,
+      removingVoid,
+    );
   }
 
-  getSnapshotBeforeUpdate(previous: HistoryGroupsProps): RowPositions | null {
-    this.finishAnimations();
-    if (previous.rows === this.props.rows || prefersReducedMotion()) return null;
-    // A reload passes through an empty list; keep the old layout so replaced rows still settle.
-    if (this.props.rows.length === 0) {
-      this.pending = previous.rows.length > 0 ? this.positions() : this.pending;
-      return null;
+  private present(rows: TransactionSummary[], removingVoid = false) {
+    this.cancel();
+    const revision = ++this.revision;
+    if (
+      !document.startViewTransition ||
+      prefersReducedMotion() ||
+      !this.loaded ||
+      document.documentElement.dataset.navigationTransition ||
+      historyMorphing()
+    ) {
+      this.presenting = false;
+      this.loaded ||= rows.length > 0;
+      this.setState({ rows: removingVoid ? this.props.rows : rows });
+      return;
     }
-    // The first load never animates.
-    if (previous.rows.length === 0) {
-      const pending = this.pending;
-      this.pending = null;
-      return pending;
-    }
-    return this.positions();
-  }
-
-  componentDidUpdate(_previous: HistoryGroupsProps, _state: unknown, before: RowPositions | null) {
-    if (!before || typeof Element.prototype.animate !== "function") return;
-    // Duration is derived from the gentle spring's settle time, not hand-picked.
-    const timing = {
-      duration: springSettle(springs.gentle) * 1000,
-      easing: springLinear(springs.gentle),
+    this.presenting = true;
+    const capture = historyCapture({ list: this.list.current });
+    this.capture = capture;
+    this.transition = withViewTransition(() => {
+      // Coalesce fast reads before capture; later reads wait for this snapshot to finish.
+      if (revision === this.revision)
+        this.setState({ rows: removingVoid ? rows : this.props.rows });
+    }, capture);
+    const settled = () => {
+      if (revision !== this.revision) return;
+      this.presenting = false;
+      if (this.state.rows !== this.props.rows) this.present(this.props.rows);
     };
-    for (const row of this.rows()) {
-      const old = before.get(row.dataset.flipId!);
-      const now = row.getBoundingClientRect();
-      const frames = old
-        ? [
-            { transform: `translate(${old.left - now.left}px, ${old.top - now.top}px)` },
-            { transform: "none" },
-          ]
-        : [
-            { transform: "translateY(8px)", opacity: 0 },
-            { transform: "none", opacity: 1 },
-          ];
-      if (old && old.left === now.left && old.top === now.top) continue;
-      this.animations.push(row.animate(frames, timing));
-    }
+    if (this.transition) void this.transition.finished.then(settled, settled);
+    else settled();
   }
 
   componentWillUnmount() {
-    this.motionPreference?.removeEventListener?.("change", this.finishAnimations);
-    for (const animation of this.animations) animation.cancel();
+    ++this.revision;
+    this.cancel();
+    this.wash?.();
+    this.motionPreference?.removeEventListener?.("change", this.cancel);
   }
 
   render() {
-    const { rows, timezone, selectedId, payment, onOpen } = this.props;
+    const { timezone, selectedId, payment, onOpen } = this.props;
+    const { rows } = this.state;
     const groups = new Map<string, TransactionSummary[]>();
     for (const row of rows) {
       const group = groups.get(row.occurred_on);
@@ -145,7 +167,7 @@ export class HistoryGroups extends Component<HistoryGroupsProps> {
                   <div className="ui-list-leading">
                     <Link
                       className="history-row"
-                      data-flip-id={row.id}
+                      data-transaction-id={row.id}
                       href={`/transactions/${row.id}`}
                       aria-label={counterparty(row)}
                       aria-describedby={`history-meta-${row.id} history-amount-${row.id}`}

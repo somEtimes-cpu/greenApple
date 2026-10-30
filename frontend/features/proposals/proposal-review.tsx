@@ -21,6 +21,7 @@ import {
 } from "../transactions/workspace";
 import { TransactionDraftForm } from "../transactions/transaction-draft-form";
 import { ConfirmDialog } from "../transactions/confirm-dialog";
+import { markSavedTransaction } from "../transactions/saved-wash";
 import { useEvidence } from "../evidence/provider";
 import type { EvidenceSummary, EvidenceFile } from "../evidence/contracts";
 import { closedReview, createProposalReviewController } from "./controller";
@@ -154,6 +155,7 @@ function ReviewBody({
     if (latest.action !== "settled") return;
     onSettled(latest.result ? "accepted" : "rejected");
     onClose();
+    if (latest.result) markSavedTransaction(workspace.state.ledger!.id, latest.result.id);
     if (latest.result) router.push(`/transactions/${latest.result.id}`);
   }
   const file = detail?.files[Math.min(index, detail.files.length - 1)];

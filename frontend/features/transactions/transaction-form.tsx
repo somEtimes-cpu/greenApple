@@ -9,9 +9,35 @@ import { paymentLabel } from "./references";
 import type { TransactionDetail } from "./contracts";
 import { Button } from "../../components/ui/button";
 import { TransactionDraftForm, labels } from "./transaction-draft-form";
+import { useNavigationTransition } from "../../lib/navigation-transition";
+import { historyCapture } from "./history-motion";
+import { markSavedTransaction } from "./saved-wash";
 import { InlineNotice } from "../../components/ui/inline-notice";
 
-export function TransactionForm({ transactionId }: { transactionId?: string }) {
+type FormActions = {
+  onSaved?: (id: string) => void;
+  onDiscard?: () => void;
+  onHistory?: () => void;
+};
+export function TransactionForm({
+  transactionId,
+  ...actions
+}: { transactionId?: string } & FormActions) {
+  const { state } = useTransactionWorkspace();
+  const ready =
+    !!state.draft ||
+    state.detail.tag === "failed" ||
+    (state.detail.tag === "ready" && state.detail.data.status === "voided");
+  return (
+    <div data-transaction-surface={transactionId ?? "new"} data-transition-ready={ready}>
+      <TransactionFormContent transactionId={transactionId} {...actions} />
+    </div>
+  );
+}
+function TransactionFormContent({
+  transactionId,
+  ...actions
+}: { transactionId?: string } & FormActions) {
   const workspace = useTransactionWorkspace();
   const { state, beginCreate, beginEdit } = workspace;
   const ledgerId = state.ledger?.id;
@@ -30,7 +56,7 @@ export function TransactionForm({ transactionId }: { transactionId?: string }) {
     );
   if ((state.draft.baseline?.id ?? undefined) !== transactionId)
     return <RetainedDraft transactionId={transactionId} />;
-  return <ManualForm draft={state.draft} />;
+  return <ManualForm draft={state.draft} {...actions} />;
 }
 function InitialEditState({ transactionId }: { transactionId: string }) {
   const { state, beginEdit } = useTransactionWorkspace();
@@ -69,10 +95,11 @@ function InitialEditState({ transactionId }: { transactionId: string }) {
     );
   return <p role="status">Loading transaction for editing…</p>;
 }
-function ManualForm({ draft }: { draft: Draft }) {
+function ManualForm({ draft, onSaved, onDiscard, onHistory }: { draft: Draft } & FormActions) {
   const workspace = useTransactionWorkspace();
   const { state, updateDraft } = workspace;
   const router = useRouter();
+  const navigate = useNavigationTransition();
   const [localErrors, setErrors] = useState<DraftErrors>({});
   const errors = state.save.errors ?? localErrors;
   const [replace, setReplace] = useState(false);
@@ -94,7 +121,21 @@ function ManualForm({ draft }: { draft: Draft }) {
     setErrors(found);
     if (Object.keys(found).length) return;
     const result = await workspace.saveDraft(confirmed, reviewed);
-    if (result?.navigate) router.push(`/transactions/${result.detail.id}`);
+    if (result?.navigate) {
+      markSavedTransaction(state.ledger!.id, result.detail.id);
+      if (onSaved) onSaved(result.detail.id);
+      else if (navigate)
+        navigate(
+          `/transactions/${result.detail.id}`,
+          undefined,
+          historyCapture({
+            id: draft.baseline?.id ?? "new",
+            destination: "surface",
+            targetId: result.detail.id,
+          }),
+        );
+      else router.push(`/transactions/${result.detail.id}`);
+    }
   }
   return (
     <TransactionDraftForm
@@ -159,7 +200,27 @@ function ManualForm({ draft }: { draft: Draft }) {
               ? "The save outcome is unknown. Review the latest saved version before deciding to save reviewed changes."
               : "Saving may have succeeded, but we could not confirm it. Do not save again yet. Check your transaction history. A matching entry is not proof that this attempt created it."}
           </InlineNotice>
-          <Link href="/transactions">View history</Link>
+          <Link
+            href="/transactions"
+            onClick={
+              onHistory
+                ? (event) => {
+                    if (
+                      event.button !== 0 ||
+                      event.metaKey ||
+                      event.ctrlKey ||
+                      event.shiftKey ||
+                      event.altKey
+                    )
+                      return;
+                    event.preventDefault();
+                    onHistory();
+                  }
+                : undefined
+            }
+          >
+            View history
+          </Link>
           {state.save.submitted && (
             <details>
               <summary>Submitted draft values</summary>
@@ -234,6 +295,7 @@ function ManualForm({ draft }: { draft: Draft }) {
         <Button
           variant="quiet"
           size="lg"
+          data-discard-transaction
           onClick={(event) => {
             if (
               isDirty(draft) ||
@@ -244,7 +306,8 @@ function ManualForm({ draft }: { draft: Draft }) {
               setAction("discard");
             } else {
               workspace.discardDraft();
-              router.push("/transactions");
+              if (onDiscard) onDiscard();
+              else router.push("/transactions");
             }
           }}
         >
@@ -259,7 +322,8 @@ function ManualForm({ draft }: { draft: Draft }) {
         onConfirm={async () => {
           if (action === "discard") {
             workspace.discardDraft();
-            router.push("/transactions");
+            if (onDiscard) onDiscard();
+            else router.push("/transactions");
           } else await submit(true);
           setAction(null);
         }}

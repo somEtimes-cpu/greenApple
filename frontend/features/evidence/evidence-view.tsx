@@ -37,17 +37,19 @@ export function EvidenceImage({
   const ref = useRef<HTMLDivElement>(null);
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const image = state.images[imageKey(file.id, variant)];
+  const { id, state: fileState } = file;
   useEffect(() => {
-    if (file.state !== "processed") return;
-    const release = () => releaseImage(file.id, variant);
+    if (fileState !== "processed") return;
+    const release = () => releaseImage(id, variant);
     if (eager || typeof IntersectionObserver === "undefined") {
-      void loadImage(file, variant);
+      void loadImage({ id, state: fileState }, variant);
       return release;
     }
     let observing = true;
     const observer = new IntersectionObserver((entries) => {
       if (!observing) return;
-      if (entries.some((entry) => entry.isIntersecting)) void loadImage(file, variant);
+      if (entries.some((entry) => entry.isIntersecting))
+        void loadImage({ id, state: fileState }, variant);
       else release();
     });
     if (ref.current) observer.observe(ref.current);
@@ -56,7 +58,7 @@ export function EvidenceImage({
       observer.disconnect();
       release();
     };
-  }, [file, variant, eager, loadImage, releaseImage]);
+  }, [id, fileState, variant, eager, loadImage, releaseImage]);
   return (
     <div ref={ref} className={`evidence-image evidence-image-${variant}`}>
       {file.state === "document" ? (

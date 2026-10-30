@@ -1,0 +1,66 @@
+.history-row,
+.transaction-sheet,
+[data-transaction-surface] {
+  view-transition-class: morph;
+}
+
+.history-morph-return .history-row[aria-current="true"] {
+  visibility: hidden;
+}
+
+.transaction-sheet > [data-transaction-surface] {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.transaction-sheet[open] {
+  animation: none;
+}
+
+::view-transition-group(.morph) {
+  animation-duration: var(--dur-fluid);
+  animation-timing-function: var(--ease-fluid);
+  overflow: clip;
+}
+
+::view-transition-old(.morph),
+::view-transition-new(.morph) {
+  height: 100%;
+  object-fit: cover;
+  object-position: top left;
+}
+
+::view-transition-old(.morph):only-child {
+  animation-name: history-collapse;
+}
+
+@keyframes history-collapse {
+  to {
+    opacity: 0;
+    clip-path: inset(0 0 100% 0);
+  }
+}
+
+.transaction-saved-wash,
+.history-row.transaction-saved-wash {
+  background-color: var(--leaf-soft);
+}
+.transaction-saved-wash.transaction-saved-settle,
+.history-row.transaction-saved-wash.transaction-saved-settle {
+  background-color: transparent;
+  transition: background-color var(--dur-gentle) var(--ease-gentle);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .transaction-saved-wash {
+    transition: none;
+    background-color: transparent;
+  }
+  ::view-transition-group(.morph),
+  ::view-transition-old(.morph),
+  ::view-transition-new(.morph) {
+    animation: none;
+  }
+}
