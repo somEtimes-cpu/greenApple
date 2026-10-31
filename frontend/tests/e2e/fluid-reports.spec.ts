@@ -328,3 +328,37 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
     expect(errors.sensitive).toBe(false);
   });
 }
+
+for (const width of [1440, 390, 320]) {
+  test(`polish: empty Money in uses the list inset at ${width}px`, async ({ page, context }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await setup(page, context);
+    await page
+      .getByRole("link", { name: "Reports", exact: true })
+      .filter({ visible: true })
+      .click();
+    await expect(page.getByRole("status")).toContainText("Report ready");
+    await settle(page);
+    const eur = page.getByRole("region", { name: "EUR cash flow", exact: true });
+    const empty = eur.getByText("No money in this month.", { exact: true });
+    await expect(empty).toBeVisible();
+    const padding = await empty.evaluate((element) => {
+      const style = getComputedStyle(element);
+      const card = element.closest(".report-category-group")!;
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      return {
+        inset: range.getBoundingClientRect().left - card.getBoundingClientRect().left,
+        bottom: style.paddingBottom,
+        shadow: getComputedStyle(card).boxShadow,
+      };
+    });
+    const rowPadding = await eur
+      .locator(".bar-list li")
+      .first()
+      .evaluate((element) => Number.parseFloat(getComputedStyle(element).paddingLeft));
+    expect(padding.inset).toBe(rowPadding);
+    expect(padding.bottom).toBe(`${rowPadding}px`);
+    expect(padding.shadow).toBe("none");
+  });
+}

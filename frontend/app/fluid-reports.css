@@ -96,7 +96,6 @@
 }
 .target-editor-fields > .form-field:has(textarea) {
   padding-top: 16px;
-  border-top: 1px solid var(--line);
 }
 .target-editor-fields > .target-actions {
   grid-column: 2;

@@ -66,7 +66,7 @@ export function CategorySelector({
         <option value="">Choose a category</option>
         {unavailable && (
           <option value={value} disabled>
-            {selected ? `${selected.name} — Incompatible or unavailable` : "Category unavailable"}
+            {selected ? `${selected.name}, Incompatible or unavailable` : "Category unavailable"}
           </option>
         )}
         {options.map((row) => (
@@ -76,7 +76,7 @@ export function CategorySelector({
             value={row.id}
           >
             {row.name}
-            {row.is_active ? "" : " — Inactive — retained from this transaction"}
+            {row.is_active ? "" : ", Inactive, retained from this transaction"}
           </option>
         ))}
       </Select>
@@ -145,7 +145,7 @@ export function PaymentMethodSelector({
           <option key={row.id} value={row.id}>
             {labels[index]}
             {labels.filter((label) => label === labels[index]).length > 1
-              ? ` — option ${index + 1}`
+              ? `, option ${index + 1}`
               : ""}
           </option>
         ))}

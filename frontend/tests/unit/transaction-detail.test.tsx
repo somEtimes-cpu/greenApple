@@ -109,7 +109,7 @@ test("actual Detail preserves instant, both counterparties, notes and historical
   expect(
     screen.getByText("Merchant", { selector: "dd" }) !== null &&
       screen.getByText("Source", { selector: "dd" }) !== null &&
-      screen.getByText("Current name — Inactive") !== null &&
+      screen.getByText("Current name, Inactive") !== null &&
       screen.getByText("Payment method unavailable") !== null &&
       document.querySelector("script") === null &&
       screen.getByText(/Two lines/) !== null,

@@ -371,3 +371,90 @@ test("ledger picker remains reachable and signing out purges Today", async ({ pa
   await expect(page.locator(".today-workspace")).toHaveCount(0);
   await expect(page.getByLabel("Email", { exact: true })).toBeVisible();
 });
+
+for (const width of [1440, 390, 320]) {
+  for (const reducedMotion of ["no-preference", "reduce"] as const) {
+    test(`polish: Today heading clears the top bar at ${width}px (${reducedMotion})`, async ({
+      page,
+      context,
+    }) => {
+      await page.setViewportSize({
+        width,
+        height: width === 1440 ? 900 : width === 390 ? 844 : 640,
+      });
+      await page.emulateMedia({ reducedMotion });
+      await startToday(page, context);
+      await expect(page.locator(".today-skeleton")).toHaveCount(0);
+      // Do not reset scroll: this must catch the authentication focus moving the page.
+      await expect
+        .poll(() =>
+          page.evaluate(() => {
+            const topBar = document.querySelector(".top-bar")!.getBoundingClientRect();
+            const heading = document.querySelector(".today-heading")!.getBoundingClientRect();
+            const title = document.querySelector(".today-heading h1")!.getBoundingClientRect();
+            const date = document.querySelector(".today-heading time")!.getBoundingClientRect();
+            return Math.min(heading.top, title.top, date.top) - topBar.bottom;
+          }),
+        )
+        .toBeGreaterThanOrEqual(0);
+      await expect(page.getByRole("textbox", { name: "Describe it", exact: true })).toHaveAttribute(
+        "aria-labelledby",
+        "today-describe-heading",
+      );
+      await expect(page.getByRole("button", { name: "Create draft", exact: true })).toBeEnabled();
+      const surfaces = await page
+        .locator(".instrument, .today-panel, .today-latest .history-day > ul")
+        .evaluateAll((elements) =>
+          elements.map((element) => ({
+            shadow: getComputedStyle(element).boxShadow,
+            border: getComputedStyle(element).borderTopWidth,
+          })),
+        );
+      for (const surface of surfaces) expect(surface).toEqual({ shadow: "none", border: "0px" });
+      const textarea = await page.locator(".today-composer textarea").evaluate((element) => ({
+        fill: getComputedStyle(element).backgroundColor,
+        card: getComputedStyle(element.closest(".today-panel")!).backgroundColor,
+        border: getComputedStyle(element).borderTopWidth,
+      }));
+      expect(textarea.fill).toBe(textarea.card);
+      expect(textarea.border).toBe("1px");
+    });
+  }
+  test(`polish: Today and Receipts quiet actions align with their text at ${width}px`, async ({
+    page,
+    context,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await startToday(page, context, { empty: true });
+    await expect(page.locator(".today-skeleton")).toHaveCount(0);
+    const offsets = await page.locator(".today-empty:has(a)").evaluateAll((states) =>
+      states.map((state) => {
+        const action = state.querySelector("a")!;
+        const range = document.createRange();
+        range.selectNodeContents(action);
+        return (
+          range.getBoundingClientRect().left -
+          state.querySelector("p")!.getBoundingClientRect().left
+        );
+      }),
+    );
+    expect(offsets).toHaveLength(4);
+    for (const offset of offsets) expect(Math.abs(offset)).toBeLessThanOrEqual(1);
+    await page
+      .locator(".desktop-navigation, .mobile-navigation")
+      .getByRole("link", { name: "Receipts", exact: true })
+      .filter({ visible: true })
+      .click();
+    await expect(page.getByRole("heading", { name: "Receipts", exact: true })).toBeVisible();
+    const refresh = page.getByRole("button", { name: "Refresh receipts", exact: true });
+    const offset = await refresh.evaluate((button) => {
+      const range = document.createRange();
+      range.selectNodeContents(button);
+      return (
+        range.getBoundingClientRect().left -
+        document.getElementById("receipts-heading")!.getBoundingClientRect().left
+      );
+    });
+    expect(Math.abs(offset)).toBeLessThanOrEqual(1);
+  });
+}

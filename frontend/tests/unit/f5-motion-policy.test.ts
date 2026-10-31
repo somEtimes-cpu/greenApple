@@ -33,3 +33,8 @@ test("F5 styles use grid reveal on snappy, no content slide, fluid reflow and im
     readFileSync("app/layout.tsx", "utf8").match(/import "\.\/fluid-reports.css"/g),
   ).toHaveLength(1);
 });
+
+test("dormant D3 month-entry animation and its direction selectors are removed", () => {
+  const css = readFileSync("app/globals.css", "utf8");
+  expect(css).not.toMatch(/report-month-enter|--report-entry-|report-currency-content\[data-entry/);
+});

@@ -188,9 +188,9 @@ test.each([true, false])(
           : { transactions: [{ ...row, payment_method_id: id }], next_cursor: null },
     );
     mount();
-    await screen.findAllByText(active ? "Cash" : "Cash — Inactive — retained");
+    await screen.findAllByText(active ? "Cash" : "Cash, Inactive, retained");
     expect(
-      screen.getByText(active ? "Cash" : "Cash — Inactive — retained", {
+      screen.getByText(active ? "Cash" : "Cash, Inactive, retained", {
         selector: ".ui-list-leading span",
       }),
     ).toBeTruthy();
@@ -263,7 +263,7 @@ test("category reference failure retains its applied UUID and label while date a
         : { transactions: [row], next_cursor: null },
   );
   mount();
-  await screen.findByRole("option", { name: "Historical — Inactive" });
+  await screen.findByRole("option", { name: "Historical, Inactive" });
   fireEvent.change(screen.getByLabelText("Category"), { target: { value: id } });
   fireEvent.click(screen.getByRole("button", { name: "Apply filters" }));
   await act(async () => {});
@@ -272,7 +272,7 @@ test("category reference failure retains its applied UUID and label while date a
     await workspace.refreshCategories();
   });
   expect((screen.getByLabelText("Category") as HTMLSelectElement).disabled).toBe(true);
-  expect(screen.getByRole("option", { name: "Historical — Inactive" })).toBeTruthy();
+  expect(screen.getByRole("option", { name: "Historical, Inactive" })).toBeTruthy();
   fireEvent.change(screen.getByLabelText("From date"), { target: { value: "2026-01-01" } });
   fireEvent.change(screen.getByLabelText("Direction"), { target: { value: "outflow" } });
   fireEvent.click(screen.getByRole("button", { name: "Apply filters" }));

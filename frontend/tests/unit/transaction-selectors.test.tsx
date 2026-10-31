@@ -80,7 +80,7 @@ test("inactive exact original Category is retained and independently identified"
       onChange={() => {}}
     />,
   );
-  expect(screen.getByLabelText("Category").textContent?.includes("Inactive — retained")).toBe(true);
+  expect(screen.getByLabelText("Category").textContent?.includes("Inactive, retained")).toBe(true);
 });
 test("payment options preserve distinct IDs, safe masked type and original inactive reference", () => {
   const change = vi.fn();

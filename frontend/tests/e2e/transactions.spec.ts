@@ -64,7 +64,7 @@ test("history filters keep inclusive dates, whole split amounts and applied pagi
     .click();
   await expect(page.getByRole("button", { name: "Load more", exact: true })).toBeEnabled();
   await openHistoryFilters(page);
-  await expect(page.getByRole("option", { name: "Ordinary — Inactive", exact: true })).toHaveCount(
+  await expect(page.getByRole("option", { name: "Ordinary, Inactive", exact: true })).toHaveCount(
     1,
   );
   const before = resources.reads.history;
@@ -814,7 +814,7 @@ test("direct routes stay neutral, scoped requests use no-store, and only visible
     ).toHaveCount(1);
     await expect(
       page
-        .getByText("Card — Everyday ••1234 — Synthetic bank", { exact: true })
+        .getByText("Card, Everyday ••1234, Synthetic bank", { exact: true })
         .filter({ visible: true }),
     ).toHaveCount(1);
     const dimensions = await page.evaluate(() => ({
@@ -890,7 +890,7 @@ test("inactive references preserve history and an ordinary complete set works wi
   // The current dictionary is explicitly refreshed by a full document entry.
   await expect(page.getByRole("heading", { name: "Transaction", exact: true })).toBeVisible();
   await page.goto(`/transactions/${record.id}`);
-  await expect(page.getByText("Ordinary — Inactive", { exact: true })).toBeVisible();
+  await expect(page.getByText("Ordinary, Inactive", { exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Edit transaction", exact: true }).click();
   await expect(page.getByLabel("Allocation amount 1", { exact: true })).toHaveAttribute(
     "readonly",

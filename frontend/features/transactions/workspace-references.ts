@@ -26,7 +26,7 @@ export function createWorkspaceReferences(model: WorkspaceModel, session: Worksp
         ...Object.fromEntries(
           result.categories.map((category) => [
             category.id.toLowerCase(),
-            `${category.name}${category.is_active ? "" : " — Inactive"}`,
+            `${category.name}${category.is_active ? "" : ", Inactive"}`,
           ]),
         ),
       };

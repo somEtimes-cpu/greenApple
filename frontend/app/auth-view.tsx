@@ -222,7 +222,8 @@ export function AuthView({
     }
   }, [destination, getSnapshot, router, state]);
   useEffect(() => {
-    status.current?.focus();
+    // Tall route content must not scroll its heading behind the floating bar on focus.
+    status.current?.focus({ preventScroll: true });
   }, [state.tag]);
 
   let content;

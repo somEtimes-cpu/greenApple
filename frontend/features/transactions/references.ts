@@ -40,7 +40,7 @@ export function eligibleMethod(row: PaymentMethod, originalId: string | null): b
 export function paymentLabel(row: PaymentMethod): string {
   const label =
     row.type === "cash"
-      ? `Cash${row.nickname ? ` — ${row.nickname}` : ""}`
-      : `Card — ${row.nickname ?? row.network ?? "Card"} ••${row.last_four ?? ""}${row.institution ? ` — ${row.institution}` : ""}`;
-  return `${label}${row.active ? "" : " — Inactive — retained"}`;
+      ? `Cash${row.nickname ? `, ${row.nickname}` : ""}`
+      : `Card, ${row.nickname ?? row.network ?? "Card"} ••${row.last_four ?? ""}${row.institution ? `, ${row.institution}` : ""}`;
+  return `${label}${row.active ? "" : ", Inactive, retained"}`;
 }

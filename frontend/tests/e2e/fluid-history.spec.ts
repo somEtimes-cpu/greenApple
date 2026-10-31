@@ -308,3 +308,46 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
     expect(environment.errors.page + environment.errors.csp).toBe(0);
   });
 }
+
+for (const width of [1440, 390, 320]) {
+  test(`polish: detail facts share a solid content surface at ${width}px`, async ({
+    page,
+    context,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const { resources } = await startCapture(page, context);
+    resources.records.push(saved({ merchant_display_name: "Polish market" }));
+    await page.getByRole("button", { name: "Discard", exact: true }).click();
+    await page.getByRole("link", { name: "Polish market", exact: true }).click();
+    await expect(page.locator(".detail-counterparty")).toHaveText("Polish market");
+    const content = page.locator(".detail-scroll");
+    await expect(content).toBeVisible();
+    const surface = await content.evaluate((element) => {
+      const facts = element.querySelector("dl")!;
+      return {
+        fill: getComputedStyle(element).backgroundColor,
+        card: getComputedStyle(document.querySelector(".history-day > ul") ?? element)
+          .getPropertyValue("--card")
+          .trim(),
+        border: getComputedStyle(facts).borderTopWidth,
+        shadow: getComputedStyle(facts).boxShadow,
+        radius: getComputedStyle(facts).borderTopLeftRadius,
+        rows: [...facts.children].map((row) => getComputedStyle(row).borderBottomWidth),
+      };
+    });
+    expect(surface.fill).toBe("rgb(251, 248, 242)");
+    expect(surface.card).toBe("#fbf8f2");
+    expect(surface.border).toBe("0px");
+    expect(surface.shadow).toBe("none");
+    expect(surface.radius).toBe("0px");
+    expect(surface.rows.every((border) => border === "0px")).toBe(true);
+    if (width >= 1024) {
+      const panel = page.getByRole("dialog", { name: "Transaction detail", exact: true });
+      await expect(panel).toHaveClass(/glass/);
+      await expect(panel.getByRole("link", { name: "Back to history", exact: true })).toBeVisible();
+      await expect(panel.getByRole("button", { name: "Close dialog", exact: true })).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("link", { name: "Polish market", exact: true })).toBeFocused();
+    }
+  });
+}

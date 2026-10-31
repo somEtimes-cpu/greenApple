@@ -200,7 +200,7 @@ function DetailContent({ transactionId, onBack, onEdit }: DetailProps) {
                         }
                       >
                         {category
-                          ? `${category.name}${category.is_active ? "" : " — Inactive"}`
+                          ? `${category.name}${category.is_active ? "" : ", Inactive"}`
                           : "Category unavailable"}
                       </span>
                     }

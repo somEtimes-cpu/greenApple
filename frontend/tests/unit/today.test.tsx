@@ -446,3 +446,38 @@ test("no selected ledger keeps the same picker, and the switcher can reopen it",
   expect(control.push).toHaveBeenCalledWith("/transactions");
   expect(document.querySelector(".top-bar-ledger")?.getAttribute("href")).toBe("/?ledgers");
 });
+
+test("Today shares the page heading and preserves container focus without scrolling under the bar", () => {
+  const focus = vi.spyOn(HTMLElement.prototype, "focus");
+  try {
+    mount();
+    const heading = screen.getByRole("heading", { name: "Today", level: 1 });
+    expect(heading.parentElement?.classList.contains("page-title")).toBe(true);
+    expect(heading.parentElement?.querySelector("time")).toBeTruthy();
+    expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+    expect(document.activeElement?.contains(heading)).toBe(true);
+  } finally {
+    focus.mockRestore();
+  }
+});
+
+test("Today composer uses one heading label and an enabled secondary action; blank text makes no request", async () => {
+  mount();
+  await act(flush);
+  const composer = screen.getByRole("region", { name: "Describe a payment" });
+  const heading = within(composer).getByRole("heading", { name: "Describe it" });
+  const input = within(composer).getByRole("textbox", { name: "Describe it" });
+  expect(input.getAttribute("aria-labelledby")).toBe(heading.id);
+  expect(composer.querySelector("label")).toBeNull();
+  expect(input.getAttribute("aria-describedby")).toBeTruthy();
+  expect(input.hasAttribute("required")).toBe(true);
+  const submit = within(composer).getByRole("button", { name: "Create draft" });
+  expect(submit.hasAttribute("disabled")).toBe(false);
+  expect(submit.classList.contains("ui-button-secondary")).toBe(true);
+  const calls = control.request.mock.calls.length;
+  fireEvent.change(input, { target: { value: "   " } });
+  fireEvent.submit(screen.getByRole("form", { name: "Describe a transaction" }));
+  await act(flush);
+  expect(control.request).toHaveBeenCalledTimes(calls);
+  expect(screen.getByText("Describe the transaction in 1 to 4,000 characters.")).toBeTruthy();
+});

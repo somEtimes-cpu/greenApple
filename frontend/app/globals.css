@@ -273,7 +273,6 @@ main button[aria-disabled="true"] {
 .draft-notice {
   margin-bottom: 24px;
   padding: 12px 16px;
-  border: 1px solid var(--line);
   border-radius: var(--radius-list);
   background: var(--sunken);
   color: var(--ink);
@@ -287,7 +286,6 @@ main button[aria-disabled="true"] {
   display: grid;
   gap: 12px;
   padding: 16px;
-  border: 1px solid var(--line);
   border-radius: var(--radius-list);
   background: var(--surface);
 }
@@ -314,7 +312,6 @@ main button[aria-disabled="true"] {
 }
 .empty-state {
   padding: 48px 24px;
-  box-shadow: 0 0 0 0.5px var(--line);
   border-radius: var(--radius-list);
   background: var(--card);
   color: var(--ink-muted);
@@ -349,7 +346,6 @@ main button[aria-disabled="true"] {
   align-items: end;
   gap: 16px;
   padding: 16px;
-  border: 1px solid var(--line);
   border-radius: var(--radius-list);
   background: var(--surface);
 }
@@ -389,7 +385,6 @@ main button[aria-disabled="true"] {
   gap: 16px;
   min-width: 0;
   padding: 24px;
-  border: 1px solid var(--line);
   border-radius: var(--radius-list);
   background: var(--surface);
 }
@@ -519,7 +514,6 @@ main button[aria-disabled="true"] {
 }
 .allocation-split {
   padding: 16px;
-  border: 1px solid var(--line);
   border-radius: var(--radius-list);
   background: var(--sunken);
 }
@@ -597,7 +591,7 @@ main .text-button:hover:not(:disabled) {
   text-decoration: underline;
 }
 .more-details {
-  border: 1px solid var(--line);
+  background: var(--sunken);
   border-radius: var(--radius-list);
   padding: 0 12px;
   color: var(--ink-muted);
@@ -619,7 +613,6 @@ main .text-button:hover:not(:disabled) {
   display: flex;
   gap: 12px;
   padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
-  border-top: 1px solid var(--line);
   background: var(--surface);
 }
 .transaction-form-actions .ui-button-primary {
@@ -660,15 +653,10 @@ main .text-button:hover:not(:disabled) {
   display: grid;
   grid-template-columns: minmax(130px, 1fr) minmax(0, 2fr);
   gap: 0 24px;
-  padding: 12px 24px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-list);
-  background: var(--surface);
 }
 .transaction-detail dt,
 .transaction-detail dd {
   padding-block: 12px;
-  border-bottom: 1px solid var(--line);
 }
 .transaction-detail dt {
   color: var(--ink-muted);
@@ -782,7 +770,6 @@ main dialog button + button {
   .transaction-detail dl {
     grid-template-columns: minmax(100px, 1fr) minmax(0, 1.5fr);
     gap: 0 16px;
-    padding-inline: 16px;
     font-size: 14px;
   }
 }
@@ -851,6 +838,12 @@ main .ui-button-quiet {
   background: transparent;
   border-color: transparent;
   color: var(--ink);
+}
+:is(p, h1, h2, h3, h4) + .ui-button-quiet:not(.ui-button-icon):not(.icon-button) {
+  padding-inline: 0;
+  border-inline: 0;
+  min-width: 44px;
+  justify-self: start;
 }
 .ui-button-danger,
 main .ui-button-danger {
@@ -956,7 +949,6 @@ main .ui-button-secondary {
 .ui-segmented input:checked + span {
   color: var(--ink);
   background: var(--card);
-  box-shadow: 0 0 0 0.5px var(--silver);
 }
 .ui-segmented input:focus-visible + span {
   outline: 2px solid var(--ink);
@@ -966,7 +958,6 @@ main .ui-button-secondary {
   padding: 24px;
   border-radius: var(--radius-list);
   background: var(--card);
-  box-shadow: 0 0 0 0.5px var(--line);
 }
 .ui-tag {
   white-space: nowrap;
@@ -1003,7 +994,6 @@ main .ui-button-secondary {
   justify-content: space-between;
   gap: 16px;
   padding-block: 16px;
-  border-bottom: 1px solid var(--line);
 }
 .ui-list-leading {
   min-width: 0;
@@ -1031,7 +1021,6 @@ main .ui-button-secondary {
 }
 .ui-notice {
   padding: 12px 16px;
-  border: 1px solid var(--line);
   border-radius: var(--radius-inner);
 }
 .ui-notice-info {
@@ -1419,7 +1408,6 @@ main dialog::backdrop {
 }
 .history-day > ul {
   padding-inline: 16px;
-  box-shadow: 0 0 0 0.5px var(--line);
   border-radius: var(--radius-list);
   background: var(--card);
 }
@@ -1475,7 +1463,6 @@ main dialog::backdrop {
 }
 .allocation-list {
   padding-inline: 16px;
-  box-shadow: 0 0 0 0.5px var(--line);
   border-radius: var(--radius-list);
   background: var(--card);
 }
@@ -1557,7 +1544,6 @@ main .danger-quiet {
   flex: 0 1 200px;
 }
 .report-summary > div {
-  border: 1px solid var(--line);
   background: var(--canvas);
 }
 .report-summary > div:first-child,
@@ -1584,9 +1570,6 @@ main .danger-quiet {
   padding: 32px;
   border-radius: var(--radius-panel);
   background: var(--card);
-  box-shadow:
-    0 1px 0 rgba(30, 27, 22, 0.06),
-    0 24px 60px rgba(30, 27, 22, 0.1);
   overflow-wrap: anywhere;
 }
 .auth-card h1 {
@@ -1635,7 +1618,6 @@ main .danger-quiet {
   min-width: 0;
   background: var(--surface);
   border-radius: var(--radius-inner);
-  box-shadow: 0 0 0 0.5px var(--line);
 }
 .ledger-row {
   display: grid;
@@ -1645,7 +1627,7 @@ main .danger-quiet {
   padding: 16px;
 }
 .ledger-list > li + li {
-  border-top: 1px solid var(--line);
+  margin-top: 8px;
 }
 .ledger-list h2 {
   font-size: 17px;
@@ -1876,9 +1858,12 @@ main .danger-quiet {
   gap: 16px;
   min-width: 0;
 }
+/* Keep content solid while the surrounding floating panel retains its glass. */
+.detail-scroll {
+  background: var(--card);
+}
 .detail-footer {
   padding-top: 16px;
-  border-top: 1px solid var(--line);
 }
 .detail-footer > a {
   justify-self: start;
@@ -2071,7 +2056,7 @@ main .danger-quiet {
   display: flex;
   align-items: center;
   gap: 8px;
-  border-bottom: 1px solid var(--line);
+  padding-block: 8px;
 }
 .attached-evidence-open {
   display: flex;
@@ -2144,9 +2129,6 @@ main .danger-quiet {
   padding: 20px;
   background: var(--instrument);
   color: var(--instrument-ink);
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 8%),
-    0 12px 28px rgb(30 27 22 / 16%);
 }
 .instrument-readouts {
   display: grid;
@@ -2348,14 +2330,8 @@ main .danger-quiet {
   font-size: 17px;
   font-weight: 600;
 }
-.transaction-detail dl {
-  padding: 16px;
-  border-radius: var(--radius-inner);
-  background: var(--surface);
-  box-shadow: 0 0 0 0.5px var(--line);
-}
 .transaction-detail .allocation-list {
-  background: var(--surface);
+  background: var(--sunken);
   border-radius: var(--radius-inner);
 }
 .transaction-detail h2 {
@@ -2402,7 +2378,6 @@ main .danger-quiet {
 .transaction-form > div:has(> .allocation-editor),
 .transaction-form > .more-details {
   padding: 16px;
-  border: 1px solid var(--line);
   border-radius: var(--radius-list);
   background: var(--card);
 }
@@ -2546,10 +2521,12 @@ main .danger-quiet {
   padding: 0;
   margin: 0;
 }
+.bar-list li + li {
+  border-top: 1px solid var(--line);
+}
 .bar-list li {
   min-width: 0;
   padding: 16px;
-  border-top: 1px solid var(--line);
 }
 .bar-list .ui-list-row {
   padding: 0;
@@ -2595,6 +2572,9 @@ main .danger-quiet {
   min-width: 0;
   align-self: start;
 }
+.report-category-group > .field-help {
+  padding: 16px;
+}
 .report-category-group > h3 {
   padding: 16px;
   color: var(--walnut);
@@ -2614,9 +2594,11 @@ main .danger-quiet {
   margin: 0;
   padding: 0;
 }
+.report-money-in li + li {
+  border-top: 1px solid var(--line);
+}
 .report-money-in li {
   padding: 0 16px;
-  border-top: 1px solid var(--line);
 }
 .report-money-in .ui-list-row {
   border: 0;
@@ -2658,26 +2640,6 @@ main .danger-quiet {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
-@media (prefers-reduced-motion: no-preference) {
-  .report-currency-content[data-entry="left"] {
-    --report-entry-offset: -12px;
-  }
-  .report-currency-content[data-entry="right"] {
-    --report-entry-offset: 12px;
-  }
-  .report-currency-content:not([data-entry="neutral"]) {
-    /* Duration and easing are derived from spring in monthly-report.tsx. */
-    animation: report-month-enter var(--report-entry-duration) var(--report-entry-ease) both;
-  }
-}
-@keyframes report-month-enter {
-  from {
-    transform: translateX(var(--report-entry-offset));
-  }
-  to {
-    transform: translateX(0);
-  }
-}
 .monthly-targets .target-card {
   padding: 0;
   gap: 0;
@@ -2688,8 +2650,7 @@ main .danger-quiet {
   padding: 20px;
   border: 0;
   border-radius: 0;
-  border-bottom: 1px solid var(--line);
-  background: var(--card);
+  background: transparent;
 }
 .monthly-targets .target-group:first-child {
   border-radius: 22px 22px 0 0;
@@ -2721,7 +2682,6 @@ main .danger-quiet {
 }
 .monthly-targets .transaction-notes {
   padding-block: 16px;
-  border-block: 1px solid var(--line);
 }
 .monthly-targets .target-card > :not(.target-group):not(.sr-only) {
   margin: 20px;
@@ -2735,7 +2695,6 @@ main .danger-quiet {
 }
 .monthly-targets .target-editor > .form-field:has(textarea) {
   padding-top: 16px;
-  border-top: 1px solid var(--line);
 }
 @media (max-width: 1023px) {
   .monthly-targets .target-unset {
@@ -2774,7 +2733,7 @@ main .danger-quiet {
   background: var(--card);
 }
 .receipt-list > li + li {
-  border-top: 1px solid var(--line);
+  margin-top: 8px;
 }
 .receipt-list .ui-card {
   border: 0;

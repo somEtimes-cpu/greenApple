@@ -38,10 +38,12 @@ export function Field({
       .join(" ") || undefined;
   return (
     <div className="form-field ui-field">
-      <label htmlFor={id}>
-        {label}
-        {isRequired && <span aria-hidden="true"> *</span>}
-      </label>
+      {label != null && (
+        <label htmlFor={id}>
+          {label}
+          {isRequired && <span aria-hidden="true"> *</span>}
+        </label>
+      )}
       {cloneElement(children, {
         id,
         required: isRequired,

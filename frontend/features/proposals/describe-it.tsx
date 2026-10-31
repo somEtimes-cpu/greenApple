@@ -10,7 +10,7 @@ import { receiptCapture } from "../evidence/receipt-motion";
 import { ProposalReview } from "./proposal-review";
 import { createTextEntryController, emptyTextEntry } from "./text-entry-controller";
 
-export function DescribeIt() {
+export function DescribeIt({ labelledBy }: { labelledBy?: string }) {
   const composer = useRef<HTMLFormElement>(null);
   const [presented, setPresented] = useState<string | null>(null);
   const auth = useAuth();
@@ -45,9 +45,13 @@ export function DescribeIt() {
           });
         }}
       >
-        <Field label="Describe it" hint="Review the draft before saving.">
+        <Field
+          label={labelledBy ? undefined : "Describe it"}
+          hint="Review the draft before saving."
+        >
           <Textarea
-            aria-label="Describe it"
+            aria-label={labelledBy ? undefined : "Describe it"}
+            aria-labelledby={labelledBy}
             rows={2}
             maxLength={4000}
             required
@@ -58,10 +62,7 @@ export function DescribeIt() {
           />
         </Field>
         {state.error && <InlineNotice tone="warn">{state.error}</InlineNotice>}
-        <Button
-          type="submit"
-          disabled={state.busy || cooling || !!state.proposal || !state.text.trim()}
-        >
+        <Button type="submit" disabled={state.busy || cooling || !!state.proposal}>
           {state.busy
             ? "Creating draft…"
             : cooling

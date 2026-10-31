@@ -13,12 +13,6 @@
   margin-bottom: 24px;
 }
 
-.today-heading h1 {
-  margin: 0;
-  font-size: clamp(32px, 5vw, 44px);
-  font-weight: 700;
-}
-
 .today-heading time {
   color: var(--ink-muted);
 }
@@ -39,7 +33,6 @@
   padding: 20px;
   border-radius: 24px;
   background: var(--card);
-  border: 1px solid var(--line);
   overflow-wrap: anywhere;
 }
 
@@ -94,7 +87,7 @@
 }
 
 .today-composer .describe-entry textarea {
-  background: var(--sunken);
+  background: var(--card);
 }
 
 .today-receipts {
@@ -267,7 +260,6 @@
 
 .fluid-ledger-picker .ledger-list {
   background: var(--sunken);
-  box-shadow: none;
 }
 
 .fluid-ledger-picker .ledger-row-button {

@@ -284,7 +284,7 @@ export function AllocationEditor({
                 </Button>
                 {retained && (
                   <p className="allocation-retained">
-                    Inactive — retained amount is locked. Replace or remove this Category to change
+                    Inactive, retained amount is locked. Replace or remove this Category to change
                     it.
                   </p>
                 )}

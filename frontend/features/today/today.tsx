@@ -281,7 +281,7 @@ export function Today({ ledger, readOnly }: { ledger: Ledger; readOnly: boolean 
   }).format(now);
   return (
     <div className="today-workspace">
-      <header className="today-heading">
+      <div className="page-title today-heading">
         <h1>Today</h1>
         <time
           dateTime={new Intl.DateTimeFormat("en-CA", {
@@ -293,13 +293,13 @@ export function Today({ ledger, readOnly }: { ledger: Ledger; readOnly: boolean 
         >
           {date}
         </time>
-      </header>
+      </div>
       <div className="today-grid" data-month={month}>
         <TodayInstrument ledger={ledger} monthName={monthName} readOnly={readOnly} />
         {!readOnly && (
-          <section className="today-panel today-composer" aria-labelledby="today-describe-heading">
-            <h2 id="today-describe-heading">Describe a payment</h2>
-            <DescribeIt />
+          <section className="today-panel today-composer" aria-label="Describe a payment">
+            <h2 id="today-describe-heading">Describe it</h2>
+            <DescribeIt labelledBy="today-describe-heading" />
           </section>
         )}
         <Waiting readOnly={readOnly} />
