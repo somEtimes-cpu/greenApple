@@ -239,6 +239,7 @@ test("three synthetic images reorder persistently with responsive keyboard viewi
     })),
   );
   await expect(page.getByText("Files uploaded.", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Open receipt bundle", exact: true }).click();
   await expect(page.getByRole("list", { name: "Receipt files" })).toBeVisible();
   await expect(page.getByText("Processing…", { exact: true })).toHaveCount(3);
   await expect(page.getByText("Processing…", { exact: true })).toHaveCount(0);

@@ -157,7 +157,7 @@ export function createEvidenceController(
     if (!append) {
       cancel("poll");
       cancel("bundle");
-      if (!transactionId) clearImages();
+      // Mounted thumbnail owners release their bytes; capture may retain the list.
     }
     publish({
       ...store.snapshot,
@@ -215,6 +215,31 @@ export function createEvidenceController(
       operations.finish("list", operation);
     }
   }
+  function loadedBundle(data: EvidenceBundle): Pick<EvidenceState, "bundle" | "list"> {
+    const list = store.snapshot.list;
+    return {
+      bundle: { tag: "ready", data },
+      list:
+        list.tag === "ready"
+          ? {
+              ...list,
+              data: {
+                ...list.data,
+                items: list.data.items.map((row) =>
+                  row.id === data.id
+                    ? {
+                        ...row,
+                        status: data.status,
+                        pending_proposal_id: data.pending_proposal_id,
+                        first_file: data.files[0] ?? null,
+                      }
+                    : row,
+                ),
+              },
+            }
+          : list,
+    };
+  }
   async function openBundle(bundleId: string, append = false): Promise<boolean> {
     if (store.snapshot.reorder.pending || store.snapshot.processing.pending) return false;
     const previous =
@@ -229,7 +254,7 @@ export function createEvidenceController(
     cancel("poll");
     if (!append) {
       cancel("list");
-      clearImages(transactionId ? "archival" : undefined);
+      clearImages("archival");
     }
     publish({
       ...store.snapshot,
@@ -256,10 +281,7 @@ export function createEvidenceController(
         throw new ApiFailure("contract");
       publish({
         ...store.snapshot,
-        bundle: {
-          tag: "ready",
-          data: { ...bundle, files: [...(previous?.files ?? []), ...bundle.files] },
-        },
+        ...loadedBundle({ ...bundle, files: [...(previous?.files ?? []), ...bundle.files] }),
         more: false,
       });
       return true;
@@ -344,7 +366,7 @@ export function createEvidenceController(
       const index = selectedId ? merged.findIndex((file) => file.id === selectedId) : -1;
       publish({
         ...store.snapshot,
-        bundle: { tag: "ready", data: { ...bundle, files: merged } },
+        ...loadedBundle({ ...bundle, files: merged }),
         selected: index < 0 ? null : index,
       });
     } catch (error) {
@@ -419,7 +441,7 @@ export function createEvidenceController(
         return;
       publish({
         ...store.snapshot,
-        bundle: { tag: "ready", data: { ...store.snapshot.bundle.data, status: result.status } },
+        ...loadedBundle({ ...store.snapshot.bundle.data, status: result.status }),
         processing: {
           pending: false,
           stalled: false,
@@ -502,7 +524,7 @@ export function createEvidenceController(
         store.snapshot.selected === null ? null : previous.files[store.snapshot.selected].id;
       publish({
         ...store.snapshot,
-        bundle: { tag: "ready", data: bundle },
+        ...loadedBundle(bundle),
         selected:
           selectedId === null ? null : bundle.files.findIndex((file) => file.id === selectedId),
         reorder: {
@@ -552,6 +574,7 @@ export function createEvidenceController(
       publish({ ...store.snapshot, upload: { tag: "succeeded" } });
       await refresh();
       await openBundle(result.id);
+      if (current("upload", operation)) return result.id;
     } catch (error) {
       if (!current("upload", operation) || reject(error, operation, true)) return;
       const definite =

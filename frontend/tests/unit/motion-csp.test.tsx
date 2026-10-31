@@ -18,7 +18,7 @@ vi.mock("../../features/reports/provider", () => ({
 vi.mock("../../features/targets/provider", () => ({
   MonthlyTargetProvider: ({ children }: { children: ReactNode }) => children,
 }));
-vi.mock("../../features/today/receipt-track", () => ({ ReceiptTrackScope: () => null }));
+vi.mock("../../features/evidence/receipt-track", () => ({ ReceiptTrackScope: () => null }));
 vi.mock("../../features/transactions/motion-scope", () => ({ TransactionMotionScope: () => null }));
 vi.mock("../../components/ui/rolling-money-scope", () => ({ RollingMoneyScope: () => null }));
 vi.mock("../../lib/navigation-transition", () => ({

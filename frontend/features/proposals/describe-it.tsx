@@ -1,14 +1,18 @@
 "use client";
-import { useLayoutEffect, useState, useSyncExternalStore } from "react";
+import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useAuth } from "../../app/auth-provider";
 import { Button } from "../../components/ui/button";
 import { Field, Textarea } from "../../components/ui/field";
 import { InlineNotice } from "../../components/ui/inline-notice";
 import { useReadCooldown, useWorkspaceScope } from "../transactions/workspace";
+import { withViewTransition } from "../../lib/navigation-transition";
+import { receiptCapture } from "../evidence/receipt-motion";
 import { ProposalReview } from "./proposal-review";
 import { createTextEntryController, emptyTextEntry } from "./text-entry-controller";
 
 export function DescribeIt() {
+  const composer = useRef<HTMLFormElement>(null);
+  const [presented, setPresented] = useState<string | null>(null);
   const auth = useAuth();
   const scope = useWorkspaceScope();
   const [controller] = useState(() => createTextEntryController(auth, scope));
@@ -23,11 +27,22 @@ export function DescribeIt() {
   return (
     <>
       <form
+        ref={composer}
         className="describe-entry"
         aria-label="Describe a transaction"
         onSubmit={(event) => {
           event.preventDefault();
-          void controller.submit();
+          void controller.submit().then(() => {
+            const proposal = controller.getSnapshot().proposal;
+            if (!proposal || !composer.current?.isConnected) return;
+            withViewTransition(
+              () => setPresented(proposal.id),
+              receiptCapture({
+                origin: composer.current,
+                destination: "review",
+              }),
+            );
+          });
         }}
       >
         <Field label="Describe it" hint="Review the draft before saving.">
@@ -57,7 +72,7 @@ export function DescribeIt() {
           {state.busy ? "Creating a draft for review." : ""}
         </span>
       </form>
-      {state.proposal && (
+      {state.proposal && state.proposal.id === presented && (
         <ProposalReview
           proposal={state.proposal}
           onClose={controller.closeReview}

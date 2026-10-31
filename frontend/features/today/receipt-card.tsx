@@ -1,23 +1,9 @@
 import type { EvidenceSummary } from "../evidence/contracts";
 import { NavigationLink } from "../../components/ui/navigation";
-import { ReceiptTrack } from "./receipt-track";
+import { ReceiptTrack, receiptStage } from "../evidence/receipt-track";
+export { receiptStage } from "../evidence/receipt-track";
 
 const stages = ["Reading", "Understanding", "Ready"] as const;
-
-export function receiptStage(bundle: Pick<EvidenceSummary, "status" | "pending_proposal_id">) {
-  switch (bundle.status) {
-    case "queued":
-    case "preprocessing":
-    case "extracting":
-      return 1;
-    case "interpreting":
-      return 2;
-    case "review_required":
-      return bundle.pending_proposal_id ? 3 : null;
-    default:
-      return null;
-  }
-}
 
 export function ReceiptCard({ bundle }: { bundle: EvidenceSummary }) {
   const stage = receiptStage(bundle);

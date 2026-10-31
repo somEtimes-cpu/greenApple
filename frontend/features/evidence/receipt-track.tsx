@@ -2,6 +2,8 @@
 
 import { useLayoutEffect, useRef } from "react";
 import { springLinear, springSettle, springs } from "../../lib/motion";
+import type { EvidenceSummary } from "./contracts";
+import { cancelReceiptMotion } from "./receipt-motion";
 import { useWorkspaceScope } from "../transactions/workspace";
 
 const lastStages = new Map<string, number>();
@@ -12,6 +14,7 @@ const timing = {
 };
 
 export function purgeReceiptTracks() {
+  cancelReceiptMotion();
   lastStages.clear();
   for (const cancel of activeTracks) cancel();
 }
@@ -64,6 +67,53 @@ export function ReceiptTrack({ bundleId, stage }: { bundleId: string; stage: num
   return (
     <div className="today-track-bar" aria-hidden="true">
       <div className="today-track-fill" ref={fill} />
+    </div>
+  );
+}
+
+export function receiptStage(bundle: Pick<EvidenceSummary, "status" | "pending_proposal_id">) {
+  switch (bundle.status) {
+    case "queued":
+    case "preprocessing":
+    case "extracting":
+      return 1;
+    case "interpreting":
+      return 2;
+    case "review_required":
+      return bundle.pending_proposal_id ? 3 : null;
+    default:
+      return null;
+  }
+}
+
+export function ReceiptStages({
+  bundle,
+}: {
+  bundle: Pick<EvidenceSummary, "id" | "status" | "pending_proposal_id">;
+}) {
+  const stage = receiptStage(bundle);
+  const stages = ["Reading", "Understanding", "Ready"];
+  return (
+    <div
+      className="receipt-track"
+      data-stage={stage ?? 0}
+      role="img"
+      aria-label={
+        stage === null
+          ? "Processing stage unavailable"
+          : stage === 3
+            ? "Ready to review"
+            : `${stages[stage - 1]} the receipt`
+      }
+    >
+      <ReceiptTrack bundleId={bundle.id} stage={stage ?? 0} />
+      <ol aria-hidden="true">
+        {stages.map((label, index) => (
+          <li key={label} data-complete={stage !== null && stage > index}>
+            {label}
+          </li>
+        ))}
+      </ol>
     </div>
   );
 }

@@ -21,6 +21,9 @@ import {
 } from "../transactions/workspace";
 import { TransactionDraftForm } from "../transactions/transaction-draft-form";
 import { ConfirmDialog } from "../transactions/confirm-dialog";
+import { withViewTransition } from "../../lib/navigation-transition";
+import { historyCapture } from "../transactions/history-motion";
+import { cancelReceiptMotion, receiptCapture, reviewSurface } from "../evidence/receipt-motion";
 import { markSavedTransaction } from "../transactions/saved-wash";
 import { useEvidence } from "../evidence/provider";
 import type { EvidenceSummary, EvidenceFile } from "../evidence/contracts";
@@ -85,6 +88,14 @@ function ReviewBody({
     controller.getSnapshot,
     () => closedReview,
   );
+  const [lastDraft, setLastDraft] = useState(state.draft);
+  if (
+    ((state.draft && state.action !== "settled") || state.tag === "closed") &&
+    state.draft !== lastDraft
+  )
+    setLastDraft(state.draft);
+  // Keep the confirmed form in the old snapshot; the controller has already cleared its draft.
+  const visibleDraft = state.action === "settled" ? lastDraft : state.draft;
   const [confirmation, setConfirmation] = useState<"discard" | "reject" | null>(null);
   const [announcement, setAnnouncement] = useState("");
   const [index, setIndex] = useState(0);
@@ -133,6 +144,20 @@ function ReviewBody({
     state.proposal?.status !== "pending" ||
     state.action !== "idle" ||
     state.tag !== "ready";
+  function dismiss() {
+    closing.current = true;
+    withViewTransition(
+      () => {
+        if (controller.close()) onClose();
+      },
+      receiptCapture({
+        id: bundle.id ?? undefined,
+        origin: reviewSurface(),
+        destination: bundle.id ? "card" : "composer",
+        target: document.querySelector<HTMLElement>(".describe-entry"),
+      }),
+    );
+  }
   function close() {
     if (busy) {
       setAnnouncement("Please wait for the proposal action to finish.");
@@ -147,20 +172,46 @@ function ReviewBody({
       setConfirmation("discard");
       return;
     }
-    closing.current = true;
-    if (controller.close()) onClose();
+    dismiss();
   }
   function settled() {
     const latest = controller.getSnapshot();
     if (latest.action !== "settled") return;
-    onSettled(latest.result ? "accepted" : "rejected");
-    onClose();
-    if (latest.result) markSavedTransaction(workspace.state.ledger!.id, latest.result.id);
-    if (latest.result) router.push(`/transactions/${latest.result.id}`);
+    closing.current = true;
+    const owner = scope.getSnapshot();
+    const result = latest.result;
+    if (result) {
+      cancelReceiptMotion();
+      markSavedTransaction(workspace.state.ledger!.id, result.id);
+      withViewTransition(
+        () => {
+          if (scope.getSnapshot() !== owner) return;
+          onSettled("accepted");
+          onClose();
+          router.push(`/transactions/${result.id}`);
+        },
+        historyCapture({ id: result.id, origin: reviewSurface(), destination: "surface" }),
+      );
+    } else {
+      withViewTransition(
+        () => {
+          if (scope.getSnapshot() !== owner) return;
+          onSettled("rejected");
+          onClose();
+        },
+        receiptCapture({
+          id: bundle.id ?? undefined,
+          origin: reviewSurface(),
+          destination: "remove",
+          list: document.querySelector<HTMLElement>(".receipt-list"),
+        }),
+      );
+    }
   }
   const file = detail?.files[Math.min(index, detail.files.length - 1)];
   return (
     <MagneticSheet
+      className="receipt-review"
       open
       title={bundle.id ? "Review receipt" : "Review transaction"}
       onClose={close}
@@ -168,6 +219,15 @@ function ReviewBody({
         bundle.id ? "receipts-heading" : "new-transaction-heading",
       )}
     >
+      <span
+        hidden
+        data-transition-ready={
+          unavailable ||
+          state.tag === "failed" ||
+          (state.tag === "ready" &&
+            (!!visibleDraft || workspace.state.refs.categories.tag === "failed"))
+        }
+      />
       <p className="sr-only" aria-live="polite">
         {busy ? announcement : ""}
       </p>
@@ -237,7 +297,7 @@ function ReviewBody({
                     <Link href="/transactions">View history</Link>
                   </InlineNotice>
                 )}
-                {!state.draft ? (
+                {!visibleDraft ? (
                   <InlineNotice>
                     {workspace.state.refs.categories.tag === "failed" ? (
                       <>
@@ -252,7 +312,7 @@ function ReviewBody({
                   </InlineNotice>
                 ) : (
                   <TransactionDraftForm
-                    draft={state.draft}
+                    draft={visibleDraft}
                     refs={workspace.state.refs}
                     errors={state.errors}
                     disabled={disabled}
@@ -332,8 +392,7 @@ function ReviewBody({
         onCancel={() => setConfirmation(null)}
         onConfirm={() => {
           setConfirmation(null);
-          closing.current = true;
-          if (controller.close()) onClose();
+          dismiss();
         }}
       />
     </MagneticSheet>

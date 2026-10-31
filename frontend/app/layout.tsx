@@ -1,6 +1,7 @@
 import "./globals.css";
 import "./fluid-today.css";
 import "./fluid-history.css";
+import "./fluid-receipts.css";
 
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
@@ -8,7 +9,7 @@ import { headers } from "next/headers";
 import { motionRootCSS } from "../lib/motion";
 import { NavigationTransitionProvider } from "../lib/navigation-transition";
 import { RollingMoneyScope } from "../components/ui/rolling-money-scope";
-import { ReceiptTrackScope } from "../features/today/receipt-track";
+import { ReceiptTrackScope } from "../features/evidence/receipt-track";
 import { AuthProvider } from "./auth-provider";
 import { TransactionWorkspaceProvider } from "../features/transactions/workspace";
 import { TransactionMotionScope } from "../features/transactions/motion-scope";

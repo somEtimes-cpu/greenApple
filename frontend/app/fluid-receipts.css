@@ -1,0 +1,49 @@
+.receipt-card,
+.receipt-capture-actions > button,
+.describe-entry,
+.receipt-review,
+.evidence-section[data-receipt-id] {
+  view-transition-class: morph;
+}
+
+.receipt-review[open] {
+  animation: none;
+}
+
+.receipt-track {
+  min-width: 0;
+  margin-block: 12px;
+}
+.receipt-track ol {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0;
+  margin: 8px 0 0;
+  list-style: none;
+  color: var(--ink-muted);
+  font-size: 0.75rem;
+}
+.receipt-track li[data-complete="true"] {
+  color: var(--leaf-ink);
+}
+.receipt-track[data-stage="0"] .today-track-fill {
+  transform: scaleX(0);
+}
+.receipt-track[data-stage="1"] .today-track-fill {
+  transform: scaleX(0.333333);
+}
+.receipt-track[data-stage="2"] .today-track-fill {
+  transform: scaleX(0.666667);
+}
+.receipt-track[data-stage="3"] .today-track-fill {
+  transform: scaleX(1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .receipt-review,
+  .receipt-track .today-track-fill {
+    animation: none;
+    transition: none;
+  }
+}

@@ -1,7 +1,7 @@
 "use client";
 /* eslint-disable @next/next/no-img-element -- Private authenticated bytes use temporary blob URLs, without an image proxy. */
 
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useWorkspaceScope } from "../transactions/workspace";
 import { ProposalReview } from "../proposals/proposal-review";
@@ -18,11 +18,16 @@ import { imageKey } from "./controller";
 import {
   isReorderable,
   needsProcessingRecovery,
+  type EvidenceBundle,
   type EvidenceFile,
   type EvidenceSummary,
   type EvidenceVariant,
 } from "./contracts";
 import { useEvidence } from "./provider";
+import { withViewTransition } from "../../lib/navigation-transition";
+import { ReceiptStages } from "./receipt-track";
+import { ReceiptList } from "./receipt-list";
+import { receiptCapture } from "./receipt-motion";
 
 export function EvidenceImage({
   file,
@@ -92,10 +97,16 @@ function DateLabel({ value }: { value: string }) {
     </time>
   );
 }
-function UploadCard() {
-  const { state, upload } = useEvidence();
+function UploadCard({
+  onUpload,
+}: {
+  onUpload: (files: File[], origin: HTMLElement | null) => void;
+}) {
+  const { state } = useEvidence();
   const pending = state.upload.tag === "pending";
   const camera = useRef<HTMLInputElement>(null);
+  const captureControl = useRef<HTMLButtonElement>(null);
+  const uploadControl = useRef<HTMLButtonElement>(null);
   const filesInput = useRef<HTMLInputElement>(null);
   const disabled = pending || state.reorder.pending || state.processing.pending;
   if (state.readOnly) return null;
@@ -103,6 +114,7 @@ function UploadCard() {
     <Card className="evidence-upload">
       <div className="receipt-capture-actions">
         <Button
+          ref={captureControl}
           variant="capture"
           size="lg"
           disabled={disabled}
@@ -112,6 +124,7 @@ function UploadCard() {
           Capture receipt
         </Button>
         <Button
+          ref={uploadControl}
           variant="secondary"
           size="lg"
           disabled={disabled}
@@ -120,7 +133,7 @@ function UploadCard() {
           Upload files
         </Button>
       </div>
-      <div className="sr-only">
+      <div hidden>
         {([true, false] as const).map((capture) => (
           <Field key={String(capture)} label={capture ? "Receipt photo" : "Upload files"}>
             <Input
@@ -138,7 +151,8 @@ function UploadCard() {
               onChange={(event) => {
                 const files = Array.from(event.currentTarget.files ?? []);
                 event.currentTarget.value = "";
-                if (files.length) void upload(files);
+                if (files.length)
+                  onUpload(files, (capture ? captureControl : uploadControl).current);
               }}
             />
           </Field>
@@ -283,7 +297,23 @@ export function EvidenceView({ reviewBundleId }: { reviewBundleId?: string } = {
   );
 }
 function ReadyEvidenceView({ reviewBundleId }: { reviewBundleId?: string }) {
-  const { state, refresh, openBundle, closeBundle, select, retryProcessing } = useEvidence();
+  const { state, refresh, openBundle, closeBundle, select, retryProcessing, upload } =
+    useEvidence();
+  const [detailOpen, setDetailOpen] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [uploadedReceipt, setUploadedReceipt] = useState<{
+    id: string;
+    origin: HTMLElement | null;
+    bundle?: EvidenceBundle;
+  } | null>(null);
+  const [dismissed, setDismissed] = useState<string[]>([]);
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
   const [selectedReview, setReview] = useState<
     Pick<EvidenceSummary, "id" | "pending_proposal_id"> | null | undefined
   >(undefined);
@@ -301,12 +331,35 @@ function ReadyEvidenceView({ reviewBundleId }: { reviewBundleId?: string }) {
   function reviewBundle(row: Pick<EvidenceSummary, "id" | "pending_proposal_id">) {
     if (review || !row.pending_proposal_id) return;
     select(null);
-    setReview({ id: row.id, pending_proposal_id: row.pending_proposal_id });
+    withViewTransition(
+      () => setReview({ id: row.id, pending_proposal_id: row.pending_proposal_id }),
+      receiptCapture({ id: row.id, destination: "review" }),
+    );
   }
+  const bundle = state.bundle.tag === "ready" ? state.bundle.data : null;
+  // Keep the last accepted upload reachable even if the accompanying list read failed.
+  if (bundle && uploadedReceipt?.id === bundle.id && uploadedReceipt.bundle !== bundle)
+    setUploadedReceipt({ ...uploadedReceipt, bundle });
+  const rows = useMemo(() => {
+    if (uploading) return null;
+    const items = state.list.tag === "ready" ? state.list.data.items : [];
+    const uploadedBundle = uploadedReceipt?.bundle;
+    const available =
+      uploadedBundle && !items.some((row) => row.id === uploadedBundle.id)
+        ? [
+            {
+              ...uploadedBundle,
+              file_count: uploadedBundle.files.length,
+              first_file: uploadedBundle.files[0] ?? null,
+            },
+            ...items,
+          ]
+        : items;
+    return available.filter((row) => !dismissed.includes(row.id));
+  }, [state.list, uploading, uploadedReceipt, dismissed]);
   if (state.tag !== "ready")
     return <p role="status">Select an available ledger to view receipts.</p>;
-  const showingBundle = state.bundle.tag !== "idle";
-  const bundle = state.bundle.tag === "ready" ? state.bundle.data : null;
+  const showingBundle = detailOpen && state.bundle.tag !== "idle";
   return (
     <div className="evidence-workspace">
       <div className="section-heading">
@@ -322,21 +375,60 @@ function ReadyEvidenceView({ reviewBundleId }: { reviewBundleId?: string }) {
             state.more
           }
           onClick={() => {
+            setDetailOpen(false);
+            setDismissed([]);
             void refresh();
           }}
         >
           Refresh receipts
         </Button>
       </div>
-      <UploadCard />
-      {notice && <InlineNotice>{notice}</InlineNotice>}
+      <UploadCard
+        onUpload={async (files, origin) => {
+          setDetailOpen(false);
+          setUploading(true);
+          const id = await upload(files);
+          if (!alive.current) return;
+          if (id) setUploadedReceipt({ id, origin });
+          setUploading(false);
+        }}
+      />
+      {notice && (
+        <InlineNotice>
+          <span>{notice}</span>{" "}
+          <Button
+            variant="quiet"
+            onClick={() => {
+              const id = dismissed.at(-1);
+              if (!id) return;
+              setDetailOpen(true);
+              if (state.bundle.tag !== "ready" || state.bundle.data.id !== id) void openBundle(id);
+            }}
+          >
+            View receipt files
+          </Button>
+        </InlineNotice>
+      )}
       {state.error && <InlineNotice tone="error">{state.error}</InlineNotice>}
+      {!showingBundle && !review && state.bundle.tag === "failed" && (
+        <InlineNotice tone="error">{state.bundle.error}</InlineNotice>
+      )}
       <p className="sr-only" aria-live="polite" aria-atomic="true">
         {state.reorder.announcement}
       </p>
       {showingBundle ? (
-        <section aria-label="Receipt bundle" className="evidence-section">
-          <Button variant="quiet" onClick={closeBundle}>
+        <section
+          aria-label="Receipt bundle"
+          className="evidence-section"
+          data-receipt-id={bundle?.id}
+        >
+          <Button
+            variant="quiet"
+            onClick={() => {
+              setDetailOpen(false);
+              closeBundle();
+            }}
+          >
             Back to receipts
           </Button>
           {state.bundle.tag === "loading" && <p role="status">Loading files…</p>}
@@ -350,6 +442,7 @@ function ReadyEvidenceView({ reviewBundleId }: { reviewBundleId?: string }) {
                 <DateLabel value={bundle.created_at} />
               </div>
               <ReceiptStatus bundle={bundle} />
+              <ReceiptStages bundle={bundle} />
               {bundle.status === "failed" && (
                 <InlineNotice tone="warn">
                   Receipt processing failed. You can retry or add a transaction manually.
@@ -444,61 +537,62 @@ function ReadyEvidenceView({ reviewBundleId }: { reviewBundleId?: string }) {
               </Button>
             </InlineNotice>
           )}
-          {state.list.tag === "ready" &&
-            (state.list.data.items.length === 0 ? (
-              <EmptyState action={null}>No receipts yet</EmptyState>
-            ) : (
-              <>
-                <ul className="receipt-list" aria-label="Receipt bundles">
-                  {state.list.data.items.map((bundle) => (
-                    <li key={bundle.id}>
-                      <Card>
-                        <button
-                          className="evidence-tile"
-                          aria-label={`Open ${bundle.title || "receipt bundle"}`}
-                          onClick={() => {
-                            void openBundle(bundle.id);
-                          }}
-                        >
-                          {bundle.first_file ? (
-                            <EvidenceImage file={bundle.first_file} />
-                          ) : (
-                            <div className="evidence-image">No files</div>
-                          )}
-                          <span className="evidence-tile-meta">
-                            <strong>{bundle.title || "Receipt bundle"}</strong>
-                            <ReceiptStatus bundle={bundle} />
-                            <span>
-                              {bundle.file_count} {bundle.file_count === 1 ? "file" : "files"},{" "}
-                              <DateLabel value={bundle.created_at} />
-                            </span>
-                          </span>
-                        </button>
-                        {bundle.pending_proposal_id && (
-                          <Button
-                            variant="primary"
-                            aria-label={`Needs review: ${bundle.title || "Receipt bundle"}`}
-                            onClick={() => reviewBundle(bundle)}
-                          >
-                            Review
-                          </Button>
-                        )}
-                      </Card>
-                    </li>
-                  ))}
-                </ul>
-                {state.list.data.next_cursor && (
+          {state.list.tag === "ready" && rows?.length === 0 && (
+            <EmptyState action={null}>No receipts yet</EmptyState>
+          )}
+          <ReceiptList rows={rows} upload={uploadedReceipt}>
+            {(bundle) => (
+              <Card className="receipt-card" data-receipt-id={bundle.id}>
+                <button
+                  className="evidence-tile"
+                  aria-label={`Open ${bundle.title || "receipt bundle"}`}
+                  onClick={() => {
+                    setDetailOpen(true);
+                    if (state.bundle.tag !== "ready" || state.bundle.data.id !== bundle.id)
+                      void openBundle(bundle.id);
+                  }}
+                >
+                  {bundle.first_file ? (
+                    <EvidenceImage file={bundle.first_file} />
+                  ) : (
+                    <div className="evidence-image">No files</div>
+                  )}
+                  <span className="evidence-tile-meta">
+                    <strong>{bundle.title || "Receipt bundle"}</strong>
+                    <ReceiptStatus bundle={bundle} />
+                    <span>
+                      {bundle.file_count} {bundle.file_count === 1 ? "file" : "files"},{" "}
+                      <DateLabel value={bundle.created_at} />
+                    </span>
+                  </span>
+                </button>
+                <ReceiptStages bundle={bundle} />
+                {bundle.pending_proposal_id && (
                   <Button
-                    disabled={state.more}
-                    onClick={() => {
-                      void refresh(true);
-                    }}
+                    variant="primary"
+                    aria-label={`Needs review: ${bundle.title || "Receipt bundle"}`}
+                    onClick={() => reviewBundle(bundle)}
                   >
-                    {state.more ? "Loading…" : "Load more receipts"}
+                    Review
                   </Button>
                 )}
-              </>
-            ))}
+              </Card>
+            )}
+          </ReceiptList>
+          {state.list.tag === "ready" && (
+            <>
+              {state.list.data.next_cursor && (
+                <Button
+                  disabled={state.more}
+                  onClick={() => {
+                    void refresh(true);
+                  }}
+                >
+                  {state.more ? "Loading…" : "Load more receipts"}
+                </Button>
+              )}
+            </>
+          )}
         </section>
       )}
       {!review && <ImageViewer />}
@@ -522,7 +616,11 @@ function ReadyEvidenceView({ reviewBundleId }: { reviewBundleId?: string }) {
           onClose={() => setReview(null)}
           onSettled={(outcome) => {
             notifyEvidenceReviewSettled();
-            if (outcome === "rejected") setNotice("Proposal rejected.");
+            if (outcome === "rejected") {
+              setNotice("Proposal rejected.");
+              setDetailOpen(false);
+              setDismissed((ids) => [...ids, review.id]);
+            }
             void openBundle(review.id);
           }}
           renderImage={(file) => (

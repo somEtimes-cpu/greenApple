@@ -79,6 +79,7 @@ test("Reject cancel, confirmation and uncertain replay retain receipt files", as
   await expect(page.getByRole("button", { name: "Needs review: Synthetic receipt" })).toHaveCount(
     0,
   );
+  await page.getByRole("button", { name: "View receipt files", exact: true }).click();
   await expect(page.getByRole("list", { name: "Receipt files" })).toBeVisible();
   expect(e.controls.writes.map((w) => w.body)).toEqual([null, null]);
 });
@@ -236,7 +237,9 @@ test("desktop comparison and phone detents preserve edits, focus, nested Escape 
   await dialog.getByRole("button", { name: "Close dialog" }).click();
   await discard.getByRole("button", { name: "Discard draft", exact: true }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(page.locator("#receipts-heading")).toBeFocused();
+  await expect(
+    page.getByRole("button", { name: "Needs review: Synthetic receipt", exact: true }),
+  ).toBeFocused();
 });
 
 test("reduced motion and transparency keep review stationary with reachable controls", async ({

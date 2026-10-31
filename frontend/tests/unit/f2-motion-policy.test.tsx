@@ -16,7 +16,7 @@ const runtime = [
   "features/today/today.tsx",
   "features/today/use-today-reads.ts",
   "features/today/receipt-card.tsx",
-  "features/today/receipt-track.tsx",
+  "features/evidence/receipt-track.tsx",
   "features/reports/use-month-summary.ts",
   "features/evidence/use-review-count.ts",
   "features/evidence/evidence-view.tsx",

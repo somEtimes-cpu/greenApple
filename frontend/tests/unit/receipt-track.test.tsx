@@ -4,7 +4,7 @@ import {
   purgeReceiptTracks,
   ReceiptTrack,
   ReceiptTrackScope,
-} from "../../features/today/receipt-track";
+} from "../../features/evidence/receipt-track";
 import { springLinear, springSettle, springs } from "../../lib/motion";
 import { evidenceEnvironment } from "./evidence-support";
 

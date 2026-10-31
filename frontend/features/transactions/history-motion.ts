@@ -31,12 +31,14 @@ export function historyCapture({
   targetId = id,
   list,
   returnFocus = false,
+  origin,
 }: {
   id?: string;
   targetId?: string;
   destination?: "row" | "surface";
   list?: HTMLElement | null;
   returnFocus?: boolean;
+  origin?: HTMLElement | null;
 } = {}): TransitionCapture {
   const named = new Map<HTMLElement, string>();
   let closed = false;
@@ -90,7 +92,7 @@ export function historyCapture({
       prepared = true;
       preference = window.matchMedia?.("(prefers-reduced-motion: reduce)");
       preference?.addEventListener?.("change", changed);
-      if (id) name(transactionSurface(id) ?? transactionRow(id), `transaction-${id}`);
+      if (id) name(origin ?? transactionSurface(id) ?? transactionRow(id), `transaction-${id}`);
       else rows();
       if (id && destination === "row") {
         // The destination belongs only in the new snapshot, after the detail unmounts.
