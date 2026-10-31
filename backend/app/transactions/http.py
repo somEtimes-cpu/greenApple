@@ -576,6 +576,8 @@ async def patch_transaction_item(
         ),
     )
     return json_response(result)
+
+
 _RELATION_PARAMETERS = _ITEM_PARAMETERS + [
     {
         "name": "relation_id",

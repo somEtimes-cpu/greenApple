@@ -571,6 +571,8 @@ def update_transaction_item(
             connection=connection, access=access, transaction_id=transaction_id
         )
     return result
+
+
 def _check_relation_edit(
     connection: Connection,
     access: LedgerAccess,
