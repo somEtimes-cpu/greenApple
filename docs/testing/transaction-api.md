@@ -1,7 +1,7 @@
 # PEI-024 transaction aggregate boundary
 
 Read [ADR-0009](../adr/0009-pei-024-transaction-api-audit.md), the
-[approved design](../superpowers/specs/2026-10-07-pei-024-transaction-crud-api-design.md)
+[approved design](../specs/2026-10-07-pei-024-transaction-crud-api-design.md)
 and the [PEI-023 primitive contract](transactions.md#pei-023-allocation-owner-contract).
 This guide supplements the schema/primitive guide; it does not weaken it.
 

@@ -1,7 +1,5 @@
 # PEI-024 Transaction CRUD/API Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans task-by-task, only after explicit implementation authorization. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** Expose ledger-authorized Transaction aggregate create/list/detail/edit/void with exact allocations and durable audit events committed atomically.
 
 **Architecture:** Fresh PEI-013 LedgerAccess precedes raw HTTP validation and a separate resource transaction. Mutation services use one Session-owned Connection, lock the parent, select a PaymentMethod, call PEI-023's unchanged allocation primitive, and insert a minimal audit event before the single commit. Detail reads use a coherent repeatable-read snapshot; collection reads use one ledger-scoped statement and dated keyset pagination.

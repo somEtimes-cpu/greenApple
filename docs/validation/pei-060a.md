@@ -2,7 +2,7 @@
 
 Status: done — independent FULL review closed; sandbox-only validation limits below.
 Backend only; no frontend or API response shape changes; correction FIELDS unchanged.
-[Design/plan](../superpowers/specs/2026-10-31-pei-060a-merchants-items-design.md)
+[Design/plan](../specs/2026-10-31-pei-060a-merchants-items-design.md)
 and [ADR-0026](../adr/0026-ledger-scoped-merchants.md) record scope and rollout.
 
 - Files: merchant model/resolver, transaction item/source models, proposal item

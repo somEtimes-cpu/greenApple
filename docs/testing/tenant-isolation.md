@@ -2,7 +2,7 @@
 
 PEI-014 supplies fixtures, not isolation proof for future APIs. Every applicable
 resource ticket must test its own real routes, services, SQL and side effects,
-following [the approved design §10](../superpowers/specs/2026-10-01-pei-014-cross-tenant-authorization-test-harness-design.md#10-required-pattern-for-every-future-resource-ticket).
+following [the approved design §10](../specs/2026-10-01-pei-014-cross-tenant-authorization-test-harness-design.md#10-required-pattern-for-every-future-resource-ticket).
 
 ## Start with committed A/B data
 

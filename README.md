@@ -245,7 +245,7 @@ locals in error-reporting tools. Diagnostics use fixed event codes and generated
 request IDs, not subject/email/kid values. Unsanitized Uvicorn access logs are
 suppressed at startup because they can expose query credentials. Configure any
 external proxy/access logger to omit credentials and query strings too. See the
-[approved design](docs/superpowers/specs/2026-09-28-pei-011-external-jwt-verifier-design.md).
+[approved design](docs/specs/2026-09-28-pei-011-external-jwt-verifier-design.md).
 
 Frontend checks and browser smoke tests:
 

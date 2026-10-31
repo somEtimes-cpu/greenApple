@@ -1,7 +1,5 @@
 # PEI-021 Payment Method Schema and API Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans or superpowers:subagent-driven-development task-by-task, only after explicit implementation authorization. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** Add the approved ledger-scoped Cash/card metadata schema and four backend operations, with precise input rejection, current membership authorization and private PostgreSQL isolation proof.
 
 **Architecture:** PEI-011/013 resolve LedgerAccess before raw payment-method ID, query or body validation. Resource services own fresh transactions and return detached results only after confirmed commit. Cash is an optional singleton per ledger, created only by an explicit authorized POST; provisioning remains unchanged.

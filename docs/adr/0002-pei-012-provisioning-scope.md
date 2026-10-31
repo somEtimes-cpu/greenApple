@@ -16,5 +16,5 @@ Existing membership prevents automatic Personal-ledger creation in PEI-012/V1.
 Future invitation/sharing may need explicit personal-ledger identification;
 no identity-schema marker or inferred orphan ownership is added now.
 
-See the [approved design](../superpowers/specs/2026-09-30-pei-012-me-provisioning-design.md)
-and [implementation plan](../superpowers/plans/2026-09-30-pei-012-me-provisioning.md).
+See the [approved design](../specs/2026-09-30-pei-012-me-provisioning-design.md)
+and [implementation plan](../plans/2026-09-30-pei-012-me-provisioning.md).

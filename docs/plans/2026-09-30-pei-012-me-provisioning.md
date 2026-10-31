@@ -1,7 +1,5 @@
 # PEI-012 `/me` Provisioning Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** Turn a verified external identity into one atomically provisioned local user, Personal ledger, owner membership, and default category set through `GET /api/v1/me`.
 
 **Architecture:** A synchronous provisioning service owns one READ COMMITTED PostgreSQL transaction. A unique-subject insertion followed by a separate user-row lock serializes the no-membership decision; an internal ledger-scoped seeder uses a ledger lock and unique category expression index. The synchronous FastAPI handler consumes PEI-011's verified identity and returns validated, pre-serialized JSON only after commit.

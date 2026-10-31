@@ -99,8 +99,8 @@ Acceptance:
 
 ## PEI-012 `/me` provisioning
 
-Approved [design](docs/superpowers/specs/2026-09-30-pei-012-me-provisioning-design.md)
-and [implementation plan](docs/superpowers/plans/2026-09-30-pei-012-me-provisioning.md).
+Approved [design](docs/specs/2026-09-30-pei-012-me-provisioning-design.md)
+and [implementation plan](docs/plans/2026-09-30-pei-012-me-provisioning.md).
 The category sequencing exception and audit-table deferral are recorded in
 [ADR 0002](docs/adr/0002-pei-012-provisioning-scope.md). Implementation is authorized;
 PEI-013+ remains out of scope.
@@ -119,8 +119,8 @@ Acceptance:
 
 Implement the approved reusable ledger access boundary; no product endpoints,
 migrations, membership management or PEI-014+ work. The accepted artifacts are
-[design](docs/superpowers/specs/2026-09-30-pei-013-ledger-authorization-design.md),
-[implementation plan](docs/superpowers/plans/2026-09-30-pei-013-ledger-authorization.md)
+[design](docs/specs/2026-09-30-pei-013-ledger-authorization-design.md),
+[implementation plan](docs/plans/2026-09-30-pei-013-ledger-authorization.md)
 and [ADR 0003](docs/adr/0003-pei-013-authorization-diagnostics.md).
 
 Acceptance:
@@ -148,14 +148,14 @@ Acceptance:
   same-token committed freshness and test-local SQL-scoping sensitivity;
 - UUID-like whole JSON scalars are normalized without arbitrary substring scans;
 - generic success assertions are cache-neutral; probe/error policies remain explicit;
-- every later resource supplies the applicable [design §10 isolation proofs](docs/superpowers/specs/2026-10-01-pei-014-cross-tenant-authorization-test-harness-design.md#10-required-pattern-for-every-future-resource-ticket),
+- every later resource supplies the applicable [design §10 isolation proofs](docs/specs/2026-10-01-pei-014-cross-tenant-authorization-test-harness-design.md#10-required-pattern-for-every-future-resource-ticket),
   including foreign child IDs under an authorized ledger and denied side effects;
 - authoritative PostgreSQL acceptance has zero required skips, with lint/type checks.
 
 Implemented and validated on 2026-10-01 against accepted PEI-013. Review corrections
 are validated and awaiting renewed acceptance. Artifacts:
-[design](docs/superpowers/specs/2026-10-01-pei-014-cross-tenant-authorization-test-harness-design.md),
-[completed plan](docs/superpowers/plans/2026-10-01-pei-014-cross-tenant-authorization-test-harness.md),
+[design](docs/specs/2026-10-01-pei-014-cross-tenant-authorization-test-harness-design.md),
+[completed plan](docs/plans/2026-10-01-pei-014-cross-tenant-authorization-test-harness.md),
 [author guide](docs/testing/tenant-isolation.md), and
 [validation](docs/validation/pei-014.md). This is not isolation proof for future
 product APIs. No production, schema, configuration or PEI-015+ work is included.
@@ -173,8 +173,8 @@ independent review and its regression-tested corrections are complete, awaiting
 user acceptance. Subsequent acceptance-review corrections cover competing
 cross-tab logout writes and asynchronous browser-artifact privacy, with renewed
 PostgreSQL/browser acceptance recorded below. Artifacts:
-[design](docs/superpowers/specs/2026-10-02-pei-015-frontend-login-session-design.md),
-[implementation plan](docs/superpowers/plans/2026-10-02-pei-015-frontend-login-session.md),
+[design](docs/specs/2026-10-02-pei-015-frontend-login-session-design.md),
+[implementation plan](docs/plans/2026-10-02-pei-015-frontend-login-session.md),
 [session author guide](docs/testing/frontend-auth.md),
 [storage ADR](docs/adr/0004-pei-015-browser-session-storage.md), and
 [sanitized validation](docs/validation/pei-015.md). PostgreSQL/browser acceptance
@@ -199,8 +199,8 @@ user acceptance is not asserted. Four backend routes provide list/create/patch/
 deactivation only, with real JWT/current membership, scoped PostgreSQL operations,
 bounded authorized parsing and confirmed-commit success. Existing models,
 migration head, dependencies, frontend and auth policies are unchanged.
-Artifacts: [approved design](docs/superpowers/specs/2026-10-04-pei-020-category-schema-api-design.md),
-[implementation plan](docs/superpowers/plans/2026-10-04-pei-020-category-schema-api.md),
+Artifacts: [approved design](docs/specs/2026-10-04-pei-020-category-schema-api-design.md),
+[implementation plan](docs/plans/2026-10-04-pei-020-category-schema-api.md),
 [category boundary guide](docs/testing/categories.md),
 [customization ADR](docs/adr/0005-pei-020-customizable-defaults.md), and
 [sanitized validation](docs/validation/pei-020.md).
@@ -217,8 +217,8 @@ Acceptance:
 Tasks 1–4 are authorized against accepted PEI-020 `c7b5205`. Cash/card metadata
 is ledger-scoped; Cash is an optional singleton including inactive rows, created
 only by explicit POST. No provisioning/default/repair or frontend expansion.
-See the [approved design](docs/superpowers/specs/2026-10-05-pei-021-payment-method-schema-api-design.md),
-[execution plan](docs/superpowers/plans/2026-10-05-pei-021-payment-method-schema-api.md),
+See the [approved design](docs/specs/2026-10-05-pei-021-payment-method-schema-api-design.md),
+[execution plan](docs/plans/2026-10-05-pei-021-payment-method-schema-api.md),
 [boundary guide](docs/testing/payment-methods.md),
 [ADR-0006](docs/adr/0006-pei-021-ledger-payment-methods.md), and
 [sanitized validation](docs/validation/pei-021.md). The supported contracts exclude
@@ -232,8 +232,8 @@ Implement transaction table/enums.
 
 Implementation authorized against exact accepted PEI-021
 `2fd1d522afdfedd1ef7e2334b11473c9e1c080f8`; isolated branch, unaccepted correction
-excluded. Schema-only execution follows the [approved design](docs/superpowers/specs/2026-10-06-pei-022-transaction-schema-design.md)
-and [plan](docs/superpowers/plans/2026-10-06-pei-022-transaction-schema.md).
+excluded. Schema-only execution follows the [approved design](docs/specs/2026-10-06-pei-022-transaction-schema-design.md)
+and [plan](docs/plans/2026-10-06-pei-022-transaction-schema.md).
 See [ADR-0007](docs/adr/0007-pei-022-transaction-schema.md) and
 [author guide](docs/testing/transactions.md). Implementation is validated; see
 [sanitized evidence](docs/validation/pei-022.md). Independent review and user
@@ -303,8 +303,8 @@ Acceptance:
 
 ## PEI-027 Monthly basic report
 
-[Written design](docs/superpowers/specs/2026-10-16-pei-027-monthly-report-design.md) and
-[implementation plan](docs/superpowers/plans/2026-10-16-pei-027-monthly-report.md) human-approved.
+[Written design](docs/specs/2026-10-16-pei-027-monthly-report-design.md) and
+[implementation plan](docs/plans/2026-10-16-pei-027-monthly-report.md) human-approved.
 Implemented and automated validation recorded in [PEI-027 validation](docs/validation/pei-027.md).
 Human functional acceptance: NOT RUN; automated validation does not establish ticket acceptance.
 
@@ -319,9 +319,9 @@ Acceptance:
 
 ## PEI-028 Monthly targets
 
-[Written design](docs/superpowers/specs/2026-10-16-pei-028-monthly-targets-design.md)
+[Written design](docs/specs/2026-10-16-pei-028-monthly-targets-design.md)
 and [staging ADR-0011](docs/adr/0011-pei-028-target-only-staging.md) accepted for planning.
-[Written implementation plan](docs/superpowers/plans/2026-10-16-pei-028-monthly-targets.md)
+[Written implementation plan](docs/plans/2026-10-16-pei-028-monthly-targets.md)
 explicitly approved by the human (“Approved”) at
 `74a660b451eedaf12c2c6df1ee13b2ccf161f117`.
 Backend persistence/HTTP and the remaining frontend reference workflow are implemented.
@@ -345,7 +345,7 @@ Implement tables/migrations.
 Status: done (2026-10-18); focused PostgreSQL validation and independent
 security/code review passed. Full-suite sandbox limitations are recorded in
 [PEI-030 validation](docs/validation/pei-030.md). See the
-[schema design](docs/superpowers/specs/2026-10-18-pei-030-evidence-schema-design.md).
+[schema design](docs/specs/2026-10-18-pei-030-evidence-schema-design.md).
 
 Acceptance:
 - ledger scoped;
@@ -359,7 +359,7 @@ Status: done (2026-10-18); private S3 adapter, fake and settings implemented.
 Real Docker MinIO and security regression checks passed; independent review
 findings fixed. Backend results and sandbox exclusions are recorded in
 [PEI-031 validation](docs/validation/pei-031.md). See the
-[storage design/plan](docs/superpowers/specs/2026-10-18-pei-031-storage-adapter-design.md).
+[storage design/plan](docs/specs/2026-10-18-pei-031-storage-adapter-design.md).
 
 Acceptance:
 - MinIO works locally;
@@ -586,7 +586,7 @@ Acceptance:
 
 ## PEI-052 Transaction proposal schema/API
 
-Status: done (2026-10-19); private pending proposals, tenant-scoped GET, extraction-to-review pipeline and migration 0013; full backend suite (2686) and Playwright (144, desktop + mobile) passed, Ruff/mypy and self security review passed. See [spec](docs/superpowers/specs/2026-10-19-pei-052-transaction-proposals-design.md) and [validation](docs/validation/pei-052.md).
+Status: done (2026-10-19); private pending proposals, tenant-scoped GET, extraction-to-review pipeline and migration 0013; full backend suite (2686) and Playwright (144, desktop + mobile) passed, Ruff/mypy and self security review passed. See [spec](docs/specs/2026-10-19-pei-052-transaction-proposals-design.md) and [validation](docs/validation/pei-052.md).
 
 Persist pending proposal separately from transaction.
 
@@ -609,7 +609,7 @@ Acceptance:
 
 ## PEI-054 Deterministic proposal validator
 
-Status: done (2026-10-19); deterministic Decimal allocation repair, active ledger/category-direction validation and review checks before publication; supervisor F1–F3 fixed, 70 focused validator tests; full backend suite (2756) passed; Ruff, strict mypy app/tests and independent security review passed. No frontend diff. See [spec](docs/superpowers/specs/2026-10-19-pei-054-proposal-validator-design.md) and [validation](docs/validation/pei-054.md).
+Status: done (2026-10-19); deterministic Decimal allocation repair, active ledger/category-direction validation and review checks before publication; supervisor F1–F3 fixed, 70 focused validator tests; full backend suite (2756) passed; Ruff, strict mypy app/tests and independent security review passed. No frontend diff. See [spec](docs/specs/2026-10-19-pei-054-proposal-validator-design.md) and [validation](docs/validation/pei-054.md).
 
 Check:
 - amount/date/currency;
@@ -625,7 +625,7 @@ Acceptance:
 
 Show compact card; allow corrections.
 
-Delivered as redesign ticket D4 ([spec](docs/superpowers/specs/2026-10-20-frontend-redesign-design.md)).
+Delivered as redesign ticket D4 ([spec](docs/specs/2026-10-20-frontend-redesign-design.md)).
 
 Acceptance:
 - item-level cleanup not required;
@@ -633,7 +633,7 @@ Acceptance:
 
 ## PEI-056 Accept proposal transaction
 
-Status: done (2026-10-19); atomic reviewed acceptance with allocations/evidence/audit, proposal-keyed idempotency and rejection; migration 0014 PostgreSQL/SQLite up/down verified; 1015 original-scope and 1193 supervisor-expanded regression tests, Ruff, strict mypy and independent security review passed. No frontend contracts changed. See [spec](docs/superpowers/specs/2026-10-19-pei-056-accept-proposal-design.md) and [validation](docs/validation/pei-056.md).
+Status: done (2026-10-19); atomic reviewed acceptance with allocations/evidence/audit, proposal-keyed idempotency and rejection; migration 0014 PostgreSQL/SQLite up/down verified; 1015 original-scope and 1193 supervisor-expanded regression tests, Ruff, strict mypy and independent security review passed. No frontend contracts changed. See [spec](docs/specs/2026-10-19-pei-056-accept-proposal-design.md) and [validation](docs/validation/pei-056.md).
 
 Atomic conversion proposal→confirmed transaction.
 
@@ -646,7 +646,7 @@ Acceptance:
 
 Text→proposal using semantic model.
 
-Implementation: [design](docs/superpowers/specs/2026-10-22-pei-057-text-entry-design.md),
+Implementation: [design](docs/specs/2026-10-22-pei-057-text-entry-design.md),
 [ADR-0024](docs/adr/0024-natural-language-proposal-grounding.md),
 [validation](docs/validation/pei-057.md). FULL tier: deterministic text grounding,
 authorized synchronous draft creation, existing explicit review/accept, independent
@@ -676,7 +676,7 @@ Acceptance:
 - a Decision-1 failure or timeout never affects proposal publication;
 - ledger isolation and the no-receipt-content-in-logs rules hold.
 
-Implementation: [design](docs/superpowers/specs/2026-10-22-pei-058-decision-shadow-design.md),
+Implementation: [design](docs/specs/2026-10-22-pei-058-decision-shadow-design.md),
 [ADR-0025](docs/adr/0025-decision1-shadow-evaluation.md),
 [validation](docs/validation/pei-058.md). Backend only, FULL review;
 additive migration 0016, independent ID-only shadow jobs and ledger-scoped operator report.
@@ -691,7 +691,7 @@ Raw typed text, OCR, notes, structured prices and payment fields are excluded.
 ## PEI-060 Correction events
 
 Status: done — backend recording and migration implemented; independent FULL review
-closed. [Design/plan](docs/superpowers/specs/2026-10-31-pei-060-correction-events-design.md)
+closed. [Design/plan](docs/specs/2026-10-31-pei-060-correction-events-design.md)
 and [validation](docs/validation/pei-060.md) include the full-suite sandbox limits
 and reproduced baseline typecheck errors. No frontend or API response changes.
 
@@ -709,7 +709,7 @@ results, corrected test-runtime imports and the remaining sandbox-only failures.
 Foundation for PEI-061/062: ledger-scoped merchant identity, accepted proposal
 items/provenance, additive migration 0018 and explicit idempotent backfill.
 No frontend or API response changes; correction fields remain unchanged.
-See [design/plan](docs/superpowers/specs/2026-10-31-pei-060a-merchants-items-design.md)
+See [design/plan](docs/specs/2026-10-31-pei-060a-merchants-items-design.md)
 and [ADR-0026](docs/adr/0026-ledger-scoped-merchants.md).
 
 Acceptance: scoped conflict-safe resolution on create/accept/rename/null;

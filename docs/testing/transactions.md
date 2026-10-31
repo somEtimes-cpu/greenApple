@@ -1,8 +1,8 @@
 # PEI-022 transaction persistence boundary
 
 Baseline: accepted PEI-021 `2fd1d522afdfedd1ef7e2334b11473c9e1c080f8`.
-The unaccepted `8cf1740` correction is excluded. Read the [approved design](../superpowers/specs/2026-10-06-pei-022-transaction-schema-design.md),
-[plan](../superpowers/plans/2026-10-06-pei-022-transaction-schema.md) and
+The unaccepted `8cf1740` correction is excluded. Read the [approved design](../specs/2026-10-06-pei-022-transaction-schema-design.md),
+[plan](../plans/2026-10-06-pei-022-transaction-schema.md) and
 [ADR-0007](../adr/0007-pei-022-transaction-schema.md).
 
 ## Guarantees and boundaries
@@ -104,7 +104,7 @@ for actual results, limitations and validated implementation commit.
 ## PEI-023 allocation owner contract
 
 Read [ADR-0008](../adr/0008-pei-023-transaction-allocation.md) and the
-[approved plan](../superpowers/plans/2026-10-06-pei-023-transaction-allocation.md).
+[approved plan](../plans/2026-10-06-pei-023-transaction-allocation.md).
 The single internal entry is `replace_allocations_in_transaction`, accepting a
 fresh real editor-minimum LedgerAccess, one already-active PostgreSQL/psycopg
 Connection, a UUID Transaction key and the complete tuple of AllocationInput.

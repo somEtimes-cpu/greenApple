@@ -35,7 +35,7 @@ helpers use only the existing authenticated request facade. PostgreSQL and the
 accepted PEI-024 API remain financial and authorization authorities. No production
 backend change, migration, infrastructure, new dependency or auth redesign.
 
-**Planning convention:** one document under `docs/superpowers/plans/`, containing
+**Planning convention:** one document under `docs/plans/`, containing
 the task checklist and checkpoints. No duplicate `tasks/plan.md` or `tasks/todo.md`.
 There are **18 implementation tasks**, preceded by an execution preflight. Commands
 and commits below are instructions for a later authorized executor, not evidence
@@ -79,7 +79,7 @@ git branch --show-current
 git rev-list --left-right --count 8f82c055b30037d48bb9d4dcf3290dbf7cf61d9f...HEAD
 git status --short --untracked-files=all
 git diff --check
-shasum -a 256 docs/superpowers/specs/2026-10-08-pei-025-manual-entry-ui-design.md
+shasum -a 256 docs/specs/2026-10-08-pei-025-manual-entry-ui-design.md
 ```
 
 ## Binding implementation boundaries
@@ -942,7 +942,7 @@ pnpm --filter frontend test:e2e
 git diff --check
 git status --short --untracked-files=all
 git diff --stat
-shasum -a 256 docs/superpowers/specs/2026-10-08-pei-025-manual-entry-ui-design.md
+shasum -a 256 docs/specs/2026-10-08-pei-025-manual-entry-ui-design.md
 ```
 
 `make check-frontend` runs installed lint, strict typecheck, all Vitest units and

@@ -1,7 +1,5 @@
 # PEI-027 Monthly Basic Cash-Flow Report Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** Return and display exact selected-month cash flow and category totals, separately by currency.
 
 **Architecture:** A scoped PostgreSQL aggregate service publishes a strict report through one authenticated endpoint. A separate in-memory report controller consumes the existing workspace's explicit scope lifecycle and authenticated API, preserving financial drafts and uncertainty semantics. Reuse the current portable architecture and approved neutral/pastel shell.

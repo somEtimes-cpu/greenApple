@@ -1,8 +1,8 @@
 # PEI-021 payment-method boundary
 
 Baseline: accepted PEI-020 `c7b52052ad031c444c9d4e8f14639c23f02511a6`.
-See the [approved design](../superpowers/specs/2026-10-05-pei-021-payment-method-schema-api-design.md),
-[plan](../superpowers/plans/2026-10-05-pei-021-payment-method-schema-api.md),
+See the [approved design](../specs/2026-10-05-pei-021-payment-method-schema-api-design.md),
+[plan](../plans/2026-10-05-pei-021-payment-method-schema-api.md),
 [ADR-0006](../adr/0006-pei-021-ledger-payment-methods.md), and
 [sanitized validation](../validation/pei-021.md).
 

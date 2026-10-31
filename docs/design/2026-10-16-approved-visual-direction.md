@@ -78,8 +78,8 @@ and capture work still follows the authoritative product and engineering docs.
 The reviewed PEI-025 design and implementation plan were read at commit
 `4b5de7923255045aaa2dbb2531bbf931feded79e`:
 
-- `docs/superpowers/specs/2026-10-08-pei-025-manual-entry-ui-design.md`
-- `docs/superpowers/plans/2026-10-08-pei-025-manual-entry-ui.md`
+- `docs/specs/2026-10-08-pei-025-manual-entry-ui-design.md`
+- `docs/plans/2026-10-08-pei-025-manual-entry-ui.md`
 
 Their earlier exclusion of new visual branding described the scope of that
 implementation. This user-approved refresh establishes a subsequent visual

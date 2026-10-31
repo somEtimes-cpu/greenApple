@@ -1,7 +1,5 @@
 # PEI-022 Transaction Schema Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans task-by-task, only after explicit implementation authorization. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** Establish the approved Transaction table, enums and monetary/relational invariants without exposing transaction operations.
 
 **Architecture:** A typed SQLAlchemy model and additive Alembic revision enforce row integrity and same-ledger payment references. A narrow Decimal binding type rejects lossy supported writes; PostgreSQL constraints separately protect stored values. Resource-local tests prove these boundaries without changing authentication, provisioning or existing resource behavior.

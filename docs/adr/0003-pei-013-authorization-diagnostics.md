@@ -25,6 +25,6 @@ These diagnostics are not durable auditing. A process crash or logging failure
 can lose a record. Logging failure cannot grant access. Database membership and
 minimum-role checks remain authoritative and fail closed independently of logs.
 
-See the [approved design](../superpowers/specs/2026-09-30-pei-013-ledger-authorization-design.md)
-and [implementation plan](../superpowers/plans/2026-09-30-pei-013-ledger-authorization.md).
+See the [approved design](../specs/2026-09-30-pei-013-ledger-authorization-design.md)
+and [implementation plan](../plans/2026-09-30-pei-013-ledger-authorization.md).
 This ADR records approval; it does not authorize implementation.

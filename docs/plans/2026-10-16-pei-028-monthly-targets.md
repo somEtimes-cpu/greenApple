@@ -1,7 +1,5 @@
 # PEI-028 Monthly Reference Targets Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** Let authorized members read and explicitly set/edit/clear one exact monthly reference per ledger and currency, without spending comparisons.
 
 **Architecture:** A target-owned PostgreSQL model/service supplies an authenticated selected-pair API with atomic payload-free audit. A separate in-memory target controller/provider uses the existing public workspace scope and shared API client; the responsive `/targets` view reuses the authenticated shell without changing cash-flow or transaction-draft behavior.

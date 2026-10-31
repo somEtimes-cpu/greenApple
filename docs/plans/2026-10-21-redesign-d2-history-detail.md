@@ -1,6 +1,5 @@
 # Redesign D2 — History, Detail and Entry Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 > In this repo a Codex lead implements and Claude (supervisor) reviews and is the only git writer: replace every "commit" step with "stop and report the files changed".
 
 **Goal:** Bring the History, transaction detail and create/edit screens to the accepted option-D design. This covers:
@@ -17,7 +16,7 @@
 
 **Tech Stack:** Next.js 16, React 19, Tailwind 4, TypeScript strict, GSAP 3.15.0 (core + Flip, standard no-charge licence), Vitest, Playwright.
 
-**Spec:** `docs/superpowers/specs/2026-10-20-frontend-redesign-design.md`. The D1 foundation (`87fbdbe`) is in place. Mockup row D: `D-History.dc.html`, `D-Phone.dc.html`.
+**Spec:** `docs/specs/2026-10-20-frontend-redesign-design.md`. The D1 foundation (`87fbdbe`) is in place. Mockup row D: `D-History.dc.html`, `D-Phone.dc.html`.
 
 ## Global Constraints
 

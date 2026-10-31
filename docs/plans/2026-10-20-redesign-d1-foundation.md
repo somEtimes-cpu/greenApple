@@ -1,6 +1,5 @@
 # Redesign D1 — Foundation Implementation Plan ("quiet-luxury cockpit")
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 > In this repo a Codex lead implements and Claude (supervisor) reviews and is the only git writer: replace every "commit" step with "stop and report the files changed".
 
 **Goal:** Give the whole app the accepted option-D base. That means tokens, system font, light only, Liquid Glass utilities, restyled primitives, the capture-first shell (glass sidebar, top bar, tab bar with Capture), and the restyled login and ledger select with the dot field.
@@ -12,7 +11,7 @@
 
 **Tech Stack:** Next.js 16 App Router, React 19, Tailwind 4, TypeScript strict, Vitest + Testing Library, Playwright.
 
-**Spec:** `docs/superpowers/specs/2026-10-20-frontend-redesign-design.md` (mockup row D: https://claude.ai/artifact/5ebeCd89sPfbP8Z8KNBUfJ, files `D-History.dc.html`, `D-Phone.dc.html`; login motion from `Main.dc.html`)
+**Spec:** `docs/specs/2026-10-20-frontend-redesign-design.md` (mockup row D: https://claude.ai/artifact/5ebeCd89sPfbP8Z8KNBUfJ, files `D-History.dc.html`, `D-Phone.dc.html`; login motion from `Main.dc.html`)
 
 ## Global Constraints
 

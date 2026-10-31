@@ -1,7 +1,5 @@
 # PEI-020 Category Schema and API Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans or superpowers:subagent-driven-development task-by-task, only after implementation is explicitly authorized. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** Expose the existing ledger-scoped categories through a small real-auth API, preserving system fallback, tenant isolation and safe provisioning after customization.
 
 **Architecture:** Unchanged PEI-011/013 dependencies establish LedgerAccess before category ID, query or request-body validation. A bounded streaming HTTP boundary passes strict DTOs into category services owning fresh PostgreSQL transactions; HTTP success is constructed only after confirmed commit. Provisioning runs its unchanged graph classification first; established accepted owner-ledger branches then check the system fallback without repair.

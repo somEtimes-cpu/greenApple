@@ -26,7 +26,7 @@ and the remaining partial/advance handling gaps, the human said “Ok this may b
 a future problem. Let’s keep going and discuss it when problem aroses”. This
 accepts the target-only written design for planning, not implementation or those
 future comparison rules. The human subsequently explicitly said “Approved” to the
-[written plan](../superpowers/plans/2026-10-16-pei-028-monthly-targets.md) at
+[written plan](../plans/2026-10-16-pei-028-monthly-targets.md) at
 `74a660b451eedaf12c2c6df1ee13b2ccf161f117`. Execution begins with T1 independent-test
 preparation; no task or validation is complete. The original
 draft-stage/proposed wording below is retained as decision history; partial and
@@ -73,7 +73,7 @@ back, review and reconfirm explicitly. Last-committed-write semantics and limits
 must be visible rather than disguised as optimistic conflict detection.
 
 Exact proposed contracts and later validation criteria are in the
-[written design](../superpowers/specs/2026-10-16-pei-028-monthly-targets-design.md).
+[written design](../specs/2026-10-16-pei-028-monthly-targets-design.md).
 Fresh independent design review and human written approval preceded the linked
 plan; the human has now explicitly approved it and execution begins with T1
 independent-test preparation. This approval/bootstrap update runs no

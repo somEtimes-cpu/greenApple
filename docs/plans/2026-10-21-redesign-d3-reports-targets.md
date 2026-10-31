@@ -9,7 +9,7 @@
 
 **Tech Stack:** Next.js 16, React 19, Tailwind 4, TypeScript strict, existing native/CSS spring helpers, Vitest and Playwright. No dependencies added; the shipped D2 count-up uses requestAnimationFrame, and GSAP is not installed.
 
-**Spec:** `docs/superpowers/specs/2026-10-20-frontend-redesign-design.md` §§2–3, 5–7, 9. Predecessor: `docs/superpowers/plans/2026-10-21-redesign-d2-history-detail.md`; implementation baseline `3ad9b1c`, branch `codex/redesign-d3-reports-targets`.
+**Spec:** `docs/specs/2026-10-20-frontend-redesign-design.md` §§2–3, 5–7, 9. Predecessor: `docs/plans/2026-10-21-redesign-d2-history-detail.md`; implementation baseline `3ad9b1c`, branch `codex/redesign-d3-reports-targets`.
 
 ## Global Constraints
 

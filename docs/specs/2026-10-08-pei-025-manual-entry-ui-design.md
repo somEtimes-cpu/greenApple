@@ -53,7 +53,7 @@ clean-checkout evidence above rather than describing the revision checkout as cl
 Repository instructions permit a design document and contain no more-specific
 `AGENTS.md` under the inspected source/documentation tree. The requested
 `docs/specs/YYYY-MM-DD-pei-NNN-…-design.md` path is used. Earlier accepted designs
-live under `docs/superpowers/specs/`; none is moved or rewritten.
+live under `docs/specs/`; none is moved or rewritten.
 
 **Required authority read:** [AGENTS.md](../../../AGENTS.md),
 [CODEX_START_HERE.md](../../../CODEX_START_HERE.md),

@@ -22,7 +22,7 @@ Ticket implementation is complete; independent supervisor review and browser exe
 - `backend/tests/test_ledger_access_http.py` — Route inventory includes the new GET.
 - `backend/tests/test_tenant_harness_http.py` — Both route inventories include the new GET.
 - `backend/tests/test_transaction_models.py` — Method inventory includes the new GET.
-- `docs/superpowers/specs/2026-10-22-ui-polish-review-count-design.md` — 40-line design, rollout/rollback and full list of changed existing assertions.
+- `docs/specs/2026-10-22-ui-polish-review-count-design.md` — 40-line design, rollout/rollback and full list of changed existing assertions.
 - `frontend/app/auth-view.tsx` — Mount one workspace count hook and supply the shared shell.
 - `frontend/app/globals.css` — Phone instrument grid/wrapping, compact target empty state and nav chip placement; remove snap rules.
 - `frontend/components/app-shell.tsx` — Pass a single count to sidebar and tab bar.

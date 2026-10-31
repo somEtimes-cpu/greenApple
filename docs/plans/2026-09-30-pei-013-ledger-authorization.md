@@ -1,7 +1,5 @@
 # PEI-013 Ledger Authorization Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task, only after implementation is explicitly authorized. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** Resolve verified external identity and current PostgreSQL membership into mandatory, immutable LedgerAccess for later ledger-scoped services.
 
 **Architecture:** A shared synchronous resolver consumes PEI-011 identity and opens a fresh Session on PEI-012's existing engine. The core owns one short READ COMMITTED / READ ONLY transaction, establishes its settings before querying, and resolves subject and membership in one joined SELECT. Role dependency wrappers enforce their server-selected requirements on that request's immutable result; future business services own their transactions.

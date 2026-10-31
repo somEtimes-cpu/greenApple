@@ -1,7 +1,5 @@
 # PEI-014 Cross-Tenant Authorization Test Harness Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task, only after implementation is explicitly authorized. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** Provide trustworthy, reusable PostgreSQL fixtures and real-auth HTTP assertions for future ledger-scoped isolation tests.
 
 **Architecture:** Function-scoped scenarios track exact keys of rows they create and commit setup explicitly. Test-created apps use the unchanged PEI-011 verifier and PEI-013 membership boundary; small assertions inspect actual responses without calculating permissions. Existing Category rows provide a test-local SQL-scoping sensitivity witness, with no new product model or API.

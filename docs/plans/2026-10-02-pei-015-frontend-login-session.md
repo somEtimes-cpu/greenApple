@@ -1,7 +1,5 @@
 # PEI-015 Frontend Login and Session Integration Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans or superpowers:subagent-driven-development to execute task-by-task, only after implementation is explicitly authorized. Steps use checkbox (`- [x]`) syntax for tracking.
-
 **Goal:** Connect an existing Supabase account to bearer-authenticated `/me`, an authenticated placeholder shell, and reliable logout without stale-session data returning.
 
 **Architecture:** One browser SDK owns credentials; one root coordinator owns an in-memory auth state union. Session generation owns established MeResponse, while credential revision additionally owns pending requests. Browser requests use a fixed same-origin Next forwarding path to the unchanged FastAPI trust boundary.

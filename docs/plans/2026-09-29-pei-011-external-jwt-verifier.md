@@ -1,7 +1,5 @@
 # PEI-011 External JWT Verifier Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task, only after explicit implementation authorization. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** Establish the backend authentication boundary from an untrusted bearer
 token to a verified, provider-neutral external identity.
 

@@ -9,7 +9,7 @@
 
 **Tech Stack:** Next.js 16, React 19, Tailwind 4, TypeScript strict, installed React Hook Form/Zod, native Dialog/Pointer Events, existing CSS spring helpers, Vitest and Playwright. No dependency additions; GSAP is not installed.
 
-**Spec:** `docs/superpowers/specs/2026-10-20-frontend-redesign-design.md` §§2–7, 9 item 4, 10; `IMPLEMENTATION_PLAN.md` PEI-055/056; ADR-0020/0023 and the shipped PEI-054 reason-code extension. Predecessor: `docs/superpowers/plans/2026-10-21-redesign-d3-reports-targets.md`; baseline `d8ef74a`, branch `codex/redesign-d4-receipts-review`.
+**Spec:** `docs/specs/2026-10-20-frontend-redesign-design.md` §§2–7, 9 item 4, 10; `IMPLEMENTATION_PLAN.md` PEI-055/056; ADR-0020/0023 and the shipped PEI-054 reason-code extension. Predecessor: `docs/plans/2026-10-21-redesign-d3-reports-targets.md`; baseline `d8ef74a`, branch `codex/redesign-d4-receipts-review`.
 
 ## Global Constraints
 

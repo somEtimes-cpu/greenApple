@@ -1,7 +1,5 @@
 # PEI-023 Transaction Allocation Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans task-by-task, only after explicit implementation authorization. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** Establish canonical, exactly balanced TransactionAllocation persistence and a replacement primitive that a future transaction operation can compose in one outer transaction.
 
 **Architecture:** An additive migration and typed model enforce positive row amounts, canonical uniqueness and same-ledger parent references. An editor-minimum primitive consumes LedgerAccess and an already-active PostgreSQL Connection, locks the Transaction followed by individually ordered Categories, validates a complete desired allocation set, and applies a scoped diff. The caller owns rollback, commit and publication; no allocation or transaction HTTP API is introduced.

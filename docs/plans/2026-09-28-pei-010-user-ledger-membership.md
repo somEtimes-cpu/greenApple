@@ -1,14 +1,12 @@
 # PEI-010 User, Ledger, and Membership Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** Add the PostgreSQL-authoritative user, ledger, and ledger-membership schema with a portable SQLite migration smoke path.
 
 **Architecture:** SQLAlchemy 2 typed mappings define the three domain models, while one Alembic revision creates the Milestone 1 schema from the empty Milestone 0 baseline. Database constraints enforce identity, role, membership, foreign-key, and currency invariants; pytest exercises the migration against SQLite and a clean real PostgreSQL test database.
 
 **Tech Stack:** Python 3.12, SQLAlchemy 2, Alembic, psycopg 3, PostgreSQL, SQLite, pytest, Ruff, mypy
 
-**Spec:** `docs/superpowers/specs/2026-09-28-pei-010-user-ledger-membership-design.md`
+**Spec:** `docs/specs/2026-09-28-pei-010-user-ledger-membership-design.md`
 
 ## Global Constraints
 
@@ -34,8 +32,8 @@
 ### Task 1: Put PEI-010 on its completed prerequisite baseline
 
 **Files:**
-- Preserve: `docs/superpowers/specs/2026-09-28-pei-010-user-ledger-membership-design.md`
-- Preserve: `docs/superpowers/plans/2026-09-28-pei-010-user-ledger-membership.md`
+- Preserve: `docs/specs/2026-09-28-pei-010-user-ledger-membership-design.md`
+- Preserve: `docs/plans/2026-09-28-pei-010-user-ledger-membership.md`
 
 - [ ] **Step 1: Confirm the branch delta contains only the approved PEI-010 documents**
 
@@ -47,7 +45,7 @@ Run: `git rebase --onto pei-005-github-ci pei-001-initialize-monorepo`
 
 - [ ] **Step 3: Confirm PEI-002 through PEI-005 and both PEI-010 documents are present**
 
-Run: `git log --oneline --decorate -10 && test -f backend/tests/test_tooling.py && test -f docs/superpowers/specs/2026-09-28-pei-010-user-ledger-membership-design.md`
+Run: `git log --oneline --decorate -10 && test -f backend/tests/test_tooling.py && test -f docs/specs/2026-09-28-pei-010-user-ledger-membership-design.md`
 
 ### Task 2: Add models and the initial migration test-first
 
