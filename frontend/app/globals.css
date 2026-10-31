@@ -3101,22 +3101,25 @@ html[data-nav="forward"]::view-transition-new(page),
 html[data-nav="back"]::view-transition-old(page) {
   --slide-offset: 24px;
 }
-html[data-nav="forward"]::view-transition-old(page),
-html[data-nav="back"]::view-transition-old(page) {
-  animation: page-slide var(--dur-fluid) var(--ease-fluid) both reverse;
+/* Pages hand off in sequence within one fluid spring: the old page is gone before the new one
+   arrives, so two screens never overlap. */
+html[data-navigation-transition]::view-transition-old(page) {
+  animation: page-slide-out calc(var(--dur-fluid) - var(--dur-snappy)) ease-in both;
 }
-html[data-nav="forward"]::view-transition-new(page),
-html[data-nav="back"]::view-transition-new(page) {
-  animation: page-slide var(--dur-fluid) var(--ease-fluid) both;
+html[data-navigation-transition]::view-transition-new(page) {
+  animation: page-slide var(--dur-snappy) var(--ease-snappy)
+    calc(var(--dur-fluid) - var(--dur-snappy)) both;
+}
+@keyframes page-slide-out {
+  to {
+    opacity: 0;
+    transform: translateX(var(--slide-offset, 0));
+  }
 }
 @keyframes page-slide {
   from {
     opacity: 0;
-    transform: translateX(var(--slide-offset));
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0);
+    transform: translateX(var(--slide-offset, 0));
   }
 }
 @media (prefers-reduced-motion: reduce) {
