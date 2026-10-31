@@ -9,6 +9,11 @@ from app.models.merchant import Merchant
 from app.models.merchant_item_mapping import MerchantItemMapping
 from app.models.monthly_target import MonthlyTarget
 from app.models.payment_method import PaymentMethod
+from app.models.reimbursement import (
+    ReimbursementExpense,
+    ReimbursementGroup,
+    ReimbursementPayment,
+)
 from app.models.transaction import (
     Transaction,
     TransactionDirection,
@@ -36,6 +41,9 @@ __all__ = [
     "MerchantItemMapping",
     "MonthlyTarget",
     "PaymentMethod",
+    "ReimbursementExpense",
+    "ReimbursementGroup",
+    "ReimbursementPayment",
     "User",
     "Transaction",
     "TransactionDirection",

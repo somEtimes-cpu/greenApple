@@ -372,6 +372,7 @@ def install(item: Any, state: Any) -> None:
             " as connection:"
         )
         new = (
+            "    from app.models import AuditEvent\n"
             "    correlation = _request_correlation_id()\n"
             "    with session.bind.connect() as observer:\n"
             "        previous = observer.scalar(\n"

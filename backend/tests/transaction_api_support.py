@@ -482,8 +482,12 @@ def _allocate(name: str) -> UUID:
     return key
 
 
-def _parent_or_audit_key() -> UUID:
+def _parent_key() -> UUID:
     return _allocate("transaction")
+
+
+def _audit_key() -> UUID:
+    return _allocate("audit")
 
 
 def _child_key() -> UUID:
@@ -507,6 +511,7 @@ _driver_spies: dict[Engine, _DriverSpy] = {}
 
 @contextmanager
 def observe_mutation(engine: Engine) -> Iterator[CreationWitness]:
+    from app import audit as audit_service
     from app.corrections import service as correction_service
     from app.transactions import allocations as allocation_service
     from app.transactions import service as transaction_service
@@ -635,11 +640,13 @@ def observe_mutation(engine: Engine) -> Iterator[CreationWitness]:
 
     with _spy_lock:
         if _allocator_users == 0:
+            _original_allocators["audit"] = getattr(audit_service, "uuid4")
+            setattr(audit_service, "uuid4", _audit_key)
             _original_allocators["correction"] = getattr(correction_service, "uuid4")
             setattr(correction_service, "uuid4", _correction_key)
             _original_allocators["transaction"] = getattr(transaction_service, "uuid4")
             _original_allocators["allocation"] = getattr(allocation_service, "uuid4")
-            setattr(transaction_service, "uuid4", _parent_or_audit_key)
+            setattr(transaction_service, "uuid4", _parent_key)
             setattr(allocation_service, "uuid4", _child_key)
         _allocator_users += 1
         if engine not in _driver_spies:
@@ -706,6 +713,7 @@ def observe_mutation(engine: Engine) -> Iterator[CreationWitness]:
                 del _driver_spies[engine]
             _allocator_users -= 1
             if _allocator_users == 0:
+                setattr(audit_service, "uuid4", _original_allocators.pop("audit"))
                 setattr(
                     correction_service, "uuid4", _original_allocators.pop("correction")
                 )

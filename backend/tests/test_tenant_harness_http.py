@@ -384,6 +384,17 @@ def test_probe_routes_are_instance_local(tenant_client: ClientFactory) -> None:
             "/api/v1/ledgers/{ledger_id}/categories/{category_id}",
             "/api/v1/ledgers/{ledger_id}/payment-methods",
             "/api/v1/ledgers/{ledger_id}/payment-methods/{payment_method_id}",
+            "/api/v1/ledgers/{ledger_id}/reimbursements",
+            "/api/v1/ledgers/{ledger_id}/reimbursements/{group_id}",
+            "/api/v1/ledgers/{ledger_id}/reimbursements/{group_id}/status",
+            (
+                "/api/v1/ledgers/{ledger_id}/reimbursements/"
+                "{group_id}/expenses/{transaction_id}"
+            ),
+            (
+                "/api/v1/ledgers/{ledger_id}/reimbursements/"
+                "{group_id}/payments/{transaction_id}"
+            ),
             "/api/v1/ledgers/{ledger_id}/transactions",
             "/api/v1/ledgers/{ledger_id}/transactions/{transaction_id}",
             "/api/v1/ledgers/{ledger_id}/transactions/{transaction_id}/void",
@@ -433,6 +444,17 @@ def test_probe_routes_are_instance_local(tenant_client: ClientFactory) -> None:
             "/api/v1/ledgers/{ledger_id}/categories/{category_id}",
             "/api/v1/ledgers/{ledger_id}/payment-methods",
             "/api/v1/ledgers/{ledger_id}/payment-methods/{payment_method_id}",
+            "/api/v1/ledgers/{ledger_id}/reimbursements",
+            "/api/v1/ledgers/{ledger_id}/reimbursements/{group_id}",
+            "/api/v1/ledgers/{ledger_id}/reimbursements/{group_id}/status",
+            (
+                "/api/v1/ledgers/{ledger_id}/reimbursements/"
+                "{group_id}/expenses/{transaction_id}"
+            ),
+            (
+                "/api/v1/ledgers/{ledger_id}/reimbursements/"
+                "{group_id}/payments/{transaction_id}"
+            ),
             "/api/v1/ledgers/{ledger_id}/transactions",
             "/api/v1/ledgers/{ledger_id}/transactions/{transaction_id}",
             "/api/v1/ledgers/{ledger_id}/transactions/{transaction_id}/void",

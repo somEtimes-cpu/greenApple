@@ -33,6 +33,7 @@ from app.provisioning.http import (
     router,
 )
 from app.provisioning.settings import ProvisioningSettings, make_engine
+from app.reimbursements.http import router as reimbursement_router
 from app.reports.http import router as report_router
 from app.storage import EvidenceStorage
 from app.storage.s3 import S3EvidenceStorage
@@ -118,6 +119,7 @@ def create_app(
     application.include_router(category_router)
     application.include_router(payment_method_router)
     application.include_router(transaction_router)
+    application.include_router(reimbursement_router)
     application.include_router(evidence_router)
     application.include_router(proposal_router)
     application.include_router(report_router)

@@ -784,6 +784,11 @@ Acceptance:
 
 ## PEI-071 Reimbursement group schema/API
 
+Status: done — backend groups, lifecycle, scoped CRUD and cursor pagination.
+Independent FULL review approved; 127 new cases pass. Full-suite environment limits
+are recorded in [validation](docs/validation/pei-071-073.md);
+[design](docs/specs/2026-11-01-pei-071-073-reimbursements-design.md).
+
 Implement groups/status.
 
 Acceptance:
@@ -791,12 +796,22 @@ Acceptance:
 
 ## PEI-072 Reimbursement expenses
 
+Status: done — backend partial expense membership, exact cross-group limits and tenant isolation.
+Independent FULL review approved; 127 new cases pass. Full-suite environment limits
+are recorded in [validation](docs/validation/pei-071-073.md);
+[design](docs/specs/2026-11-01-pei-071-073-reimbursements-design.md).
+
 Attach multiple expenses, with partial reimbursable amount.
 
 Acceptance:
 - foreign-ledger transaction rejected.
 
 ## PEI-073 Reimbursement payments
+
+Status: done — backend inflow membership, derived totals, void handling and kind warnings.
+Independent FULL review approved; 127 new cases pass. Full-suite environment limits
+are recorded in [validation](docs/validation/pei-071-073.md);
+[design](docs/specs/2026-11-01-pei-071-073-reimbursements-design.md).
 
 Attach one/multiple inflow payments.
 

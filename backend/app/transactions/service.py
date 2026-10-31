@@ -22,6 +22,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Session
 
+from app.audit import insert_resource_audit
 from app.auth.ledger import LedgerAccess, LedgerNotFound, require_minimum_role
 from app.corrections.service import (
     canonical_transaction,
@@ -34,7 +35,6 @@ from app.evidence.reads import EvidenceBundlePage, summarize_evidence_bundles_fo
 from app.merchants.service import get_or_create_merchant_for_ledger
 from app.models import (
     AllocationSource,
-    AuditEvent,
     EvidenceBundle,
     LedgerMembership,
     PaymentMethod,
@@ -43,6 +43,7 @@ from app.models import (
     TransactionEvidence,
     TransactionRelation,
 )
+from app.reimbursements.state import check_transaction_edit, recompute_for_void
 from app.transactions.allocations import replace_allocations_in_transaction
 from app.transactions.allocations_contracts import (
     AllocationCategoryIneligible,
@@ -298,17 +299,12 @@ def insert_transaction_audit(
         "transaction.relation_deleted",
     }:
         raise ValueError("Invalid transaction audit event")
-    connection.execute(
-        insert(AuditEvent).values(
-            id=uuid4(),
-            ledger_id=access.ledger_id,
-            user_id=access.user_id,
-            event_type=event_type,
-            resource_type="transaction",
-            resource_id=transaction_id,
-            request_id=request_id,
-            metadata_json=None,
-        )
+    insert_resource_audit(
+        connection=connection,
+        access=access,
+        resource_id=transaction_id,
+        event_type=event_type,
+        request_id=request_id,
     )
 
 
@@ -425,6 +421,7 @@ def update_transaction(
             }
             candidate = {**row, **changes}
             _check_relation_edit(connection, access, transaction_id, set(changes))
+            check_transaction_edit(connection, access, transaction_id, set(changes))
             try:
                 validate_direction_kind(
                     direction=candidate["direction"], kind=candidate["transaction_kind"]
@@ -637,6 +634,7 @@ def void_transaction(
                 )
                 .values(status="voided", updated_at=func.statement_timestamp())
             )
+            recompute_for_void(connection, access, transaction_id)
             insert_transaction_audit(
                 connection=connection,
                 access=access,

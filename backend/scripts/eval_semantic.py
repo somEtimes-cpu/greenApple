@@ -58,7 +58,8 @@ async def evaluate(model: str) -> int:
     unavailable = 0
     missing_usage = 0
     print(f"{'CASE':42} RESULT  PROMPT OUTPUT THINKING")
-    for case in [*load_cases(), *load_text_cases()]:
+    cases: list[EvalCase | TextEvalCase] = [*load_cases(), *load_text_cases()]
+    for case in cases:
         counts: list[int | None] = [None, None, None]
         status = "FAIL"
         try:
