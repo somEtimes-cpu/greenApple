@@ -61,3 +61,23 @@ infra-check:
 .PHONY: dev-worker
 dev-worker:
 	uv run --frozen --package personal-expense-intelligence-backend python -m app.jobs.worker
+
+PROD_COMPOSE = $(COMPOSE) -f deploy/docker-compose.prod.yml --env-file deploy/.env.prod
+.PHONY: prod-build prod-up prod-down prod-logs prod-ps
+prod-build:
+	$(PROD_COMPOSE) build
+
+# Stop writers before migrations; rerun completed jobs even for config-only releases.
+prod-up:
+	$(PROD_COMPOSE) stop reverse_proxy frontend backend worker
+	$(PROD_COMPOSE) rm -f migrate minio-init
+	$(PROD_COMPOSE) up -d --wait --wait-timeout 180
+
+prod-down:
+	$(PROD_COMPOSE) down
+
+prod-logs:
+	$(PROD_COMPOSE) logs --tail 100 -f
+
+prod-ps:
+	$(PROD_COMPOSE) ps -a

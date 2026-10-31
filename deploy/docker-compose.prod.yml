@@ -1,0 +1,212 @@
+name: pei-prod
+
+x-app: &app
+  image: pei-backend:${PEI_IMAGE_TAG:?Set PEI_IMAGE_TAG to the approved commit}
+  build:
+    context: ..
+    dockerfile: backend/Dockerfile
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  tmpfs:
+    - /tmp:rw,noexec,nosuid,nodev,size=256m,mode=1777
+  networks: [app, data]
+  logging: &logging
+    driver: json-file
+    options: {max-size: "10m", max-file: "3"}
+
+x-app-environment: &app-environment
+  # Generate URL-safe passwords (hex); these URLs never leave the runtime.
+  DATABASE_URL: postgresql+psycopg://expense_app:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres:5432/expense_app
+  REDIS_URL: redis://:${REDIS_PASSWORD:?Set REDIS_PASSWORD}@redis:6379/0
+  DEFAULT_LEDGER_TIMEZONE: ${DEFAULT_LEDGER_TIMEZONE:-UTC}
+  S3_ENDPOINT_URL: http://minio:9000
+  S3_REGION: ${S3_REGION:-us-east-1}
+  S3_BUCKET: ${S3_BUCKET:-evidence}
+  S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:?Set S3_ACCESS_KEY_ID}
+  S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?Set S3_SECRET_ACCESS_KEY}
+  S3_DOWNLOAD_TTL_SECONDS: ${S3_DOWNLOAD_TTL_SECONDS:-300}
+  EVIDENCE_UPLOAD_MAX_FILES: ${EVIDENCE_UPLOAD_MAX_FILES:-20}
+  EVIDENCE_UPLOAD_MAX_FILE_BYTES: ${EVIDENCE_UPLOAD_MAX_FILE_BYTES:-20971520}
+  EVIDENCE_UPLOAD_MAX_BUNDLE_BYTES: ${EVIDENCE_UPLOAD_MAX_BUNDLE_BYTES:-104857600}
+  OCR_PROVIDER: ${OCR_PROVIDER:?Choose mock or gemini explicitly}
+  SEMANTIC_PROVIDER: ${SEMANTIC_PROVIDER:?Choose mock or gemini explicitly}
+  GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+  GEMINI_EXTRACTION_MODEL: ${GEMINI_EXTRACTION_MODEL:-}
+  GEMINI_SEMANTIC_MODEL: ${GEMINI_SEMANTIC_MODEL:-}
+  DECISION1_SHADOW: ${DECISION1_SHADOW:-off}
+  DECISION1_ENDPOINT: ${DECISION1_ENDPOINT:-}
+  DECISION1_API_KEY: ${DECISION1_API_KEY:-}
+  DECISION1_MODEL: ${DECISION1_MODEL:-}
+
+x-app-dependencies: &app-dependencies
+  postgres: {condition: service_healthy}
+  redis: {condition: service_healthy}
+  minio: {condition: service_healthy}
+  minio-init: {condition: service_completed_successfully}
+  migrate: {condition: service_completed_successfully}
+
+services:
+  frontend:
+    image: pei-frontend:${PEI_IMAGE_TAG:?Set PEI_IMAGE_TAG}
+    build:
+      context: ..
+      dockerfile: frontend/Dockerfile
+      args:
+        NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL:?Set public auth URL}
+        NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:?Set public auth key}
+    restart: unless-stopped
+    environment:
+      PEI_BACKEND_ORIGIN: http://backend:8000
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/login', {signal: AbortSignal.timeout(3000)}).then(r => process.exit(r.status === 200 ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    depends_on:
+      backend: {condition: service_healthy}
+    networks: [app]
+    logging: *logging
+
+  backend:
+    <<: *app
+    environment:
+      <<: *app-environment
+      AUTH_PROVIDER: ${AUTH_PROVIDER:-supabase}
+      AUTH_ISSUER: ${AUTH_ISSUER:?Set AUTH_ISSUER}
+      AUTH_AUDIENCE: ${AUTH_AUDIENCE:-authenticated}
+      AUTH_JWKS_URL: ${AUTH_JWKS_URL:?Set AUTH_JWKS_URL}
+      AUTH_ALLOWED_ALGORITHMS: ${AUTH_ALLOWED_ALGORITHMS:-ES256,RS256}
+      AUTH_CLOCK_SKEW_SECONDS: ${AUTH_CLOCK_SKEW_SECONDS:-30}
+      AUTH_JWKS_TTL_SECONDS: ${AUTH_JWKS_TTL_SECONDS:-300}
+      AUTH_JWKS_REFRESH_COOLDOWN_SECONDS: ${AUTH_JWKS_REFRESH_COOLDOWN_SECONDS:-30}
+      AUTH_JWKS_CONNECT_TIMEOUT_SECONDS: ${AUTH_JWKS_CONNECT_TIMEOUT_SECONDS:-2}
+      AUTH_JWKS_TIMEOUT_SECONDS: ${AUTH_JWKS_TIMEOUT_SECONDS:-5}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=4).close()"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    depends_on: *app-dependencies
+
+  worker:
+    <<: *app
+    command: ["python", "-m", "app.jobs.worker"]
+    environment: *app-environment
+    depends_on: *app-dependencies
+    cpus: 2.0
+    mem_limit: 2g
+    memswap_limit: 2g
+    pids_limit: 128
+    # Let an in-flight 1200s evidence job finish before an upgrade kills it.
+    stop_grace_period: 21m
+
+  migrate:
+    <<: *app
+    command: ["alembic", "upgrade", "head"]
+    # One-shot jobs must exit, not restart after successful completion.
+    restart: "no"
+    environment:
+      DATABASE_URL: postgresql+psycopg://expense_app:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres:5432/expense_app
+    depends_on:
+      postgres: {condition: service_healthy}
+    networks: [data]
+
+  postgres:
+    image: postgres:17.6-bookworm@sha256:f3bd19c606e442c3d7bdfa8002e03fe260a1023351e0ea4598032022b68dd6e3
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: expense_app
+      POSTGRES_USER: expense_app
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    volumes: [postgres_data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "expense_app", "-d", "expense_app"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    networks: [data]
+    logging: *logging
+
+  redis:
+    image: redis:7.4.5-alpine@sha256:bb186d083732f669da90be8b0f975a37812b15e913465bb14d845db72a4e3e08
+    restart: unless-stopped
+    user: redis
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD}
+    command: ["sh", "-ec", 'exec redis-server --appendonly yes --appendfsync always --requirepass "$$REDIS_PASSWORD"']
+    volumes: [redis_data:/data]
+    healthcheck:
+      test: ["CMD-SHELL", 'REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli ping | grep -qx PONG']
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    networks: [data]
+    logging: *logging
+
+  minio:
+    image: pei-minio:2025-09-07
+    build:
+      context: ..
+      dockerfile: scripts/minio/Dockerfile
+    restart: unless-stopped
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY_ID:?Set S3_ACCESS_KEY_ID}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_ACCESS_KEY:?Set S3_SECRET_ACCESS_KEY}
+      MINIO_REGION_NAME: ${S3_REGION:-us-east-1}
+    volumes: [minio_data:/data]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9000/minio/health/live"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    networks: [data]
+    logging: *logging
+
+  minio-init:
+    image: pei-minio:2025-09-07
+    restart: "no"
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        mc alias set local http://minio:9000 "$$S3_ACCESS_KEY_ID" "$$S3_SECRET_ACCESS_KEY" >/dev/null
+        mc mb --ignore-existing --region "$$S3_REGION" "local/$$S3_BUCKET"
+        mc anonymous set none "local/$$S3_BUCKET"
+    environment:
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:?Set S3_ACCESS_KEY_ID}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?Set S3_SECRET_ACCESS_KEY}
+      S3_REGION: ${S3_REGION:-us-east-1}
+      S3_BUCKET: ${S3_BUCKET:-evidence}
+    depends_on:
+      minio: {condition: service_healthy}
+    networks: [data]
+    logging: *logging
+
+  reverse_proxy:
+    image: caddy:2.10.2-alpine
+    restart: unless-stopped
+    ports:
+      - "${PEI_BIND_ADDRESS:-127.0.0.1}:${PEI_HTTP_PORT:-8080}:80"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    depends_on:
+      backend: {condition: service_healthy}
+      frontend: {condition: service_healthy}
+    networks: [app]
+    logging: *logging
+
+networks:
+  app:
+  data:
+    internal: true
+
+volumes:
+  postgres_data:
+  redis_data:
+  minio_data:
+  caddy_data:

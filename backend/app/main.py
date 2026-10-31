@@ -1,4 +1,4 @@
-"""Application entrypoint and dependency-free liveness probe."""
+"""Application entrypoint, liveness and bounded dependency readiness."""
 
 import logging
 import os
@@ -22,6 +22,7 @@ from app.decision_shadow.client import DecisionSettings
 from app.evidence.contracts import EvidenceUploadLimits
 from app.evidence.http import router as evidence_router
 from app.extraction.ocr import create_ocr_provider
+from app.health import ready
 from app.http.errors import ApiError, api_error_response
 from app.monthly_targets.http import router as monthly_target_router
 from app.payment_methods.http import router as payment_method_router
@@ -122,6 +123,7 @@ def create_app(
     application.include_router(report_router)
     application.include_router(monthly_target_router)
     application.add_api_route("/health/live", live, response_model=LivenessResponse)
+    application.add_api_route("/healthz", ready, methods=["GET"])
     return application
 
 

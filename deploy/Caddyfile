@@ -1,0 +1,30 @@
+{
+	auto_https off
+	admin off
+}
+
+:80 {
+	header {
+		-Server
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy no-referrer
+		Permissions-Policy "camera=(self), microphone=(), geolocation=()"
+		Strict-Transport-Security "max-age=31536000"
+	}
+	# The frontend owns its per-request nonce CSP. Never replace it here.
+	# Default 100 MiB bundle plus 64 KiB multipart overhead (ADR-0015).
+	request_body {
+		max_size 104923136
+	}
+	handle /api/* {
+		reverse_proxy backend:8000 {
+			transport http {
+				response_header_timeout 480s
+			}
+		}
+	}
+	handle {
+		reverse_proxy frontend:3000
+	}
+}

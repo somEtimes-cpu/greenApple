@@ -379,6 +379,7 @@ def test_probe_routes_are_instance_local(tenant_client: ClientFactory) -> None:
         assert set(paths) == {
             "/api/v1/me",
             "/health/live",
+            "/healthz",
             "/api/v1/ledgers/{ledger_id}/categories",
             "/api/v1/ledgers/{ledger_id}/categories/{category_id}",
             "/api/v1/ledgers/{ledger_id}/payment-methods",
@@ -427,6 +428,7 @@ def test_probe_routes_are_instance_local(tenant_client: ClientFactory) -> None:
         assert set(cast(FastAPI, client.app).openapi()["paths"]) == {
             "/api/v1/me",
             "/health/live",
+            "/healthz",
             "/api/v1/ledgers/{ledger_id}/categories",
             "/api/v1/ledgers/{ledger_id}/categories/{category_id}",
             "/api/v1/ledgers/{ledger_id}/payment-methods",

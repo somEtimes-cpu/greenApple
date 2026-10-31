@@ -872,6 +872,8 @@ Acceptance:
 
 ## PEI-090 Production Compose
 
+Status: Implemented — supervisor runtime/full-suite validation pending. See [design](docs/specs/2026-11-01-pei-090-production-compose-design.md), [operations](docs/operations/xps-deploy.md), and [validation](docs/validation/pei-090.md).
+
 Add:
 - frontend;
 - backend;

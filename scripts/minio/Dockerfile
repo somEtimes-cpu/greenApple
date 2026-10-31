@@ -1,4 +1,4 @@
-# Isolated synthetic local development only; see ADR 0001.
+# Pinned source build; scope and maintenance risk: ADR 0001 and PEI-090 runtime ADR.
 FROM golang:1.24.7-bookworm@sha256:b8bae5bd9ba9b1f89b635c91c24cc75cea335a16fb5076310f38566fc674b1ec AS builder
 ENV CGO_ENABLED=0 GOTOOLCHAIN=local
 WORKDIR /src/minio

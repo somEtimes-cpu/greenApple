@@ -33,6 +33,7 @@ try {
 }
 
 const config: NextConfig = {
+  output: "standalone",
   // 100 MiB at 2 Mbit/s plus 60s validation/storage margin; ADR-0015.
   experimental: { proxyTimeout: 8 * 60_000, proxyClientMaxBodySize: 100 * 1024 * 1024 + 64 * 1024 },
   async rewrites() {

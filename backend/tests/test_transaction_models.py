@@ -108,6 +108,7 @@ def test_exact_metadata_and_route_inventory() -> None:
     paths = create_app().openapi()["paths"]
     assert {path: set(methods) for path, methods in paths.items()} == {
         "/health/live": {"get"},
+        "/healthz": {"get"},
         "/api/v1/me": {"get"},
         "/api/v1/ledgers/{ledger_id}/categories": {"get", "post"},
         "/api/v1/ledgers/{ledger_id}/categories/{category_id}": {"patch", "delete"},
