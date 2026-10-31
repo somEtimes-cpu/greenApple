@@ -103,6 +103,7 @@ def test_exact_metadata_and_route_inventory() -> None:
         "merchant_item_mappings",
         "transaction_items",
         "transaction_item_sources",
+        "transaction_relations",
     }
     paths = create_app().openapi()["paths"]
     assert {path: set(methods) for path, methods in paths.items()} == {
@@ -121,6 +122,14 @@ def test_exact_metadata_and_route_inventory() -> None:
         "/api/v1/ledgers/{ledger_id}/transactions/{transaction_id}/items/{item_id}": {
             "patch"
         },
+        "/api/v1/ledgers/{ledger_id}/transactions/{transaction_id}/relations": {
+            "get",
+            "post",
+        },
+        (
+            "/api/v1/ledgers/{ledger_id}/transactions/"
+            "{transaction_id}/relations/{relation_id}"
+        ): {"delete"},
         "/api/v1/ledgers/{ledger_id}/transactions/{transaction_id}/evidence": {"get"},
         (
             "/api/v1/ledgers/{ledger_id}/transactions/"

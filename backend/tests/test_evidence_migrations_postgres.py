@@ -120,6 +120,7 @@ def test_evidence_migration_preserves_populated_predecessor(
                                 "merchant_item_mappings",
                                 "transaction_items",
                                 "transaction_item_sources",
+                                "transaction_relations",
                                 "merchant_id",
                                 "fk_transactions_ledger_merchant",
                                 "ix_transactions_ledger_merchant",

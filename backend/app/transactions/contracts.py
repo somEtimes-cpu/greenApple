@@ -66,6 +66,10 @@ class TransactionStateConflict(_TransactionError):
     code = "transaction_state_conflict"
 
 
+class TransactionRelationsConflict(_TransactionError):
+    code = "transaction_relations_conflict"
+
+
 class TransactionUnavailable(_TransactionError):
     code = "transaction_unavailable"
 

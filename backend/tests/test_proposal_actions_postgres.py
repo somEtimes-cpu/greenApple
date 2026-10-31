@@ -341,7 +341,7 @@ def test_late_failure_rolls_back(
         raise RuntimeError("PRIVATE FAILURE")
 
     if failure == "audit":
-        monkeypatch.setattr(transaction_service, "_insert_transaction_audit", fail)
+        monkeypatch.setattr(transaction_service, "insert_transaction_audit", fail)
     elif failure == "link":
         original = transaction_service.change_transaction_evidence_in_transaction
 

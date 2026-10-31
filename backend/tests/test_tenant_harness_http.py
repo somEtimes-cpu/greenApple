@@ -387,6 +387,11 @@ def test_probe_routes_are_instance_local(tenant_client: ClientFactory) -> None:
             "/api/v1/ledgers/{ledger_id}/transactions/{transaction_id}",
             "/api/v1/ledgers/{ledger_id}/transactions/{transaction_id}/void",
             "/api/v1/ledgers/{ledger_id}/transactions/{transaction_id}/items/{item_id}",
+            "/api/v1/ledgers/{ledger_id}/transactions/{transaction_id}/relations",
+            (
+                "/api/v1/ledgers/{ledger_id}/transactions/"
+                "{transaction_id}/relations/{relation_id}"
+            ),
             "/api/v1/ledgers/{ledger_id}/transactions/{transaction_id}/evidence",
             "/api/v1/ledgers/{ledger_id}/transactions/{transaction_id}/evidence/{bundle_id}",
             "/api/v1/ledgers/{ledger_id}/evidence/review-count",
@@ -430,6 +435,11 @@ def test_probe_routes_are_instance_local(tenant_client: ClientFactory) -> None:
             "/api/v1/ledgers/{ledger_id}/transactions/{transaction_id}",
             "/api/v1/ledgers/{ledger_id}/transactions/{transaction_id}/void",
             "/api/v1/ledgers/{ledger_id}/transactions/{transaction_id}/items/{item_id}",
+            "/api/v1/ledgers/{ledger_id}/transactions/{transaction_id}/relations",
+            (
+                "/api/v1/ledgers/{ledger_id}/transactions/"
+                "{transaction_id}/relations/{relation_id}"
+            ),
             "/api/v1/ledgers/{ledger_id}/transactions/{transaction_id}/evidence",
             "/api/v1/ledgers/{ledger_id}/transactions/{transaction_id}/evidence/{bundle_id}",
             "/api/v1/ledgers/{ledger_id}/evidence/review-count",

@@ -488,7 +488,7 @@ def test_audit_or_materialization_failure_rolls_back_aggregate(
     key = None if operation == "create" else save(setup).id
     before = snapshot_aggregate_database(setup.engine)
     observed = [False]
-    original = service._insert_transaction_audit
+    original = service.insert_transaction_audit
 
     def fail_audit(**kwargs: Any) -> None:
         connection = kwargs["connection"]
@@ -509,7 +509,7 @@ def test_audit_or_materialization_failure_rolls_back_aggregate(
 
     monkeypatch.setattr(
         service,
-        "_detail" if case == "materialization" else "_insert_transaction_audit",
+        "_detail" if case == "materialization" else "insert_transaction_audit",
         fail_materialization if case == "materialization" else fail_audit,
     )
     expected = (

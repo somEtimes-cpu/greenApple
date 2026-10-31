@@ -763,6 +763,12 @@ Acceptance:
 
 ## PEI-070 Transaction relations
 
+Status: done — backend-only relations, partial refunds and independent FULL review
+complete. [Design](docs/specs/2026-11-01-pei-070-transaction-relations-design.md)
+and [validation](docs/validation/pei-070.md): 102 final focused checks pass;
+full suite completed, with 32 residual sandbox process-inspection failures recorded
+separately. Transaction response shapes unchanged; linking UI remains PEI-076.
+
 Implement refund/reversal/duplicate relation model.
 
 Acceptance:

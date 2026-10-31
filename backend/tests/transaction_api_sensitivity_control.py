@@ -111,7 +111,7 @@ def replace(state: Any, module: Any, name: str, old: str, new: str) -> None:
 
 def _audit_source(event: str, indent: int) -> str:
     return textwrap.indent(
-        "_insert_transaction_audit(\n"
+        "insert_transaction_audit(\n"
         "    connection=connection,\n"
         "    access=access,\n"
         "    transaction_id=transaction_id,\n"
@@ -316,7 +316,7 @@ def install(item: Any, state: Any) -> None:
         )
     elif case == "wrong_actor":
         # Replace the actual producer below the recording wrapper.
-        original = service._insert_transaction_audit
+        original = service.insert_transaction_audit
 
         def audit(**kwargs: Any) -> None:
             creator = kwargs["connection"].scalar(
@@ -331,7 +331,7 @@ def install(item: Any, state: Any) -> None:
                 }
             )
 
-        state.patch.setattr(service, "_insert_transaction_audit", audit)
+        state.patch.setattr(service, "insert_transaction_audit", audit)
     elif case == "copy_metadata":
         # Wrapping producer's connection execution changes the actual SQL bind,
         # without retaining parameters or any raw statement in the witness.

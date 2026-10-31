@@ -172,7 +172,7 @@ def test_provisional_insert_witness_has_no_precommit_cleanup_rights(
     ready, release = Event(), Event()
     pending: list[CreationWitness] = []
     completed: list[CreationWitness] = []
-    original = service._insert_transaction_audit
+    original = service.insert_transaction_audit
 
     def audit(**kwargs: Any) -> None:
         original(**kwargs)
@@ -181,7 +181,7 @@ def test_provisional_insert_witness_has_no_precommit_cleanup_rights(
         if not release.wait(5):
             raise RuntimeError("Synthetic provisional gate timed out")
 
-    monkeypatch.setattr(service, "_insert_transaction_audit", audit)
+    monkeypatch.setattr(service, "insert_transaction_audit", audit)
     before = snapshot_aggregate_database(setup.engine)
     with ThreadPoolExecutor(max_workers=1) as pool:
         future = pool.submit(
@@ -584,13 +584,13 @@ def test_simultaneous_identical_posts_have_distinct_marker_and_key_ownership(
     gate = Barrier(2, timeout=5)
     witnesses: list[CreationWitness] = []
     correlation = str(uuid4())
-    original = service._insert_transaction_audit
+    original = service.insert_transaction_audit
 
     def audit(**kwargs: Any) -> None:
         original(**kwargs)
         gate.wait()
 
-    monkeypatch.setattr(service, "_insert_transaction_audit", audit)
+    monkeypatch.setattr(service, "insert_transaction_audit", audit)
     monkeypatch.setattr(service, "_request_correlation_id", lambda: correlation)
     with ThreadPoolExecutor(max_workers=2) as pool:
         futures = [
@@ -948,7 +948,7 @@ def test_http_scoped_exists_list_sees_no_partial_gated_save(
     old.pop("allocations")
     old.pop("items")
     inserted, release = Event(), Event()
-    original = service._insert_transaction_audit
+    original = service.insert_transaction_audit
 
     def audit(**kwargs: Any) -> None:
         original(**kwargs)
@@ -957,7 +957,7 @@ def test_http_scoped_exists_list_sees_no_partial_gated_save(
             if not release.wait(5):
                 raise RuntimeError("Synthetic HTTP list gate timed out")
 
-    monkeypatch.setattr(service, "_insert_transaction_audit", audit)
+    monkeypatch.setattr(service, "insert_transaction_audit", audit)
     witnesses: list[CreationWitness] = []
     with ThreadPoolExecutor(max_workers=1) as pool:
         future = pool.submit(

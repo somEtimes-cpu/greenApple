@@ -723,7 +723,7 @@ def test_http_fixed_error_mapping_and_complete_rollback(
                 kwargs["connection"].exec_driver_sql("SELECT pg_sleep(1)")
             raise RuntimeError("Synthetic private HTTP audit defect")
 
-        monkeypatch.setattr(service, "_insert_transaction_audit", fail)
+        monkeypatch.setattr(service, "insert_transaction_audit", fail)
     before = snapshot_aggregate_database(setup.engine)
     response = call(setup, "PATCH", key=key, json=desired)
     ensure(response.status_code == expected[0])
@@ -995,6 +995,8 @@ def test_openapi_exact_operations_and_strict_public_contracts() -> None:
             root + "/{transaction_id}": {"get", "patch"},
             root + "/{transaction_id}/void": {"post"},
             root + "/{transaction_id}/items/{item_id}": {"patch"},
+            root + "/{transaction_id}/relations": {"get", "post"},
+            root + "/{transaction_id}/relations/{relation_id}": {"delete"},
             root + "/{transaction_id}/evidence": {"get"},
             root + "/{transaction_id}/evidence/{bundle_id}": {"put", "delete"},
         }

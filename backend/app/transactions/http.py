@@ -43,12 +43,22 @@ from app.transactions.contracts import (
     TransactionPatch,
     TransactionPaymentMethodIneligible,
     TransactionPaymentMethodNotFound,
+    TransactionRelationsConflict,
     TransactionStateConflict,
     TransactionUnavailable,
     TransactionVoided,
     parse_uuid,
 )
 from app.transactions.cursor import decode_cursor
+from app.transactions.relation_contracts import (
+    InvalidRelation,
+    RefundLimitExceeded,
+    RelationConflict,
+    RelationCreate,
+    RelationPage,
+    RelationResponse,
+)
+from app.transactions.relations import create_relation, delete_relation, list_relations
 from app.transactions.service import (
     change_transaction_evidence,
     create_transaction,
@@ -66,6 +76,22 @@ MAX_TRANSACTION_QUERY_BYTES = 4096
 
 INVALID_TRANSACTION = (422, "validation_error", "Invalid transaction request.")
 TRANSACTION_ERRORS: ErrorMap = {
+    InvalidRelation: (422, "invalid_relation", "Invalid transaction relation."),
+    RefundLimitExceeded: (
+        422,
+        "refund_limit_exceeded",
+        "Refund total exceeds the original amount.",
+    ),
+    RelationConflict: (
+        409,
+        "relation_conflict",
+        "Relation exists with a different amount.",
+    ),
+    TransactionRelationsConflict: (
+        409,
+        "transaction_relations_conflict",
+        "Remove active relations before changing financial fields.",
+    ),
     ProposalStateConflict: (
         409,
         "proposal_state_conflict",
@@ -550,3 +576,140 @@ async def patch_transaction_item(
         ),
     )
     return json_response(result)
+_RELATION_PARAMETERS = _ITEM_PARAMETERS + [
+    {
+        "name": "relation_id",
+        "in": "path",
+        "required": True,
+        "schema": {"type": "string", "format": "uuid"},
+    }
+]
+
+
+@router.post(
+    "/{transaction_id}/relations",
+    status_code=201,
+    response_model=RelationResponse,
+    responses={
+        **_RESPONSES,
+        200: {"description": "Existing identical relation.", "model": RelationResponse},
+    },
+    openapi_extra={
+        **request_schema(RelationCreate.model_json_schema()),
+        "parameters": _ITEM_PARAMETERS,
+    },
+)
+async def post_transaction_relation(
+    request: Request,
+    access: Annotated[LedgerAccess, Depends(require_ledger_role("editor"))],
+) -> Response:
+    key = path_uuid(request.path_params["transaction_id"])
+    _query(request, access=access, listing=False)
+    data = parse_json_body(
+        await read_transaction_body(request),
+        RelationCreate.model_validate,
+        invalid=INVALID_TRANSACTION,
+    )
+    result, created = await run_transaction_operation(
+        request,
+        lambda session: create_relation(
+            access=access, session=session, transaction_id=key, data=data
+        ),
+    )
+    return json_response(result, status=201 if created else 200)
+
+
+@router.get(
+    "/{transaction_id}/relations",
+    response_model=RelationPage,
+    responses=_RESPONSES,
+    openapi_extra={
+        "parameters": _ITEM_PARAMETERS
+        + [
+            {
+                "name": "limit",
+                "in": "query",
+                "schema": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100,
+                    "default": 50,
+                },
+            },
+            {
+                "name": "cursor",
+                "in": "query",
+                "schema": {"type": "string", "format": "uuid"},
+            },
+            {
+                "name": "active",
+                "in": "query",
+                "schema": {"type": "boolean", "default": True},
+                "description": (
+                    "true excludes links with either endpoint voided; "
+                    "false includes all links."
+                ),
+            },
+        ]
+    },
+)
+async def get_transaction_relations(
+    request: Request,
+    access: Annotated[LedgerAccess, Depends(require_ledger_role("viewer"))],
+) -> Response:
+    key = path_uuid(request.path_params["transaction_id"])
+    values = query_values(
+        request,
+        {"limit", "cursor", "active"},
+        invalid=INVALID_TRANSACTION,
+        max_bytes=MAX_TRANSACTION_QUERY_BYTES,
+    )
+    raw_limit = values.get("limit", "50")
+    active = values.get("active", "true")
+    if re.fullmatch(r"(?:[1-9][0-9]?|100)", raw_limit) is None or active not in {
+        "true",
+        "false",
+    }:
+        raise ApiError(*INVALID_TRANSACTION)
+    try:
+        cursor = parse_uuid(values["cursor"]) if "cursor" in values else None
+    except ValueError:
+        raise ApiError(*INVALID_TRANSACTION) from None
+    result = await run_transaction_operation(
+        request,
+        lambda session: list_relations(
+            access=access,
+            session=session,
+            transaction_id=key,
+            limit=int(raw_limit),
+            cursor=cursor,
+            active=active == "true",
+        ),
+    )
+    return json_response(result)
+
+
+@router.delete(
+    "/{transaction_id}/relations/{relation_id}",
+    status_code=204,
+    responses=_RESPONSES,
+    openapi_extra={"parameters": _RELATION_PARAMETERS},
+)
+async def delete_transaction_relation(
+    request: Request,
+    access: Annotated[LedgerAccess, Depends(require_ledger_role("editor"))],
+) -> Response:
+    key = path_uuid(request.path_params["transaction_id"])
+    relation_id = path_uuid(request.path_params["relation_id"])
+    _query(request, access=access, listing=False)
+    await read_empty_body(request, invalid=INVALID_TRANSACTION)
+    await run_transaction_operation(
+        request,
+        lambda session: delete_relation(
+            access=access,
+            session=session,
+            transaction_id=key,
+            relation_id=relation_id,
+        ),
+    )
+    return Response(status_code=204, headers={"Cache-Control": "no-store"})

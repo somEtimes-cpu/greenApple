@@ -11,9 +11,11 @@ from pydantic import ValidationError
 from sqlalchemy import (
     Connection,
     RowMapping,
+    case,
     delete,
     func,
     insert,
+    or_,
     select,
     tuple_,
     update,
@@ -39,6 +41,7 @@ from app.models import (
     Transaction,
     TransactionAllocation,
     TransactionEvidence,
+    TransactionRelation,
 )
 from app.transactions.allocations import replace_allocations_in_transaction
 from app.transactions.allocations_contracts import (
@@ -62,6 +65,7 @@ from app.transactions.contracts import (
     TransactionPatch,
     TransactionPaymentMethodIneligible,
     TransactionPaymentMethodNotFound,
+    TransactionRelationsConflict,
     TransactionStateConflict,
     TransactionSummary,
     TransactionUnavailable,
@@ -268,7 +272,7 @@ def _request_correlation_id() -> str:
     return str(uuid4())
 
 
-def _insert_transaction_audit(
+def insert_transaction_audit(
     *,
     connection: Connection,
     access: LedgerAccess,
@@ -279,6 +283,8 @@ def _insert_transaction_audit(
         "transaction.voided",
         "transaction.evidence_attached",
         "transaction.evidence_detached",
+        "transaction.relation_created",
+        "transaction.relation_deleted",
     ],
     request_id: str,
 ) -> None:
@@ -288,6 +294,8 @@ def _insert_transaction_audit(
         "transaction.voided",
         "transaction.evidence_attached",
         "transaction.evidence_detached",
+        "transaction.relation_created",
+        "transaction.relation_deleted",
     }:
         raise ValueError("Invalid transaction audit event")
     connection.execute(
@@ -372,7 +380,7 @@ def create_transaction_in_transaction(
         transaction_id=transaction_id,
         allocations=_manual_inputs(data.allocations, []),
     )
-    _insert_transaction_audit(
+    insert_transaction_audit(
         connection=connection,
         access=access,
         transaction_id=transaction_id,
@@ -416,6 +424,7 @@ def update_transaction(
                 name: value for name, value in changes.items() if value != row[name]
             }
             candidate = {**row, **changes}
+            _check_relation_edit(connection, access, transaction_id, set(changes))
             try:
                 validate_direction_kind(
                     direction=candidate["direction"], kind=candidate["transaction_kind"]
@@ -468,7 +477,7 @@ def update_transaction(
                     )
                     .values(updated_at=func.statement_timestamp())
                 )
-                _insert_transaction_audit(
+                insert_transaction_audit(
                     connection=connection,
                     access=access,
                     transaction_id=transaction_id,
@@ -551,7 +560,7 @@ def update_transaction_item(
                 )
                 .values(updated_at=func.statement_timestamp())
             )
-            _insert_transaction_audit(
+            insert_transaction_audit(
                 connection=connection,
                 access=access,
                 transaction_id=transaction_id,
@@ -562,6 +571,47 @@ def update_transaction_item(
             connection=connection, access=access, transaction_id=transaction_id
         )
     return result
+def _check_relation_edit(
+    connection: Connection,
+    access: LedgerAccess,
+    transaction_id: UUID,
+    changes: set[str],
+) -> None:
+    constrained_types: list[str] = []
+    if changes & {"amount", "direction", "currency"}:
+        constrained_types.extend(("refund_of", "reversal_of"))
+    if "direction" in changes:
+        constrained_types.append("duplicate_of")
+    if not constrained_types:
+        return
+    counterpart_id = case(
+        (
+            TransactionRelation.from_transaction_id == transaction_id,
+            TransactionRelation.to_transaction_id,
+        ),
+        else_=TransactionRelation.from_transaction_id,
+    )
+    linked = connection.scalar(
+        select(TransactionRelation.id)
+        .join(
+            Transaction,
+            (Transaction.id == counterpart_id)
+            & (Transaction.ledger_id == TransactionRelation.ledger_id),
+        )
+        .where(
+            TransactionRelation.ledger_id == access.ledger_id,
+            Transaction.ledger_id == access.ledger_id,
+            Transaction.status == "confirmed",
+            TransactionRelation.relation_type.in_(constrained_types),
+            or_(
+                TransactionRelation.from_transaction_id == transaction_id,
+                TransactionRelation.to_transaction_id == transaction_id,
+            ),
+        )
+        .limit(1)
+    )
+    if linked is not None:
+        raise TransactionRelationsConflict
 
 
 def void_transaction(
@@ -585,7 +635,7 @@ def void_transaction(
                 )
                 .values(status="voided", updated_at=func.statement_timestamp())
             )
-            _insert_transaction_audit(
+            insert_transaction_audit(
                 connection=connection,
                 access=access,
                 transaction_id=transaction_id,
@@ -838,7 +888,7 @@ def change_transaction_evidence_in_transaction(
         result = TransactionEvidenceLink.model_validate(link)
         changed = True
     if changed:
-        _insert_transaction_audit(
+        insert_transaction_audit(
             connection=connection,
             access=access,
             transaction_id=transaction_id,

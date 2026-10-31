@@ -19,6 +19,7 @@ from app.models.transaction_allocation import AllocationSource, TransactionAlloc
 from app.models.transaction_evidence import TransactionEvidence
 from app.models.transaction_item import TransactionItem, TransactionItemSource
 from app.models.transaction_proposal import TransactionProposal
+from app.models.transaction_relation import TransactionRelation
 
 __all__ = [
     "AuditEvent",
@@ -46,4 +47,5 @@ __all__ = [
     "TransactionItem",
     "TransactionItemSource",
     "TransactionProposal",
+    "TransactionRelation",
 ]

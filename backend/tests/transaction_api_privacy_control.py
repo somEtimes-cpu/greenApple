@@ -230,7 +230,7 @@ def pytest_runtest_call(item: pytest.Function) -> None:
         return response
 
     state.patch.setattr(setup.client, "request", request)
-    original_audit = service._insert_transaction_audit
+    original_audit = service.insert_transaction_audit
 
     def audit(**kwargs: Any) -> None:
         state.remember(
@@ -245,7 +245,7 @@ def pytest_runtest_call(item: pytest.Function) -> None:
         state.armed = True
         state.save()
 
-    state.patch.setattr(service, "_insert_transaction_audit", audit)
+    state.patch.setattr(service, "insert_transaction_audit", audit)
     original_reconcile = support.AggregateOwnership.reconcile_batch
 
     def reconcile(self: Any, witnesses: Any) -> None:
