@@ -52,18 +52,22 @@ Do not print interpolated Compose config with production secrets; use `--quiet`.
 Configure the auth provider's site/allowed redirect URLs for the Serve HTTPS
 origin. App login and backend JWT checks remain mandatory behind Tailscale.
 Before real evidence, review [the MinIO maintenance decision](../adr/0028-pei-090-private-production-runtime.md)
-and establish encrypted off-host backups and a tested restore (PEI-093/094).
+and configure the [encrypted backup and restore runbook](backup-restore.md).
+Set the restic runtime variables, escrow its password off the XPS and initialize
+the repository after building, before the first `prod-up`.
 
 First boot:
 
 ```sh
 docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.env.prod config --quiet
 make prod-build
+# Once per NEW repository; skip for an existing repository.
+docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.env.prod run --rm -T --no-deps backup init
 make prod-up
 make prod-ps
 ```
 
-The seven daemons use `unless-stopped`; `migrate` and `minio-init` must exit 0.
+The eight daemons use `unless-stopped`; `migrate` and `minio-init` must exit 0.
 API and worker wait for database, Redis, MinIO, migrations and the private bucket.
 Only the proxy publishes a port. Postgres 5432, Redis 6379, MinIO 9000/9001 and
 application ports remain unpublished. Frontend has no data-network membership.
@@ -86,7 +90,7 @@ make prod-up
 make prod-ps
 ```
 
-`prod-up` stops the proxy and app writers, allows the worker up to 21 minutes to
+`prod-up` stops backup, the proxy and app writers, allows the worker up to 21 minutes to
 finish its current job, removes only the two one-shot containers, then reruns
 initialization/migrations before app startup. Failure leaves the app stopped;
 inspect `docker compose ... logs migrate minio-init`, correct the cause, retry
@@ -107,3 +111,10 @@ do not edit live volume files. `make prod-down` preserves all volumes. Never use
 `down -v` or volume pruning on production. Volume persistence is not a backup.
 Changing POSTGRES_PASSWORD in the env file does not rotate an existing DB password;
 credential rotation needs coordinated database/application changes.
+
+Backup adds `pei-prod_backup_work` (temporary private staging),
+`pei-prod_backup_status` (machine-readable health) and an unused local repository
+fallback volume for offsite configurations. Use `make backup-now`,
+`make backup-status` and `make restore-drill`; see the backup runbook before
+repository/volume maintenance. Backups have dedicated outbound access, with no
+published port or production Docker socket mount.

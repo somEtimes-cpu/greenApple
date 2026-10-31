@@ -62,16 +62,19 @@ infra-check:
 dev-worker:
 	uv run --frozen --package personal-expense-intelligence-backend python -m app.jobs.worker
 
-PROD_COMPOSE = $(COMPOSE) -f deploy/docker-compose.prod.yml --env-file deploy/.env.prod
+BACKUP_ENV_FILE ?= deploy/.env.prod
+PROD_COMPOSE = $(COMPOSE) -f deploy/docker-compose.prod.yml --env-file $(BACKUP_ENV_FILE)
 .PHONY: prod-build prod-up prod-down prod-logs prod-ps
 prod-build:
 	$(PROD_COMPOSE) build
 
 # Stop writers before migrations; rerun completed jobs even for config-only releases.
 prod-up:
-	$(PROD_COMPOSE) stop reverse_proxy frontend backend worker
+	$(PROD_COMPOSE) stop backup reverse_proxy frontend backend worker
 	$(PROD_COMPOSE) rm -f migrate minio-init
-	$(PROD_COMPOSE) up -d --wait --wait-timeout 180
+	$(PROD_COMPOSE) up -d --wait --wait-timeout 180 frontend backend worker reverse_proxy
+# A full backup can exceed the app startup wait; monitor its health separately.
+	$(PROD_COMPOSE) up -d --no-deps backup
 
 prod-down:
 	$(PROD_COMPOSE) down
@@ -81,3 +84,16 @@ prod-logs:
 
 prod-ps:
 	$(PROD_COMPOSE) ps -a
+
+.PHONY: backup-now backup-status restore-drill test-backup
+backup-now:
+	@$(PROD_COMPOSE) exec -T backup python /opt/backup/backup.py run
+
+backup-status:
+	@$(PROD_COMPOSE) exec -T backup python /opt/backup/backup.py status
+
+restore-drill:
+	@COMPOSE='$(COMPOSE)' BACKUP_ENV_FILE='$(BACKUP_ENV_FILE)' bash scripts/restore-drill.sh $(SNAPSHOT)
+
+test-backup:
+	uv run --frozen --package personal-expense-intelligence-backend python -m unittest discover -s scripts/backup/tests -v

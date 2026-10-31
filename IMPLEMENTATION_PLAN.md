@@ -927,6 +927,8 @@ Acceptance:
 
 ## PEI-093 Backup automation
 
+Status: implemented; offline tests/static checks passed; supervisor Docker/offsite acceptance pending. See `docs/validation/pei-093-094.md`.
+
 Postgres + object storage encrypted offsite backup.
 
 Acceptance:
@@ -934,6 +936,8 @@ Acceptance:
 - backup failure visible.
 
 ## PEI-094 Restore drill
+
+Status: implemented; offline verification/cleanup tests passed; supervisor end-to-end restore proof pending. See `docs/validation/pei-093-094.md`.
 
 Acceptance:
 - restore into clean test environment;

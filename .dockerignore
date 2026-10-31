@@ -11,6 +11,15 @@
 !backend/alembic/**
 !backend/app/
 !backend/app/**
+!scripts/
+!scripts/backup/
+!scripts/backup/*.py
+!deploy/
+!deploy/docker-compose.prod.yml
+!deploy/docker-compose.restore-drill.yml
+!docs/
+!docs/operations/
+!docs/operations/backup-restore.md
 !frontend/
 !frontend/**
 # Keep these exclusions last, after the source allowlist.
