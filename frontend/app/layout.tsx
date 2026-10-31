@@ -1,6 +1,7 @@
 import "./globals.css";
 import "./fluid-today.css";
 import "./fluid-history.css";
+import "./fluid-reports.css";
 
 import type { Metadata } from "next";
 import type { ReactNode } from "react";

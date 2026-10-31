@@ -1,22 +1,14 @@
 "use client";
 
-import {
-  useLayoutEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  type CSSProperties,
-  type ReactNode,
-} from "react";
+import { useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { BarList } from "../../components/ui/bar-list";
 import { InstrumentPanel } from "../../components/ui/instrument-panel";
 import { isZeroMoney } from "../../components/ui/format-money";
 import { ListRow } from "../../components/ui/list-row";
 import { Card } from "../../components/ui/card";
-import { springLinear, springSettle, springs } from "../../lib/motion";
 import { MonthSwitcher } from "../../components/ui/month-switcher";
 import { Tag } from "../../components/ui/tag";
-import { Money } from "../../components/ui/money";
+import { RollingMoney } from "../../components/ui/rolling-money";
 import { Button } from "../../components/ui/button";
 import { Icon } from "../../components/icon";
 import { useReadCooldown, useWorkspaceScope } from "../transactions/workspace";
@@ -32,21 +24,14 @@ function CategoryName({ category }: { category: CategoryReport }) {
     </>
   );
 }
-type EntryDirection = "left" | "right" | "neutral";
-// Timing and easing are derived from spring; readout motion stays in InstrumentPanel.
-const reportMotion = {
-  "--report-entry-duration": `${springSettle(springs.snappy)}s`,
-  "--report-entry-ease": springLinear(springs.snappy),
-} as CSSProperties;
-
 function CurrencySection({
   currency,
   month,
-  direction,
+  barValues,
 }: {
   currency: CurrencyReport;
   month: string;
-  direction: EntryDirection;
+  barValues: Map<string, number>;
 }) {
   const heading = `report-currency-${currency.currency}`;
   const moneyIn = currency.categories.filter((category) => !isZeroMoney(category.inflows));
@@ -58,7 +43,7 @@ function CurrencySection({
   return (
     <section className="report-currency" aria-labelledby={heading}>
       <h2 id={heading}>{currency.currency} cash flow</h2>
-      <div className="report-currency-content" data-entry={direction}>
+      <div className="report-currency-content" data-entry="neutral">
         <InstrumentPanel
           memoryKey="report-summary"
           label={`${monthLabel} ${currency.currency} summary`}
@@ -91,6 +76,7 @@ function CurrencySection({
               <BarList
                 label={`${currency.currency} category cash flow`}
                 currency={currency.currency}
+                previousValues={barValues}
                 items={currency.categories.map((category) => ({
                   id: category.category_id,
                   label: (
@@ -103,7 +89,14 @@ function CurrencySection({
                     <dl className="category-net">
                       <dt>Net</dt>
                       <dd>
-                        <Money amount={category.net} currency={currency.currency} signed />
+                        <span className="money">
+                          <RollingMoney
+                            memoryKey={`report:${currency.currency}:${category.category_id}:net`}
+                            amount={category.net}
+                            currency={currency.currency}
+                            signed
+                          />
+                        </span>
                       </dd>
                     </dl>
                   ),
@@ -117,7 +110,10 @@ function CurrencySection({
               ) : (
                 <ul className="report-money-in" aria-label={`${currency.currency} money in`}>
                   {moneyIn.map((category) => (
-                    <li key={category.category_id}>
+                    <li
+                      key={category.category_id}
+                      data-report-row={`${currency.currency}-${category.category_id}`}
+                    >
                       <ListRow
                         title={
                           <h4>
@@ -128,11 +124,14 @@ function CurrencySection({
                           <dl>
                             <dt>In</dt>
                             <dd>
-                              <Money
-                                amount={category.inflows}
-                                currency={currency.currency}
-                                direction="inflow"
-                              />
+                              <span className="money money-inflow">
+                                <RollingMoney
+                                  memoryKey={`report:${currency.currency}:${category.category_id}:in`}
+                                  amount={category.inflows}
+                                  currency={currency.currency}
+                                  signed
+                                />
+                              </span>
                             </dd>
                           </dl>
                         }
@@ -160,35 +159,16 @@ export function MonthlyReportView(): ReactNode {
   );
   const scopeKey =
     scope.tag === "ready" ? `${scope.epoch}:${scope.userId}:${scope.ledgerId}` : "closed";
-  const [entry, setEntry] = useState({
-    scopeKey,
-    month: state.appliedMonth,
-    resource: state.resource,
-    direction: "neutral" as EntryDirection,
-  });
-  if (
-    entry.resource !== state.resource ||
-    entry.month !== state.appliedMonth ||
-    entry.scopeKey !== scopeKey
-  ) {
-    const sameScope = entry.scopeKey === scopeKey;
-    const changedMonth =
-      entry.month !== null && state.appliedMonth !== null && entry.month !== state.appliedMonth;
-    setEntry({
-      scopeKey,
-      month: state.appliedMonth,
-      resource: state.resource,
-      direction: !sameScope
-        ? "neutral"
-        : changedMonth
-          ? state.appliedMonth! < entry.month!
-            ? "left"
-            : "right"
-          : state.resource.tag === "ready" && entry.resource.tag === "loading"
-            ? entry.direction
-            : "neutral",
-    });
-  }
+  const [memory, setMemory] = useState(() => ({ scopeKey, bars: new Map<string, number>() }));
+  if (memory.scopeKey !== scopeKey) setMemory({ scopeKey, bars: new Map<string, number>() });
+  useLayoutEffect(() => {
+    const clear = () => memory.bars.clear();
+    const unsubscribe = scopeSource.subscribe(clear);
+    return () => {
+      unsubscribe();
+      clear();
+    };
+  }, [scopeSource, memory]);
   const controls = useRef<HTMLFormElement>(null);
   useLayoutEffect(() => {
     const row = controls.current;
@@ -222,7 +202,7 @@ export function MonthlyReportView(): ReactNode {
           ? "Report could not be loaded."
           : "Apply a valid month to load its report.";
   return (
-    <section className="monthly-report" aria-label="Cash flow report" style={reportMotion}>
+    <section className="monthly-report" aria-label="Cash flow report">
       <div className="page-title">
         <h1 id="monthly-report-heading">Monthly cash flow</h1>
       </div>
@@ -240,6 +220,7 @@ export function MonthlyReportView(): ReactNode {
         }}
       >
         <MonthSwitcher
+          key={scopeKey}
           id="report-month"
           value={state.draftMonth}
           error={state.monthError}
@@ -299,7 +280,7 @@ export function MonthlyReportView(): ReactNode {
                 key={currency.currency}
                 currency={currency}
                 month={resource.data.month}
-                direction={entry.direction}
+                barValues={memory.bars}
               />
             ))}
           </div>

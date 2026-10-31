@@ -402,7 +402,7 @@ test("genuine zero has no glow and empty categories have quiet messages and no l
   expect(screen.queryByRole("list")).toBeNull();
 });
 
-test("accepted report entry follows applied month direction, with neutral initial refresh and retry", async () => {
+test("report content stays neutral through month changes, refresh and retry", async () => {
   mount();
   await act(async () => {});
   const entry = () =>
@@ -410,15 +410,15 @@ test("accepted report entry follows applied month direction, with neutral initia
   expect(entry()).toBe("neutral");
   fireEvent.click(screen.getByRole("button", { name: "Previous month" }));
   await act(async () => {});
-  expect(entry()).toBe("left");
+  expect(entry()).toBe("neutral");
   fireEvent.click(screen.getByRole("button", { name: "Next month" }));
   await act(async () => {});
-  expect(entry()).toBe("right");
+  expect(entry()).toBe("neutral");
   fireEvent.change(screen.getByLabelText("Month", { exact: true }), {
     target: { value: "2025-01" },
   });
   await act(async () => {});
-  expect(entry()).toBe("left");
+  expect(entry()).toBe("neutral");
   fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
   await act(async () => {});
   expect(entry()).toBe("neutral");
@@ -454,7 +454,7 @@ test("rapid opposite month changes animate only the accepted response without co
   fireEvent.click(screen.getByRole("button", { name: "Next month" }));
   await act(async () => {});
   const accepted = document.querySelector(".report-currency-content");
-  expect(accepted?.getAttribute("data-entry")).toBe("right");
+  expect(accepted?.getAttribute("data-entry")).toBe("neutral");
   await act(async () => late.resolve(reportGold("2026-08")));
   expect(document.querySelector(".report-currency-content")).toBe(accepted);
   expect(screen.queryByRole("region", { name: "August 2026 USD summary" })).toBeNull();
@@ -536,7 +536,7 @@ test("ledger scope replacement resets month entry to neutral", async () => {
     fireEvent.click(screen.getByRole("button", { name: "Previous month" }));
     await act(async () => {});
     expect(document.querySelector(".report-currency-content")?.getAttribute("data-entry")).toBe(
-      "left",
+      "neutral",
     );
     fireEvent.click(screen.getByRole("button", { name: "Switch synthetic ledger" }));
     await act(async () => {});
@@ -572,4 +572,48 @@ test("money in keeps the smallest positive decimal and a 34-digit aggregate exac
   expect(
     within(incoming).getByText("+$9,999,999,999,999,999,999,999,999,999,999,999.9999"),
   ).toBeTruthy();
+});
+
+test("F5 report figures roll from their last value after loading unmounts them", async () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: false }));
+  const animate = vi.fn().mockImplementation(() => ({ cancel: vi.fn() }));
+  Object.defineProperty(Element.prototype, "animate", { configurable: true, value: animate });
+  try {
+    mount();
+    await act(async () => {});
+    animate.mockClear();
+    const wire = reportGold("2026-08");
+    const usd = wire.currencies[1];
+    usd.outflows = "0.4001";
+    usd.inflows = "1.2003";
+    usd.net = "0.8002";
+    usd.categories[0].outflows = "0.1500";
+    usd.categories[0].inflows = "1.1253";
+    usd.categories[0].net = "0.9753";
+    control.request.mockImplementationOnce(async (options: ApiRequest<unknown>) =>
+      options.schema.parse(wire),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Previous month" }));
+    await act(async () => {});
+    const finalNames = ["$0.4001", "+$1.2003", "+$0.8002", "$0.15", "+$1.1253", "+$0.9753"];
+    for (const name of finalNames) {
+      const figure = screen.getByRole("img", { name });
+      const calls = animate.mock.calls.filter((_, i) =>
+        figure.contains(animate.mock.contexts[i] as Node),
+      );
+      expect(calls.length, name).toBeGreaterThan(0);
+    }
+    const net = screen.getByRole("img", { name: "+$0.8002" });
+    const netIndex = animate.mock.contexts.findIndex((node) => net.contains(node as Node));
+    expect(animate.mock.calls[netIndex]?.[0]).toEqual([
+      { transform: "translateY(-10%)" },
+      { transform: "translateY(-20%)" },
+    ]);
+    expect(document.querySelector(".report-currency-content")?.getAttribute("data-entry")).toBe(
+      "neutral",
+    );
+  } finally {
+    cleanup();
+    Reflect.deleteProperty(Element.prototype, "animate");
+  }
 });

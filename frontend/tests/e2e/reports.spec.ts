@@ -380,7 +380,7 @@ test("report lists preserve exact values and metadata, with zero rows only in Mo
 });
 
 for (const reducedMotion of ["no-preference", "reduce"] as const) {
-  test(`month entry is directional with exact final readouts (${reducedMotion})`, async ({
+  test(`month content stays stationary with exact final readouts (${reducedMotion})`, async ({
     page,
     context,
   }) => {
@@ -390,14 +390,14 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
       "data-entry",
       "neutral",
     );
-    for (const [name, direction, month] of [
-      ["Previous month", "left", "August 2026"],
-      ["Next month", "right", "September 2026"],
+    for (const [name, month] of [
+      ["Previous month", "August 2026"],
+      ["Next month", "September 2026"],
     ]) {
       await form.getByRole("button", { name, exact: true }).click();
       await expect(view.getByRole("status")).toContainText("Report ready");
       const content = view.locator(".report-currency-content").first();
-      await expect(content).toHaveAttribute("data-entry", direction);
+      await expect(content).toHaveAttribute("data-entry", "neutral");
       const out = view.getByRole("list", { name: "USD category cash flow", exact: true });
       await expect(out.getByText("$0.1501", { exact: true })).toBeVisible();
       if (reducedMotion === "reduce") {
@@ -405,16 +405,7 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
         expect(await content.evaluate((node) => node.getAnimations().length)).toBe(0);
         expect(await instrumentNet(view, "USD", month).textContent()).toBe("+$0.8001");
       } else {
-        expect(
-          await content.evaluate((node) => {
-            const animation = node
-              .getAnimations()
-              .find(
-                (animation) => (animation as CSSAnimation).animationName === "report-month-enter",
-              );
-            return (animation?.effect as KeyframeEffect)?.getKeyframes()[0].transform;
-          }),
-        ).toBe(`translateX(${direction === "left" ? "-12px" : "12px"})`);
+        await expect(content).toHaveCSS("transform", "none");
         await expect(instrumentNet(view, "USD", month)).toHaveText("+$0.8001");
       }
     }

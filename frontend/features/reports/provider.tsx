@@ -14,6 +14,8 @@ import { useAuth } from "../../app/auth-provider";
 import { useWorkspaceScope } from "../transactions/workspace";
 import { createMonthlyReportController, type ReportState } from "./controller";
 
+import { createReportPresentation } from "./motion";
+
 type Controller = ReturnType<typeof createMonthlyReportController>;
 type ReportContextValue = Omit<Controller, "connect" | "subscribe"> & { state: ReportState };
 const ReportContext = createContext<ReportContextValue | null>(null);
@@ -32,7 +34,15 @@ export function MonthlyReportProvider({ children }: { children: ReactNode }) {
   const scope = useWorkspaceScope();
   const pathname = usePathname();
   const [controller] = useState(() => createMonthlyReportController(auth, scope));
-  const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot, serverSnapshot);
+  const presentation = useMemo(
+    () => createReportPresentation(controller, scope),
+    [controller, scope],
+  );
+  const state = useSyncExternalStore(
+    presentation.subscribe,
+    presentation.getSnapshot,
+    serverSnapshot,
+  );
   useLayoutEffect(() => controller.connect(), [controller]);
   useLayoutEffect(() => {
     controller.setNavigation(pathname);

@@ -4,10 +4,13 @@ import { Card } from "../../components/ui/card";
 import { Button } from "../../components/ui/button";
 import { MoneyInput } from "../../components/ui/money-input";
 import { Icon } from "../../components/icon";
-import { formatMoney, Money } from "../../components/ui/money";
+import { formatMoney } from "../../components/ui/money";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { useReadCooldown } from "../transactions/workspace";
+import { RollingMoney } from "../../components/ui/rolling-money";
+import { withViewTransition } from "../../lib/navigation-transition";
+
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useReadCooldown, useWorkspaceScope } from "../transactions/workspace";
 import { TargetAmountInputSchema, TargetNotesSchema } from "./contracts";
 import { targetNeedsReview, type TargetState } from "./controller";
 import { TargetConfirmation } from "./confirmation";
@@ -15,6 +18,22 @@ import { useMonthlyTarget } from "./provider";
 
 export function MonthlyTargetsView(): ReactNode {
   const target = useMonthlyTarget();
+  const scope = useWorkspaceScope();
+  const reflow = useRef<ViewTransition | undefined>(undefined);
+  useLayoutEffect(() => {
+    const cancel = () => reflow.current?.skipTransition();
+    const unsubscribe = scope.subscribe(cancel);
+    const preference = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+    const changed = () => {
+      if (preference?.matches) cancel();
+    };
+    preference?.addEventListener?.("change", changed);
+    return () => {
+      cancel();
+      unsubscribe();
+      preference?.removeEventListener?.("change", changed);
+    };
+  }, [scope]);
   const { state } = target;
   const cooling = useReadCooldown(state.retryAt);
   const summary = useRef<HTMLDivElement>(null);
@@ -181,7 +200,13 @@ export function MonthlyTargetsView(): ReactNode {
             {saved ? (
               <>
                 <div className="target-value">
-                  <Money amount={saved.target_amount} currency={saved.currency} />
+                  <span className="money">
+                    <RollingMoney
+                      memoryKey={`target:${saved.month}:${saved.currency}`}
+                      amount={saved.target_amount}
+                      currency={saved.currency}
+                    />
+                  </span>
                 </div>
                 {saved.notes && <p className="transaction-notes">{saved.notes}</p>}
               </>
@@ -248,118 +273,122 @@ export function MonthlyTargetsView(): ReactNode {
             Resume target draft
           </button>
         )}
-        {!state.readOnly &&
-          showEditor &&
-          state.draft &&
-          (resource.tag === "ready" || needsReview) && (
-            <form
-              className="target-editor target-group"
-              aria-label="Reference editor"
-              autoComplete="off"
-              noValidate
-              aria-busy={submitting}
-              onSubmit={async (event) => {
-                event.preventDefault();
-                const draft = target.getSnapshot().draft;
-                if (!draft || frozen || needsReview) return;
-                const next: typeof errors = {};
-                if (!TargetAmountInputSchema.safeParse(draft.amount).success)
-                  next.amount =
-                    "Enter a non-negative amount with up to 15 whole digits and four decimal places. Do not use signs, grouping or exponents.";
-                if (!TargetNotesSchema.safeParse(draft.notes).success)
-                  next.notes =
-                    "Use at most 500 characters after trimming, without control characters.";
-                setErrors(next);
-                if (!Object.keys(next).length) {
-                  await target.save();
-                  if (target.getSnapshot().mutation.tag === "idle" && !target.getSnapshot().dirty) {
-                    setEditing(false);
-                    heading.current?.focus();
-                  }
+        {!state.readOnly && state.draft && (resource.tag === "ready" || needsReview) && (
+          <form
+            className="target-editor target-group target-reveal"
+            data-open={showEditor}
+            aria-hidden={!showEditor}
+            inert={!showEditor}
+            aria-label="Reference editor"
+            autoComplete="off"
+            noValidate
+            aria-busy={submitting}
+            onSubmit={async (event) => {
+              event.preventDefault();
+              const draft = target.getSnapshot().draft;
+              if (!draft || frozen || needsReview) return;
+              const next: typeof errors = {};
+              if (!TargetAmountInputSchema.safeParse(draft.amount).success)
+                next.amount =
+                  "Enter a non-negative amount with up to 15 whole digits and four decimal places. Do not use signs, grouping or exponents.";
+              if (!TargetNotesSchema.safeParse(draft.notes).success)
+                next.notes =
+                  "Use at most 500 characters after trimming, without control characters.";
+              setErrors(next);
+              if (!Object.keys(next).length) {
+                await target.save();
+                if (target.getSnapshot().mutation.tag === "idle" && !target.getSnapshot().dirty) {
+                  setEditing(false);
+                  heading.current?.focus();
                 }
-              }}
-            >
-              {Object.keys(errors).length > 0 && (
-                <div role="alert" aria-label="Review reference" tabIndex={-1} ref={summary}>
-                  <p>Review the reference before saving.</p>
-                  <ul>
-                    {Object.entries(errors).map(([field, message]) => (
-                      <li key={field}>
-                        <a
-                          href={`#target-${field}`}
-                          onClick={(event) => {
-                            event.preventDefault();
-                            document.getElementById(`target-${field}`)?.focus();
-                          }}
-                        >
-                          {message}
-                        </a>
-                      </li>
-                    ))}
-                  </ul>
+              }
+            }}
+          >
+            <div className="target-reveal-inner">
+              <div className="target-editor-fields">
+                {Object.keys(errors).length > 0 && (
+                  <div role="alert" aria-label="Review reference" tabIndex={-1} ref={summary}>
+                    <p>Review the reference before saving.</p>
+                    <ul>
+                      {Object.entries(errors).map(([field, message]) => (
+                        <li key={field}>
+                          <a
+                            href={`#target-${field}`}
+                            onClick={(event) => {
+                              event.preventDefault();
+                              document.getElementById(`target-${field}`)?.focus();
+                            }}
+                          >
+                            {message}
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                <div className="form-field">
+                  <label htmlFor="target-amount">Amount</label>
+                  <MoneyInput
+                    currency={state.applied?.currency}
+                    currencyPrefix
+                    placeholder="0.00"
+                    id="target-amount"
+                    value={state.draft.amount}
+                    disabled={state.readOnly || frozen}
+                    aria-invalid={!!errors.amount}
+                    aria-describedby={errors.amount ? "target-amount-help" : undefined}
+                    onChange={(event) => {
+                      setErrors({});
+                      target.updateDraft("amount", event.target.value);
+                    }}
+                  />
+                  {errors.amount && (
+                    <p id="target-amount-help" className="field-help">
+                      {errors.amount}
+                    </p>
+                  )}
                 </div>
-              )}
-              <div className="form-field">
-                <label htmlFor="target-amount">Amount</label>
-                <MoneyInput
-                  currency={state.applied?.currency}
-                  currencyPrefix
-                  placeholder="0.00"
-                  id="target-amount"
-                  value={state.draft.amount}
-                  disabled={state.readOnly || frozen}
-                  aria-invalid={!!errors.amount}
-                  aria-describedby={errors.amount ? "target-amount-help" : undefined}
-                  onChange={(event) => {
-                    setErrors({});
-                    target.updateDraft("amount", event.target.value);
-                  }}
-                />
-                {errors.amount && (
-                  <p id="target-amount-help" className="field-help">
-                    {errors.amount}
-                  </p>
-                )}
-              </div>
-              <div className="form-field">
-                <label htmlFor="target-notes">Notes</label>
-                <textarea
-                  id="target-notes"
-                  value={state.draft.notes}
-                  disabled={state.readOnly || frozen}
-                  aria-invalid={!!errors.notes}
-                  aria-describedby={errors.notes ? "target-notes-help" : undefined}
-                  onChange={(event) => {
-                    setErrors({});
-                    target.updateDraft("notes", event.target.value);
-                  }}
-                />
-                {errors.notes && (
-                  <p id="target-notes-help" className="field-help">
-                    {errors.notes}
-                  </p>
-                )}
-              </div>
-              <div className="target-actions">
-                <button
-                  type="submit"
-                  className="ui-button ui-button-primary"
-                  disabled={frozen || needsReview || cooling || resource.tag !== "ready"}
-                >
-                  {state.draft.baseline ? "Save" : "Set target"}
-                </button>
-                {state.draft.baseline && !needsReview && (
+                <div className="form-field">
+                  <label htmlFor="target-notes">Notes</label>
+                  <textarea
+                    id="target-notes"
+                    value={state.draft.notes}
+                    disabled={state.readOnly || frozen}
+                    aria-invalid={!!errors.notes}
+                    aria-describedby={errors.notes ? "target-notes-help" : undefined}
+                    onChange={(event) => {
+                      setErrors({});
+                      target.updateDraft("notes", event.target.value);
+                    }}
+                  />
+                  {errors.notes && (
+                    <p id="target-notes-help" className="field-help">
+                      {errors.notes}
+                    </p>
+                  )}
+                </div>
+                <div className="target-actions">
                   <button
-                    type="button"
-                    disabled={frozen || cooling || resource.tag !== "ready"}
-                    onClick={(event) => confirm("clear", event.currentTarget)}
+                    type="submit"
+                    className="ui-button ui-button-primary"
+                    disabled={frozen || needsReview || cooling || resource.tag !== "ready"}
                   >
-                    Clear reference
+                    {state.draft.baseline ? "Save" : "Set target"}
                   </button>
-                )}
+                  {state.draft.baseline && !needsReview && (
+                    <button
+                      type="button"
+                      disabled={frozen || cooling || resource.tag !== "ready"}
+                      onClick={(event) => confirm("clear", event.currentTarget)}
+                    >
+                      Clear reference
+                    </button>
+                  )}
+                </div>
               </div>
-            </form>
-          )}
+            </div>
+          </form>
+        )}
         {(showEditor || state.dirty || needsReview) && (
           <button
             type="button"
@@ -393,7 +422,14 @@ export function MonthlyTargetsView(): ReactNode {
             }
             if (confirmation.intent === "clear") {
               await target.clear();
-              if (!targetNeedsReview(target.getSnapshot())) setEditing(false);
+              if (!targetNeedsReview(target.getSnapshot())) {
+                reflow.current?.skipTransition();
+                reflow.current = withViewTransition(() => {
+                  setEditing(false);
+                  setConfirmation(null);
+                });
+                return;
+              }
             } else if (confirmation.intent === "discard_selection") {
               await target.applySelection(true);
               setErrors({});
