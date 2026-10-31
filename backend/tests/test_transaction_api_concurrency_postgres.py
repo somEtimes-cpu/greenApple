@@ -946,6 +946,7 @@ def test_http_scoped_exists_list_sees_no_partial_gated_save(
     old = call(setup, key=key).json()
     old.pop("notes")
     old.pop("allocations")
+    old.pop("items")
     inserted, release = Event(), Event()
     original = service._insert_transaction_audit
 

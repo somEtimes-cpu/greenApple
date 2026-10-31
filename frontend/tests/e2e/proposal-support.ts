@@ -1,4 +1,5 @@
 // Synthetic proposal and references only; no provider or private receipt data.
+import type { ProposalView } from "../../features/proposals/contracts";
 export const proposalId = "00000000-0000-4000-8000-000000000301";
 export const receiptId = "00000000-0000-4000-8000-000000000003";
 export const fallback = {
@@ -41,7 +42,7 @@ export function proposalFixture() {
           rationale_code: "unclassified",
         },
       ],
-      items: [],
+      items: [] as ProposalView["candidate"]["items"],
       candidate_reimbursement_group_ids: [],
       overall_confidence: "0.75",
       needs_review: true,
@@ -158,6 +159,21 @@ export async function reviewEnvironment(
             ...request.postDataJSON(),
             id: "00000000-0000-4000-8000-000000000601",
             merchant_display_name: "Server returned merchant",
+            items: proposal.candidate.items.map((item, item_order) => {
+              const confirmed = (request.postDataJSON().items ?? []).find(
+                (row: { item_order: number }) => row.item_order === item_order,
+              );
+              return {
+                id: `00000000-0000-4000-8000-${String(700 + item_order).padStart(12, "0")}`,
+                item_order,
+                raw_description: item.description,
+                quantity: item.quantity ?? null,
+                unit_price: item.unit_price ?? null,
+                total_amount: item.total_amount ?? null,
+                category_id: confirmed ? confirmed.category_id : (item.category_id ?? null),
+                user_confirmed: !!confirmed,
+              };
+            }),
           });
           resources.records.push(accepted);
         }

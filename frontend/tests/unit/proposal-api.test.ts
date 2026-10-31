@@ -88,10 +88,33 @@ test("accept validates returned transaction for either successful HTTP outcome a
   request.mockResolvedValue(detail);
   expect(
     await acceptProposal(auth.request, ledger.id, p.id, json, new AbortController().signal),
-  ).toEqual(detail);
+  ).toEqual({ ...detail, items: [] });
   expect(request.mock.calls[0][0]).toMatchObject({ method: "POST", json, cache: "no-store" });
   request.mockResolvedValue({ ...detail, amount: 1 });
   await expect(
     acceptProposal(auth.request, ledger.id, p.id, json, new AbortController().signal),
   ).rejects.toThrow();
+});
+
+test("accept refuses malformed confirmation fields before transport", async () => {
+  const { auth, request } = evidenceEnvironment();
+  for (const items of [
+    null,
+    [{ item_order: 0 }],
+    [{ item_order: 0, category_id: "bad" }],
+    [
+      { item_order: 0, category_id: null },
+      { item_order: 0, category_id: null },
+    ],
+  ])
+    await expect(
+      acceptProposal(
+        auth.request,
+        ledger.id,
+        proposalFixture().id,
+        { items },
+        new AbortController().signal,
+      ),
+    ).rejects.toMatchObject({ kind: "contract" });
+  expect(request).not.toHaveBeenCalled();
 });

@@ -165,7 +165,7 @@ def test_accept_items_replay_and_member_update(
     response = post(case, proposal, actor=actor, json=body)
     assert response.status_code == 201, response.text
     detail = response.json()
-    assert "merchant_id" not in detail and "items" not in detail
+    assert "merchant_id" not in detail and len(detail["items"]) == 5
     key = UUID(detail["id"])
     original_merchant = merchant_id(case, key)
     assert original_merchant is not None
@@ -541,7 +541,13 @@ def test_unicode_expansion_fits_postgres_identity(
         ) == normalize_merchant_name(name)
 
 
-@pytest.mark.parametrize("extra", [{"items": []}, {"merchant_id": str(uuid4())}])
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {"items": [{"item_order": 0, "category_id": None, "user_confirmed": True}]},
+        {"merchant_id": str(uuid4())},
+    ],
+)
 def test_client_cannot_supply_derived_fields(
     action_case: tuple[ExtractionSetup, UUID, dict[str, Any]], extra: dict[str, Any]
 ) -> None:

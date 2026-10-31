@@ -100,6 +100,7 @@ def test_exact_metadata_and_route_inventory() -> None:
         "decision_shadow_results",
         "correction_events",
         "merchants",
+        "merchant_item_mappings",
         "transaction_items",
         "transaction_item_sources",
     }
@@ -117,6 +118,9 @@ def test_exact_metadata_and_route_inventory() -> None:
         "/api/v1/ledgers/{ledger_id}/transactions": {"get", "post"},
         "/api/v1/ledgers/{ledger_id}/transactions/{transaction_id}": {"get", "patch"},
         "/api/v1/ledgers/{ledger_id}/transactions/{transaction_id}/void": {"post"},
+        "/api/v1/ledgers/{ledger_id}/transactions/{transaction_id}/items/{item_id}": {
+            "patch"
+        },
         "/api/v1/ledgers/{ledger_id}/transactions/{transaction_id}/evidence": {"get"},
         (
             "/api/v1/ledgers/{ledger_id}/transactions/"

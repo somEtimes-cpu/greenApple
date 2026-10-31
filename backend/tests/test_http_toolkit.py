@@ -175,7 +175,8 @@ def test_json_response_preserves_bytes_without_revalidating(
             '"occurred_on":"2026-10-19","occurred_at":null,"merchant_display_name":"Café",'
             '"source_name":null,"payment_method_id":null,"status":"confirmed",'
             '"created_at":"2026-10-19T01:02:03.000004Z",'
-            '"updated_at":"2026-10-19T01:02:03.000004Z","notes":null,"allocations":[]}'
+            '"updated_at":"2026-10-19T01:02:03.000004Z","notes":null,'
+            '"allocations":[],"items":[]}'
         ).encode()
     )
     assert response.status_code == 201

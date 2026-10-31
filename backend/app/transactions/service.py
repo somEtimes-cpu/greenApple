@@ -55,6 +55,7 @@ from app.transactions.contracts import (
     TransactionCreate,
     TransactionDetail,
     TransactionEvidenceLink,
+    TransactionItemPatch,
     TransactionListQuery,
     TransactionListResponse,
     TransactionNotFound,
@@ -68,6 +69,7 @@ from app.transactions.contracts import (
     validate_direction_kind,
 )
 from app.transactions.cursor import encode_cursor
+from app.transactions.items import confirm_items_in_transaction, list_transaction_items
 
 
 @contextmanager
@@ -86,9 +88,12 @@ def transaction_resource(
         yield connection
 
 
-def _validated[T: TransactionCreate | TransactionPatch | TransactionListQuery](
-    data: T, expected: type[T]
-) -> T:
+def _validated[
+    T: TransactionCreate
+    | TransactionPatch
+    | TransactionListQuery
+    | TransactionItemPatch
+](data: T, expected: type[T]) -> T:
     result = None
     if type(data) is expected:
         try:
@@ -169,7 +174,14 @@ def _detail(
     allocations = _children(
         connection=connection, access=access, transaction_id=transaction_id
     )
-    return _detail_from_rows(row, allocations)
+    result = _detail_from_rows(row, allocations)
+    return result.model_copy(
+        update={
+            "items": list_transaction_items(
+                connection=connection, access=access, transaction_id=transaction_id
+            )
+        }
+    )
 
 
 def _detail_from_rows(
@@ -501,6 +513,54 @@ def update_transaction(
         if data.allocations is None:
             raise TransactionStateConflict from None
         raise
+    return result
+
+
+def update_transaction_item(
+    *,
+    access: LedgerAccess,
+    session: Session,
+    transaction_id: UUID,
+    item_id: UUID,
+    data: TransactionItemPatch,
+) -> TransactionDetail:
+    require_minimum_role(access=access, minimum_role="editor")
+    data = _validated(data, TransactionItemPatch)
+    with transaction_resource(session=session, mode="write") as connection:
+        row = _target(
+            connection=connection,
+            access=access,
+            transaction_id=transaction_id,
+            lock=True,
+        )
+        if row["status"] == "voided":
+            raise TransactionVoided
+        changed = confirm_items_in_transaction(
+            connection=connection,
+            access=access,
+            transaction_id=transaction_id,
+            merchant_id=row["merchant_id"],
+            confirmations={item_id: data.category_id},
+        )
+        if changed:
+            connection.execute(
+                update(Transaction)
+                .where(
+                    Transaction.ledger_id == access.ledger_id,
+                    Transaction.id == transaction_id,
+                )
+                .values(updated_at=func.statement_timestamp())
+            )
+            _insert_transaction_audit(
+                connection=connection,
+                access=access,
+                transaction_id=transaction_id,
+                event_type="transaction.updated",
+                request_id=_request_correlation_id(),
+            )
+        result = _detail(
+            connection=connection, access=access, transaction_id=transaction_id
+        )
     return result
 
 

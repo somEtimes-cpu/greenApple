@@ -349,6 +349,7 @@ def test_public_detail_shape_and_legacy_text() -> None:
             "created_at",
             "updated_at",
             "allocations",
+            "items",
         }
     )
     ensure(
@@ -362,7 +363,7 @@ def test_public_detail_shape_and_legacy_text() -> None:
     ensure(set(result["allocations"][0]) == {"category_id", "amount"})
     ensure(
         set(module.TransactionSummary.model_fields)
-        == set(result) - {"notes", "allocations"}
+        == set(result) - {"notes", "allocations", "items"}
     )
     ensure(
         set(module.TransactionListResponse.model_fields)

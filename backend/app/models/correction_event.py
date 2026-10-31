@@ -24,7 +24,8 @@ class CorrectionEvent(Base):
     __tablename__ = "correction_events"
     __table_args__ = (
         CheckConstraint(
-            "entity_type IN ('transaction')", name="ck_correction_events_entity_type"
+            "entity_type IN ('transaction', 'transaction_item')",
+            name="ck_correction_events_entity_type",
         ),
         Index(
             "ix_correction_events_ledger_entity",

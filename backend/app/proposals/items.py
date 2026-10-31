@@ -18,11 +18,11 @@ def save_proposal_items(
     transaction_id: UUID,
     bundle_id: UUID | None,
     items: Sequence[ProposedItem],
-) -> None:
+) -> list[UUID]:
     """Caller validated items and owns the authorized transaction and bundle lock."""
     require_minimum_role(access=access, minimum_role="editor")
     if not items:
-        return
+        return []
     categories = set(
         connection.scalars(
             select(Category.id)
@@ -89,3 +89,4 @@ def save_proposal_items(
     connection.execute(insert(TransactionItem), item_rows)
     if source_rows:
         connection.execute(insert(TransactionItemSource), source_rows)
+    return [row["id"] for row in item_rows]

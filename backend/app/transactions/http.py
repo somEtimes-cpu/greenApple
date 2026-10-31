@@ -36,6 +36,7 @@ from app.transactions.contracts import (
     TransactionCreate,
     TransactionDetail,
     TransactionEvidenceLink,
+    TransactionItemPatch,
     TransactionListQuery,
     TransactionListResponse,
     TransactionNotFound,
@@ -55,6 +56,7 @@ from app.transactions.service import (
     list_transaction_evidence,
     list_transactions,
     update_transaction,
+    update_transaction_item,
     void_transaction,
 )
 
@@ -512,6 +514,39 @@ async def delete_transaction_evidence(
             transaction_id=key,
             bundle_id=bundle,
             attach=False,
+        ),
+    )
+    return json_response(result)
+
+
+@router.patch(
+    "/{transaction_id}/items/{item_id}",
+    response_model=TransactionDetail,
+    responses=_RESPONSES,
+    openapi_extra=request_schema(TransactionItemPatch.model_json_schema()),
+)
+async def patch_transaction_item(
+    request: Request,
+    transaction_id: str,
+    item_id: str,
+    access: Annotated[LedgerAccess, Depends(require_ledger_role("editor"))],
+) -> Response:
+    target = path_uuid(transaction_id)
+    item = path_uuid(item_id)
+    _query(request, access=access, listing=False)
+    data = parse_json_body(
+        await read_transaction_body(request),
+        TransactionItemPatch.model_validate,
+        invalid=INVALID_TRANSACTION,
+    )
+    result = await run_transaction_operation(
+        request,
+        lambda session: update_transaction_item(
+            session=session,
+            access=access,
+            transaction_id=target,
+            item_id=item,
+            data=data,
         ),
     )
     return json_response(result)

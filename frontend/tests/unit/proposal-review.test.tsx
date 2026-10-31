@@ -224,3 +224,49 @@ test("scope loss closes review and purges fields even after a pending proposal G
   expect(screen.queryByRole("form", { name: "Proposal review" })).toBeNull();
   expect(control.loadImage).not.toHaveBeenCalled();
 });
+
+test("item review sits after allocations; a changed row and mark-all confirm only explicit choices", async () => {
+  const proposal = proposalFixture();
+  proposal.candidate.items = [0, 1].map((index) => ({
+    description: `Synthetic item ${index + 1}`,
+    category_id: fallback.id,
+    total_amount: "1.2500",
+    confidence: "0.5",
+    sources: [],
+  }));
+  control.env.request.mockResolvedValue(proposal);
+  await mount();
+  const disclosure = screen.getByText("Items (2)").closest("details")!;
+  expect(disclosure.open).toBe(false);
+  expect(disclosure.previousElementSibling?.querySelector("select")).toBeTruthy();
+  fireEvent.click(screen.getByText("Items (2)"));
+  fireEvent.change(screen.getByLabelText("Item 1: Synthetic item 1. Category"), {
+    target: { value: "" },
+  });
+  expect(screen.getAllByText("Confirmed")).toHaveLength(1);
+  fireEvent.click(screen.getByRole("button", { name: "Mark all as correct" }));
+  expect(screen.getAllByText("Confirmed")).toHaveLength(2);
+  control.env.request.mockRejectedValueOnce(new ApiFailure("unavailable"));
+  fireEvent.submit(screen.getByRole("form", { name: "Proposal review" }));
+  await act(flush);
+  expect(control.env.request.mock.lastCall![0].json).toMatchObject({
+    items: [
+      { item_order: 0, category_id: null },
+      { item_order: 1, category_id: fallback.id },
+    ],
+  });
+});
+
+test("an item-only confirmation prompts before discarding", async () => {
+  const proposal = proposalFixture();
+  proposal.candidate.items = [
+    { description: "Synthetic item", category_id: fallback.id, confidence: "0.5", sources: [] },
+  ];
+  control.env.request.mockResolvedValue(proposal);
+  const { close } = await mount();
+  fireEvent.click(screen.getByText("Items (1)"));
+  fireEvent.click(screen.getByRole("button", { name: "Mark all as correct" }));
+  fireEvent.click(screen.getByRole("button", { name: "Close dialog" }));
+  expect(screen.getByRole("dialog", { name: "Discard this draft?" })).toBeTruthy();
+  expect(close).not.toHaveBeenCalled();
+});

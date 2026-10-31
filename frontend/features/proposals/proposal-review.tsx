@@ -20,6 +20,7 @@ import {
   useReadCooldown,
 } from "../transactions/workspace";
 import { TransactionDraftForm } from "../transactions/transaction-draft-form";
+import { ItemsSection } from "../transactions/items-section";
 import { ConfirmDialog } from "../transactions/confirm-dialog";
 import { withViewTransition } from "../../lib/navigation-transition";
 import { historyCapture } from "../transactions/history-motion";
@@ -166,7 +167,9 @@ function ReviewBody({
     if (
       state.draft &&
       state.initial &&
-      (isProposalDirty(state.draft, state.initial) || state.action === "uncertain")
+      (isProposalDirty(state.draft, state.initial) ||
+        state.confirmedItems.length > 0 ||
+        state.action === "uncertain")
     ) {
       setTrigger(document.activeElement as HTMLElement);
       setConfirmation("discard");
@@ -327,6 +330,40 @@ function ReviewBody({
                     }}
                     onRetryCategories={workspace.refreshCategories}
                     onRetryMethods={workspace.refreshMethods}
+                    afterAllocations={
+                      <ItemsSection
+                        items={state.proposal.candidate.items.map((item, item_order) => {
+                          const confirmed = state.confirmedItems.find(
+                            (row) => row.item_order === item_order,
+                          );
+                          return {
+                            item_order,
+                            raw_description: item.description,
+                            total_amount: item.total_amount ?? null,
+                            category_id: confirmed
+                              ? confirmed.category_id
+                              : (item.category_id ?? null),
+                            user_confirmed: !!confirmed,
+                          };
+                        })}
+                        currency={visibleDraft.fields.currency}
+                        categories={workspace.state.refs.categories}
+                        disabled={disabled}
+                        onChange={(item_order, category_id) =>
+                          controller.confirmItems([{ item_order, category_id }])
+                        }
+                        onConfirmAll={() =>
+                          controller.confirmItems(
+                            state.proposal!.candidate.items.map(
+                              (item, item_order) =>
+                                state.confirmedItems.find(
+                                  (row) => row.item_order === item_order,
+                                ) ?? { item_order, category_id: item.category_id ?? null },
+                            ),
+                          )
+                        }
+                      />
+                    }
                     footer={
                       <div className="proposal-actions glass">
                         <Button variant="primary" size="lg" type="submit" disabled={disabled}>

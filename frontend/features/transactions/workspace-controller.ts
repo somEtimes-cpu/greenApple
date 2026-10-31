@@ -26,6 +26,7 @@ export function createWorkspace(auth: WorkspaceAuth) {
       loadDetail: detail.loadDetail,
       closeDetail: detail.closeDetail,
       voidDetail: detail.voidDetail,
+      updateItem: detail.updateItem,
       ...draft,
       selectLedger: session.selectLedger,
       signOut: session.signOut,

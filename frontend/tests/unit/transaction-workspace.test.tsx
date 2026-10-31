@@ -60,6 +60,18 @@ const detail = {
   status: "confirmed",
   notes: null,
   allocations: [{ category_id: id, amount: "1.0000" }],
+  items: [
+    {
+      id,
+      item_order: 0,
+      raw_description: "Synthetic eggs",
+      quantity: null,
+      unit_price: null,
+      total_amount: "1.0000",
+      category_id: id,
+      user_confirmed: false,
+    },
+  ],
   created_at: time,
   updated_at: time,
 };
@@ -668,3 +680,118 @@ test("an uncertain create never inserts a draft into History; only a confirmed G
   expect(workspace.state.save).toMatchObject({ tag: "uncertain", submitted: draft });
   expect(workspace.state.draft).toBe(draft);
 });
+
+test.each(["signout", "close", "verification"])(
+  "pending item edits cannot restore private detail after %s",
+  async (change) => {
+    mount();
+    await ready();
+    await act(async () => {
+      await workspace.loadDetail(id);
+    });
+    const waiting = gate<unknown>();
+    control.request.mockImplementationOnce(() => waiting.promise);
+    let saving!: Promise<void>;
+    act(() => {
+      saving = workspace.updateItem(id, id, null);
+    });
+    const signal = control.request.mock.lastCall![0].signal as AbortSignal;
+    expect(workspace.state.detail).toMatchObject({
+      tag: "ready",
+      data: { items: [{ category_id: null, user_confirmed: true }] },
+    });
+    if (change === "close") act(() => workspace.closeDetail());
+    else
+      emit(
+        change === "verification"
+          ? { tag: "bootstrapping", pending: false }
+          : { tag: "unauthenticated", pending: false },
+      );
+    expect(signal.aborted).toBe(true);
+    await act(async () => {
+      waiting.resolve({
+        ...detail,
+        items: [{ ...detail.items[0], category_id: null, user_confirmed: true }],
+      });
+      await saving;
+    });
+    expect(workspace.state.detail.tag).toBe("idle");
+    expect(workspace.state.itemAttempt.tag).toBe("idle");
+  },
+);
+
+test("pending item edit serializes writes and cannot seed a transaction edit with optimistic data", async () => {
+  mount();
+  await ready();
+  await act(async () => {
+    await workspace.loadDetail(id);
+  });
+  const waiting = gate<unknown>();
+  control.request.mockImplementationOnce(() => waiting.promise);
+  let saving!: Promise<void>;
+  act(() => {
+    saving = workspace.updateItem(id, id, null);
+  });
+  await act(async () => {
+    await workspace.updateItem(id, id, id);
+    expect(await workspace.beginEdit(id)).toBe(false);
+    await workspace.voidDetail(id);
+  });
+  expect(control.request.mock.calls.filter(([options]) => options.method === "PATCH")).toHaveLength(
+    1,
+  );
+  expect(control.request.mock.calls.filter(([options]) => options.method === "POST")).toHaveLength(
+    0,
+  );
+  await act(async () => {
+    waiting.resolve({
+      ...detail,
+      items: [{ ...detail.items[0], category_id: null, user_confirmed: true }],
+    });
+    await saving;
+  });
+  expect(workspace.state.itemAttempt.tag).toBe("succeeded");
+});
+
+test.each([false, true])(
+  "route navigation releases a pending item edit and ignores its late outcome (failed=%s)",
+  async (failed) => {
+    mount();
+    await ready();
+    act(() => workspace.setNavigation(`/transactions/${id}`));
+    await act(async () => {
+      await workspace.loadDetail(id);
+    });
+    const waiting = gate<unknown>();
+    control.request.mockReturnValueOnce(waiting.promise);
+    let saving!: Promise<void>;
+    act(() => {
+      saving = workspace.updateItem(id, id, null);
+    });
+    const signal = control.request.mock.lastCall![0].signal as AbortSignal;
+    act(() => workspace.setNavigation(`/transactions/${id}`));
+    expect(signal.aborted).toBe(false);
+    act(() => workspace.setNavigation(`/transactions/${other}`));
+    expect(signal.aborted).toBe(true);
+    expect(workspace.state.itemAttempt.tag).toBe("idle");
+    const next = { ...detail, id: other };
+    control.request.mockResolvedValueOnce(next).mockResolvedValueOnce(next);
+    await act(async () => {
+      await workspace.loadDetail(other);
+      expect(await workspace.beginEdit(other)).toBe(true);
+    });
+    const draft = workspace.state.draft;
+    await act(async () => {
+      if (failed) waiting.reject(new ApiFailure("unavailable"));
+      else
+        waiting.resolve({
+          ...detail,
+          items: [{ ...detail.items[0], category_id: null, user_confirmed: true }],
+        });
+      await saving;
+    });
+    expect(workspace.state.detail).toEqual({ tag: "ready", data: next });
+    expect(workspace.state.draft).toBe(draft);
+    expect(workspace.state.itemAttempt.tag).toBe("idle");
+  },
+);

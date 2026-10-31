@@ -5,6 +5,7 @@ import {
   TransactionDetailSchema,
   TransactionListSchema,
   TransactionSummarySchema,
+  ItemConfirmationsSchema,
 } from "../../features/transactions/contracts";
 const id = "00000000-0000-4000-8000-000000000001";
 const time = "2026-10-08T12:34:56.123456Z";
@@ -84,6 +85,49 @@ test.each([
   { notes: undefined },
 ])("rejects malformed or authority-bearing detail (case %#)", (change) => {
   expect(TransactionDetailSchema.safeParse({ ...detail, ...change }).success).toBe(false);
+});
+
+const item = {
+  id,
+  item_order: 0,
+  raw_description: "Synthetic eggs",
+  quantity: "1.0000",
+  unit_price: null,
+  total_amount: "0.1250",
+  category_id: null,
+  user_confirmed: false,
+};
+test("detail items validate exact nullable decimals and old detail responses remain readable", () => {
+  expect(TransactionDetailSchema.parse(detail).items).toEqual([]);
+  expect(TransactionDetailSchema.parse({ ...detail, items: [item] }).items).toEqual([item]);
+});
+test.each([
+  { total_amount: 0.125 },
+  { quantity: "1e2" },
+  { unit_price: "-1.0000" },
+  { item_order: -1 },
+  { category_id: "foreign" },
+  { user_confirmed: 1 },
+  { ledger_id: id },
+])("rejects malformed item response (case %#)", (change) => {
+  expect(
+    TransactionDetailSchema.safeParse({ ...detail, items: [{ ...item, ...change }] }).success,
+  ).toBe(false);
+});
+test("confirmation payload enforces explicit nullable categories, unique orders and a bounded list", () => {
+  expect(ItemConfirmationsSchema.safeParse([{ item_order: 0, category_id: null }]).success).toBe(
+    true,
+  );
+  for (const input of [
+    [{ item_order: 0 }],
+    [{ item_order: -1, category_id: id }],
+    [
+      { item_order: 0, category_id: id },
+      { item_order: 0, category_id: null },
+    ],
+    Array.from({ length: 501 }, (_, item_order) => ({ item_order, category_id: null })),
+  ])
+    expect(ItemConfirmationsSchema.safeParse(input).success).toBe(false);
 });
 test("keeps summary and detail wrappers distinct and requires nullable fields", () => {
   expect(TransactionSummarySchema.safeParse(detail).success).toBe(false);

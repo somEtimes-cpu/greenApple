@@ -117,6 +117,7 @@ def test_evidence_migration_preserves_populated_predecessor(
                                 "decision_shadow_results",
                                 "correction_events",
                                 "merchants",
+                                "merchant_item_mappings",
                                 "transaction_items",
                                 "transaction_item_sources",
                                 "merchant_id",

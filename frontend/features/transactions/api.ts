@@ -1,6 +1,7 @@
 import { ApiFailure, type ApiRequest } from "../../lib/api";
 import {
   CategoryListSchema,
+  ItemCategoryPatchSchema,
   CursorSchema,
   PaymentMethodListSchema,
   TransactionDetailSchema,
@@ -94,6 +95,28 @@ export async function voidTransaction(
     signal,
     cache: "no-store",
   });
+}
+export async function patchTransactionItem(
+  request: ResourceRequest,
+  ledgerId: string,
+  transactionId: string,
+  itemId: string,
+  categoryId: string | null,
+  signal?: AbortSignal,
+) {
+  const input = ItemCategoryPatchSchema.safeParse({ category_id: categoryId });
+  if (!UUIDSchema.safeParse(itemId).success || !input.success) throw new ApiFailure("contract");
+  const result = await request({
+    path: `${ledgerPath(ledgerId, transactionId)}/items/${itemId}`,
+    method: "PATCH",
+    json: input.data,
+    schema: TransactionDetailSchema,
+    signal,
+    cache: "no-store",
+  });
+  if (result.id !== transactionId || !result.items.some((item) => item.id === itemId))
+    throw new ApiFailure("contract");
+  return result;
 }
 export async function listCategories(
   request: ResourceRequest,

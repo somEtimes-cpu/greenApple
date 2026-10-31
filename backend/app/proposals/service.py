@@ -1,6 +1,7 @@
 """Authorized proposal publication, private reads, and explicit reviewed actions."""
 
 import json
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Literal
 from uuid import UUID
@@ -38,6 +39,7 @@ from app.models import (
 )
 from app.models import EvidenceBundleStatus as S
 from app.proposals.context import build_interpretation_context
+from app.proposals.contracts import ConfirmedProposalItem
 from app.proposals.items import save_proposal_items
 from app.proposals.semantic import (
     SemanticError,
@@ -58,6 +60,7 @@ from app.transactions.contracts import (
     TransactionDetail,
     TransactionPaymentMethodNotFound,
 )
+from app.transactions.items import confirm_items_in_transaction, list_transaction_items
 from app.transactions.service import (
     change_transaction_evidence_in_transaction,
     create_transaction_in_transaction,
@@ -192,8 +195,17 @@ def accept_proposal(
     access: LedgerAccess,
     proposal_id: UUID,
     data: TransactionCreate,
+    items: Sequence[ConfirmedProposalItem] = (),
 ) -> tuple[TransactionDetail, bool]:
     """Return transaction detail and whether created, only after acknowledged commit."""
+    if len(items) > 500:
+        raise InvalidTransactionRequest
+    try:
+        items = [
+            ConfirmedProposalItem.model_validate(item.model_dump()) for item in items
+        ]
+    except (ValidationError, AttributeError, TypeError):
+        raise InvalidTransactionRequest from None
     with transaction_resource(session=session, mode="write") as connection:
         status, bundle_id = _lock_proposal(
             session=session, access=access, proposal_id=proposal_id
@@ -224,6 +236,10 @@ def accept_proposal(
             candidate = SemanticProposal.model_validate_json(
                 json.dumps(proposal.normalized_candidate)
             )
+            if len({item.item_order for item in items}) != len(items) or any(
+                item.item_order >= len(candidate.items) for item in items
+            ):
+                raise InvalidTransactionRequest
             try:
                 result = create_transaction_in_transaction(
                     connection=connection,
@@ -233,12 +249,33 @@ def accept_proposal(
                 )
             except (AllocationCategoryNotFound, TransactionPaymentMethodNotFound):
                 raise InvalidTransactionRequest from None
-            save_proposal_items(
+            item_ids = save_proposal_items(
                 connection=connection,
                 access=access,
                 transaction_id=result.id,
                 bundle_id=bundle_id,
                 items=candidate.items,
+            )
+            confirm_items_in_transaction(
+                connection=connection,
+                access=access,
+                transaction_id=result.id,
+                merchant_id=connection.scalar(
+                    select(Transaction.merchant_id).where(
+                        Transaction.ledger_id == access.ledger_id,
+                        Transaction.id == result.id,
+                    )
+                ),
+                confirmations={
+                    item_ids[item.item_order]: item.category_id for item in items
+                },
+            )
+            result = result.model_copy(
+                update={
+                    "items": list_transaction_items(
+                        connection=connection, access=access, transaction_id=result.id
+                    )
+                }
             )
             unclassified_id = unclassified_category_id(
                 connection=connection, access=access

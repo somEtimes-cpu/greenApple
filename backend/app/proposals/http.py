@@ -28,6 +28,7 @@ from app.proposals.context import (
     InterpretationContextUnavailable,
     build_interpretation_context,
 )
+from app.proposals.contracts import ProposalAccept
 from app.proposals.semantic import SemanticError, SemanticUnavailable, interpret
 from app.proposals.service import (
     ProposalNotFound,
@@ -158,7 +159,7 @@ def _action_id(request: Request, proposal_id: str) -> UUID:
     response_model=TransactionDetail,
     status_code=201,
     responses={200: {"model": TransactionDetail, "description": "Already accepted."}},
-    openapi_extra=request_schema(TransactionCreate.model_json_schema()),
+    openapi_extra=request_schema(ProposalAccept.model_json_schema()),
 )
 async def post_accept_proposal(
     request: Request,
@@ -168,13 +169,18 @@ async def post_accept_proposal(
     target = _action_id(request, proposal_id)
     data = parse_json_body(
         await read_transaction_body(request),
-        TransactionCreate.model_validate,
+        ProposalAccept.model_validate,
         invalid=INVALID_TRANSACTION,
+        numbers="allow",
     )
     result, created = await run_transaction_operation(
         request,
         lambda session: accept_proposal(
-            session=session, access=access, proposal_id=target, data=data
+            session=session,
+            access=access,
+            proposal_id=target,
+            data=TransactionCreate.model_validate(data.model_dump(exclude={"items"})),
+            items=data.items,
         ),
     )
     return json_response(result, status=201 if created else 200)

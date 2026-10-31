@@ -317,3 +317,81 @@ test("equal evidence-file objects preserve an intersecting detail thumbnail's pe
     vi.unstubAllGlobals();
   }
 });
+
+const savedItem = {
+  id,
+  item_order: 0,
+  raw_description: "Synthetic eggs",
+  quantity: "1.0000",
+  unit_price: null,
+  total_amount: "0.1250",
+  category_id: id,
+  user_confirmed: false,
+};
+test("item edits optimistically show confirmation, PATCH exactly once and announce saved status", async () => {
+  const original = control.request.getMockImplementation()!;
+  const waiting = deferred<unknown>();
+  control.request.mockImplementation(async (options: ApiRequest<unknown>) => {
+    if (options.method === "PATCH") return waiting.promise;
+    if (options.path.endsWith(`/transactions/${id}`)) return { ...detail, items: [savedItem] };
+    return original(options);
+  });
+  mount();
+  fireEvent.click(await screen.findByText("Items (1)"));
+  const select = screen.getByLabelText("Item 1: Synthetic eggs. Category") as HTMLSelectElement;
+  fireEvent.change(select, { target: { value: "" } });
+  expect(select.value).toBe("");
+  expect(select.disabled).toBe(true);
+  expect(screen.getByText("Confirmed")).toBeTruthy();
+  expect(screen.getByText("Saving item…").getAttribute("role")).toBe("status");
+  const writes = control.request.mock.calls.filter(([options]) => options.method === "PATCH");
+  expect(writes).toHaveLength(1);
+  expect(writes[0][0]).toMatchObject({
+    path: `/api/v1/ledgers/${id}/transactions/${id}/items/${id}`,
+    json: { category_id: null },
+  });
+  await act(async () => {
+    waiting.resolve({
+      ...detail,
+      items: [{ ...savedItem, category_id: null, user_confirmed: true }],
+    });
+    await flush();
+  });
+  expect(screen.getByText("Item saved.").getAttribute("role")).toBe("status");
+  expect(select.disabled).toBe(false);
+});
+test.each([422, 409, 503])(
+  "item failure %s rolls back the category and confirmation with an accessible error",
+  async (status) => {
+    const original = control.request.getMockImplementation()!;
+    control.request.mockImplementation(async (options: ApiRequest<unknown>) => {
+      if (options.method === "PATCH") throw new ApiFailure("http", status);
+      if (options.path.endsWith(`/transactions/${id}`)) return { ...detail, items: [savedItem] };
+      return original(options);
+    });
+    mount();
+    fireEvent.click(await screen.findByText("Items (1)"));
+    const select = screen.getByLabelText("Item 1: Synthetic eggs. Category") as HTMLSelectElement;
+    fireEvent.change(select, { target: { value: "" } });
+    await act(flush);
+    expect(select.value).toBe(id);
+    expect(screen.queryByText("Confirmed")).toBeNull();
+    expect(screen.getByRole("alert").textContent).toContain("latest saved version");
+    expect(select.disabled).toBe(status !== 422);
+  },
+);
+test.each(["viewer", "voided"])("%s transaction items stay read-only", async (state) => {
+  control.viewer = state === "viewer";
+  const original = control.request.getMockImplementation()!;
+  control.request.mockImplementation(async (options: ApiRequest<unknown>) => {
+    if (options.path.endsWith(`/transactions/${id}`))
+      return { ...detail, status: state === "voided" ? "voided" : "confirmed", items: [savedItem] };
+    return original(options);
+  });
+  mount();
+  fireEvent.click(await screen.findByText("Items (1)"));
+  expect(
+    (screen.getByLabelText("Item 1: Synthetic eggs. Category") as HTMLSelectElement).disabled,
+  ).toBe(true);
+  expect(control.request.mock.calls.some(([options]) => options.method === "PATCH")).toBe(false);
+});

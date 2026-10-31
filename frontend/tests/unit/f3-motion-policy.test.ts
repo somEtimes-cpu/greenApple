@@ -12,6 +12,8 @@ const runtime = [
   "features/evidence/controller.ts",
   "features/evidence/evidence-view.tsx",
   "features/transactions/detail.tsx",
+  "features/transactions/items-section.tsx",
+  "features/transactions/transaction-draft-form.tsx",
   "features/transactions/history.tsx",
   "features/transactions/history-groups.tsx",
   "features/transactions/history-motion.ts",

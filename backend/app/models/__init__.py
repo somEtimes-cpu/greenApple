@@ -6,6 +6,7 @@ from app.models.document_extraction import DocumentExtractionRecord
 from app.models.evidence import EvidenceBundle, EvidenceBundleStatus, EvidenceFile
 from app.models.identity import Ledger, LedgerMembership, User
 from app.models.merchant import Merchant
+from app.models.merchant_item_mapping import MerchantItemMapping
 from app.models.monthly_target import MonthlyTarget
 from app.models.payment_method import PaymentMethod
 from app.models.transaction import (
@@ -31,6 +32,7 @@ __all__ = [
     "Ledger",
     "LedgerMembership",
     "Merchant",
+    "MerchantItemMapping",
     "MonthlyTarget",
     "PaymentMethod",
     "User",

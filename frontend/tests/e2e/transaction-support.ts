@@ -80,6 +80,7 @@ export function saved(overrides: Partial<TransactionDetail> = {}): TransactionDe
     status: "confirmed",
     notes: privateNote,
     allocations: [{ category_id: categoryId, amount: "1.0000" }],
+    items: [],
     created_at: timestamp,
     updated_at: timestamp,
     ...overrides,
@@ -89,6 +90,7 @@ function summary(detail: TransactionDetail) {
   const row: Partial<TransactionDetail> = { ...detail };
   delete row.notes;
   delete row.allocations;
+  delete row.items;
   return row;
 }
 export async function mockReferences(context: BrowserContext) {
@@ -323,7 +325,12 @@ export async function financialResources(
       result = saved(json as Partial<TransactionDetail>);
       records.push(result);
     } else if (result && parts[7] === "void") result.status = "voided";
-    else if (result) Object.assign(result, json);
+    else if (result && parts[7] === "items") {
+      const item = result.items.find((row) => row.id === parts[8]);
+      if (!item) return error(404, "not_found");
+      item.category_id = json!.category_id as string | null;
+      item.user_confirmed = true;
+    } else if (result) Object.assign(result, json);
     await controls.writeGate?.waiting;
     if (failure?.abort) await route.abort("failed");
     else if (failure?.malformed) await route.fulfill({ headers, json: { id: result?.id } });

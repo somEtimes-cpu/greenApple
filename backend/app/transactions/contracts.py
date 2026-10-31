@@ -283,9 +283,25 @@ class TransactionSummary(_PrivateModel):
         )
 
 
+class TransactionItemPatch(_PrivateModel):
+    category_id: WireUUID | None
+
+
+class PublicTransactionItem(_PrivateModel):
+    id: UUID
+    item_order: int
+    raw_description: str
+    quantity: MoneyString | None
+    unit_price: MoneyString | None
+    total_amount: MoneyString | None
+    category_id: UUID | None
+    user_confirmed: bool
+
+
 class TransactionDetail(TransactionSummary):
     notes: str | None
     allocations: list[PublicAllocation]
+    items: list[PublicTransactionItem] = Field(default_factory=list)
 
 
 class TransactionListResponse(_PrivateModel):

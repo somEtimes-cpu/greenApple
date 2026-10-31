@@ -1,0 +1,107 @@
+"use client";
+import { Button } from "../../components/ui/button";
+import { Field, Select } from "../../components/ui/field";
+import { Money } from "../../components/ui/money";
+import type { TransactionDetail } from "./contracts";
+import type { ReferenceState } from "./draft";
+
+type ItemRow = Pick<
+  TransactionDetail["items"][number],
+  "item_order" | "raw_description" | "total_amount" | "category_id" | "user_confirmed"
+>;
+
+export function ItemsSection({
+  items,
+  currency,
+  categories,
+  disabled,
+  onChange,
+  onConfirmAll,
+}: {
+  items: ItemRow[];
+  currency: string;
+  categories: ReferenceState["categories"];
+  disabled: boolean;
+  onChange: (order: number, categoryId: string | null) => void;
+  onConfirmAll?: () => void;
+}) {
+  if (!items.length) return null;
+  const available = categories.tag === "ready" ? categories.data : [];
+  const canConfirmAll = items.every(
+    (item) =>
+      item.category_id === null ||
+      available.some((category) => category.id === item.category_id && category.is_active),
+  );
+  return (
+    <details className="more-details transaction-items">
+      <summary>Items ({items.length})</summary>
+      {onConfirmAll && (
+        <Button
+          variant="quiet"
+          disabled={
+            disabled ||
+            categories.tag !== "ready" ||
+            !canConfirmAll ||
+            items.every((item) => item.user_confirmed)
+          }
+          onClick={onConfirmAll}
+        >
+          Mark all as correct
+        </Button>
+      )}
+      <ul className="item-list" aria-label="Transaction items">
+        {items.map((item) => {
+          const selected = available.find((category) => category.id === item.category_id);
+          return (
+            <li key={item.item_order}>
+              <div className="item-description">
+                <span>{item.raw_description}</span>
+                {item.user_confirmed && (
+                  <span className="item-confirmed">
+                    <span aria-hidden="true">✓</span>
+                    <span className="sr-only">Confirmed</span>
+                  </span>
+                )}
+                {item.total_amount !== null ? (
+                  <Money amount={item.total_amount} currency={currency} />
+                ) : (
+                  <span className="muted">Amount unknown</span>
+                )}
+              </div>
+              <Field
+                label={
+                  <>
+                    <span className="sr-only">
+                      Item {item.item_order + 1}: {item.raw_description}.{" "}
+                    </span>
+                    Category
+                  </>
+                }
+              >
+                <Select
+                  value={item.category_id ?? ""}
+                  disabled={disabled || categories.tag !== "ready"}
+                  onChange={(event) => onChange(item.item_order, event.target.value || null)}
+                >
+                  <option value="">Unclassified (no category)</option>
+                  {item.category_id && !selected?.is_active && (
+                    <option value={item.category_id} disabled>
+                      {selected ? `${selected.name}, Inactive` : "Category unavailable"}
+                    </option>
+                  )}
+                  {available
+                    .filter((category) => category.is_active)
+                    .map((category) => (
+                      <option key={category.id} value={category.id}>
+                        {category.name}
+                      </option>
+                    ))}
+                </Select>
+              </Field>
+            </li>
+          );
+        })}
+      </ul>
+    </details>
+  );
+}

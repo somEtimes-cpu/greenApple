@@ -10,7 +10,11 @@ import {
   type ReferenceState,
 } from "../transactions/draft";
 import type { Category } from "../transactions/references";
-import type { TransactionDetail } from "../transactions/contracts";
+import {
+  ItemConfirmationsSchema,
+  type ItemConfirmation,
+  type TransactionDetail,
+} from "../transactions/contracts";
 import { acceptProposal, getProposal, rejectProposal } from "./api";
 import type { ProposalView } from "./contracts";
 import { proposalDraft } from "./draft";
@@ -31,6 +35,7 @@ export type ProposalReviewState = {
   errors: DraftErrors;
   retryAt: number;
   result: TransactionDetail | null;
+  confirmedItems: ItemConfirmation[];
 };
 export const closedReview: ProposalReviewState = {
   tag: "closed",
@@ -46,6 +51,7 @@ export const closedReview: ProposalReviewState = {
   errors: {},
   retryAt: 0,
   result: null,
+  confirmedItems: [],
 };
 export function createProposalReviewController(
   auth: Pick<ReturnType<typeof useAuth>, "getSnapshot" | "request">,
@@ -269,6 +275,22 @@ export function createProposalReviewController(
       writable() && s.tag === "ready" && s.proposal?.status === "pending" && s.action === "idle"
     );
   }
+  function confirmItems(items: ItemConfirmation[]) {
+    const s = store.snapshot;
+    if (
+      !canAct() ||
+      !s.proposal ||
+      !ItemConfirmationsSchema.safeParse(items).success ||
+      items.some((item) => !s.proposal!.candidate.items[item.item_order])
+    )
+      return;
+    const confirmed = new Map(s.confirmedItems.map((item) => [item.item_order, item]));
+    for (const item of items) confirmed.set(item.item_order, item);
+    publish({
+      ...s,
+      confirmedItems: [...confirmed.values()].sort((a, b) => a.item_order - b.item_order),
+    });
+  }
   async function accept(refs: ReferenceState) {
     const s = store.snapshot;
     if (!canAct() || !s.draft || !s.proposalId) return null;
@@ -277,8 +299,22 @@ export function createProposalReviewController(
       if (body.tag === "invalid") publish({ ...s, errors: body.errors });
       return null;
     }
+    if (
+      s.confirmedItems.some(
+        (item) =>
+          item.category_id !== null &&
+          (refs.categories.tag !== "ready" ||
+            !refs.categories.data.some(
+              (category) => category.id === item.category_id && category.is_active,
+            )),
+      )
+    ) {
+      publish({ ...s, error: "Choose an active category for each confirmed item." });
+      return null;
+    }
+    const json = s.confirmedItems.length ? { ...body.json, items: s.confirmedItems } : body.json;
     const result = await perform(
-      Object.freeze({ kind: "accept", proposalId: s.proposalId, body: JSON.stringify(body.json) }),
+      Object.freeze({ kind: "accept", proposalId: s.proposalId, body: JSON.stringify(json) }),
     );
     return result && typeof result === "object" ? result : null;
   }
@@ -304,6 +340,7 @@ export function createProposalReviewController(
     open,
     initializeDraft,
     updateDraft,
+    confirmItems,
     accept,
     reject,
     retryAction,

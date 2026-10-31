@@ -203,3 +203,45 @@ test("failed read honours cooldown and a different proposal never replaces curre
   clock.mockRestore();
   e.disconnect();
 });
+
+test("accept omits untouched items; explicit confirmations alone enter the immutable acceptance body", async () => {
+  for (const explicit of [false, true]) {
+    const e = environment();
+    e.p.candidate.items = [0, 1].map((index) => ({
+      description: `Item ${index}`,
+      category_id: fallback.id,
+      confidence: "0.5",
+      sources: [],
+    }));
+    await e.c.open(e.p.evidence_bundle_id, e.p.id);
+    e.c.initializeDraft([fallback]);
+    if (explicit) e.c.confirmItems([{ item_order: 1, category_id: null }]);
+    e.request.mockRejectedValueOnce(new ApiFailure("unavailable"));
+    await e.c.accept(refs);
+    const body = e.request.mock.lastCall![0].json;
+    if (explicit) expect(body).toMatchObject({ items: [{ item_order: 1, category_id: null }] });
+    else expect(body).not.toHaveProperty("items");
+    e.c.confirmItems([{ item_order: 0, category_id: fallback.id }]);
+    e.request.mockResolvedValueOnce(detail);
+    await e.c.retryAction();
+    expect(e.request.mock.lastCall![0].json).toEqual(body);
+    e.disconnect();
+    expect(e.c.getSnapshot().confirmedItems).toEqual([]);
+  }
+});
+
+test("unknown item orders and inactive confirmation categories do not produce acceptance writes", async () => {
+  const e = environment();
+  e.p.candidate.items = [
+    { description: "Synthetic item", category_id: fallback.id, confidence: "0.5", sources: [] },
+  ];
+  await e.c.open(e.p.evidence_bundle_id, e.p.id);
+  e.c.initializeDraft([fallback]);
+  e.c.confirmItems([{ item_order: 5, category_id: null }]);
+  expect(e.c.getSnapshot().confirmedItems).toEqual([]);
+  e.c.confirmItems([{ item_order: 0, category_id: ledger.id }]);
+  await e.c.accept(refs);
+  expect(e.request).toHaveBeenCalledOnce();
+  expect(e.c.getSnapshot().error).toContain("active category");
+  e.disconnect();
+});

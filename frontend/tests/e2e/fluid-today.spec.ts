@@ -108,7 +108,8 @@ async function startToday(page: Page, context: BrowserContext, options: Options 
         transactions: options.empty
           ? []
           : rows.map((row) => {
-              const { notes, allocations, ...summary } = row;
+              const { notes, allocations, items, ...summary } = row;
+              void items;
               void notes;
               void allocations;
               return summary;

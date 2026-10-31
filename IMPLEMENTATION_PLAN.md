@@ -718,6 +718,11 @@ accept; tenant isolation; PostgreSQL/SQLite migration and backfill proofs.
 
 ## PEI-061 Merchant item mapping
 
+Status: done — backend/frontend and independent FULL review complete; 53 new backend
+cases and all non-sandbox regressions pass. Full-suite sandbox limits are documented. [Design](docs/specs/2026-11-01-pei-061-item-mappings-design.md)
+and [validation](docs/validation/pei-061.md) record explicit confirmation, schema
+compatibility, test results and supervisor browser verification.
+
 Exact merchant+descriptor learned mapping.
 
 Acceptance:

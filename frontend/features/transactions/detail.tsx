@@ -13,6 +13,7 @@ import { ListRow } from "../../components/ui/list-row";
 import { paymentLabel } from "./references";
 import { allocationBalance } from "./money";
 import { Chip } from "../../components/ui/chip";
+import { ItemsSection } from "./items-section";
 type DetailProps = {
   transactionId: string;
   onBack?: () => void;
@@ -57,7 +58,7 @@ export function TransactionDetailView(props: DetailProps) {
 }
 
 function DetailContent({ transactionId, onBack, onEdit }: DetailProps) {
-  const { state, loadDetail, voidDetail } = useTransactionWorkspace();
+  const { state, loadDetail, voidDetail, updateItem } = useTransactionWorkspace();
   const [confirm, setConfirm] = useState(false);
   const [trigger, setTrigger] = useState<{
     button: HTMLElement;
@@ -217,6 +218,30 @@ function DetailContent({ transactionId, onBack, onEdit }: DetailProps) {
             editing.
           </p>
         )}
+        <ItemsSection
+          items={detail.items ?? []}
+          currency={detail.currency}
+          categories={state.refs.categories}
+          disabled={
+            state.readOnly ||
+            detail.status !== "confirmed" ||
+            state.itemAttempt.tag === "submitting" ||
+            state.itemAttempt.tag === "uncertain" ||
+            attempt.tag === "submitting"
+          }
+          onChange={(order, categoryId) => {
+            const item = detail.items.find((row) => row.item_order === order);
+            if (item) void updateItem(detail.id, item.id, categoryId);
+          }}
+        />
+        <p role="status" aria-live="polite">
+          {state.itemAttempt.tag === "submitting"
+            ? "Saving item…"
+            : state.itemAttempt.tag === "succeeded"
+              ? "Item saved."
+              : ""}
+        </p>
+        {state.itemAttempt.error && <p role="alert">{state.itemAttempt.error}</p>}
         <TransactionEvidenceSection
           key={`${ledgerId}/${detail.id}`}
           transactionId={detail.id}
@@ -237,7 +262,7 @@ function DetailContent({ transactionId, onBack, onEdit }: DetailProps) {
         <button
           className="text-button"
           type="button"
-          disabled={attempt.tag === "submitting"}
+          disabled={attempt.tag === "submitting" || state.itemAttempt.tag === "submitting"}
           onClick={() => {
             void loadDetail(transactionId);
           }}
@@ -263,20 +288,24 @@ function DetailContent({ transactionId, onBack, onEdit }: DetailProps) {
               transactionId={detail.id}
               className="ui-button ui-button-primary"
               href={`/transactions/${detail.id}/edit`}
-              onClick={
-                onEdit
-                  ? (event) => {
-                      event.preventDefault();
-                      onEdit();
-                    }
-                  : undefined
-              }
+              aria-disabled={state.itemAttempt.tag === "submitting" || undefined}
+              onClick={(event) => {
+                if (state.itemAttempt.tag === "submitting") event.preventDefault();
+                else if (onEdit) {
+                  event.preventDefault();
+                  onEdit();
+                }
+              }}
             >
               Edit transaction
             </TransactionLink>
             <Button
               variant="danger"
-              disabled={attempt.tag === "submitting" || attempt.tag === "uncertain"}
+              disabled={
+                attempt.tag === "submitting" ||
+                attempt.tag === "uncertain" ||
+                state.itemAttempt.tag === "submitting"
+              }
               onClick={(event) => {
                 setTrigger({
                   button: event.currentTarget,

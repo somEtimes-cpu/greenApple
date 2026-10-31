@@ -131,6 +131,7 @@ def record_corrections(
     entity_id: UUID,
     changes: Sequence[FieldChange],
     context: dict[str, JsonValue],
+    entity_type: Literal["transaction", "transaction_item"] = "transaction",
 ) -> None:
     """Caller holds the authorized entity lock and owns commit/rollback."""
     require_minimum_role(access=access, minimum_role="editor")
@@ -140,7 +141,7 @@ def record_corrections(
                 id=uuid4(),
                 ledger_id=access.ledger_id,
                 user_id=access.user_id,
-                entity_type="transaction",
+                entity_type=entity_type,
                 entity_id=entity_id,
                 field_name=change.field_name,
                 previous_value=change.previous_value,
@@ -150,18 +151,53 @@ def record_corrections(
         )
 
 
+def record_item_category_corrections(
+    *,
+    connection: Connection,
+    access: LedgerAccess,
+    transaction_id: UUID,
+    changes: Sequence[tuple[UUID, UUID | None, UUID | None]],
+) -> None:
+    """Batch changed item categories inside the caller's locked parent transaction."""
+    require_minimum_role(access=access, minimum_role="editor")
+    rows = [
+        dict(
+            id=uuid4(),
+            ledger_id=access.ledger_id,
+            user_id=access.user_id,
+            entity_type="transaction_item",
+            entity_id=item_id,
+            field_name="category_id",
+            previous_value=str(before) if before is not None else None,
+            corrected_value=str(after) if after is not None else None,
+            context_json={
+                "source": "item_confirmation",
+                "transaction_id": str(transaction_id),
+            },
+        )
+        for item_id, before, after in changes
+        if before != after
+    ]
+    if rows:
+        connection.execute(insert(CorrectionEvent), rows)
+
+
 def list_correction_events_for_ledger(
     *,
     access: LedgerAccess,
     session: Session,
-    entity_type: Literal["transaction"],
+    entity_type: Literal["transaction", "transaction_item"],
     entity_id: UUID,
     limit: int = 100,
     after_id: UUID | None = None,
 ) -> list[CorrectionEvent]:
     """Bounded UUID-ordered pages; the cursor never grants authority."""
     require_minimum_role(access=access, minimum_role="viewer")
-    if entity_type != "transaction" or type(limit) is not int or not 1 <= limit <= 100:
+    if (
+        entity_type not in {"transaction", "transaction_item"}
+        or type(limit) is not int
+        or not 1 <= limit <= 100
+    ):
         raise ValueError("Invalid correction query")
     query = select(CorrectionEvent).where(
         CorrectionEvent.ledger_id == access.ledger_id,

@@ -83,6 +83,7 @@ export function createWorkspaceSession(
       historyFilterErrors: {},
       historyCategoryLabels: {},
       detail: { tag: "idle" },
+      itemAttempt: { tag: "idle" },
     };
     model.resetHistory();
     publish();

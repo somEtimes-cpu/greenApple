@@ -48,6 +48,10 @@ export type WorkspaceState = {
     transactionId?: string;
     error?: string;
   };
+  itemAttempt: {
+    tag: "idle" | "submitting" | "succeeded" | "rejected" | "uncertain";
+    error?: string;
+  };
 };
 export function empty(tag: WorkspaceState["tag"] = "neutral"): WorkspaceState {
   return {
@@ -67,10 +71,11 @@ export function empty(tag: WorkspaceState["tag"] = "neutral"): WorkspaceState {
     historyFilterErrors: {},
     historyCategoryLabels: {},
     voidAttempt: { tag: "idle" },
+    itemAttempt: { tag: "idle" },
   };
 }
 export const serverState = empty();
-export type Channel = "categories" | "methods" | "history" | "detail" | "save" | "void";
+export type Channel = "categories" | "methods" | "history" | "detail" | "save" | "void" | "item";
 
 export type WorkspaceAuth = Pick<
   ReturnType<typeof useAuth>,

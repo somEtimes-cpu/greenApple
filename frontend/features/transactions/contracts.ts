@@ -53,7 +53,32 @@ export const TransactionSummarySchema = z.strictObject({
 export const TransactionDetailSchema = TransactionSummarySchema.extend({
   notes: nullableText,
   allocations: z.array(z.strictObject({ category_id: UUIDSchema, amount: money })),
+  items: z
+    .array(
+      z.strictObject({
+        id: UUIDSchema,
+        item_order: z.number().int().nonnegative(),
+        raw_description: z.string().min(1).max(1024),
+        quantity: money.nullable(),
+        unit_price: money.nullable(),
+        total_amount: money.nullable(),
+        category_id: UUIDSchema.nullable(),
+        user_confirmed: z.boolean(),
+      }),
+    )
+    .max(500)
+    .default([]),
 });
+export const ItemCategoryPatchSchema = z.strictObject({ category_id: UUIDSchema.nullable() });
+export const ItemConfirmationsSchema = z
+  .array(
+    ItemCategoryPatchSchema.extend({
+      item_order: z.number().int().nonnegative(),
+    }),
+  )
+  .max(500)
+  .refine((items) => new Set(items.map((item) => item.item_order)).size === items.length);
+export type ItemConfirmation = z.infer<typeof ItemConfirmationsSchema>[number];
 export const TransactionListSchema = z.strictObject({
   transactions: z.array(TransactionSummarySchema),
   next_cursor: CursorSchema.nullable(),

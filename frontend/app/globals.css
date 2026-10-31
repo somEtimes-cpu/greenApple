@@ -606,6 +606,36 @@ main .text-button:hover:not(:disabled) {
 .more-details .form-field {
   margin-top: 16px;
 }
+.item-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  color: var(--ink);
+}
+.item-list > li {
+  padding-block: 16px;
+  border-bottom: 1px solid var(--line);
+}
+.item-list > li:last-child {
+  border-bottom: 0;
+}
+.item-description {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+.item-description > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+.item-confirmed {
+  color: var(--leaf-ink);
+}
+.item-list .form-field {
+  margin-top: 8px;
+}
 .transaction-form-actions {
   position: fixed;
   z-index: 21;

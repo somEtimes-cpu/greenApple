@@ -534,14 +534,27 @@ def test_zero_amount_without_bundle_uses_reviewed_values_only(
         )
 
 
-def test_accept_openapi_requires_manual_contract(
+def test_accept_openapi_keeps_manual_contract_and_adds_optional_items(
     action_case: tuple[ExtractionSetup, UUID, dict[str, Any]],
 ) -> None:
     case, _, _ = action_case
     paths = case.upload.app.openapi()["paths"]
     manual = paths["/api/v1/ledgers/{ledger_id}/transactions"]["post"]
     accept = paths["/api/v1/ledgers/{ledger_id}/proposals/{proposal_id}/accept"]["post"]
-    assert accept["requestBody"] == manual["requestBody"]
+    manual_schema = manual["requestBody"]["content"]["application/json"]["schema"]
+    accept_schema = accept["requestBody"]["content"]["application/json"]["schema"]
+    assert accept_schema["required"] == manual_schema["required"]
+    assert accept_schema["additionalProperties"] is False
+    assert {
+        key: value
+        for key, value in accept_schema["properties"].items()
+        if key != "items"
+    } == manual_schema["properties"]
+    assert accept_schema["properties"]["items"]["maxItems"] == 500
+    assert set(accept_schema["properties"]["items"]["items"]["required"]) == {
+        "item_order",
+        "category_id",
+    }
     assert accept["requestBody"]["required"] is True
     assert (
         accept["responses"]["201"]["content"] == manual["responses"]["201"]["content"]

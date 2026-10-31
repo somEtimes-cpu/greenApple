@@ -1,6 +1,10 @@
 import { ApiFailure } from "../../lib/api";
 import type { EvidenceRequest } from "../evidence/api";
-import { TransactionDetailSchema, UUIDSchema } from "../transactions/contracts";
+import {
+  ItemConfirmationsSchema,
+  TransactionDetailSchema,
+  UUIDSchema,
+} from "../transactions/contracts";
 import { ProposalViewSchema, TextProposalInputSchema } from "./contracts";
 export async function createTextProposal(
   request: EvidenceRequest,
@@ -53,6 +57,8 @@ export async function acceptProposal(
   json: Record<string, unknown>,
   signal: AbortSignal,
 ) {
+  if (Object.hasOwn(json, "items") && !ItemConfirmationsSchema.safeParse(json.items).success)
+    throw new ApiFailure("contract");
   return request({
     path: `${path(ledgerId, proposalId)}/accept`,
     method: "POST",

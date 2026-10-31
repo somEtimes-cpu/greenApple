@@ -37,6 +37,7 @@ const refs: ReferenceState = {
   methods: { tag: "ready", data: [] },
 };
 const baseline: TransactionDetail = {
+  items: [],
   id,
   direction: "outflow",
   transaction_kind: "purchase",

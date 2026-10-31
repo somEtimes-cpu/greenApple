@@ -13,11 +13,12 @@ export function createWorkspaceHistory(model: WorkspaceModel, session: Workspace
       model.navigationRevision += 1;
       if (model.data.voidAttempt.tag === "submitting")
         model.data.voidAttempt = { ...model.data.voidAttempt, tag: "uncertain" };
-      for (const channel of ["history", "detail", "void"] as const) {
+      for (const channel of ["history", "detail", "void", "item"] as const) {
         model.operations.cancel(channel);
       }
       model.resetHistory();
       model.data.detail = { tag: "idle" };
+      model.data.itemAttempt = { tag: "idle" };
       publish();
     }
   }

@@ -8,6 +8,7 @@ import {
   listPaymentMethods,
   listTransactions,
   patchTransaction,
+  patchTransactionItem,
   voidTransaction,
   isDefiniteRejection,
   transactionError,
@@ -163,4 +164,38 @@ test("only allowlisted expected four-hundred outcomes are definite rejection", (
     ),
   ).toBe(true);
   expect(z.config().jitless).toBe(true);
+});
+
+test("item PATCH validates identifiers and explicit category before using the private detail boundary", async () => {
+  const item = {
+    id,
+    item_order: 0,
+    raw_description: "Synthetic eggs",
+    quantity: null,
+    unit_price: null,
+    total_amount: "1.0000",
+    category_id: null,
+    user_confirmed: true,
+  };
+  const request = vi.fn().mockResolvedValue({ ...detail, items: [item] });
+  const signal = new AbortController().signal;
+  await patchTransactionItem(request, id, id, id, null, signal);
+  expect(request.mock.lastCall![0]).toMatchObject({
+    path: `/api/v1/ledgers/${id}/transactions/${id}/items/${id}`,
+    method: "PATCH",
+    json: { category_id: null },
+    cache: "no-store",
+    signal,
+  });
+  await expect(patchTransactionItem(request, id, id, "../bad", null)).rejects.toMatchObject({
+    kind: "contract",
+  });
+  await expect(patchTransactionItem(request, id, id, id, "bad")).rejects.toMatchObject({
+    kind: "contract",
+  });
+  expect(request).toHaveBeenCalledOnce();
+  request.mockResolvedValue({ ...detail, items: [] });
+  await expect(patchTransactionItem(request, id, id, id, null)).rejects.toMatchObject({
+    kind: "contract",
+  });
 });

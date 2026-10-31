@@ -63,7 +63,8 @@ export function createWorkspaceDraft(
   }
   async function beginEdit(id: string, discard = false): Promise<boolean> {
     const scope = authorize(true);
-    if (!scope || (model.data.draft && !discard)) return false;
+    if (!scope || (model.data.draft && !discard) || model.data.itemAttempt.tag === "submitting")
+      return false;
     const version = model.draftRevision;
     const intent = model.navigationRevision;
     await readDetail(id, scope);

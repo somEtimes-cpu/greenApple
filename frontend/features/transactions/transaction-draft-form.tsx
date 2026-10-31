@@ -71,6 +71,7 @@ export function TransactionDraftForm({
   onRetryMethods,
   children,
   footer,
+  afterAllocations,
 }: {
   draft: Draft;
   refs: ReferenceState;
@@ -86,6 +87,7 @@ export function TransactionDraftForm({
   onRetryMethods: () => void;
   children?: ReactNode;
   footer?: ReactNode;
+  afterAllocations?: ReactNode;
 }) {
   const id = useId();
   const summary = useRef<HTMLDivElement>(null);
@@ -253,6 +255,7 @@ export function TransactionDraftForm({
           error={!!errors.allocations}
         />
       </div>
+      {afterAllocations}
       <details className="more-details" ref={details}>
         <summary>More</summary>
         <Field

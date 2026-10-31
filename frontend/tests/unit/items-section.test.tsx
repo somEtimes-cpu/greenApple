@@ -1,0 +1,108 @@
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
+import { ItemsSection } from "../../features/transactions/items-section";
+import { fallback } from "../e2e/proposal-support";
+
+afterEach(cleanup);
+const categories = [
+  { ...fallback, id: "00000000-0000-4000-8000-000000000011", name: "Ordinary", is_system: false },
+  fallback,
+];
+const items = [
+  {
+    item_order: 0,
+    raw_description: "Synthetic eggs",
+    total_amount: "3.1250",
+    category_id: categories[0].id,
+    user_confirmed: false,
+  },
+];
+test("items start collapsed, show exact amounts, and only explicit actions confirm", () => {
+  const change = vi.fn();
+  const all = vi.fn();
+  render(
+    <ItemsSection
+      items={items}
+      currency="USD"
+      categories={{ tag: "ready", data: categories }}
+      disabled={false}
+      onChange={change}
+      onConfirmAll={all}
+    />,
+  );
+  const disclosure = screen.getByText("Items (1)").closest("details")!;
+  expect(disclosure.open).toBe(false);
+  expect(change).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText("Items (1)"));
+  expect(screen.getByText("$3.125")).toBeTruthy();
+  const select = screen.getByLabelText("Item 1: Synthetic eggs. Category");
+  expect((select as HTMLSelectElement).value).toBe(categories[0].id);
+  fireEvent.change(select, { target: { value: "" } });
+  expect(change).toHaveBeenCalledWith(0, null);
+  fireEvent.click(screen.getByRole("button", { name: "Mark all as correct" }));
+  expect(all).toHaveBeenCalledOnce();
+});
+test("confirmed checks have text; item categories allow any active direction without allocation filtering", () => {
+  render(
+    <ItemsSection
+      items={[{ ...items[0], user_confirmed: true }]}
+      currency="USD"
+      categories={{
+        tag: "ready",
+        data: [
+          { ...categories[0], direction_scope: "inflow" },
+          { ...categories[1], is_active: false },
+        ],
+      }}
+      disabled={false}
+      onChange={vi.fn()}
+    />,
+  );
+  fireEvent.click(screen.getByText("Items (1)"));
+  expect(screen.getByText("Confirmed")).toBeTruthy();
+  expect(screen.getByRole("option", { name: "Ordinary" })).toBeTruthy();
+  expect(screen.queryByRole("option", { name: "Unclassified" })).toBeNull();
+});
+test("unknown values stay visible; unavailable suggestions cannot be marked correct", () => {
+  render(
+    <ItemsSection
+      items={[{ ...items[0], total_amount: null }]}
+      currency="USD"
+      categories={{ tag: "ready", data: [] }}
+      disabled={false}
+      onChange={vi.fn()}
+      onConfirmAll={vi.fn()}
+    />,
+  );
+  fireEvent.click(screen.getByText("Items (1)"));
+  expect(screen.getByText("Amount unknown")).toBeTruthy();
+  expect(
+    (screen.getByRole("option", { name: "Category unavailable" }) as HTMLOptionElement).disabled,
+  ).toBe(true);
+  expect(
+    (screen.getByRole("button", { name: "Mark all as correct" }) as HTMLButtonElement).disabled,
+  ).toBe(true);
+});
+test("empty items render nothing and read-only items cannot change", () => {
+  const view = render(
+    <ItemsSection
+      items={[]}
+      currency="USD"
+      categories={{ tag: "loading" }}
+      disabled
+      onChange={vi.fn()}
+    />,
+  );
+  expect(view.container.textContent).toBe("");
+  view.rerender(
+    <ItemsSection
+      items={items}
+      currency="USD"
+      categories={{ tag: "ready", data: categories }}
+      disabled
+      onChange={vi.fn()}
+    />,
+  );
+  fireEvent.click(screen.getByText("Items (1)"));
+  expect((within(view.container).getByRole("combobox") as HTMLSelectElement).disabled).toBe(true);
+});
