@@ -28,6 +28,7 @@ from app.auth.ledger import LedgerAccess, require_ledger_access
 from app.models import (
     AuditEvent,
     Category,
+    CorrectionEvent,
     Ledger,
     LedgerMembership,
     PaymentMethod,
@@ -81,6 +82,7 @@ class AggregateOwnership:
     parents: set[UUID] = field(default_factory=set)
     allocations: set[UUID] = field(default_factory=set)
     audits: set[UUID] = field(default_factory=set)
+    corrections: set[UUID] = field(default_factory=set)
 
     def __repr__(self) -> str:
         return "<exact acknowledged aggregate ownership>"
@@ -118,10 +120,12 @@ class AggregateOwnership:
             return
         parents = set().union(*(w.parents for w in committed))
         new_audits = set().union(*(w.audits for w in committed))
+        new_corrections = set().union(*(w.corrections for w in committed))
         new_allocations = set().union(*(w.allocations for w in committed))
         if (
             sum(len(w.parents) for w in committed) != len(parents)
             or sum(len(w.audits) for w in committed) != len(new_audits)
+            or sum(len(w.corrections) for w in committed) != len(new_corrections)
             or sum(len(w.allocations) for w in committed) != len(new_allocations)
         ):
             raise ValueError("Aggregate creation evidence is not operation-specific")
@@ -163,6 +167,36 @@ class AggregateOwnership:
                 ):
                     raise ValueError("Committed aggregate child evidence mismatch")
                 visible_new.update(children & inserted)
+                corrections = list(
+                    observer.execute(
+                        select(
+                            CorrectionEvent.id,
+                            CorrectionEvent.ledger_id,
+                            CorrectionEvent.user_id,
+                        ).where(
+                            CorrectionEvent.entity_type == "transaction",
+                            CorrectionEvent.entity_id == target,
+                        )
+                    )
+                )
+                group_corrections = set().union(*(w.corrections for w in group))
+                if {row.id for row in corrections} != (
+                    self.corrections & {row.id for row in corrections}
+                ) | group_corrections:
+                    raise ValueError(
+                        "Aggregate reconciliation refuses unowned corrections"
+                    )
+                for witness in group:
+                    if {
+                        row.id
+                        for row in corrections
+                        if row.id in witness.corrections
+                        and row.ledger_id == witness.ledger_id
+                        and row.user_id == witness.user_id
+                    } != witness.corrections:
+                        raise ValueError(
+                            "Committed aggregate correction evidence mismatch"
+                        )
                 events = list(
                     observer.execute(
                         select(AuditEvent).where(AuditEvent.resource_id == target)
@@ -186,6 +220,7 @@ class AggregateOwnership:
         self.parents.update(parents)
         self.allocations.update(visible_new)
         self.audits.update(new_audits)
+        self.corrections.update(new_corrections)
 
     def cleanup(self) -> None:
         self.scenario._require_setup_finished()
@@ -201,6 +236,18 @@ class AggregateOwnership:
                         AuditEvent.user_id.in_(self.scenario._users),
                     ),
                     AuditEvent.id.not_in(self.audits),
+                )
+                .limit(1)
+            )
+            unknown_correction = connection.scalar(
+                select(CorrectionEvent.id)
+                .where(
+                    or_(
+                        CorrectionEvent.entity_id.in_(self.parents),
+                        CorrectionEvent.ledger_id.in_(self.scenario._ledgers),
+                        CorrectionEvent.user_id.in_(self.scenario._users),
+                    ),
+                    CorrectionEvent.id.not_in(self.corrections),
                 )
                 .limit(1)
             )
@@ -231,9 +278,17 @@ class AggregateOwnership:
             )
             if any(
                 key is not None
-                for key in (unknown_audit, unknown_child, unknown_parent)
+                for key in (
+                    unknown_audit,
+                    unknown_child,
+                    unknown_parent,
+                    unknown_correction,
+                )
             ):
                 raise ValueError("Aggregate cleanup refuses unowned references")
+            connection.execute(
+                delete(CorrectionEvent).where(CorrectionEvent.id.in_(self.corrections))
+            )
             connection.execute(delete(AuditEvent).where(AuditEvent.id.in_(self.audits)))
             connection.execute(
                 delete(TransactionAllocation).where(
@@ -243,6 +298,7 @@ class AggregateOwnership:
             connection.execute(
                 delete(Transaction).where(Transaction.id.in_(self.parents))
             )
+        self.corrections.clear()
         self.audits.clear()
         self.allocations.clear()
         self.parents.clear()
@@ -380,6 +436,7 @@ class CreationWitness:
     allocations: set[UUID] = field(default_factory=set)
     removed_allocations: set[UUID] = field(default_factory=set)
     audits: set[UUID] = field(default_factory=set)
+    corrections: set[UUID] = field(default_factory=set)
     ledger_id: UUID | None = None
     user_id: UUID | None = None
     target: UUID | None = None
@@ -433,6 +490,10 @@ def _child_key() -> UUID:
     return _allocate("allocation")
 
 
+def _correction_key() -> UUID:
+    return _allocate("correction")
+
+
 @dataclass(repr=False)
 class _DriverSpy:
     commit: Callable[[Any], None]
@@ -446,6 +507,7 @@ _driver_spies: dict[Engine, _DriverSpy] = {}
 
 @contextmanager
 def observe_mutation(engine: Engine) -> Iterator[CreationWitness]:
+    from app.corrections import service as correction_service
     from app.transactions import allocations as allocation_service
     from app.transactions import service as transaction_service
 
@@ -473,7 +535,12 @@ def observe_mutation(engine: Engine) -> Iterator[CreationWitness]:
         table = getattr(
             getattr(getattr(compiled, "statement", None), "table", None), "name", None
         )
-        if table not in {"transactions", "transaction_allocations", "audit_events"}:
+        if table not in {
+            "transactions",
+            "transaction_allocations",
+            "audit_events",
+            "correction_events",
+        }:
             return
         driver_id = id(connection.connection.driver_connection)
         connection_id, root_id = id(connection), id(connection.get_transaction())
@@ -529,6 +596,14 @@ def observe_mutation(engine: Engine) -> Iterator[CreationWitness]:
             if parameters.get("transaction_id") != witness.target:
                 witness.invalid = True
             witness.allocations.add(key)
+        elif table == "correction_events":
+            if (
+                parameters.get("entity_id") != witness.target
+                or parameters.get("entity_type") != "transaction"
+                or parameters.get("user_id") != witness.user_id
+            ):
+                witness.invalid = True
+            witness.corrections.add(key)
         else:
             if (
                 parameters.get("resource_id") != witness.target
@@ -560,6 +635,8 @@ def observe_mutation(engine: Engine) -> Iterator[CreationWitness]:
 
     with _spy_lock:
         if _allocator_users == 0:
+            _original_allocators["correction"] = getattr(correction_service, "uuid4")
+            setattr(correction_service, "uuid4", _correction_key)
             _original_allocators["transaction"] = getattr(transaction_service, "uuid4")
             _original_allocators["allocation"] = getattr(allocation_service, "uuid4")
             setattr(transaction_service, "uuid4", _parent_or_audit_key)
@@ -629,6 +706,9 @@ def observe_mutation(engine: Engine) -> Iterator[CreationWitness]:
                 del _driver_spies[engine]
             _allocator_users -= 1
             if _allocator_users == 0:
+                setattr(
+                    correction_service, "uuid4", _original_allocators.pop("correction")
+                )
                 setattr(
                     transaction_service,
                     "uuid4",

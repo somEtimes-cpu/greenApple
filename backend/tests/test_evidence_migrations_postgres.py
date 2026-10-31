@@ -115,6 +115,7 @@ def test_evidence_migration_preserves_populated_predecessor(
                                 "document_extractions",
                                 "transaction_proposals",
                                 "decision_shadow_results",
+                                "correction_events",
                                 "preprocessing_failure_code",
                                 "processing_run_id",
                                 "created_from_proposal_id",

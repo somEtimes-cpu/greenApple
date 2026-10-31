@@ -690,6 +690,11 @@ Raw typed text, OCR, notes, structured prices and payment fields are excluded.
 
 ## PEI-060 Correction events
 
+Status: done — backend recording and migration implemented; independent FULL review
+closed. [Design/plan](docs/superpowers/specs/2026-10-31-pei-060-correction-events-design.md)
+and [validation](docs/validation/pei-060.md) include the full-suite sandbox limits
+and reproduced baseline typecheck errors. No frontend or API response changes.
+
 Record proposal/user changes.
 
 Acceptance:

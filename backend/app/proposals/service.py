@@ -13,6 +13,12 @@ from sqlalchemy.orm import Session
 
 from app.auth.ledger import LedgerAccess, LedgerNotFound, require_minimum_role
 from app.categories.defaults import SYSTEM_FALLBACK
+from app.corrections.service import (
+    canonical_transaction,
+    diff_corrections,
+    record_corrections,
+    unclassified_category_id,
+)
 from app.evidence.state import (
     EvidenceTransitionConflict,
     lock_bundle,
@@ -202,6 +208,21 @@ def accept_proposal(
                 raise ProposalStateConflict
 
         elif status == "pending":
+            proposal = session.execute(
+                select(
+                    TransactionProposal.normalized_candidate,
+                    TransactionProposal.origin,
+                    TransactionProposal.semantic_provider,
+                    TransactionProposal.semantic_model,
+                    TransactionProposal.prompt_version,
+                ).where(
+                    TransactionProposal.ledger_id == access.ledger_id,
+                    TransactionProposal.id == proposal_id,
+                )
+            ).one()
+            candidate = SemanticProposal.model_validate_json(
+                json.dumps(proposal.normalized_candidate)
+            )
             try:
                 result = create_transaction_in_transaction(
                     connection=connection,
@@ -211,6 +232,33 @@ def accept_proposal(
                 )
             except (AllocationCategoryNotFound, TransactionPaymentMethodNotFound):
                 raise InvalidTransactionRequest from None
+            unclassified_id = unclassified_category_id(
+                connection=connection, access=access
+            )
+            record_corrections(
+                connection=connection,
+                access=access,
+                entity_id=result.id,
+                changes=diff_corrections(
+                    canonical_transaction(
+                        candidate.transaction,
+                        allocations=candidate.allocations,
+                        unclassified_id=unclassified_id,
+                    ),
+                    canonical_transaction(
+                        result,
+                        allocations=result.allocations,
+                        unclassified_id=unclassified_id,
+                    ),
+                ),
+                context={
+                    "proposal_id": str(proposal_id),
+                    "source": "evidence" if proposal.origin == "evidence" else "text",
+                    "semantic_provider": proposal.semantic_provider,
+                    "semantic_model": proposal.semantic_model,
+                    "prompt_version": proposal.prompt_version,
+                },
+            )
             if bundle_id is not None:
                 change_transaction_evidence_in_transaction(
                     session=session,

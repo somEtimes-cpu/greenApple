@@ -21,6 +21,12 @@ from sqlalchemy import (
 from sqlalchemy.orm import Session
 
 from app.auth.ledger import LedgerAccess, LedgerNotFound, require_minimum_role
+from app.corrections.service import (
+    canonical_transaction,
+    diff_corrections,
+    record_corrections,
+    unclassified_category_id,
+)
 from app.db.transaction import db_transaction
 from app.evidence.reads import EvidenceBundlePage, summarize_evidence_bundles_for_ledger
 from app.models import (
@@ -162,6 +168,12 @@ def _detail(
     allocations = _children(
         connection=connection, access=access, transaction_id=transaction_id
     )
+    return _detail_from_rows(row, allocations)
+
+
+def _detail_from_rows(
+    row: RowMapping, allocations: list[RowMapping]
+) -> TransactionDetail:
     values = {
         **_public_parent(row),
         "notes": row["notes"],
@@ -378,6 +390,7 @@ def update_transaction(
             previous = _children(
                 connection=connection, access=access, transaction_id=transaction_id
             )
+            before = _detail_from_rows(row, previous)
             changes = data.model_dump(exclude_unset=True, exclude={"allocations"})
             if "amount" in changes:
                 changes["amount"] = Decimal(changes["amount"])
@@ -440,6 +453,27 @@ def update_transaction(
                 )
             result = _detail(
                 connection=connection, access=access, transaction_id=transaction_id
+            )
+            unclassified_id = unclassified_category_id(
+                connection=connection, access=access
+            )
+            record_corrections(
+                connection=connection,
+                access=access,
+                entity_id=transaction_id,
+                changes=diff_corrections(
+                    canonical_transaction(
+                        before,
+                        allocations=before.allocations,
+                        unclassified_id=unclassified_id,
+                    ),
+                    canonical_transaction(
+                        result,
+                        allocations=result.allocations,
+                        unclassified_id=unclassified_id,
+                    ),
+                ),
+                context={"source": "edit"},
             )
     except _StoredAllocationInputInvalid:
         raise TransactionStateConflict from None

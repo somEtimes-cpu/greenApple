@@ -1,5 +1,6 @@
 from app.models.audit_event import AuditEvent
 from app.models.category import Category
+from app.models.correction_event import CorrectionEvent
 from app.models.decision_shadow import DecisionShadowResult
 from app.models.document_extraction import DocumentExtractionRecord
 from app.models.evidence import EvidenceBundle, EvidenceBundleStatus, EvidenceFile
@@ -19,6 +20,7 @@ from app.models.transaction_proposal import TransactionProposal
 __all__ = [
     "AuditEvent",
     "Category",
+    "CorrectionEvent",
     "DecisionShadowResult",
     "DocumentExtractionRecord",
     "EvidenceBundle",

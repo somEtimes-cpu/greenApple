@@ -21,6 +21,7 @@ from app.evidence.processing import request_evidence_processing
 from app.models import (
     AuditEvent,
     Category,
+    CorrectionEvent,
     EvidenceBundle,
     LedgerMembership,
     PaymentMethod,
@@ -100,7 +101,12 @@ def assert_pending(
         assert row and row.status == "pending" and row.accepted_at is None
         bundle = session.get(EvidenceBundle, case.bundle_id)
         assert bundle and bundle.status == status
-        for model in (Transaction, TransactionAllocation, TransactionEvidence):
+        for model in (
+            Transaction,
+            TransactionAllocation,
+            TransactionEvidence,
+            CorrectionEvent,
+        ):
             assert (
                 session.scalar(
                     select(func.count())
@@ -502,7 +508,7 @@ def test_zero_amount_without_bundle_uses_reviewed_values_only(
                 origin="manual_assist",
                 evidence_bundle_id=None,
                 document_extraction_id=None,
-                normalized_candidate={"private": "MODEL MUST NOT BE SAVED"},
+                raw_model_output={"private": "MODEL MUST NOT BE SAVED"},
             )
         )
     body.update(amount="0.0000", allocations=[])

@@ -24,6 +24,7 @@ from app.evidence.contracts import EvidenceUploadLimits
 from app.models import (
     AuditEvent,
     Category,
+    CorrectionEvent,
     DocumentExtractionRecord,
     EvidenceBundle,
     EvidenceFile,
@@ -130,6 +131,7 @@ def upload_setup(
     finally:
         with postgres_engine.begin() as connection:
             for model in (
+                CorrectionEvent,
                 TransactionEvidence,
                 TransactionAllocation,
                 Transaction,

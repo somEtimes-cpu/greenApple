@@ -146,6 +146,10 @@ def _label(value: str) -> str:
     return value
 
 
+def normalize_notes(value: str) -> str:
+    return value.replace("\r\n", "\n").replace("\r", "\n").strip()
+
+
 def _notes(value: str) -> str:
     value = value.replace("\r\n", "\n").replace("\r", "\n")
     if any(
@@ -154,7 +158,7 @@ def _notes(value: str) -> str:
         for c in value
     ):
         raise ValueError("Invalid transaction notes")
-    value = value.strip()
+    value = normalize_notes(value)
     if not 1 <= len(value) <= 4000 or len(value.encode("utf-8")) > 16000:
         raise ValueError("Invalid transaction notes")
     return value
