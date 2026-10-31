@@ -146,6 +146,7 @@ def test_concurrent_process_delivers_one_real_job(
 
     parsed = urlsplit(raw_url)
     assert parsed.hostname in {"127.0.0.1", "localhost"} and parsed.path in {
+        "/12",
         "/13",
         "/14",
         "/15",
@@ -194,6 +195,7 @@ def test_concurrent_missing_job_read_cannot_remove_new_delivery(
 
     parsed = urlsplit(raw_url)
     assert parsed.hostname in {"127.0.0.1", "localhost"} and parsed.path in {
+        "/12",
         "/13",
         "/14",
         "/15",

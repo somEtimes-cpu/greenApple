@@ -730,6 +730,14 @@ Acceptance:
 
 ## PEI-062 Merchant category statistics
 
+Status: done — ledger-scoped profiles computed at read time; no cache, write hooks
+or migration. Independent FULL review approved; 20 profile cases / 49 focused tests
+pass. Full suite: 3325 passed, 9 sandbox failures, 276 extra-database scope skips.
+Ruff/mypy pass; format has two unchanged baseline failures in restored files.
+See [ADR-0029](docs/adr/0029-merchant-stats-computed-at-read.md),
+[design](docs/specs/2026-11-01-pei-062-merchant-stats-design.md) and
+[validation](docs/validation/pei-062.md).
+
 Implement recency-weighted statistics.
 
 Acceptance:

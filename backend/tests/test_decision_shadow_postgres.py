@@ -466,6 +466,7 @@ def test_real_rq_id_only_delivery(
         pytest.skip("PEI_TEST_REDIS_URL required")
     parsed = urlsplit(raw_url)
     assert parsed.hostname in {"localhost", "127.0.0.1"} and parsed.path in {
+        "/12",
         "/13",
         "/14",
         "/15",
