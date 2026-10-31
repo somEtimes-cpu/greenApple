@@ -5,6 +5,7 @@ from app.models.decision_shadow import DecisionShadowResult
 from app.models.document_extraction import DocumentExtractionRecord
 from app.models.evidence import EvidenceBundle, EvidenceBundleStatus, EvidenceFile
 from app.models.identity import Ledger, LedgerMembership, User
+from app.models.merchant import Merchant
 from app.models.monthly_target import MonthlyTarget
 from app.models.payment_method import PaymentMethod
 from app.models.transaction import (
@@ -15,6 +16,7 @@ from app.models.transaction import (
 )
 from app.models.transaction_allocation import AllocationSource, TransactionAllocation
 from app.models.transaction_evidence import TransactionEvidence
+from app.models.transaction_item import TransactionItem, TransactionItemSource
 from app.models.transaction_proposal import TransactionProposal
 
 __all__ = [
@@ -28,6 +30,7 @@ __all__ = [
     "EvidenceFile",
     "Ledger",
     "LedgerMembership",
+    "Merchant",
     "MonthlyTarget",
     "PaymentMethod",
     "User",
@@ -38,5 +41,7 @@ __all__ = [
     "AllocationSource",
     "TransactionAllocation",
     "TransactionEvidence",
+    "TransactionItem",
+    "TransactionItemSource",
     "TransactionProposal",
 ]

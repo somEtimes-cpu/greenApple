@@ -30,10 +30,13 @@ from app.models import (
     EvidenceFile,
     Ledger,
     LedgerMembership,
+    Merchant,
     PaymentMethod,
     Transaction,
     TransactionAllocation,
     TransactionEvidence,
+    TransactionItem,
+    TransactionItemSource,
     TransactionProposal,
     User,
 )
@@ -130,11 +133,22 @@ def upload_setup(
             )
     finally:
         with postgres_engine.begin() as connection:
+            connection.execute(
+                delete(TransactionItemSource).where(
+                    TransactionItemSource.transaction_item_id.in_(
+                        select(TransactionItem.id).where(
+                            TransactionItem.ledger_id.in_((ledger, other))
+                        )
+                    )
+                )
+            )
             for model in (
+                TransactionItem,
                 CorrectionEvent,
                 TransactionEvidence,
                 TransactionAllocation,
                 Transaction,
+                Merchant,
                 Category,
                 PaymentMethod,
                 TransactionProposal,

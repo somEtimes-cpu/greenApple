@@ -700,6 +700,22 @@ Record proposal/user changes.
 Acceptance:
 - no duplicate event spam for unchanged fields.
 
+## PEI-060a Merchant identity and saved items
+
+Status: done — user approved 2026-10-31; backend-only implementation and independent
+FULL review complete. [Validation](docs/validation/pei-060a.md) records focused/full
+results, corrected test-runtime imports and the remaining sandbox-only failures.
+
+Foundation for PEI-061/062: ledger-scoped merchant identity, accepted proposal
+items/provenance, additive migration 0018 and explicit idempotent backfill.
+No frontend or API response changes; correction fields remain unchanged.
+See [design/plan](docs/superpowers/specs/2026-10-31-pei-060a-merchants-items-design.md)
+and [ADR-0026](docs/adr/0026-ledger-scoped-merchants.md).
+
+Acceptance: scoped conflict-safe resolution on create/accept/rename/null;
+optional precise items with safe category/source references; atomic replay-safe
+accept; tenant isolation; PostgreSQL/SQLite migration and backfill proofs.
+
 ## PEI-061 Merchant item mapping
 
 Exact merchant+descriptor learned mapping.

@@ -31,6 +31,7 @@ from transaction_support import (
 )
 
 from app.http import responses as http_responses
+from app.merchants.service import get_or_create_merchant_for_ledger
 from app.models import Category, PaymentMethod, TransactionAllocation
 
 pytest_plugins = ["transaction_support", "transaction_api_support"]
@@ -571,6 +572,13 @@ def test_simultaneous_identical_posts_have_distinct_marker_and_key_ownership(
     transaction_api_setup: AggregateSetup, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     setup = transaction_api_setup
+    # First-merchant insertion serializes; these barriers test transaction witnesses.
+    with setup.engine.begin() as connection:
+        get_or_create_merchant_for_ledger(
+            connection=connection,
+            ledger_id=setup.pair.a.ledger_id,
+            display_name=data(setup).merchant_display_name,
+        )
     ensure(hasattr(setup.ownership, "reconcile_batch"))
     service = services()
     gate = Barrier(2, timeout=5)
@@ -622,6 +630,12 @@ def test_witness_registration_cannot_mutate_an_inflight_listener_dispatch(
     transaction_api_setup: AggregateSetup,
 ) -> None:
     setup = transaction_api_setup
+    with setup.engine.begin() as connection:
+        get_or_create_merchant_for_ledger(
+            connection=connection,
+            ledger_id=setup.pair.a.ledger_id,
+            display_name=data(setup).merchant_display_name,
+        )
     support = import_module("transaction_api_support")
     engine = resource_engine(setup)
     paused, release = Event(), Event()

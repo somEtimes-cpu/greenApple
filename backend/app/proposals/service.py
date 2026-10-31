@@ -38,6 +38,7 @@ from app.models import (
 )
 from app.models import EvidenceBundleStatus as S
 from app.proposals.context import build_interpretation_context
+from app.proposals.items import save_proposal_items
 from app.proposals.semantic import (
     SemanticError,
     SemanticResult,
@@ -232,6 +233,13 @@ def accept_proposal(
                 )
             except (AllocationCategoryNotFound, TransactionPaymentMethodNotFound):
                 raise InvalidTransactionRequest from None
+            save_proposal_items(
+                connection=connection,
+                access=access,
+                transaction_id=result.id,
+                bundle_id=bundle_id,
+                items=candidate.items,
+            )
             unclassified_id = unclassified_category_id(
                 connection=connection, access=access
             )

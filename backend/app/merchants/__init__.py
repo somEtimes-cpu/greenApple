@@ -1,0 +1,1 @@
+"""Ledger-private merchant identity."""

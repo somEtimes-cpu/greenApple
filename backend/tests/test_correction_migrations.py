@@ -33,10 +33,14 @@ from app.models import CorrectionEvent, Transaction
 def roundtrip(engine: Engine) -> None:
     config = migration_config(engine)
     command.upgrade(config, "20261022_0016")
+    old_transaction = Table("transactions", MetaData(), autoload_with=engine)
+    for column in ("id", "ledger_id", "created_by_user_id"):
+        old_transaction.c[column].type = Transaction.__table__.c[column].type
     with Session(engine) as session, session.begin():
         actor, ledger = owner(session)
-        session.add(
-            Transaction(
+        session.execute(
+            insert(old_transaction).values(
+                id=uuid4(),
                 ledger_id=ledger,
                 created_by_user_id=actor,
                 direction="outflow",

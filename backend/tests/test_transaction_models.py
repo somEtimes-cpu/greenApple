@@ -26,6 +26,7 @@ def test_exact_metadata_and_route_inventory() -> None:
         "occurred_on",
         "occurred_at",
         "merchant_display_name",
+        "merchant_id",
         "source_name",
         "payment_method_id",
         "notes",
@@ -58,6 +59,7 @@ def test_exact_metadata_and_route_inventory() -> None:
     optional = {
         "occurred_at",
         "merchant_display_name",
+        "merchant_id",
         "source_name",
         "notes",
         "created_from_proposal_id",
@@ -76,6 +78,7 @@ def test_exact_metadata_and_route_inventory() -> None:
     assert {i.name for i in table.indexes} == {
         "ix_transactions_ledger_occurred_on_id",
         "ix_transactions_ledger_payment_method",
+        "ix_transactions_ledger_merchant",
         "ux_transactions_ledger_id_id",
         "uq_transactions_created_from_proposal",
     }
@@ -96,6 +99,9 @@ def test_exact_metadata_and_route_inventory() -> None:
         "transaction_evidence",
         "decision_shadow_results",
         "correction_events",
+        "merchants",
+        "transaction_items",
+        "transaction_item_sources",
     }
     paths = create_app().openapi()["paths"]
     assert {path: set(methods) for path, methods in paths.items()} == {

@@ -427,6 +427,7 @@ def test_commit_failure_never_publishes_or_claims_ids(
                 )
             parent.pop("id")
             parent.pop("created_from_proposal_id")
+            parent.pop("merchant_id")
             parent["ledger_id"] = pair.a.ledger_id
             parent["created_by_user_id"] = pair.a.user_id
             parent.pop("created_at")

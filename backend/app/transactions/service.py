@@ -29,6 +29,7 @@ from app.corrections.service import (
 )
 from app.db.transaction import db_transaction
 from app.evidence.reads import EvidenceBundlePage, summarize_evidence_bundles_for_ledger
+from app.merchants.service import get_or_create_merchant_for_ledger
 from app.models import (
     AllocationSource,
     AuditEvent,
@@ -316,6 +317,11 @@ def create_transaction_in_transaction(
     transaction_id, correlation = uuid4(), _request_correlation_id()
     values = data.model_dump(exclude={"allocations", "payment_method_id"})
     values["amount"] = Decimal(data.amount)
+    values["merchant_id"], _ = get_or_create_merchant_for_ledger(
+        connection=connection,
+        ledger_id=access.ledger_id,
+        display_name=data.merchant_display_name,
+    )
     connection.execute(
         insert(Transaction).values(
             id=transaction_id,
@@ -415,6 +421,12 @@ def update_transaction(
                 previous=row["payment_method_id"],
             )
             if changes:
+                if "merchant_display_name" in changes:
+                    changes["merchant_id"], _ = get_or_create_merchant_for_ledger(
+                        connection=connection,
+                        ledger_id=access.ledger_id,
+                        display_name=changes["merchant_display_name"],
+                    )
                 connection.execute(
                     update(Transaction)
                     .where(

@@ -82,6 +82,12 @@ class Transaction(Base):
             name="ck_transactions_notes_nonblank",
         ),
         ForeignKeyConstraint(
+            ["ledger_id", "merchant_id"],
+            ["merchants.ledger_id", "merchants.id"],
+            name="fk_transactions_ledger_merchant",
+            ondelete="NO ACTION",
+        ),
+        ForeignKeyConstraint(
             ["ledger_id", "created_from_proposal_id"],
             ["transaction_proposals.ledger_id", "transaction_proposals.id"],
             name="fk_transactions_ledger_proposal",
@@ -129,6 +135,7 @@ class Transaction(Base):
     occurred_on: Mapped[date] = mapped_column(Date)
     occurred_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     merchant_display_name: Mapped[str | None] = mapped_column(String(255))
+    merchant_id: Mapped[UUID | None] = mapped_column(Uuid)
     source_name: Mapped[str | None] = mapped_column(String(255))
     payment_method_id: Mapped[UUID | None] = mapped_column(Uuid)
     notes: Mapped[str | None] = mapped_column(Text)
@@ -168,6 +175,7 @@ Index(
     Transaction.payment_method_id,
 )
 
+Index("ix_transactions_ledger_merchant", Transaction.ledger_id, Transaction.merchant_id)
 Index(
     "ux_transactions_ledger_id_id", Transaction.ledger_id, Transaction.id, unique=True
 )

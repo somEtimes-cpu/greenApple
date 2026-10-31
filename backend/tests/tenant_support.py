@@ -10,7 +10,17 @@ import httpx
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
-from sqlalchemy import Connection, Engine, delete, event, insert, select, tuple_, update
+from sqlalchemy import (
+    Connection,
+    Engine,
+    delete,
+    event,
+    insert,
+    inspect,
+    select,
+    tuple_,
+    update,
+)
 from sqlalchemy.engine import ExceptionContext, ExecutionContext, RootTransaction
 from sqlalchemy.sql.elements import (
     ReleaseSavepointClause,
@@ -20,7 +30,7 @@ from sqlalchemy.sql.elements import (
 
 from app.auth.identity import ExternalIdentity, IdentityVerifier
 from app.auth.ledger import Role
-from app.models import Category, Ledger, LedgerMembership, User
+from app.models import Category, Ledger, LedgerMembership, Merchant, User
 from app.provisioning.service import MeResponse
 
 
@@ -445,6 +455,10 @@ class TenantScenario:
                     )
                 )
             if self._ledgers:
+                if inspect(connection).has_table("merchants"):
+                    connection.execute(
+                        delete(Merchant).where(Merchant.ledger_id.in_(self._ledgers))
+                    )
                 connection.execute(delete(Ledger).where(Ledger.id.in_(self._ledgers)))
             if self._users:
                 connection.execute(delete(User).where(User.id.in_(self._users)))
