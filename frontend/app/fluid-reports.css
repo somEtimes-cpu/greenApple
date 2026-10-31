@@ -1,0 +1,129 @@
+/* F5 keeps the native month control and moves only its displayed value. */
+.month-label {
+  display: grid;
+  overflow: clip;
+  min-width: 0;
+}
+.month-label:has(input:focus-visible) {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+.month-label > input,
+.month-label > span {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+.month-label > span {
+  align-self: center;
+  padding-inline: 8px;
+  opacity: 0;
+  pointer-events: none;
+}
+.monthly-report .report-currency-content {
+  animation: none;
+  transform: none;
+}
+.bar-list-track {
+  display: block;
+  overflow: hidden;
+  height: 8px;
+  margin-top: 12px;
+  border-radius: var(--radius-pill);
+  background: var(--sunken);
+}
+.bar-list .bar-list-meter {
+  display: none;
+}
+.bar-list-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--ink);
+  transform-origin: left;
+}
+.report-money-in > li,
+.target-card {
+  view-transition-class: report-reflow;
+}
+.target-card {
+  view-transition-name: target-reference;
+}
+::view-transition-group(.report-reflow) {
+  animation-duration: var(--dur-fluid);
+  animation-timing-function: var(--ease-fluid);
+}
+::view-transition-old(.report-reflow),
+::view-transition-new(.report-reflow) {
+  height: 100%;
+  object-fit: cover;
+  object-position: top left;
+}
+.monthly-targets .target-card > .target-reveal {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 0fr;
+  align-items: stretch;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  transition: grid-template-rows var(--dur-snappy) var(--ease-snappy);
+}
+.monthly-targets .target-reveal[data-open="true"] {
+  grid-template-rows: 1fr;
+}
+.target-reveal-inner {
+  min-height: 0;
+  overflow: hidden;
+  transition: visibility var(--dur-snappy) step-end;
+}
+.target-reveal[data-open="true"] .target-reveal-inner {
+  transition-timing-function: step-start;
+}
+.target-reveal[aria-hidden="true"] .target-reveal-inner {
+  visibility: hidden;
+}
+.target-editor-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 16px;
+  padding: 20px;
+}
+.target-editor-fields > .form-field:has(textarea),
+.target-editor-fields > [role="alert"] {
+  grid-column: 1 / -1;
+}
+.target-editor-fields > .form-field:has(textarea) {
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.target-editor-fields > .target-actions {
+  grid-column: 2;
+  grid-row: 1;
+}
+.target-editor-fields:has(> [role="alert"]) > .target-actions {
+  grid-row: 2;
+}
+@media (max-width: 1023px) {
+  .target-editor-fields {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 16px;
+  }
+  .target-editor-fields > .target-actions,
+  .target-editor-fields:has(> [role="alert"]) > .target-actions {
+    grid-column: 1;
+    grid-row: auto;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .target-reveal-inner,
+  .monthly-targets .target-card > .target-reveal {
+    transition: none;
+  }
+  ::view-transition-group(.report-reflow),
+  ::view-transition-old(.report-reflow),
+  ::view-transition-new(.report-reflow) {
+    animation: none;
+  }
+}

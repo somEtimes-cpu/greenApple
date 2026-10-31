@@ -672,3 +672,68 @@ test("read-only target groups expose selection and exact reference without edito
   for (const name of ["Set target", "Edit target", "Clear reference", "Discard target draft"])
     expect(screen.queryByRole("button", { name })).toBeNull();
 });
+
+test.each([false, true])(
+  "F5 target reveal is inert when closed and save rolls from the previous figure (reduce=%s)",
+  async (reduced) => {
+    vi.stubGlobal("matchMedia", () => ({ matches: reduced }));
+    const animate = vi.fn().mockImplementation(() => ({ cancel: vi.fn() }));
+    const transition = vi.fn((update: () => void) => {
+      update();
+      return { ready: Promise.resolve(), finished: Promise.resolve(), skipTransition: vi.fn() };
+    });
+    Object.defineProperty(document, "startViewTransition", {
+      configurable: true,
+      value: transition,
+    });
+    Object.defineProperty(Element.prototype, "animate", { configurable: true, value: animate });
+    try {
+      stored = { ...record, target_amount: "12.3400" };
+      await mount();
+      animate.mockClear();
+      const reveal = document.querySelector(".target-reveal")!;
+      expect(reveal).toBe(document.querySelector(".target-editor"));
+      expect(reveal.parentElement).toBe(
+        screen.getByRole("form", { name: "Target selection" }).parentElement,
+      );
+      expect(reveal.getAttribute("data-open")).toBe("false");
+      expect(reveal.hasAttribute("inert")).toBe(true);
+      expect(screen.queryByRole("form", { name: "Reference editor" })).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Edit target" }));
+      await flush();
+      expect(reveal.getAttribute("data-open")).toBe("true");
+      expect(reveal.hasAttribute("inert")).toBe(false);
+      fireEvent.change(screen.getByLabelText("Amount"), { target: { value: "56.78" } });
+      fireEvent.submit(screen.getByRole("form", { name: "Reference editor" }));
+      await flush();
+      expect(screen.getByRole("img", { name: "$56.78" })).toBeTruthy();
+      expect(reveal.getAttribute("data-open")).toBe("false");
+      expect(reveal.getAttribute("aria-hidden")).toBe("true");
+      expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Monthly targets" }));
+      if (reduced) expect(animate).not.toHaveBeenCalled();
+      else
+        expect(animate.mock.calls[0]?.[0]).toEqual([
+          { transform: "translateY(-10%)" },
+          { transform: "translateY(-50%)" },
+        ]);
+      fireEvent.click(screen.getByRole("button", { name: "Edit target" }));
+      fireEvent.click(screen.getByRole("button", { name: "Discard target draft" }));
+      await flush();
+      expect(document.querySelector(".target-reveal")?.getAttribute("data-open")).toBe("false");
+      expect(screen.queryByRole("form", { name: "Reference editor" })).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Edit target" }));
+      fireEvent.click(screen.getByRole("button", { name: "Clear reference" }));
+      fireEvent.click(
+        within(screen.getByRole("dialog")).getByRole("button", { name: "Clear reference" }),
+      );
+      await flush();
+      expect(document.querySelector(".target-unset")).not.toBeNull();
+      expect(transition).toHaveBeenCalledTimes(reduced ? 0 : 1);
+      expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Monthly targets" }));
+    } finally {
+      cleanup();
+      Reflect.deleteProperty(Element.prototype, "animate");
+      Reflect.deleteProperty(document, "startViewTransition");
+    }
+  },
+);

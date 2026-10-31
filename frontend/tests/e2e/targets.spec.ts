@@ -274,12 +274,16 @@ for (const preference of ["default", "reduced", "unsupported"] as const) {
     page,
     context,
   }) => {
-    await page.setViewportSize({ width: 390, height: 640 });
+    // Keep enough scroll room to exercise title collapse with the compact target layout.
+    await page.setViewportSize({ width: 390, height: 480 });
     await page.emulateMedia({
       reducedMotion: preference === "reduced" ? "reduce" : "no-preference",
     });
     const { view } = await startTargets(page, context);
     await view.getByRole("button", { name: "Set target", exact: true }).click();
+    await view.locator(".target-reveal").evaluate(async (element) => {
+      await Promise.all(element.getAnimations({ subtree: true }).map((motion) => motion.finished));
+    });
     if (preference === "unsupported")
       await page.evaluate(() => {
         // An unsupported browser discards these conditional rules; exercise that fallback.
