@@ -161,7 +161,7 @@ test("ledger deletion confirms exact name, explains errors, reauthenticates and 
     .getByRole("textbox", { name: `Type ${actor.ledgerName} to confirm`, exact: true })
     .fill(actor.ledgerName);
   await page.getByRole("button", { name: "Confirm delete ledger" }).click();
-  await expect(page.getByRole("alert")).toContainText("verification expired");
+  await expect(page.getByRole("alert").filter({ hasText: "verification expired" })).toBeVisible();
   await expect(page.getByLabel(/Current password/)).toBeEmpty();
   await page.getByLabel(/Current password/).fill(PASSWORD);
   const before = backend.calls;

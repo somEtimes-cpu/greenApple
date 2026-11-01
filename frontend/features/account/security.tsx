@@ -82,12 +82,14 @@ export function FactorSelect({
 }
 
 export function MfaChallenge({ factors }: { factors: MfaFactor[] }) {
-  const { verifyFactor, signOut, state } = useAuth();
+  const { verifyFactor, signOut } = useAuth();
   const [factorId, setFactorId] = useState(factors[0]?.id ?? "");
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const locked = busy || state.pending;
+  // The challenge is shown while the sign-in that needs it is still pending, so
+  // only this form's own submission may lock it; the coordinator queues the rest.
+  const locked = busy;
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (locked) return;
