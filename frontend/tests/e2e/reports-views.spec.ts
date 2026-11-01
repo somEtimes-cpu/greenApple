@@ -44,7 +44,17 @@ test("cash flow and personal spending retain exact server values across views an
       });
     },
   );
-  await page.getByRole("link", { name: "Reports", exact: true }).click();
+  // Capture focus mode omits the phone tab bar until we return to History.
+  await page
+    .locator(".transaction-breadcrumb")
+    .getByRole("link", { name: "History", exact: true })
+    .click();
+  await expect(page.getByRole("heading", { name: "History", exact: true })).toBeVisible();
+  await page
+    .getByRole("navigation", { name: "Transactions", exact: true })
+    .filter({ visible: true })
+    .getByRole("link", { name: "Reports", exact: true })
+    .click();
   await expect(page.getByRole("heading", { name: "Monthly cash flow", exact: true })).toBeVisible();
   const cash = page.getByRole("table", { name: "USD cash flow: actual payment dates" });
   await expect(cash.getByRole("cell", { name: "$600.1233", exact: true })).toBeVisible();
