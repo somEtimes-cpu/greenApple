@@ -374,10 +374,7 @@ function HistoryMerchantPicker() {
   const selected = selectedHistoryIds(state.historyFilterDraft.merchant_id);
   const options = new Map(
     resource.tag === "ready"
-      ? resource.data.items.map((merchant) => [
-          merchant.id.toLowerCase(),
-          merchant.name,
-        ])
+      ? resource.data.items.map((merchant) => [merchant.id.toLowerCase(), merchant.name])
       : [],
   );
   for (const id of selected)
