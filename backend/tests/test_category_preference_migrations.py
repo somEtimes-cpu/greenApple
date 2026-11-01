@@ -31,7 +31,7 @@ from app.models import UserCategoryPreference as Preference
 
 def roundtrip(engine: Engine) -> None:
     config = migration_config(engine)
-    command.upgrade(config, "20261101_0020")
+    command.upgrade(config, "20261101_0022")
     with Session(engine) as session, session.begin():
         actor, ledger = owner(session)
         _, foreign_ledger = owner(session)
@@ -95,7 +95,7 @@ def roundtrip(engine: Engine) -> None:
         with pytest.raises(DBAPIError), connection.begin_nested():
             connection.execute(insert(Preference).values(values | {"id": uuid4()}))
     with pytest.raises(RuntimeError, match="Retain schema"):
-        command.downgrade(config, "20261101_0020")
+        command.downgrade(config, "20261101_0022")
     with engine.begin() as connection:
         connection.execute(delete(Preference))
         connection.execute(
@@ -109,10 +109,10 @@ def roundtrip(engine: Engine) -> None:
             )
         )
     with pytest.raises(RuntimeError, match="Retain schema"):
-        command.downgrade(config, "20261101_0020")
+        command.downgrade(config, "20261101_0022")
     with engine.begin() as connection:
         connection.execute(update(TransactionItem).values(concept_key=None))
-    command.downgrade(config, "20261101_0020")
+    command.downgrade(config, "20261101_0022")
     with engine.connect() as connection:
         assert connection.scalar(
             select(Transaction.amount).where(Transaction.id == transaction_id)
