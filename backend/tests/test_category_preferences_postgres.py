@@ -455,7 +455,7 @@ def test_application_and_allocation_invariant(
         ].category_id is None and normalized.allocations[-1].amount == Decimal("0.1")
 
 
-def test_v3_published_with_preference_and_original_raw_output(
+def test_v4_published_with_preference_and_original_raw_output(
     extraction_setup: ExtractionSetup, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     import json
@@ -480,10 +480,11 @@ def test_v3_published_with_preference_and_original_raw_output(
             {"item_index": 0, "category_id": str(personal), "concept_key": " SKINCARE "}
         ],
     }
+    client = FakeClient(json.dumps(payload))
     monkeypatch.setattr(
         evidence,
         "create_semantic_provider",
-        lambda: provider(FakeClient(json.dumps(payload))),
+        lambda: provider(client),
     )
     case.run()
     with Session(case.upload.engine) as session:
@@ -492,8 +493,9 @@ def test_v3_published_with_preference_and_original_raw_output(
                 TransactionProposal.evidence_bundle_id == case.bundle_id
             )
         ).one()
-        assert stored.prompt_version == "gemini-semantic-v3"
-        assert stored.raw_model_output == payload
+        assert stored.prompt_version == "gemini-semantic-v4"
+        assert isinstance(stored.raw_model_output, dict)
+        assert stored.raw_model_output["response"] == json.loads(client.payload)
         assert stored.normalized_candidate["items"][0]["concept_key"] == "skincare"
         assert stored.normalized_candidate["items"][0]["category_id"] == str(health)
         assert (

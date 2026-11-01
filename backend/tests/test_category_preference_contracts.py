@@ -41,7 +41,7 @@ def test_invalid_concepts(raw: Any) -> None:
         )
 
 
-def test_v3_preserves_objective_facts_and_handles_loose_extraction() -> None:
+def test_v4_preserves_objective_facts_and_handles_loose_extraction() -> None:
     extracted = DocumentExtraction(
         items=[
             ExtractedItem(
@@ -62,14 +62,15 @@ def test_v3_preserves_objective_facts_and_handles_loose_extraction() -> None:
         **json.loads(GROCERY.fake_output()),
         "items": [{"item_index": 0, "category_id": None, "concept_key": " SKINCARE "}],
     }
-    result = run(FakeClient(json.dumps(payload)), extraction=extracted)
-    assert result.prompt_version == PROMPT_VERSION == "gemini-semantic-v3"
+    client = FakeClient(json.dumps(payload))
+    result = run(client, extraction=extracted)
+    assert result.prompt_version == PROMPT_VERSION == "gemini-semantic-v4"
     assert len(result.proposal.items) == 2
     first, discount = result.proposal.items
     assert first.description == "Synthetic cream" and first.concept_key == "skincare"
     assert first.quantity is None and first.total_amount == Decimal("1.2300")
     assert discount.total_amount is None and discount.concept_key is None
-    assert result.raw_output == payload
+    assert result.raw_output == json.loads(client.payload)
 
 
 @pytest.mark.parametrize("indices", [[0, 0], [1], [-1], [500]])

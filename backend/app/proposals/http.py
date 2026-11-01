@@ -112,6 +112,7 @@ async def post_text_proposal(
             access=access,
             now=datetime.now(UTC),
             merchant_hint=None,
+            raw_user_input=data.text,
         ),
         TEXT_ERRORS,
     )

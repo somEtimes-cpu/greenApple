@@ -89,7 +89,8 @@ def test_eval_set_persists_safe_proposals_and_internal_usage(
         40,
     )
     assert stored.prompt_version == PROMPT_VERSION
-    assert stored.raw_model_output == json.loads(fixture.fake_output())
+    assert isinstance(stored.raw_model_output, dict)
+    assert stored.raw_model_output["response"] == json.loads(client.payload)
     assert case.run() is None and len(client.calls) == 1
     with Session(case.upload.engine) as session:
         view = get_proposal_for_ledger(

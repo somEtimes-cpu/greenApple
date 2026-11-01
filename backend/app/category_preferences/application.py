@@ -9,6 +9,8 @@ from sqlalchemy import Connection, select
 
 from app.auth.ledger import LedgerAccess, require_minimum_role
 from app.extraction.contracts import DocumentExtraction
+from app.merchants.items import exact_item_mappings
+from app.merchants.service import normalize_merchant_name
 from app.models import Category
 from app.models import UserCategoryPreference as Preference
 from app.proposals.semantic_contracts import AllocationCandidate, SemanticProposal
@@ -33,9 +35,13 @@ def apply_category_preferences(
     ]
     preferences = (
         {
-            row.concept_key: row.preferred_category_id
+            row.concept_key: (row.preferred_category_id, row.source)
             for row in connection.execute(
-                select(Preference.concept_key, Preference.preferred_category_id)
+                select(
+                    Preference.concept_key,
+                    Preference.preferred_category_id,
+                    Preference.source,
+                )
                 .join(
                     Category,
                     (Category.id == Preference.preferred_category_id)
@@ -52,9 +58,34 @@ def apply_category_preferences(
         if concepts
         else {}
     )
+    # Two agreeing PEI-061 observations yield 0.6667; single/reset guesses cannot win.
+    mappings = {
+        row.descriptor: row.category_id
+        for row in exact_item_mappings(
+            connection=connection,
+            access=access,
+            merchant_name=proposal.transaction.merchant_display_name,
+            descriptions=[item.description for item in items],
+        )
+        if row.observation_count >= 2
+        and row.confidence >= Decimal("0.6667")
+        and refs.category_scopes.get(row.category_id)
+        in (proposal.transaction.direction, "both")
+    }
     changed = False
     for index, item in enumerate(items):
-        category = preferences.get(item.concept_key) if item.concept_key else None
+        preference = preferences.get(item.concept_key) if item.concept_key else None
+        if preference is not None and refs.category_scopes.get(preference[0]) not in (
+            proposal.transaction.direction,
+            "both",
+        ):
+            preference = None
+        mapping = mappings.get(normalize_merchant_name(item.description) or "")
+        category = mapping
+        rationale = None
+        if preference is not None and (preference[1] == "user" or mapping is None):
+            category = preference[0]
+            rationale = "category_preference"
         if category is not None and refs.category_scopes.get(category) in (
             proposal.transaction.direction,
             "both",
@@ -62,7 +93,7 @@ def apply_category_preferences(
             items[index] = item.model_copy(
                 update={
                     "category_id": category,
-                    "rationale_code": "category_preference",
+                    "rationale_code": rationale,
                 }
             )
             changed = True

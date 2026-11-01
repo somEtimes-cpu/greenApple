@@ -112,10 +112,10 @@ def test_pipeline_pending_exact_money_and_reprocess(
         None,
     )
     assert (
-        first.raw_model_output["transaction"]
+        first.raw_model_output["response"]["transaction"]
         == first.normalized_candidate["transaction"]
     )
-    assert first.raw_model_output["review_reasons"] == [
+    assert first.raw_model_output["response"]["review_reasons"] == [
         "missing_date",
         "missing_direction",
         "missing_transaction_kind",
@@ -251,7 +251,8 @@ def test_context_is_clean_and_hint_and_provider_metadata_are_used(
         assert view.candidate.needs_review
         assert view.candidate.candidate_reimbursement_group_ids == []
         assert "unsupported_reimbursement" in view.candidate.review_reasons
-        assert first.raw_model_output == result.model_dump(mode="json")
+        assert isinstance(first.raw_model_output, dict)
+        assert first.raw_model_output["response"] == result.model_dump(mode="json")
 
 
 def test_two_simultaneous_interpretations_publish_one_pending(

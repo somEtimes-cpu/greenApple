@@ -29,7 +29,11 @@ from app.proposals.semantic import (
     interpret,
     validate_semantic_result,
 )
-from app.proposals.semantic_contracts import SemanticResult, SemanticUsage
+from app.proposals.semantic_contracts import (
+    InterpretationContext,
+    SemanticResult,
+    SemanticUsage,
+)
 from app.proposals.validation import validate_proposal
 
 __all__ = ["no_google_network"]
@@ -39,7 +43,52 @@ GROCERY = next(case for case in CASES if case.name == "grocery")
 
 
 def provider(client: FakeClient) -> GeminiSemanticProvider:
-    return GeminiSemanticProvider(
+    class FixtureProvider(GeminiSemanticProvider):
+        async def interpret(
+            self,
+            *,
+            extraction: DocumentExtraction | None,
+            context: InterpretationContext,
+            raw_user_input: str | None = None,
+        ) -> SemanticResult:
+            original = client.aio.models.generate_content
+
+            async def respond(**kwargs: Any) -> Any:
+                response = await original(**kwargs)
+                projected = json.loads(kwargs["contents"].parts[1].text.splitlines()[1])
+                labels = {
+                    key: projected[kind][index]["id"]
+                    for kind, keys in (
+                        ("categories", [str(row.id) for row in context.categories]),
+                        (
+                            "payment_methods",
+                            [str(row.id) for row in context.payment_methods],
+                        ),
+                    )
+                    for index, key in enumerate(keys)
+                }
+                # Fixtures name database choices; fake transport echoes request labels.
+                response = response.model_copy(deep=True)
+                for candidate in response.candidates or []:
+                    for part in candidate.content.parts if candidate.content else []:
+                        if part.text:
+                            for key, label in labels.items():
+                                part.text = part.text.replace(key, label)
+                            client.payload = part.text
+                return response
+
+            transport = SimpleNamespace(
+                aio=SimpleNamespace(models=SimpleNamespace(generate_content=respond))
+            )
+            return await GeminiSemanticProvider(
+                api_key="synthetic-key",
+                model=MODEL,
+                client=cast(genai.Client, transport),
+            ).interpret(
+                extraction=extraction, context=context, raw_user_input=raw_user_input
+            )
+
+    return FixtureProvider(
         api_key="synthetic-key", model=MODEL, client=cast(genai.Client, client)
     )
 
@@ -68,7 +117,7 @@ def test_whole_synthetic_set_through_fake_client(case: EvalCase) -> None:
         today=CONTEXT.today,
     )
     assert passes(case, candidate)
-    assert result.raw_output == json.loads(case.fake_output())
+    assert result.raw_output == json.loads(client.payload)
     assert result.usage == SemanticUsage()
     assert result.prompt_version == gemini.PROMPT_VERSION
 
@@ -119,7 +168,26 @@ def test_delimited_data_no_tools_no_money_schema() -> None:
         begin, data, end = part.text.splitlines()
         assert begin == f"BEGIN_UNTRUSTED_{name}"
         assert end == f"END_UNTRUSTED_{name}"
-        assert json.loads(data) == expected
+        actual = json.loads(data)
+        if name == "CONTEXT":
+            assert [row["name"] for row in actual["categories"]] == [
+                row.name for row in context.categories
+            ]
+            assert all(
+                row["id"] != str(context.categories[i].id)
+                for i, row in enumerate(actual["categories"])
+            )
+        elif name == "EXTRACTION":
+            assert (
+                actual["items"][0]["raw_description"]
+                == GROCERY.extraction.items[0].raw_description
+            )
+            assert all(not row["sources"] for row in actual["items"])
+            assert (
+                str(GROCERY.extraction.items[0].sources[0].evidence_file_id) not in data
+            )
+        else:
+            assert actual == expected
 
 
 @pytest.mark.parametrize(

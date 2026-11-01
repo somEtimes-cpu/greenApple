@@ -760,6 +760,15 @@ Acceptance:
 
 ## PEI-064 Personalization context integration
 
+Status: done — backend-only bounded ledger memory, opaque prompt labels and
+shared deterministic mapping/preference policy implemented; independent FULL review
+approved. [Design](docs/specs/2026-11-01-pei-064-personalization-context-design.md)
+and [validation](docs/validation/pei-064.md): 34 new cases, 158 focused checks pass;
+Ruff/format/mypy pass. Full suite: 3544 passed, 9 sandbox failures, 276
+extra-database skips, 24 Redis-fixture setup errors. Assigned-Redis rerun: 24 passed,
+1 unchanged-HEAD rate-limit integration failure (category-preference writes).
+No migration/API/UI changes; supervisor owns live evaluation and git writes.
+
 Feed relevant memory to semantic provider.
 
 Acceptance:

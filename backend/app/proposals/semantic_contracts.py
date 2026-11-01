@@ -155,6 +155,56 @@ class MerchantHistoryEntry(_ExtractionModel):
     allocation_category_ids: list[UUID | None] = Field(max_length=100)
 
 
+MAX_CONTEXT_MAPPINGS = 20
+MAX_CONTEXT_PROFILE = 5
+MAX_CONTEXT_PREFERENCES = 20
+MAX_PERSONAL_CONTEXT_CHARS = 16384
+
+
+class ContextItemMapping(_ExtractionModel):
+    descriptor: str = Field(min_length=1, max_length=256)
+    category_id: UUID
+    observation_count: int = Field(ge=1)
+    confidence: Confidence
+
+
+class ContextMerchantCategory(_ExtractionModel):
+    category_id: UUID
+    category_name: Label
+    share: Confidence
+
+
+class ContextPreference(_ExtractionModel):
+    concept_key: ConceptKey
+    category_id: UUID
+    source: Literal["user", "learned"]
+
+
+class PersonalizationContext(_ExtractionModel):
+    item_mappings: list[ContextItemMapping] = Field(
+        default_factory=list, max_length=MAX_CONTEXT_MAPPINGS
+    )
+    merchant_profile: list[ContextMerchantCategory] = Field(
+        default_factory=list, max_length=MAX_CONTEXT_PROFILE
+    )
+    preferences: list[ContextPreference] = Field(
+        default_factory=list, max_length=MAX_CONTEXT_PREFERENCES
+    )
+
+    @model_validator(mode="after")
+    def bounded_characters(self) -> Self:
+        if len(self.model_dump_json()) > MAX_PERSONAL_CONTEXT_CHARS:
+            raise ValueError("Personalization context too large")
+        return self
+
+
+class PersonalizationSources(_ExtractionModel):
+    item_mappings: int = Field(default=0, ge=0, le=MAX_CONTEXT_MAPPINGS)
+    merchant_profile: int = Field(default=0, ge=0, le=MAX_CONTEXT_PROFILE)
+    user_preferences: int = Field(default=0, ge=0, le=MAX_CONTEXT_PREFERENCES)
+    learned_preferences: int = Field(default=0, ge=0, le=MAX_CONTEXT_PREFERENCES)
+
+
 class InterpretationContext(_ExtractionModel):
     today: date
     ledger_timezone: Annotated[
@@ -169,6 +219,10 @@ class InterpretationContext(_ExtractionModel):
     payment_methods_truncated: bool = False
     merchant_history: list[MerchantHistoryEntry] = Field(
         default_factory=list, max_length=10
+    )
+
+    personalization: PersonalizationContext = Field(
+        default_factory=PersonalizationContext
     )
 
 
@@ -187,6 +241,9 @@ class SemanticResult:
     proposal: SemanticProposal = field(repr=False)
     usage: SemanticUsage = field(default_factory=SemanticUsage, repr=False)
     prompt_version: str | None = None
+    personalization_sources: PersonalizationSources = field(
+        default_factory=PersonalizationSources, repr=False
+    )
 
 
 class SemanticModelProvider(Protocol):

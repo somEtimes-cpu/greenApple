@@ -64,7 +64,11 @@ def _timezone(connection: Connection, ledger_id: UUID, merchant_id: UUID) -> str
 
 
 def _category_totals(
-    connection: Connection, ledger_id: UUID, merchant_id: UUID, as_of: date
+    connection: Connection,
+    ledger_id: UUID,
+    merchant_id: UUID,
+    as_of: date,
+    limit: int | None,
 ) -> list[RowMapping]:
     weight = case(
         (
@@ -85,6 +89,7 @@ def _category_totals(
                 func.count().label("transaction_count"),
                 func.sum(TransactionAllocation.amount).label("allocated_amount"),
                 func.sum(weight).label("weighted_score"),
+                func.sum(func.sum(weight)).over().label("total_weight"),
             )
             .select_from(Transaction)
             .join(
@@ -109,6 +114,7 @@ def _category_totals(
             )
             .group_by(TransactionAllocation.category_id)
             .order_by(func.sum(weight).desc(), TransactionAllocation.category_id)
+            .limit(limit)
         ).mappings()
     )
 
@@ -119,6 +125,7 @@ def merchant_category_profile(
     as_of: date,
     *,
     connection: Connection,
+    limit: int | None = None,
 ) -> list[MerchantCategoryProfile]:
     """Read in caller's transaction; access must come from membership authorization.
 
@@ -126,12 +133,14 @@ def merchant_category_profile(
     Shares use 38-digit Decimal arithmetic, eight places, HALF_EVEN rounding.
     """
     require_minimum_role(access=access, minimum_role="viewer")
+    if limit is not None and not 1 <= limit <= 500:
+        raise ValueError("Invalid profile limit")
     timezone = _timezone(connection, access.ledger_id, merchant_id)
     rows = _category_totals(
-        connection, access.ledger_id, merchant_id, _local_date(as_of, timezone)
+        connection, access.ledger_id, merchant_id, _local_date(as_of, timezone), limit
     )
     with localcontext(Context(prec=38, rounding=ROUND_HALF_EVEN)):
-        total = sum((row["weighted_score"] for row in rows), Decimal(0))
+        total = rows[0]["total_weight"] if rows else Decimal(0)
         return [
             MerchantCategoryProfile(
                 row["category_id"],

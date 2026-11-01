@@ -443,7 +443,10 @@ def persist_proposal(
         prompt_tokens=checked.usage.prompt_tokens,
         output_tokens=checked.usage.output_tokens,
         thinking_tokens=checked.usage.thinking_tokens,
-        raw_model_output=checked.raw_output,
+        raw_model_output={
+            "response": checked.raw_output,
+            "personalization_sources": checked.personalization_sources.model_dump(),
+        },
         normalized_candidate=candidate.model_dump(mode="json"),
         overall_confidence=candidate.overall_confidence,
         requires_review=True,
@@ -507,6 +510,7 @@ async def interpret_evidence_bundle(
                 merchant_hint=extraction.merchant_raw.value
                 if extraction.merchant_raw
                 else None,
+                item_descriptions=[item.raw_description for item in extraction.items],
             )
         result = await interpret(provider, extraction=extraction, context=context)
     except ValidationError:

@@ -377,7 +377,7 @@ def test_history_limit_status_and_full_order(setup: ContextSetup) -> None:
 
 @pytest.mark.parametrize(
     "hint,selects",
-    [(None, 3), ("", 3), (" \t", 3), ("x" * 256, 3), ("Acme", 4), ("absent", 4)],
+    [(None, 3), ("", 3), (" \t", 3), ("x" * 256, 3), ("Acme", 5), ("absent", 5)],
 )
 def test_fixed_query_count_and_no_history_query_without_hint(
     setup: ContextSetup,
@@ -418,7 +418,7 @@ def test_fixed_query_count_and_no_history_query_without_hint(
     ]
     assert sum(statement.startswith("SELECT") for statement in statements) == selects
     assert sum("FROM transactions" in statement for statement in statements) == (
-        selects == 4
+        selects == 5
     )
     if selects == 3 or hint == "absent":
         assert actual.merchant_history == []

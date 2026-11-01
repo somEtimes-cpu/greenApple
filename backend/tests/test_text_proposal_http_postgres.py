@@ -97,10 +97,10 @@ def test_create_review_then_explicit_accept_only(
         assert row and row.raw_user_input == "paid 18.0010 cash for lunch at Panera"
         assert (
             row.document_extraction_id is None
-            and row.prompt_version == "gemini-text-v1"
+            and row.prompt_version == "gemini-text-v2"
         )
         assert isinstance(row.raw_model_output, dict)
-        assert row.raw_model_output["amount_candidate_index"] == 0
+        assert row.raw_model_output["response"]["amount_candidate_index"] == 0
     headers = {"Authorization": "Bearer " + setup.token_for(subject=str(actor.user_id))}
     accepted = setup.client.post(
         f"/api/v1/ledgers/{setup.access.ledger_id}/proposals/{body['id']}/accept",

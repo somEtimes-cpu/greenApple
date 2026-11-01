@@ -3,15 +3,72 @@
 from collections.abc import Sequence
 from decimal import ROUND_HALF_EVEN, Context, Decimal, localcontext
 from hashlib import sha256
-from typing import Any
+from typing import Any, NamedTuple
 from uuid import UUID, uuid4
 
 from sqlalchemy import Connection, bindparam, func, insert, select, update
 
 from app.auth.ledger import LedgerAccess, require_minimum_role
 from app.merchants.service import normalize_merchant_name
-from app.models import Merchant, MerchantItemMapping
+from app.models import Category, Merchant, MerchantItemMapping
 from app.transactions.contracts import TransactionStateConflict
+
+
+class ExactItemMapping(NamedTuple):
+    descriptor: str
+    category_id: UUID
+    observation_count: int
+    confidence: Decimal
+
+
+def exact_item_mappings(
+    *,
+    connection: Connection,
+    access: LedgerAccess,
+    merchant_name: str | None,
+    descriptions: Sequence[str],
+) -> list[ExactItemMapping]:
+    """Read at most 500 exact keys; digest indexing never substitutes for equality."""
+    require_minimum_role(access=access, minimum_role="viewer")
+    if len(descriptions) > 500:
+        raise ValueError("Too many item descriptions")
+    merchant_key = normalize_merchant_name(merchant_name)
+    keys = {key for value in descriptions if (key := normalize_merchant_name(value))}
+    if not merchant_key or not keys:
+        return []
+    digests = [sha256(key.encode("utf-8")).hexdigest() for key in keys]
+    rows = connection.execute(
+        select(
+            MerchantItemMapping.normalized_descriptor_key,
+            MerchantItemMapping.preferred_category_id,
+            MerchantItemMapping.observation_count,
+            MerchantItemMapping.confidence,
+        )
+        .join(
+            Merchant,
+            (Merchant.id == MerchantItemMapping.merchant_id)
+            & (Merchant.ledger_id == MerchantItemMapping.ledger_id),
+        )
+        .join(
+            Category,
+            (Category.id == MerchantItemMapping.preferred_category_id)
+            & (Category.ledger_id == MerchantItemMapping.ledger_id),
+        )
+        .where(
+            MerchantItemMapping.ledger_id == access.ledger_id,
+            Merchant.ledger_id == access.ledger_id,
+            Merchant.normalized_name == merchant_key,
+            MerchantItemMapping.descriptor_digest.in_(digests),
+            Category.is_active,
+        )
+        .order_by(
+            MerchantItemMapping.confidence.desc(),
+            MerchantItemMapping.observation_count.desc(),
+            MerchantItemMapping.id,
+        )
+        .limit(500)
+    )
+    return [ExactItemMapping(*row) for row in rows if row[0] in keys]
 
 
 def mapping_confidence(agreeing_observation_count: int) -> Decimal:

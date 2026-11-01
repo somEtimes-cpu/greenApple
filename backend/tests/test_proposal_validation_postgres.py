@@ -225,7 +225,8 @@ def test_hostile_provider_normalized_before_worker_publication(
         "unsupported_reimbursement",
         "unallocated_remainder",
     } <= set(result.review_reasons)
-    assert stored.raw_model_output == value.model_dump(mode="json")
+    assert isinstance(stored.raw_model_output, dict)
+    assert stored.raw_model_output["response"] == value.model_dump(mode="json")
     assert_state(case, S.REVIEW_REQUIRED)
 
 

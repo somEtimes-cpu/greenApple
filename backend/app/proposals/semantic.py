@@ -12,6 +12,7 @@ from app.extraction.contracts import DocumentExtraction
 from app.proposals.semantic_contracts import (
     AllocationCandidate,
     InterpretationContext,
+    PersonalizationSources,
     RawUserInput,
     ReviewReason,
     SemanticModelProvider,
@@ -58,6 +59,9 @@ def validate_semantic_result(result: SemanticResult) -> SemanticResult:
             raw_output=json.loads(encoded),
             proposal=proposal,
             usage=SemanticUsage.model_validate(result.usage, strict=True),
+            personalization_sources=PersonalizationSources.model_validate(
+                result.personalization_sources, strict=True
+            ),
             prompt_version=_PROMPT_VERSION.validate_python(
                 result.prompt_version, strict=True
             ),
