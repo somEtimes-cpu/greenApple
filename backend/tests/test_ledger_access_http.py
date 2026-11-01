@@ -692,6 +692,7 @@ def test_probes_are_absent_from_production_routes_and_openapi(
             "/api/v1/ledgers/{ledger_id}/reimbursements/"
             "{group_id}/payments/{transaction_id}"
         ),
+        "/api/v1/ledgers/{ledger_id}/merchants",
         "/api/v1/ledgers/{ledger_id}/transactions",
         "/api/v1/ledgers/{ledger_id}/transactions/{transaction_id}",
         "/api/v1/ledgers/{ledger_id}/transactions/{transaction_id}/void",

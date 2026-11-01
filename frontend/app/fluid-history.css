@@ -94,3 +94,26 @@
   flex: 1 1 160px;
   min-width: 0;
 }
+
+.history-filter-trigger {
+  display: inline-flex;
+}
+.history-filter-sheet .history-filters {
+  display: grid;
+  padding: 0;
+}
+.history-filter-sheet .history-filter-fields {
+  grid-template-columns: 1fr;
+}
+.history-filter-fields select[multiple] {
+  min-height: 88px;
+}
+.history-merchant-picker {
+  min-width: 0;
+}
+.history-filter-sheet .history-filter-actions {
+  position: sticky;
+  bottom: 0;
+  padding-block: 12px;
+  background: var(--surface);
+}

@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { ApiFailure, type ApiRequest } from "../../lib/api";
 import {
   CategoryListSchema,
@@ -8,7 +9,12 @@ import {
   TransactionListSchema,
   UUIDSchema,
 } from "./contracts";
-import { HistoryFiltersSchema, type HistoryFilters } from "./history-filters";
+import {
+  HistoryFiltersSchema,
+  historyFilterParams,
+  MerchantQuerySchema,
+  type HistoryFilters,
+} from "./history-filters";
 
 export type ResourceRequest = <T>(options: ApiRequest<T>) => Promise<T>;
 function ledgerPath(ledgerId: string, transactionId?: string) {
@@ -31,8 +37,10 @@ export async function listTransactions(
   const parsed = HistoryFiltersSchema.safeParse(filters);
   if (!parsed.success) throw new ApiFailure("contract");
   const query = new URLSearchParams({ status: "all", limit: "50" });
-  for (const [key, value] of Object.entries(parsed.data))
-    if (value !== undefined) query.set(key, value);
+  for (const [key, value] of historyFilterParams(parsed.data)) {
+    if (key === "status") query.delete("status");
+    query.append(key, value);
+  }
   if (cursor !== undefined) query.set("cursor", cursor);
   const path = `${ledgerPath(ledgerId)}/transactions?${query}`;
   return request({ path, method: "GET", schema: TransactionListSchema, signal, cache: "no-store" });
@@ -189,4 +197,35 @@ export function transactionError(error: unknown): string {
     if (copy) return copy;
   }
   return "The operation could not be confirmed. Review the current saved state before another attempt.";
+}
+
+export const MerchantListSchema = z.strictObject({
+  items: z
+    .array(
+      z.strictObject({
+        id: UUIDSchema,
+        name: z.string(),
+        transaction_count: z.number().int().nonnegative(),
+      }),
+    )
+    .max(20),
+  next_cursor: UUIDSchema.nullable(),
+});
+export type MerchantList = z.infer<typeof MerchantListSchema>;
+export async function listMerchants(
+  request: ResourceRequest,
+  ledgerId: string,
+  q: string,
+  signal?: AbortSignal,
+) {
+  if (!MerchantQuerySchema.safeParse(q).success) throw new ApiFailure("contract");
+  const query = new URLSearchParams({ limit: "20" });
+  if (q) query.set("query", q);
+  return request({
+    path: `${ledgerPath(ledgerId)}/merchants?${query}`,
+    method: "GET",
+    schema: MerchantListSchema,
+    signal,
+    cache: "no-store",
+  });
 }

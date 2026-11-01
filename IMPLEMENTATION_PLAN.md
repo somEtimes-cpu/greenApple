@@ -934,6 +934,17 @@ Acceptance:
 
 ## PEI-083 Structured search
 
+**Status:** Done — backend + frontend implemented and independently reviewed.
+Existing transaction listing now supports combinable structured filters and stable
+scoped cursors; History adds expanded filters, active chips, URL restoration and
+bounded merchant lookup. No migration needed after synthetic EXPLAIN.
+Validation: backend focused 141 passed / 3 policy skips plus final 43 new-search
+tests passed; full backend 3,710 passed / 280 policy skips / 6 known sandbox `ps`
+failures. Frontend typecheck/lint/format and 1,435 unit tests passed. Browser/build
+execution is assigned to the supervisor; human functional acceptance NOT RUN.
+See [design](docs/specs/2026-11-01-pei-083-structured-search-design.md) and
+[validation / browser commands](docs/validation/pei-083.md).
+
 Search/filter by:
 - merchant;
 - category;

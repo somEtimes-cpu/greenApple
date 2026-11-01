@@ -37,8 +37,9 @@ def query_values(
     *,
     invalid: ErrorSpec,
     max_bytes: int | None = None,
+    repeatable: Set[str] = frozenset(),
 ) -> dict[str, str]:
-    """Reject ambiguous repeated or unknown query fields before domain parsing."""
+    """Reject unknown/scalar duplicates; callers parse declared repeated fields."""
     if (
         max_bytes is not None
         and len(request.scope.get("query_string", b"")) > max_bytes
@@ -46,7 +47,8 @@ def query_values(
         raise ApiError(*invalid)
     pairs = request.query_params.multi_items()
     values = dict(pairs)
-    if len(pairs) != len(values) or values.keys() - allowed:
+    scalar_keys = [key for key, _ in pairs if key not in repeatable]
+    if len(scalar_keys) != len(set(scalar_keys)) or values.keys() - allowed:
         raise ApiError(*invalid)
     return values
 

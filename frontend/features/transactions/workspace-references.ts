@@ -1,6 +1,7 @@
+import { selectedHistoryIds } from "./history-filters";
 import type { WorkspaceModel } from "./workspace-state";
 import type { WorkspaceSession } from "./workspace-session";
-import { listCategories, listPaymentMethods } from "./api";
+import { listCategories, listPaymentMethods, listMerchants } from "./api";
 
 export function createWorkspaceReferences(model: WorkspaceModel, session: WorkspaceSession) {
   const { begin, current, resourceFailure, retryAt, publish } = session;
@@ -66,5 +67,54 @@ export function createWorkspaceReferences(model: WorkspaceModel, session: Worksp
     }
     publish();
   }
-  return { refreshCategories, refreshMethods };
+  async function searchHistoryMerchants(q: string) {
+    if (
+      model.data.historyMerchants.tag === "failed" &&
+      Date.now() < model.data.historyMerchants.retryAt
+    )
+      return;
+    const owner = begin("merchants");
+    if (!owner) return;
+    model.data.historyMerchants = { tag: "loading" };
+    publish();
+    try {
+      const result = await listMerchants(
+        session.request,
+        owner.ledgerId,
+        q,
+        owner.controller.signal,
+      );
+      if (!current(owner, "merchants")) return;
+      model.data.historyMerchants = { tag: "ready", data: result };
+      model.data.historyMerchantLabels = {
+        ...Object.fromEntries(
+          [
+            ...selectedHistoryIds(model.data.historyFilterDraft.merchant_id),
+            ...selectedHistoryIds(model.data.historyFilters.merchant_id),
+          ]
+            .filter((id) => model.data.historyMerchantLabels[id] !== undefined)
+            .map((id) => [id, model.data.historyMerchantLabels[id]]),
+        ),
+        ...Object.fromEntries(
+          result.items.map((merchant) => [merchant.id.toLowerCase(), merchant.name]),
+        ),
+      };
+    } catch (error) {
+      if (!current(owner, "merchants") || resourceFailure(error, true)) return;
+      model.data.historyMerchants = {
+        tag: "failed",
+        error: "Merchants could not be loaded. Try another search.",
+        retryAt: retryAt(error),
+      };
+    }
+    publish();
+  }
+  function cancelHistoryMerchants() {
+    model.operations.cancel("merchants");
+    if (model.data.historyMerchants.tag === "loading") {
+      model.data.historyMerchants = { tag: "idle" };
+      publish();
+    }
+  }
+  return { refreshCategories, refreshMethods, searchHistoryMerchants, cancelHistoryMerchants };
 }

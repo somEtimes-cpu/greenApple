@@ -76,6 +76,7 @@ from app.transactions.contracts import (
 )
 from app.transactions.cursor import encode_cursor
 from app.transactions.items import confirm_items_in_transaction, list_transaction_items
+from app.transactions.search import history_statement
 
 
 @contextmanager
@@ -668,41 +669,7 @@ def list_transactions(
 ) -> TransactionListResponse:
     require_minimum_role(access=access, minimum_role="viewer")
     query = _validated(query, TransactionListQuery)
-    statement = select(
-        *(getattr(Transaction, name) for name in TransactionSummary.model_fields)
-    ).where(Transaction.ledger_id == access.ledger_id)
-    if query.date_from is not None:
-        statement = statement.where(Transaction.occurred_on >= query.date_from)
-    if query.date_to is not None:
-        statement = statement.where(Transaction.occurred_on <= query.date_to)
-    if query.direction is not None:
-        statement = statement.where(Transaction.direction == query.direction)
-    if query.kind is not None:
-        statement = statement.where(Transaction.transaction_kind == query.kind)
-    if query.status != "all":
-        statement = statement.where(Transaction.status == query.status)
-    if query.payment_method_id is not None:
-        statement = statement.where(
-            Transaction.payment_method_id == query.payment_method_id
-        )
-    if query.category_id is not None:
-        statement = statement.where(
-            select(TransactionAllocation.id)
-            .where(
-                TransactionAllocation.ledger_id == access.ledger_id,
-                TransactionAllocation.transaction_id == Transaction.id,
-                TransactionAllocation.category_id == query.category_id,
-            )
-            .exists()
-        )
-    if query.cursor is not None:
-        statement = statement.where(
-            tuple_(Transaction.occurred_on, Transaction.id)
-            < (query.cursor.occurred_on, query.cursor.id)
-        )
-    statement = statement.order_by(
-        Transaction.occurred_on.desc(), Transaction.id.desc()
-    ).limit(query.limit + 1)
+    statement = history_statement(ledger_id=access.ledger_id, query=query)
     with transaction_resource(session=session, mode="list") as connection:
         rows = connection.execute(statement).mappings().all()
         returned = rows[: query.limit]

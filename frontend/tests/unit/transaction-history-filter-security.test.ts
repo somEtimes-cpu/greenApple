@@ -411,7 +411,7 @@ test.each([
   { category_id: id + "\n" },
   { category_id: "unclassified" },
   { ledger_id: other },
-  { status: "voided" },
+  { status: "unsupported" },
 ])("API rejects hostile runtime filter objects before transport (case %#)", async (attack) => {
   const request = vi.fn();
   await expect(

@@ -3,7 +3,9 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useReadCooldown, useTransactionWorkspace } from "./workspace";
 import type { TransactionSummary } from "./contracts";
-import type { HistoryFilterDraft } from "./history-filters";
+import { historyFilterDraft, selectedHistoryIds, type HistoryFilterField } from "./history-filters";
+import { HistoryFilterForm } from "./history-filter-form";
+import { useHistoryUrl } from "./use-history-url";
 import { TransactionHeading } from "./page-heading";
 import { paymentLabel } from "./references";
 import { Button } from "../../components/ui/button";
@@ -21,15 +23,14 @@ const noRows: TransactionSummary[] = [];
 
 export function TransactionHistory() {
   const navigate = useNavigationTransition();
+  useHistoryUrl();
   const {
     state,
-    getSnapshot,
     loadHistory,
     loadMoreHistory,
     updateHistoryFilterDraft,
     applyHistoryFilters,
     clearHistoryFilters,
-    refreshCategories,
     refreshMethods,
     closeDetail,
   } = useTransactionWorkspace();
@@ -51,20 +52,14 @@ export function TransactionHistory() {
   const methodsCooling = useReadCooldown(
     state.refs.methods.tag === "failed" ? state.refs.methods.retryAt : 0,
   );
-  const categoriesCooling = useReadCooldown(
-    state.refs.categories.tag === "failed" ? state.refs.categories.retryAt : 0,
-  );
   useEffect(() => {
     if (state.tag === "ready" && ledgerId && state.history.tag === "idle") void loadHistory();
   }, [state.tag, state.history.tag, ledgerId, loadHistory]);
   if (state.tag !== "ready" || !state.ledger)
     return <p>Select an available ledger to see transactions.</p>;
   const history = state.history;
-  const draft = state.historyFilterDraft;
-  const errors = state.historyFilterErrors;
   const filters = state.historyFilters;
   const filtered = Object.values(filters).some((value) => value !== undefined);
-  const categories = state.refs.categories.tag === "ready" ? state.refs.categories.data : [];
   const categoryLabel = (id: string) =>
     state.historyCategoryLabels[id.toLowerCase()] ?? "Selected category unavailable";
   const methods = new Map(
@@ -81,14 +76,36 @@ export function TransactionHistory() {
         ? "Loading payment method…"
         : "Payment method unavailable";
   }
-  async function removeFilter(field: keyof HistoryFilterDraft) {
+  function filterLabel(field: HistoryFilterField, value: string): string {
+    if (field === "category_id") return categoryLabel(value);
+    if (field === "merchant_id")
+      return state.historyMerchantLabels[value] ?? "Selected merchant unavailable";
+    if (field === "payment_method_id")
+      return methods.has(value)
+        ? paymentLabel(methods.get(value)!)
+        : "Selected payment method unavailable";
+    if (field === "direction") return value === "inflow" ? "Money in" : "Money out";
+    if (field === "date_from" || field === "date_to")
+      return `${field === "date_from" ? "From" : "To"} ${value}`;
+    if (field === "has_evidence") return value === "true" ? "Has evidence" : "No evidence";
+    if (field === "refund_linked") return value === "true" ? "Has refund link" : "No refund link";
+    const labels: Partial<Record<HistoryFilterField, string>> = {
+      merchant_q: "Merchant text",
+      amount_min: "Minimum amount",
+      amount_max: "Maximum amount",
+      reimbursement: "Reimbursement",
+      kind: "Kind",
+      status: "Status",
+    };
+    return `${labels[field]}: ${field === "reimbursement" ? value.replaceAll("_", " ") : value}`;
+  }
+  async function removeFilter(field: HistoryFilterField, value: string) {
     if (cooling) return;
+    const next = historyFilterDraft(filters);
+    const current = filters[field];
     updateHistoryFilterDraft({
-      date_from: filters.date_from ?? "",
-      date_to: filters.date_to ?? "",
-      direction: filters.direction ?? "",
-      category_id: filters.category_id ?? "",
-      [field]: "",
+      ...next,
+      [field]: Array.isArray(current) ? current.filter((id) => id !== value) : "",
     });
     await applyHistoryFilters();
   }
@@ -119,146 +136,12 @@ export function TransactionHistory() {
     );
   }
   const filterForm = (
-    <form
-      className="history-filters"
-      aria-label="Filter transaction history"
-      autoComplete="off"
-      noValidate
-      onSubmit={async (event) => {
-        event.preventDefault();
-        if (cooling) return;
-        const read = applyHistoryFilters();
-        const currentErrors = getSnapshot().historyFilterErrors;
-        const first = (["date_from", "date_to", "direction", "category_id"] as const).find(
-          (field) => currentErrors[field],
-        );
-        if (first) document.getElementById(`history-${first}`)?.focus();
-        else setFiltersOpen(false);
-        await read;
-      }}
-    >
-      <fieldset>
-        <legend>Filter history</legend>
-        <div className="history-filter-fields">
-          {(["date_from", "date_to"] as const).map((field) => (
-            <div className="form-field" key={field}>
-              <label htmlFor={`history-${field}`}>
-                {field === "date_from" ? "From date" : "To date"}
-              </label>
-              <input
-                id={`history-${field}`}
-                type="date"
-                min="0001-01-01"
-                max="9999-12-31"
-                value={draft[field]}
-                aria-invalid={!!errors[field]}
-                aria-describedby={errors[field] ? `history-${field}-error` : undefined}
-                onChange={(event) =>
-                  updateHistoryFilterDraft({ ...draft, [field]: event.target.value })
-                }
-              />
-              {errors[field] && (
-                <p className="field-help" id={`history-${field}-error`}>
-                  {errors[field]}
-                </p>
-              )}
-            </div>
-          ))}
-          <div className="form-field">
-            <label htmlFor="history-direction">Direction</label>
-            <select
-              id="history-direction"
-              value={draft.direction}
-              aria-invalid={!!errors.direction}
-              aria-describedby={errors.direction ? "history-direction-error" : undefined}
-              onChange={(event) =>
-                updateHistoryFilterDraft({
-                  ...draft,
-                  direction: event.target.value as HistoryFilterDraft["direction"],
-                })
-              }
-            >
-              <option value="">All directions</option>
-              <option value="outflow">Money out</option>
-              <option value="inflow">Money in</option>
-            </select>
-            {errors.direction && (
-              <p className="field-help" id="history-direction-error">
-                {errors.direction}
-              </p>
-            )}
-          </div>
-          <div className="form-field">
-            <label htmlFor="history-category_id">Category</label>
-            <select
-              id="history-category_id"
-              value={draft.category_id}
-              disabled={state.refs.categories.tag !== "ready"}
-              aria-invalid={!!errors.category_id}
-              aria-describedby={errors.category_id ? "history-category_id-error" : undefined}
-              onChange={(event) =>
-                updateHistoryFilterDraft({ ...draft, category_id: event.target.value })
-              }
-            >
-              <option value="">All categories</option>
-              {draft.category_id &&
-                !categories.some(
-                  (category) => category.id.toLowerCase() === draft.category_id.toLowerCase(),
-                ) && <option value={draft.category_id}>{categoryLabel(draft.category_id)}</option>}
-              {categories.map((category) => (
-                <option key={category.id} value={category.id}>
-                  {categoryLabel(category.id)}
-                </option>
-              ))}
-            </select>
-            {errors.category_id && (
-              <p className="field-help" id="history-category_id-error">
-                {errors.category_id}
-              </p>
-            )}
-          </div>
-        </div>
-      </fieldset>
-      {state.refs.categories.tag !== "ready" && (
-        <p className="field-help" role="status">
-          {state.refs.categories.tag === "loading" ? (
-            "Loading categories…"
-          ) : (
-            <>
-              Categories could not be loaded. Category selections are kept; date and direction
-              filters remain available.{" "}
-              <button
-                className="text-button"
-                type="button"
-                disabled={categoriesCooling}
-                onClick={refreshCategories}
-              >
-                Retry categories
-              </button>
-            </>
-          )}
-        </p>
-      )}
-      {Object.keys(errors).length > 0 && (
-        <p role="alert">
-          Review the filter fields. The applied filters and results have not changed.
-        </p>
-      )}
-      <div className="history-filter-actions">
-        <button className="button-primary" type="submit" aria-disabled={cooling}>
-          Apply filters
-        </button>
-        <button
-          type="button"
-          aria-disabled={cooling}
-          onClick={() => {
-            if (!cooling) void clearHistoryFilters();
-          }}
-        >
-          Clear filters
-        </button>
-      </div>
-    </form>
+    <HistoryFilterForm
+      cooling={cooling}
+      expanded={filtersOpen}
+      onApplied={() => setFiltersOpen(false)}
+      onInvalid={() => setFiltersOpen(true)}
+    />
   );
   return (
     <section
@@ -268,45 +151,44 @@ export function TransactionHistory() {
     >
       <div className="page-toolbar">
         <TransactionHeading id="history-heading">History</TransactionHeading>
-        <Button className="mobile-filter-trigger" onClick={() => setFiltersOpen(true)}>
+        <Button className="history-filter-trigger" onClick={() => setFiltersOpen(true)}>
           Filter
         </Button>
       </div>
       {history.tag !== "idle" && <HistoryMonthSummary currency={state.ledger.base_currency} />}
       <div className="history-filter-bar">{!filtersOpen && filterForm}</div>
       {filtersOpen && (
-        <Sheet open title="Filter history" onClose={() => setFiltersOpen(false)}>
+        <Sheet
+          open
+          title="Filter history"
+          className="history-filter-sheet"
+          onClose={() => setFiltersOpen(false)}
+        >
           {filterForm}
         </Sheet>
       )}
       {filtered && (
         <ul className="filter-chips" aria-label="Applied filters">
-          {(Object.keys(filters) as (keyof HistoryFilterDraft)[]).map((field) => {
-            const value = filters[field];
-            const label =
-              field === "category_id"
-                ? categoryLabel(value!)
-                : field === "direction"
-                  ? value === "inflow"
-                    ? "Money in"
-                    : "Money out"
-                  : `${field === "date_from" ? "From" : "To"} ${value}`;
-            return (
-              <li key={field}>
-                <Button
-                  variant="quiet"
-                  aria-label={`Remove ${label} filter`}
-                  aria-disabled={cooling}
-                  onClick={() => {
-                    void removeFilter(field);
-                  }}
-                >
-                  {label}
-                  <span aria-hidden="true"> ×</span>
-                </Button>
-              </li>
-            );
-          })}
+          {(Object.keys(filters) as HistoryFilterField[]).flatMap((field) =>
+            selectedHistoryIds(filters[field]).map((value) => {
+              const label = filterLabel(field, value);
+              return (
+                <li key={`${field}:${value}`}>
+                  <Button
+                    variant="quiet"
+                    aria-label={`Remove ${label} filter`}
+                    aria-disabled={cooling}
+                    onClick={() => {
+                      void removeFilter(field, value);
+                    }}
+                  >
+                    {label}
+                    <span aria-hidden="true"> ×</span>
+                  </Button>
+                </li>
+              );
+            }),
+          )}
         </ul>
       )}
       {filtered && (

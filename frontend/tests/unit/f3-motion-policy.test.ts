@@ -15,6 +15,8 @@ const runtime = [
   "features/transactions/items-section.tsx",
   "features/transactions/transaction-draft-form.tsx",
   "features/transactions/history.tsx",
+  "features/transactions/history-filter-form.tsx",
+  "features/transactions/use-history-url.ts",
   "features/transactions/history-groups.tsx",
   "features/transactions/history-motion.ts",
   "features/transactions/motion-scope.tsx",

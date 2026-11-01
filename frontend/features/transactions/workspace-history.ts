@@ -1,7 +1,13 @@
 import type { WorkspaceModel, WorkspaceScopeOwner } from "./workspace-state";
 import type { WorkspaceSession } from "./workspace-session";
 import { listTransactions, transactionError } from "./api";
-import { validateHistoryFilters, type HistoryFilterDraft } from "./history-filters";
+import {
+  HistoryFiltersSchema,
+  historyFilterDraft,
+  validateHistoryFilters,
+  type HistoryFilters,
+  type HistoryFilterDraft,
+} from "./history-filters";
 import { empty } from "./workspace-state";
 
 export function createWorkspaceHistory(model: WorkspaceModel, session: WorkspaceSession) {
@@ -113,11 +119,26 @@ export function createWorkspaceHistory(model: WorkspaceModel, session: Workspace
     const scope = readableScope();
     if (!scope) return;
     const cleared = empty();
+    model.operations.cancel("merchants");
+    model.data.historyMerchants = { tag: "idle" };
+    model.data.historyMerchantLabels = {};
     model.data.historyFilterDraft = cleared.historyFilterDraft;
     model.data.historyFilters = cleared.historyFilters;
     model.data.historyFilterErrors = {};
     model.resetHistory();
     await readHistory(scope, [undefined]);
+  }
+  function restoreHistoryFilters(filters: HistoryFilters, invalid = false) {
+    if (!readableScope()) return;
+    const parsed = HistoryFiltersSchema.safeParse(filters);
+    if (!parsed.success) return;
+    model.data.historyFilters = Object.freeze(parsed.data);
+    model.data.historyFilterDraft = historyFilterDraft(parsed.data);
+    model.data.historyFilterErrors = invalid
+      ? { merchant_q: "The URL filters are invalid. Review and apply filters again." }
+      : {};
+    model.resetHistory();
+    publish();
   }
   function nextHistory() {
     if (model.data.history.tag === "ready" && model.data.history.data.next_cursor) {
@@ -149,6 +170,7 @@ export function createWorkspaceHistory(model: WorkspaceModel, session: Workspace
   }
   return {
     setNavigation,
+    restoreHistoryFilters,
     loadHistory,
     loadMoreHistory,
     nextHistory,

@@ -15,6 +15,7 @@ from app.transactions.contracts import (
     TransactionListQuery,
     parse_date,
     parse_uuid,
+    reference_ids,
 )
 
 
@@ -27,14 +28,31 @@ def _scope(*, access: LedgerAccess, query: TransactionListQuery) -> str:
         "direction": query.direction,
         "kind": query.kind,
         "status": query.status,
-        "category_id": None if query.category_id is None else str(query.category_id),
-        "payment_method_id": None
-        if query.payment_method_id is None
-        else str(query.payment_method_id),
+        "category_id": _references(query.category_id),
+        "payment_method_id": _references(query.payment_method_id),
     }
+    # Omit new defaults so existing no-filter/scalar cursors keep their scope.
+    for name in (
+        "merchant_q",
+        "amount_min",
+        "amount_max",
+        "has_evidence",
+        "refund_linked",
+        "reimbursement",
+    ):
+        value = getattr(query, name)
+        if value is not None:
+            values[name] = value
+    if query.merchant_id is not None:
+        values["merchant_id"] = _references(query.merchant_id)
     return hashlib.sha256(
         json.dumps(values, separators=(",", ":"), ensure_ascii=True).encode("ascii")
     ).hexdigest()
+
+
+def _references(value: UUID | tuple[UUID, ...] | None) -> str | list[str] | None:
+    ids = sorted(str(key) for key in reference_ids(value))
+    return ids[0] if len(ids) == 1 else ids or None
 
 
 def encode_cursor(

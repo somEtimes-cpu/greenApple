@@ -292,7 +292,7 @@ test("history retains a selected category through a reference failure and explic
   await expect(page.locator(".history-result-status")).toHaveCount(0);
   await expect(page.locator(".history-day li")).toHaveCount(1);
   await category.selectOption(categoryId);
-  await expect(category).toHaveValue(categoryId);
+  await expect(category).toHaveValues([categoryId]);
   await filters.getByRole("button", { name: "Apply filters", exact: true }).click();
   await expect(page.locator(".history-result-status")).toContainText("1 matching transaction");
   await closeHistoryFilters(page);
@@ -304,7 +304,7 @@ test("history retains a selected category through a reference failure and explic
   await openHistoryFilters(page);
   await expect(filters).toBeVisible();
   await expect(category).toBeDisabled();
-  await expect(category).toHaveValue(categoryId);
+  await expect(category).toHaveValues([categoryId]);
   await expect(page.locator(".filter-chips")).toContainText("Ordinary");
   await openHistoryFilters(page);
   await page.getByLabel("From date", { exact: true }).fill("2026-10-08");
@@ -321,7 +321,7 @@ test("history retains a selected category through a reference failure and explic
   await expect(retry).toBeEnabled();
   await retry.click();
   await expect(category).toBeEnabled();
-  await expect(category).toHaveValue(categoryId);
+  await expect(category).toHaveValues([categoryId]);
   expect(resources.writes.length === 0).toBe(true);
 });
 
@@ -1127,7 +1127,8 @@ for (const outcome of ["resource401", "scope404"])
     await expect(
       page.getByText("No transactions match these filters.", { exact: true }),
     ).toBeVisible();
-    await financialValuesAbsentFromPersistence(page, ["2024-02-29", fallbackId]);
+    expect(new URL(page.url()).searchParams.get("date_from")).toBe("2024-02-29");
+    expect(new URL(page.url()).searchParams.getAll("category_id")).toEqual([fallbackId]);
     await page.getByRole("link", { name: "Resume draft", exact: true }).click();
     if (outcome === "resource401") {
       resources.failure = { status: 401, code: "invalid_token" };

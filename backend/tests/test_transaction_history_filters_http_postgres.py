@@ -49,6 +49,12 @@ def test_filtered_history_allows_current_shared_members(
             "category_id": str(setup.categories["shared"][1]),
             "status": "all",
             "limit": "50",
+            "merchant_q": "merchant sentinel",
+            "amount_min": "12",
+            "amount_max": "12",
+            "has_evidence": "false",
+            "reimbursement": "none",
+            "refund_linked": "false",
         },
     )
     ensure(response.status_code == 200)

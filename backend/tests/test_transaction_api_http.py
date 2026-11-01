@@ -1060,6 +1060,13 @@ def test_openapi_exact_operations_and_strict_public_contracts() -> None:
             "status",
             "category_id",
             "payment_method_id",
+            "merchant_id",
+            "merchant_q",
+            "amount_min",
+            "amount_max",
+            "has_evidence",
+            "reimbursement",
+            "refund_linked",
             "limit",
             "cursor",
         }

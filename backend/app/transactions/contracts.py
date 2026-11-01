@@ -150,6 +150,12 @@ def _label(value: str) -> str:
     return value
 
 
+def _search_text(value: str) -> str:
+    if any(unicodedata.category(c) in {"Cc", "Cs"} for c in value):
+        raise ValueError("Invalid search text")
+    return value
+
+
 def normalize_notes(value: str) -> str:
     return value.replace("\r\n", "\n").replace("\r", "\n").strip()
 
@@ -186,6 +192,9 @@ Currency = Annotated[
     AfterValidator(validate_currency),
 ]
 Label = Annotated[str, AfterValidator(_label)]
+SearchText = Annotated[
+    str, Field(min_length=1, max_length=255), AfterValidator(_search_text)
+]
 Notes = Annotated[str, AfterValidator(_notes)]
 
 
@@ -318,16 +327,58 @@ class TransactionCursor(_PrivateModel):
     id: UUID
 
 
+ReferenceFilter = (
+    WireUUID | Annotated[tuple[WireUUID, ...], Field(min_length=1, max_length=20)]
+)
+
+
+def reference_ids(value: UUID | tuple[UUID, ...] | None) -> tuple[UUID, ...]:
+    return () if value is None else (value,) if isinstance(value, UUID) else value
+
+
 class TransactionListQuery(_PrivateModel):
     date_from: BusinessDate | None = None
     date_to: BusinessDate | None = None
     direction: Direction | None = None
     kind: Kind | None = None
     status: Literal["confirmed", "voided", "all"] = "all"
-    category_id: WireUUID | None = None
-    payment_method_id: WireUUID | None = None
+    category_id: ReferenceFilter | None = None
+    payment_method_id: ReferenceFilter | None = None
+    merchant_id: ReferenceFilter | None = None
+    merchant_q: SearchText | None = None
+    amount_min: MoneyString | None = None
+    amount_max: MoneyString | None = None
+    has_evidence: bool | None = None
+    refund_linked: bool | None = None
+    reimbursement: Annotated[str, Field(max_length=42)] | None = None
     limit: Annotated[int, Field(ge=1, le=100)] = 50
     cursor: TransactionCursor | None = None
+
+    @field_validator("category_id", "payment_method_id", "merchant_id")
+    @classmethod
+    def references(
+        cls, value: UUID | tuple[UUID, ...] | None
+    ) -> UUID | tuple[UUID, ...] | None:
+        ids = tuple(sorted(set(reference_ids(value))))
+        return ids[0] if len(ids) == 1 else ids or None
+
+    @field_validator("reimbursement")
+    @classmethod
+    def reimbursement_filter(cls, value: str | None) -> str | None:
+        if value is None or value in {"any", "none"}:
+            return value
+        if value.startswith("group:"):
+            return "group:" + str(parse_uuid(value[6:]))
+        if value in {
+            "status:open",
+            "status:submitted",
+            "status:partially_reimbursed",
+            "status:reimbursed",
+            "status:closed",
+            "status:cancelled",
+        }:
+            return value
+        raise ValueError("Invalid reimbursement filter")
 
     @model_validator(mode="after")
     def range(self) -> Self:
@@ -337,6 +388,12 @@ class TransactionListQuery(_PrivateModel):
             and self.date_from > self.date_to
         ):
             raise ValueError("Invalid transaction date range")
+        if (
+            self.amount_min is not None
+            and self.amount_max is not None
+            and Decimal(self.amount_min) > Decimal(self.amount_max)
+        ):
+            raise ValueError("Invalid transaction amount range")
         return self
 
 

@@ -54,7 +54,7 @@ export function useTransactionWorkspace() {
   const store = useContext(WorkspaceContext);
   if (!store) throw new Error("workspace_unavailable");
   const state = useSyncExternalStore(store.subscribe, store.getSnapshot, () => serverState);
-  return { state, getSnapshot: store.getSnapshot, ...store.actions };
+  return { state, getSnapshot: store.getSnapshot, subscribe: store.subscribe, ...store.actions };
 }
 export function useWorkspaceScope(): WorkspaceScopeSource {
   const store = useContext(WorkspaceContext);

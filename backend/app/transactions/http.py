@@ -74,7 +74,7 @@ from app.transactions.service import (
 )
 
 MAX_TRANSACTION_BODY_BYTES = 65536
-MAX_TRANSACTION_QUERY_BYTES = 4096
+MAX_TRANSACTION_QUERY_BYTES = 8192
 
 
 INVALID_TRANSACTION = (422, "validation_error", "Invalid transaction request.")
@@ -184,6 +184,13 @@ def _query(
         "status",
         "category_id",
         "payment_method_id",
+        "merchant_id",
+        "merchant_q",
+        "amount_min",
+        "amount_max",
+        "has_evidence",
+        "reimbursement",
+        "refund_linked",
         "limit",
         "cursor",
     }
@@ -192,10 +199,21 @@ def _query(
         allowed if listing else set(),
         invalid=INVALID_TRANSACTION,
         max_bytes=MAX_TRANSACTION_QUERY_BYTES,
+        repeatable={"merchant_id", "category_id", "payment_method_id"}
+        if listing
+        else set(),
     )
     token = values.pop("cursor", None)
     result = None
     try:
+        for field in ("merchant_id", "category_id", "payment_method_id"):
+            if field in values:
+                values[field] = tuple(request.query_params.getlist(field))
+        for field in ("has_evidence", "refund_linked"):
+            if field in values:
+                if values[field] not in {"true", "false"}:
+                    raise ValueError("Invalid transaction filter")
+                values[field] = values[field] == "true"
         if "limit" in values:
             raw = values["limit"]
             if re.fullmatch(r"(?:[1-9][0-9]?|100)", raw) is None:
@@ -269,8 +287,30 @@ _QUERY_PARAMETERS = [
             "enum": ["all", "confirmed", "voided"],
             "default": "all",
         },
-        "category_id": {"type": "string", "format": "uuid"},
-        "payment_method_id": {"type": "string", "format": "uuid"},
+        **{
+            name: {
+                "type": "array",
+                "items": {"type": "string", "format": "uuid"},
+                "minItems": 1,
+                "maxItems": 20,
+            }
+            for name in ("category_id", "payment_method_id", "merchant_id")
+        },
+        "merchant_q": {"type": "string", "minLength": 1, "maxLength": 255},
+        "amount_min": {
+            "type": "string",
+            "pattern": r"^(?:0|[1-9][0-9]{0,14})(?:\.[0-9]{1,4})?$",
+        },
+        "amount_max": {
+            "type": "string",
+            "pattern": r"^(?:0|[1-9][0-9]{0,14})(?:\.[0-9]{1,4})?$",
+        },
+        "has_evidence": {"type": "boolean"},
+        "refund_linked": {"type": "boolean"},
+        "reimbursement": {
+            "type": "string",
+            "description": "any, none, group:<UUID>, or status:<group status>",
+        },
         "limit": {"type": "integer", "minimum": 1, "maximum": 100, "default": 50},
         "cursor": {
             "type": "string",

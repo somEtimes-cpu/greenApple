@@ -82,6 +82,8 @@ export function createWorkspaceSession(
       historyFilters: cleared.historyFilters,
       historyFilterErrors: {},
       historyCategoryLabels: {},
+      historyMerchantLabels: {},
+      historyMerchants: { tag: "idle" },
       detail: { tag: "idle" },
       itemAttempt: { tag: "idle" },
     };

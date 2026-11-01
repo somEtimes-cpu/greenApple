@@ -1,3 +1,4 @@
+import type { MerchantList } from "./api";
 import type { useAuth } from "../../app/auth-provider";
 import type { MeResponse } from "../../lib/me";
 import { createOperationTracker } from "../../lib/operation-tracker";
@@ -43,6 +44,8 @@ export type WorkspaceState = {
   historyFilters: HistoryFilters;
   historyFilterErrors: HistoryFilterErrors;
   historyCategoryLabels: Record<string, string>;
+  historyMerchantLabels: Record<string, string>;
+  historyMerchants: Resource<MerchantList>;
   voidAttempt: {
     tag: "idle" | "submitting" | "rejected" | "uncertain";
     transactionId?: string;
@@ -70,12 +73,15 @@ export function empty(tag: WorkspaceState["tag"] = "neutral"): WorkspaceState {
     historyFilters: Object.freeze({}),
     historyFilterErrors: {},
     historyCategoryLabels: {},
+    historyMerchantLabels: {},
+    historyMerchants: { tag: "idle" },
     voidAttempt: { tag: "idle" },
     itemAttempt: { tag: "idle" },
   };
 }
 export const serverState = empty();
-export type Channel = "categories" | "methods" | "history" | "detail" | "save" | "void" | "item";
+export type Channel =
+  "categories" | "methods" | "merchants" | "history" | "detail" | "save" | "void" | "item";
 
 export type WorkspaceAuth = Pick<
   ReturnType<typeof useAuth>,
