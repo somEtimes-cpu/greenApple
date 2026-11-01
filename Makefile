@@ -104,3 +104,11 @@ monitor-status:
 
 monitor-test-alert:
 	@$(PROD_COMPOSE) exec -T monitor python -m app.monitoring test-alert
+
+.PHONY: smoke test-exposure
+smoke:
+	pnpm --filter frontend exec playwright test --config playwright.smoke.config.ts
+
+test-exposure:
+	bash -n scripts/check-exposure.sh
+	python3 -m unittest discover -s scripts/tests -v

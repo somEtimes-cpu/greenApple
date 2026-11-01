@@ -15,6 +15,24 @@ from app.auth.settings import AuthSettings
 from app.main import create_app
 
 
+@pytest.mark.parametrize("setting", ["AUTH_ISSUER", "AUTH_JWKS_URL"])
+@pytest.mark.parametrize("host", ["localhost:54321", "127.0.0.1:54321", "idp.invalid"])
+def test_startup_rejects_insecure_auth_environment(
+    monkeypatch: pytest.MonkeyPatch, setting: str, host: str
+) -> None:
+    monkeypatch.setenv("AUTH_PROVIDER", "supabase")
+    monkeypatch.setenv("AUTH_AUDIENCE", "authenticated")
+    monkeypatch.setenv("AUTH_ISSUER", "https://idp.invalid/auth/v1")
+    monkeypatch.setenv(
+        "AUTH_JWKS_URL", "https://idp.invalid/auth/v1/.well-known/jwks.json"
+    )
+    path = "/auth/v1" if setting == "AUTH_ISSUER" else "/auth/v1/.well-known/jwks.json"
+    monkeypatch.setenv(setting, f"http://{host}{path}")
+    with pytest.raises(ValueError, match="^Invalid authentication configuration$"):
+        with TestClient(create_app()):
+            pytest.fail("insecure authentication must prevent startup")
+
+
 def protected_app(
     settings: AuthSettings, transport: httpx.AsyncBaseTransport
 ) -> FastAPI:

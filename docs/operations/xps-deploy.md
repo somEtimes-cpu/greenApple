@@ -18,7 +18,7 @@ Enable MagicDNS/HTTPS certificates for the tailnet. Keep the proxy bound to its
 default `127.0.0.1:8080` and let Serve terminate trusted HTTPS:
 
 ```sh
-sudo tailscale serve --bg http://127.0.0.1:8080
+sudo tailscale serve --bg --https=443 http://127.0.0.1:8080
 tailscale serve status
 ```
 
@@ -49,8 +49,9 @@ Only the two `NEXT_PUBLIC_*` values enter frontend build args; never use a secre
 or service-role key there. `.env.prod` is ignored by Git and Docker build contexts.
 Do not print interpolated Compose config with production secrets; use `--quiet`.
 
-Configure the auth provider's site/allowed redirect URLs for the Serve HTTPS
-origin. App login and backend JWT checks remain mandatory behind Tailscale.
+Follow [private access](tailscale.md) for owner-device grants and the exposure
+checker, and [auth configuration](auth.md) for the exact Supabase Site URL and
+redirect settings for the Serve HTTPS origin. App login and backend JWT checks remain mandatory behind Tailscale.
 Before real evidence, review [the MinIO maintenance decision](../adr/0028-pei-090-private-production-runtime.md)
 and configure the [encrypted backup and restore runbook](backup-restore.md).
 Set the restic runtime variables, escrow its password off the XPS and initialize
@@ -75,7 +76,8 @@ Backend/worker can reach hosted auth/model providers through the app network.
 
 Verify container health, HTTPS login, capture/upload and evidence download from
 the phone/Mac. Check the supervisor commands in [PEI-090 validation](../validation/pei-090.md)
-for readiness, CSP and exposure checks. `make prod-logs` tails bounded local logs;
+for readiness and CSP; run `bash scripts/check-exposure.sh` for exposure and
+[the production smoke suite](smoke.md) for the user flows. `make prod-logs` tails bounded local logs;
 do not publish logs/config containing private data. A later unhealthy status does
 not itself restart a running container; inspect dependencies and failures.
 

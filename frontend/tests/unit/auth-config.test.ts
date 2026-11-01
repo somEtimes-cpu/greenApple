@@ -7,6 +7,20 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllEnvs());
 
+test.each(["http://localhost:54321", "http://127.0.0.1:54321", "http://[::1]:54321"])(
+  "production rejects HTTP even on loopback (case %#)",
+  (url) => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", url);
+    expect(() => readPublicAuthConfig()).toThrow("auth_configuration_requires_https");
+  },
+);
+
+test.each(["development", "test", "production"])("HTTPS works in %s", (environment) => {
+  vi.stubEnv("NODE_ENV", environment);
+  expect(readPublicAuthConfig().url).toBe("https://synthetic.supabase.co");
+});
+
 test("accepts publishable configuration and loopback HTTP only", () => {
   expect(readPublicAuthConfig().url).toBe("https://synthetic.supabase.co");
   for (const url of ["http://localhost:54321", "http://127.0.0.1:54321", "http://[::1]:54321"]) {

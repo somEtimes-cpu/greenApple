@@ -115,6 +115,18 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+test("unreachable IdP on login grants no ledger or API access", async () => {
+  credential = null;
+  const value = coordinator();
+  await vi.waitFor(() => expect(value.getSnapshot().tag).toBe("unauthenticated"));
+  provider.signIn.mockRejectedValueOnce(new ProviderFailure("unavailable"));
+  await value.signIn("synthetic@example.invalid", "synthetic-password");
+  expect(value.getSnapshot()).toMatchObject({ tag: "temporarily_unavailable", reason: "provider" });
+  expect("me" in value.getSnapshot()).toBe(false);
+  await expect(value.request({ path: "/api/v1/me", schema: z.unknown() })).rejects.toThrow();
+  expect(fetch).not.toHaveBeenCalled();
+});
+
 test("refresh_keeps_authenticated_me_and_shell", async () => {
   const value = coordinator();
   await authenticated(value);

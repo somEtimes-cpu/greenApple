@@ -998,6 +998,8 @@ Acceptance:
 
 ## PEI-091 Tailscale private access
 
+Status: implemented; local validation recorded in [PEI-091/092/095 validation](docs/validation/pei-091-092-095.md). Private XPS/Supabase configuration and live acceptance **pending operator**.
+
 Document/configure private-only access.
 
 Acceptance:
@@ -1005,6 +1007,8 @@ Acceptance:
 - DB/Redis/MinIO admin not publicly exposed.
 
 ## PEI-092 Production auth redirect configuration
+
+Status: implemented; local validation recorded in [PEI-091/092/095 validation](docs/validation/pei-091-092-095.md). Private XPS/Supabase configuration and live acceptance **pending operator**.
 
 Acceptance:
 - login works on private hostname;
@@ -1029,6 +1033,8 @@ Acceptance:
 - transactions + evidence verified.
 
 ## PEI-095 Production smoke tests
+
+Status: implemented; local validation recorded in [PEI-091/092/095 validation](docs/validation/pei-091-092-095.md). Private XPS/Supabase configuration and live acceptance **pending operator**.
 
 Playwright or scripted checks:
 - login;

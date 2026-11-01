@@ -8,7 +8,7 @@ configuration; Next development, type generation and production builds require:
 
 | Name | Purpose |
 |---|---|
-| `NEXT_PUBLIC_SUPABASE_URL` | Project origin, HTTPS except loopback local/test providers. Must match the backend's configured issuer project. |
+| `NEXT_PUBLIC_SUPABASE_URL` | Project origin, HTTPS in production; loopback HTTP only in development/test. Must match the backend's configured issuer project. |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Browser-safe `sb_publishable_…` key, never an admin/service-role/secret key or legacy JWT fallback. |
 | `PEI_BACKEND_ORIGIN` | Fixed server-only upstream origin. No credentials, path, query or fragment. |
 

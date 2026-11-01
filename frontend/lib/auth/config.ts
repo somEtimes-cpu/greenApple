@@ -7,6 +7,9 @@ export function readPublicAuthConfig(): Readonly<{ url: string; publishableKey: 
   } catch {
     throw new Error("auth_configuration_invalid");
   }
+  if (process.env.NODE_ENV === "production" && url.protocol !== "https:") {
+    throw new Error("auth_configuration_requires_https");
+  }
   const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
   if (
     !raw ||

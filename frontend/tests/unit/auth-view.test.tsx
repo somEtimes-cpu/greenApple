@@ -181,6 +181,25 @@ test("logout presentation removes private shell before pending cleanup settles",
   expect(controlled.replace).toHaveBeenCalledWith("/login");
 });
 
+test("provider unavailable removes ledger children and offers no entry bypass", () => {
+  controlled.state = { tag: "authenticated", me, pending: false };
+  render(
+    <AuthProvider>
+      <AuthView route="app">
+        <p>Private ledger data</p>
+      </AuthView>
+    </AuthProvider>,
+  );
+  emit({ tag: "temporarily_unavailable", reason: "provider", retryAt: 0, pending: false });
+  expect(screen.getByRole("alert").textContent).toContain("Sign-in is temporarily unavailable");
+  expect(screen.queryByText("Private ledger data")).toBeNull();
+  expect(screen.queryByRole("list", { name: "Ledgers" })).toBeNull();
+  expect(screen.getAllByRole("button").map((button) => button.textContent)).toEqual([
+    "Retry",
+    "Sign out",
+  ]);
+});
+
 test("failed provider cleanup offers a non-submit sign-out retry", () => {
   controlled.state = { tag: "unauthenticated", reason: "cleanup_failed", pending: false };
   render(view("login"));
