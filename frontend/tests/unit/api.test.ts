@@ -450,18 +450,21 @@ test("cancelled image reads cannot deliver bytes and binary errors keep only all
   expect(String(failure)).not.toContain("private");
 });
 
-test("empty DELETE 204 is schema checked without trying to parse JSON", async () => {
-  vi.mocked(fetch).mockResolvedValueOnce(new Response(null, { status: 204 }));
-  await expect(
-    requestApi({ ...options, method: "DELETE", schema: z.undefined() }, wiring),
-  ).resolves.toBeUndefined();
-  vi.mocked(fetch).mockResolvedValueOnce(new Response(null, { status: 204 }));
-  await expect(requestApi({ ...options, method: "DELETE" }, wiring)).rejects.toMatchObject({
-    kind: "contract",
-  });
-  vi.mocked(fetch).mockResolvedValueOnce(new Response(null, { status: 204 }));
-  await expect(requestApi(options, wiring)).rejects.toMatchObject({ kind: "contract" });
-});
+test.each(["DELETE", "POST"] as const)(
+  "empty %s 204 is schema checked without trying to parse JSON",
+  async (method) => {
+    vi.mocked(fetch).mockResolvedValueOnce(new Response(null, { status: 204 }));
+    await expect(
+      requestApi({ ...options, method, schema: z.undefined() }, wiring),
+    ).resolves.toBeUndefined();
+    vi.mocked(fetch).mockResolvedValueOnce(new Response(null, { status: 204 }));
+    await expect(requestApi({ ...options, method }, wiring)).rejects.toMatchObject({
+      kind: "contract",
+    });
+    vi.mocked(fetch).mockResolvedValueOnce(new Response(null, { status: 204 }));
+    await expect(requestApi(options, wiring)).rejects.toMatchObject({ kind: "contract" });
+  },
+);
 test.each([
   [409, "reimbursement_conflict"],
   [409, "transaction_relations_conflict"],

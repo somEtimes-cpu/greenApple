@@ -176,7 +176,7 @@ export async function requestApi<T>(request: ApiRequest<T>, wiring: Wiring): Pro
     let payload: unknown;
     try {
       payload =
-        response.status === 204 && request.method === "DELETE"
+        response.status === 204
           ? undefined
           : response.ok && request.responseType === "image"
             ? await readImage(response, check)

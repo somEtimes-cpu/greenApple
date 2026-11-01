@@ -63,21 +63,25 @@ test("link a suggested refund with an editable amount", async ({ page, context }
     relation_type: "refund_of",
     amount: "25.0001",
   });
-  expect(errors).toEqual([]);
+  expect(errors).toEqual({ page: 0, csp: 0, sensitive: false });
 });
 test("dismiss is optional and leaves the detail unchanged", async ({ page, context }) => {
+  const errors = observeErrors(page);
   const controls = await start(page, context);
   const amount = await page.locator(".detail-hero").innerText();
   await page.getByRole("button", { name: "Dismiss", exact: true }).click();
-  await expect(page.getByText("Suggestion dismissed.", { exact: true })).toBeVisible();
   await expect(page.getByText("Possible match", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("status").filter({ hasText: "Suggestion dismissed." })).toBeVisible();
   expect(await page.locator(".detail-hero").innerText()).toBe(amount);
   expect(controls.writes).toHaveLength(1);
   expect(controls.writes[0].path).toContain("/suggestions/dismiss");
   expect(controls.writes[0].json).toEqual({ kind: "refund", candidate_id: expenseId });
+  expect(errors).toEqual({ page: 0, csp: 0, sensitive: false });
 });
 test("outflows have no possible-match section", async ({ page, context }) => {
+  const errors = observeErrors(page);
   const controls = await start(page, context, true);
   await expect(page.getByText("Possible match", { exact: true })).toHaveCount(0);
   expect(controls.reads()).toBe(0);
+  expect(errors).toEqual({ page: 0, csp: 0, sensitive: false });
 });

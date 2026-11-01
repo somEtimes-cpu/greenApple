@@ -396,7 +396,7 @@ test.each(["viewer", "voided"])("%s transaction items stay read-only", async (st
   expect(control.request.mock.calls.some(([options]) => options.method === "PATCH")).toBe(false);
 });
 
-test("suggestion refresh focuses its notice once and later item edits keep focus", async () => {
+test("dismissal notice persists through delayed refresh and later item edits keep focus", async () => {
   const original = control.request.getMockImplementation()!;
   const incoming = {
     ...detail,
@@ -404,6 +404,7 @@ test("suggestion refresh focuses its notice once and later item edits keep focus
     transaction_kind: "refund",
     items: [savedItem],
   };
+  const refresh = deferred<typeof incoming>();
   let dismissed = false;
   control.request.mockImplementation(async (options: ApiRequest<unknown>) => {
     if (options.path.endsWith("/suggestions"))
@@ -434,12 +435,18 @@ test("suggestion refresh focuses its notice once and later item edits keep focus
     }
     if (options.method === "PATCH")
       return { ...incoming, items: [{ ...savedItem, category_id: null, user_confirmed: true }] };
-    if (options.path.endsWith(`/transactions/${id}`)) return incoming;
+    if (options.path.endsWith(`/transactions/${id}`)) return dismissed ? refresh.promise : incoming;
     return original(options);
   });
   mount();
   fireEvent.click(await screen.findByRole("button", { name: "Dismiss" }));
   const notice = await screen.findByText("Suggestion dismissed.");
+  expect(notice.getAttribute("role")).toBe("status");
+  expect(notice.getAttribute("aria-live")).toBe("polite");
+  expect(screen.getByText("Loading transaction…")).toBeTruthy();
+  await act(async () => refresh.resolve(incoming));
+  await waitFor(() => expect(screen.queryByText("Possible match")).toBeNull());
+  expect(screen.getByText("Suggestion dismissed.")).toBe(notice);
   await waitFor(() => expect(document.activeElement).toBe(notice));
   fireEvent.click(screen.getByText("Items (1)"));
   const select = screen.getByLabelText("Item 1: Synthetic eggs. Category");

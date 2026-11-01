@@ -26,6 +26,17 @@ export function TransactionDetailView(props: DetailProps) {
   const { state, loadDetail } = useTransactionWorkspace();
   const ledgerId = state.ledger?.id;
   const [loaded, setLoaded] = useState<string | null>(null);
+  const [suggestionStatus, setSuggestionStatus] = useState<{ key: string; message: string } | null>(
+    null,
+  );
+  const focusSuggestion = useRef(false);
+  const suggestionNotice = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (focusSuggestion.current && state.detail.tag === "ready" && suggestionNotice.current) {
+      suggestionNotice.current.focus();
+      focusSuggestion.current = false;
+    }
+  }, [suggestionStatus, state.detail]);
   useEffect(() => {
     let current = true;
     if (state.tag === "ready" && ledgerId)
@@ -54,24 +65,30 @@ export function TransactionDetailView(props: DetailProps) {
       data-transition-ready={loaded === `${ledgerId}/${props.transactionId}`}
       className={props.onBack ? undefined : "detail-standalone glass glass-strong"}
     >
-      <DetailContent {...props} />
+      <p ref={suggestionNotice} tabIndex={-1} role="status" aria-live="polite">
+        {suggestionStatus?.key === `${ledgerId}/${props.transactionId}`
+          ? suggestionStatus.message
+          : ""}
+      </p>
+      <DetailContent
+        {...props}
+        onSuggestionChanged={async (message) => {
+          focusSuggestion.current = Boolean(message);
+          setSuggestionStatus({ key: `${ledgerId}/${props.transactionId}`, message });
+          await loadDetail(props.transactionId);
+        }}
+      />
     </div>
   );
 }
 
-function DetailContent({ transactionId, onBack, onEdit }: DetailProps) {
+function DetailContent({
+  transactionId,
+  onBack,
+  onEdit,
+  onSuggestionChanged,
+}: DetailProps & { onSuggestionChanged: (message: string) => Promise<void> }) {
   const { state, loadDetail, voidDetail, updateItem } = useTransactionWorkspace();
-  const [suggestionStatus, setSuggestionStatus] = useState<{ key: string; message: string } | null>(
-    null,
-  );
-  const focusSuggestion = useRef(false);
-  const suggestionNotice = useRef<HTMLParagraphElement>(null);
-  useEffect(() => {
-    if (focusSuggestion.current && state.detail.tag === "ready" && suggestionNotice.current) {
-      suggestionNotice.current.focus();
-      focusSuggestion.current = false;
-    }
-  }, [suggestionStatus, state.detail]);
   const [confirm, setConfirm] = useState(false);
   const [trigger, setTrigger] = useState<{
     button: HTMLElement;
@@ -255,17 +272,7 @@ function DetailContent({ transactionId, onBack, onEdit }: DetailProps) {
               : ""}
         </p>
         {state.itemAttempt.error && <p role="alert">{state.itemAttempt.error}</p>}
-        <p ref={suggestionNotice} tabIndex={-1} role="status" aria-live="polite">
-          {suggestionStatus?.key === `${ledgerId}/${detail.id}` ? suggestionStatus.message : ""}
-        </p>
-        <TransactionSuggestions
-          transaction={detail}
-          onChanged={async (message) => {
-            focusSuggestion.current = Boolean(message);
-            setSuggestionStatus({ key: `${ledgerId}/${detail.id}`, message });
-            await loadDetail(detail.id);
-          }}
-        />
+        <TransactionSuggestions transaction={detail} onChanged={onSuggestionChanged} />
         <TransactionEvidenceSection
           key={`${ledgerId}/${detail.id}`}
           transactionId={detail.id}
