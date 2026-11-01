@@ -61,9 +61,13 @@ test("cash flow and personal spending retain exact server values across views an
   await expect(
     page.getByRole("table", { name: "USD transfers — not counted in cash flow" }),
   ).toBeVisible();
-  await page.getByRole("radio", { name: "Personal spending", exact: true }).check();
+  const personal = page.getByRole("radio", { name: "Personal spending", exact: true });
+  await personal.focus();
+  await personal.check();
+  await expect(personal).toBeChecked();
   await expect(page).toHaveURL(/view=personal-spending/);
   await expect(page.getByRole("heading", { name: "Personal spending", exact: true })).toBeVisible();
+  await expect(personal).toBeFocused();
   const spending = page.getByRole("table", { name: "USD personal spending by category" });
   await expect(spending.getByRole("cell", { name: "$250.0001", exact: true })).toBeVisible();
   await expect(
@@ -100,6 +104,7 @@ test("cash flow and personal spending retain exact server values across views an
   await expect(adjustments).toHaveAttribute("aria-expanded", "false");
   await expect(page.getByRole("list", { name: "Linked adjustments" })).toBeHidden();
   await page.getByRole("combobox", { name: "Period", exact: true }).selectOption("3");
+  await expect(page.getByRole("combobox", { name: "Period", exact: true })).toHaveValue("3");
   await expect(page).toHaveURL(/period=3/);
   await expect(spending).toBeVisible();
   expect(requests.some((query) => query === "?date_from=2026-07-01&date_to=2026-09-30")).toBe(true);
@@ -108,6 +113,11 @@ test("cash flow and personal spending retain exact server values across views an
   await expect(cash).toBeVisible();
   await page.goBack();
   await expect(page.getByRole("radio", { name: "Personal spending", exact: true })).toBeChecked();
+  await page.goForward();
+  await expect(page.getByRole("radio", { name: "Cash flow", exact: true })).toBeChecked();
+  await expect(page.getByRole("combobox", { name: "Period", exact: true })).toHaveValue("3");
+  await page.goBack();
+  await expect(personal).toBeChecked();
   await page.getByRole("radio", { name: "Cash flow", exact: true }).focus();
   await page.keyboard.press("Space");
   await expect(page.getByRole("radio", { name: "Cash flow", exact: true })).toBeChecked();

@@ -1,6 +1,6 @@
 "use client";
 
-import { startTransition, useState, useSyncExternalStore } from "react";
+import { useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import { useSearchParams } from "next/navigation";
 import { SegmentedControl } from "../../components/ui/segmented-control";
 import { MonthSwitcher } from "../../components/ui/month-switcher";
@@ -21,14 +21,35 @@ import {
 function ReportSelectors({
   selection,
   change,
+  focusMemory,
   disabled = false,
 }: {
   disabled?: boolean;
   selection: ReportSelection;
-  change: (value: ReportSelection) => void;
+  change: (value: Partial<ReportSelection>) => void;
+  focusMemory: RefObject<string | null>;
 }) {
+  const root = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const node = root.current!;
+    const target = Array.from(
+      node.querySelectorAll<HTMLInputElement | HTMLSelectElement>("input, select"),
+    ).find(
+      (control) =>
+        (control.tagName === "SELECT" ? "period" : control.value) === focusMemory.current,
+    );
+    target?.focus();
+    return () => {
+      const active = document.activeElement;
+      focusMemory.current = node.contains(active)
+        ? active instanceof HTMLInputElement
+          ? active.value
+          : "period"
+        : null;
+    };
+  }, [focusMemory]);
   return (
-    <div className="report-selectors">
+    <div className="report-selectors" ref={root}>
       <SegmentedControl<ReportView>
         disabled={disabled}
         label="Report view"
@@ -37,7 +58,7 @@ function ReportSelectors({
           { value: "cash-flow", label: "Cash flow" },
           { value: "personal-spending", label: "Personal spending" },
         ]}
-        onChange={(view) => change({ ...selection, view })}
+        onChange={(view) => change({ view })}
       />
       <div className="form-field">
         <label htmlFor="report-period">Period</label>
@@ -45,7 +66,7 @@ function ReportSelectors({
           disabled={disabled}
           id="report-period"
           value={selection.period}
-          onChange={(e) => change({ ...selection, period: e.target.value as ReportPeriod })}
+          onChange={(e) => change({ period: e.target.value as ReportPeriod })}
         >
           <option value="month">Month</option>
           <option value="3">Last 3 months</option>
@@ -58,17 +79,21 @@ function ReportSelectors({
 }
 function AnalysisView({
   selection,
+  controlSelection,
   change,
+  focusMemory,
 }: {
   selection: ReportSelection;
-  change: (value: ReportSelection) => void;
+  controlSelection: ReportSelection;
+  change: (value: Partial<ReportSelection>) => void;
+  focusMemory: RefObject<string | null>;
 }) {
-  const [draft, setDraft] = useState(selection.month);
-  const [previous, setPrevious] = useState(selection.month);
+  const [draft, setDraft] = useState(controlSelection.month);
+  const [previous, setPrevious] = useState(controlSelection.month);
   const [retry, setRetry] = useState(0);
-  if (previous !== selection.month) {
-    setPrevious(selection.month);
-    setDraft(selection.month);
+  if (previous !== controlSelection.month) {
+    setPrevious(controlSelection.month);
+    setDraft(controlSelection.month);
   }
   const valid = MonthStringSchema.safeParse(draft).success;
   const dates = reportDates(selection.month, selection.period);
@@ -85,7 +110,12 @@ function AnalysisView({
         retry={retry}
         controls={(cooling) => (
           <>
-            <ReportSelectors selection={selection} change={change} disabled={cooling} />
+            <ReportSelectors
+              selection={controlSelection}
+              change={change}
+              disabled={cooling}
+              focusMemory={focusMemory}
+            />
             <div className="report-controls">
               <MonthSwitcher
                 id="analysis-month"
@@ -94,8 +124,7 @@ function AnalysisView({
                 blocked={cooling}
                 onChange={(month) => {
                   setDraft(month);
-                  if (!cooling && MonthStringSchema.safeParse(month).success)
-                    change({ ...selection, month });
+                  if (!cooling && MonthStringSchema.safeParse(month).success) change({ month });
                 }}
               />
               <button
@@ -133,20 +162,69 @@ export function ReportsView() {
       return <MonthlyReportView />;
     }
   }
-  const selection = parseReportSelection(new URLSearchParams(query.toString()), fallback);
-  const change = (value: ReportSelection) =>
-    startTransition(() => window.history.pushState(null, "", reportUrl(value)));
-  const selectors = <ReportSelectors selection={selection} change={change} />;
   const scopeKey = `${scope.epoch}:${scope.userId}:${scope.ledgerId}`;
+  return <ReadyReportsView key={scopeKey} query={query.toString()} fallbackMonth={fallback} />;
+}
+
+function ReadyReportsView({ query, fallbackMonth }: { query: string; fallbackMonth: string }) {
+  const incoming = parseReportSelection(new URLSearchParams(query), fallbackMonth);
+  const [controls, setControls] = useState({
+    query,
+    fallbackMonth,
+    selection: incoming,
+    report: incoming,
+  });
+  const focusMemory = useRef<string | null>(null);
+  if (controls.query !== query || controls.fallbackMonth !== fallbackMonth) {
+    // A delayed Next notification must not undo a newer choice already in browser history.
+    const current = parseReportSelection(
+      new URLSearchParams(window.location.search),
+      fallbackMonth,
+    );
+    setControls({
+      query,
+      fallbackMonth,
+      selection: current,
+      report: reportUrl(incoming) === reportUrl(current) ? incoming : controls.report,
+    });
+  }
+  useLayoutEffect(() => {
+    const restore = () => {
+      const selection = parseReportSelection(
+        new URLSearchParams(window.location.search),
+        fallbackMonth,
+      );
+      setControls((current) => ({ ...current, selection, report: selection }));
+    };
+    window.addEventListener("popstate", restore);
+    return () => window.removeEventListener("popstate", restore);
+  }, [fallbackMonth]);
+  const change = (patch: Partial<ReportSelection>) => {
+    const value = {
+      ...parseReportSelection(new URLSearchParams(window.location.search), fallbackMonth),
+      ...patch,
+    };
+    // Controlled inputs commit urgently; report navigation and its F5 presentation can wait.
+    setControls((current) => ({ ...current, selection: value }));
+    window.history.pushState(null, "", reportUrl(value));
+  };
+  const selection = controls.report;
+  const selectors = (
+    <ReportSelectors selection={controls.selection} change={change} focusMemory={focusMemory} />
+  );
   return selection.view === "cash-flow" && selection.period === "month" ? (
     <MonthlyReportView
-      key={scopeKey}
-      initialMonth={selection.month}
-      onMonthChange={(month) => change({ ...selection, month })}
+      initialMonth={controls.selection.month}
+      onMonthChange={(month) => change({ month })}
       selectors={selectors}
       supplement={(month) => <RangeReport selection={{ ...selection, month }} summary={false} />}
     />
   ) : (
-    <AnalysisView key={scopeKey} selection={selection} change={change} />
+    <AnalysisView
+      selection={selection}
+      controlSelection={controls.selection}
+      change={change}
+      focusMemory={focusMemory}
+    />
   );
 }
