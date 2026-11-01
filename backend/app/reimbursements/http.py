@@ -16,6 +16,7 @@ from app.http.inputs import (
     read_empty_body,
     read_json_body,
 )
+from app.http.rate_limits import limit_writes
 from app.http.responses import json_response
 from app.http.schemas import request_schema
 from app.http.session import run_in_session
@@ -139,6 +140,7 @@ _RESPONSES: dict[int | str, dict[str, Any]] = {
 
 @router.post(
     "",
+    dependencies=[Depends(limit_writes)],
     status_code=201,
     response_model=GroupDetail,
     responses=_RESPONSES,
@@ -254,6 +256,7 @@ async def get_group(request: Request, access: Reader) -> Response:
 
 @router.patch(
     "/{group_id}",
+    dependencies=[Depends(limit_writes)],
     response_model=GroupDetail,
     responses=_RESPONSES,
     openapi_extra={
@@ -278,6 +281,7 @@ async def patch_group(request: Request, access: Writer) -> Response:
 
 @router.delete(
     "/{group_id}",
+    dependencies=[Depends(limit_writes)],
     status_code=204,
     responses=_RESPONSES,
     openapi_extra={"parameters": _GROUP_PARAMETERS},
@@ -297,6 +301,7 @@ async def delete_group(request: Request, access: Writer) -> Response:
 
 @router.post(
     "/{group_id}/status",
+    dependencies=[Depends(limit_writes)],
     response_model=GroupDetail,
     responses=_RESPONSES,
     openapi_extra={
@@ -321,6 +326,7 @@ async def post_status(request: Request, access: Writer) -> Response:
 
 @router.put(
     "/{group_id}/expenses/{transaction_id}",
+    dependencies=[Depends(limit_writes)],
     response_model=GroupDetail,
     responses=_RESPONSES,
     openapi_extra={
@@ -352,6 +358,7 @@ async def put_expense(request: Request, access: Writer) -> Response:
 
 @router.put(
     "/{group_id}/payments/{transaction_id}",
+    dependencies=[Depends(limit_writes)],
     response_model=PaymentPutResult,
     responses=_RESPONSES,
     openapi_extra={
@@ -383,6 +390,7 @@ async def put_payment(request: Request, access: Writer) -> Response:
 
 @router.delete(
     "/{group_id}/expenses/{transaction_id}",
+    dependencies=[Depends(limit_writes)],
     response_model=GroupDetail,
     responses=_RESPONSES,
     openapi_extra={"parameters": _MEMBER_PARAMETERS},
@@ -409,6 +417,7 @@ async def delete_expense(request: Request, access: Writer) -> Response:
 
 @router.delete(
     "/{group_id}/payments/{transaction_id}",
+    dependencies=[Depends(limit_writes)],
     response_model=GroupDetail,
     responses=_RESPONSES,
     openapi_extra={"parameters": _MEMBER_PARAMETERS},

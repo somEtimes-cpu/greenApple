@@ -36,8 +36,13 @@ def redis_store(monkeypatch: pytest.MonkeyPatch) -> Iterator[Redis]:
     if not url:
         pytest.skip("PEI_TEST_REDIS_URL is required for rate limit integration tests")
     parsed = urlsplit(url)
-    if parsed.hostname not in {"127.0.0.1", "localhost"} or parsed.path != "/15":
-        raise ValueError("Rate limit tests require local Redis DB 15")
+    if parsed.hostname not in {"127.0.0.1", "localhost"} or parsed.path not in {
+        "/12",
+        "/13",
+        "/14",
+        "/15",
+    }:
+        raise ValueError("Rate limit tests require a local dedicated test Redis DB")
     monkeypatch.setenv("REDIS_URL", url)
     prefix = "pei:test:rate:" + uuid4().hex
     monkeypatch.setattr(rate_limits, "KEY_PREFIX", prefix)
@@ -319,7 +324,7 @@ def test_all_production_write_routes_are_guarded_before_body_or_db(
             response = client.request(method, resolved, headers=headers)
             assert response.status_code == 429, (method, path, response.text)
             checked += 1
-    assert checked == 23
+    assert checked == 34
 
 
 @pytest.mark.parametrize(

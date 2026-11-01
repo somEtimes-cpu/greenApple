@@ -32,6 +32,7 @@ from app.http.inputs import (
     read_empty_body,
     read_json_body,
 )
+from app.http.rate_limits import limit_writes
 from app.http.responses import json_response
 from app.http.schemas import request_schema
 from app.http.session import run_in_session
@@ -127,6 +128,7 @@ async def get_preferences(
 
 @router.post(
     "",
+    dependencies=[Depends(limit_writes)],
     status_code=201,
     response_model=PreferenceResponse,
     openapi_extra=request_schema(PreferenceWrite.model_json_schema()),
@@ -146,6 +148,7 @@ async def post_preference(
 
 @router.patch(
     "/{preference_id}",
+    dependencies=[Depends(limit_writes)],
     response_model=PreferenceResponse,
     openapi_extra={
         **request_schema(PreferenceWrite.model_json_schema()),
@@ -169,7 +172,10 @@ async def patch_preference(
 
 
 @router.delete(
-    "/{preference_id}", status_code=204, openapi_extra={"parameters": _ITEM_PARAMETERS}
+    "/{preference_id}",
+    dependencies=[Depends(limit_writes)],
+    status_code=204,
+    openapi_extra={"parameters": _ITEM_PARAMETERS},
 )
 async def remove_preference(
     request: Request,

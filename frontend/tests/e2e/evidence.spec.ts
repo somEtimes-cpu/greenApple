@@ -26,7 +26,11 @@ test("429 upload explains the pause and does not replay", async ({ page, context
   await page.goto("/login");
   await login(page);
   await page.getByRole("link", { name: "History", exact: true }).filter({ visible: true }).click();
-  await page.getByRole("link", { name: "Receipts", exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "Transactions" })
+    .filter({ visible: true })
+    .getByRole("link", { name: "Receipts", exact: true })
+    .click();
   await page.getByLabel("Upload files", { exact: true }).setInputFiles({
     name: "synthetic.png",
     mimeType: "image/png",
