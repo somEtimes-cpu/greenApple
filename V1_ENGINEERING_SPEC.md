@@ -1088,10 +1088,15 @@ PEI-024 staging: the implemented list subset is date_from/date_to/direction/kind
 category_id/payment_method_id plus status (all/confirmed/voided), limit (1–100,
 default 50) and cursor. Ordering is occurred_on DESC, id DESC; cursors bind the
 effective ledger/filters and are not authorization or cross-page snapshots.
-The eventual filter requirements above remain: merchant/text/amount search is
-deferred to PEI-083; has_evidence and reimbursement_group_id await their domain
-tickets. This does not remove those V1 requirements or introduce those domains
-in PEI-024. See ADR-0009 for the atomic aggregate/audit boundary.
+PEI-083 extends that endpoint with repeatable merchant_id/category_id/payment_method_id
+(up to 20 each), literal case-insensitive merchant_q (1–255 characters), inclusive
+amount_min/amount_max decimal strings, has_evidence, reimbursement
+(any/none/group:UUID/status:group_status) and refund_linked. Filters combine with AND;
+each ID set matches any member. Child matches never duplicate transactions. Every
+effective filter binds the cursor scope; legacy scalar/default scopes remain valid.
+The History merchant typeahead reuses the ledger-scoped GET merchants (PEI-065).
+Notes/item text search remains outside PEI-083's approved scope. See its design note
+and ADR-0009 for the unchanged atomic aggregate/audit boundary.
 
 Example:
 
