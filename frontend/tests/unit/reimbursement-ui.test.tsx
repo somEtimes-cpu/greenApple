@@ -370,7 +370,7 @@ test("Claims navigation preserves four mobile tabs, order, transitions and CSP c
     within(nav)
       .getAllByRole("link")
       .map((link) => link.textContent),
-  ).toEqual(["Today", "History", "Receipts", "Reports", "Claims", "Targets"]);
+  ).toEqual(["Today", "History", "Receipts", "Reports", "Claims", "Learned from you", "Targets"]);
   expect(within(nav).getByRole("link", { name: "Claims" }).getAttribute("aria-current")).toBe(
     "page",
   );

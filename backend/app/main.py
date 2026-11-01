@@ -26,6 +26,7 @@ from app.extraction.ocr import create_ocr_provider
 from app.health import ready
 from app.http import rate_limits
 from app.http.errors import ApiError, api_error_response
+from app.merchants.http import router as merchant_router
 from app.monthly_targets.http import router as monthly_target_router
 from app.payment_methods.http import router as payment_method_router
 from app.proposals.http import router as proposal_router
@@ -125,6 +126,7 @@ def create_app(
     application.include_router(router)
     application.include_router(category_router)
     application.include_router(category_preference_router)
+    application.include_router(merchant_router)
     application.include_router(payment_method_router)
     application.include_router(transaction_router)
     application.include_router(reimbursement_router)

@@ -119,6 +119,17 @@ export function TopBar({
             >
               Claims
             </NavigationLink>
+            <NavigationLink
+              activePath={activePath}
+              className="account-targets"
+              href="/learned"
+              aria-current={activePath === "/learned" ? "page" : undefined}
+              onClick={() => {
+                menu.current!.open = false;
+              }}
+            >
+              Learned from you
+            </NavigationLink>
             {accountAction}
           </div>
         </details>

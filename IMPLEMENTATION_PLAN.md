@@ -776,6 +776,13 @@ Acceptance:
 
 ## PEI-065 Learned rules UI
 
+Status: done — ledger-scoped merchant/mapping APIs and `/learned` management UI;
+independent review passed. Final backend focused 131 and frontend full 1397 passed.
+Scoped backend full: 3653 passed, 276 scope skips, 9 sandbox harness failures.
+Supervisor browser/build checks remain; no migration or financial write-path change.
+See [design](docs/specs/2026-11-01-pei-065-learned-rules-ui-design.md) and
+[validation](docs/validation/pei-065.md), including the initial validation scope error.
+
 View/remove explicit learned rules and merchant summaries.
 
 Acceptance:

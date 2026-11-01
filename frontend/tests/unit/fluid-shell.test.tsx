@@ -11,7 +11,15 @@ afterEach(() => {
   cleanup();
   navigate.mockClear();
 });
-const routes = ["/", "/transactions", "/evidence", "/reports", "/reimbursements", "/targets"];
+const routes = [
+  "/",
+  "/transactions",
+  "/evidence",
+  "/reports",
+  "/reimbursements",
+  "/learned",
+  "/targets",
+];
 
 test("all tab pairs follow the approved order, including nested routes and neutral same-tab links", () => {
   for (const [from, path] of routes.entries()) {

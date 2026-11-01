@@ -3,6 +3,17 @@ import { expect, test } from "vitest";
 import { violations } from "../motion-policy";
 
 const runtime = [
+  "app/learned/layout.tsx",
+  "app/learned/page.tsx",
+  "app/learned/learned.css",
+  "features/learned/api.ts",
+  "features/learned/contracts.ts",
+  "features/learned/session.tsx",
+  "features/learned/page-data.ts",
+  "features/learned/controls.tsx",
+  "features/learned/rules.tsx",
+  "features/learned/mappings.tsx",
+  "features/learned/merchants.tsx",
   "app/reimbursements/layout.tsx",
   "app/reimbursements/page.tsx",
   "app/reimbursements/[id]/page.tsx",

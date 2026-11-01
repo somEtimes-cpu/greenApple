@@ -30,6 +30,7 @@ export const config = {
     "/transactions/:path*",
     "/reports/:path*",
     "/targets/:path*",
+    "/learned/:path*",
     "/reimbursements/:path*",
     "/evidence/:path*",
   ],

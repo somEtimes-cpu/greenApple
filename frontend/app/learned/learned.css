@@ -1,0 +1,116 @@
+.learned-view {
+  max-width: 960px;
+  margin-inline: auto;
+}
+.learned-section {
+  padding-block: 24px;
+  border-top: 1px solid var(--line);
+}
+.learned-heading,
+.learned-list > li,
+.learned-summary-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.learned-heading {
+  align-items: flex-start;
+  margin-bottom: 16px;
+}
+.learned-heading p {
+  color: var(--ink-muted);
+  margin-block: 8px 0;
+  max-width: 65ch;
+}
+.learned-heading h2,
+.learned-merchant-group h3 {
+  margin: 0;
+}
+.learned-list,
+.learned-summaries {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.learned-list > li,
+.learned-summaries > li {
+  padding-block: 16px;
+  border-bottom: 1px solid var(--line);
+}
+.learned-row-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.learned-row-text p {
+  margin: 0 0 8px;
+}
+.learned-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.learned-section > .learned-actions {
+  margin-top: 16px;
+}
+.learned-metadata {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+.learned-metadata > div {
+  display: flex;
+  gap: 4px;
+}
+.learned-metadata dd {
+  margin: 0;
+}
+.learned-merchant-group + .learned-merchant-group {
+  margin-top: 24px;
+}
+.learned-search {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.learned-search .form-field {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+.learned-summary-toggle {
+  width: 100%;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.learned-summary-toggle .field-help {
+  flex-shrink: 0;
+  margin: 0;
+}
+.learned-profile {
+  padding: 16px;
+  background: var(--surface-sunken);
+}
+@media (max-width: 600px) {
+  .learned-heading,
+  .learned-list > li,
+  .learned-search {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .learned-heading > button,
+  .learned-list > li > button {
+    align-self: flex-start;
+  }
+  .learned-summary-toggle {
+    flex-wrap: wrap;
+  }
+}

@@ -8,6 +8,7 @@ import { TopBar } from "./ui/top-bar";
 const compactTitles: Record<string, string> = {
   "/transactions": "History",
   "/reports": "Monthly cash flow",
+  "/learned": "Learned from you",
   "/targets": "Monthly targets",
   "/reimbursements": "Claims",
   "/evidence": "Receipts",

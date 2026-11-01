@@ -112,6 +112,10 @@ def test_exact_metadata_and_route_inventory() -> None:
     }
     paths = create_app().openapi()["paths"]
     assert {path: set(methods) for path, methods in paths.items()} == {
+        "/api/v1/ledgers/{ledger_id}/merchant-item-mappings": {"get"},
+        "/api/v1/ledgers/{ledger_id}/merchant-item-mappings/{mapping_id}": {"delete"},
+        "/api/v1/ledgers/{ledger_id}/merchants": {"get"},
+        "/api/v1/ledgers/{ledger_id}/merchants/{merchant_id}/category-profile": {"get"},
         "/health/live": {"get"},
         "/healthz": {"get"},
         "/api/v1/me": {"get"},

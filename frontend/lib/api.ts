@@ -36,6 +36,7 @@ const errorCodes: Record<number, readonly string[]> = {
   403: ["forbidden", "insufficient_ledger_role"],
   404: ["not_found"],
   409: [
+    "preference_conflict",
     "provisioning_state_conflict",
     "reimbursement_conflict",
     "relation_conflict",
@@ -74,6 +75,8 @@ const errorCodes: Record<number, readonly string[]> = {
     "identity_provider_unavailable",
     "provisioning_unavailable",
     "category_unavailable",
+    "preference_unavailable",
+    "merchant_unavailable",
     "payment_method_unavailable",
     "authorization_unavailable",
     "transaction_unavailable",

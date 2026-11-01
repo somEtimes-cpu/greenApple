@@ -111,3 +111,36 @@ export function BarList({
     </ul>
   );
 }
+
+export function sharePercent(share: string): string {
+  const [whole, fraction] = share.split(".");
+  const integer = `${whole}${fraction.slice(0, 2)}`.replace(/^0+(?=\d)/, "");
+  const remainder = fraction.slice(2).replace(/0+$/, "");
+  return `${integer}${remainder ? `.${remainder}` : ""}%`;
+}
+
+export function ShareBarList({
+  label,
+  items,
+}: {
+  label: string;
+  items: { id: string; label: string; share: string; detail?: ReactNode }[];
+}) {
+  const [previousValues] = useState(() => new Map<string, number>());
+  return (
+    <ul className="bar-list" aria-label={label}>
+      {items.map((item, index) => (
+        <li key={item.id}>
+          <ListRow title={item.label} trailing={<span>{sharePercent(item.share)}</span>} />
+          {item.detail && <div className="bar-list-detail">{item.detail}</div>}
+          <BarFill
+            value={Number(item.share) * 10000}
+            index={index}
+            memoryKey={item.id}
+            previousValues={previousValues}
+          />
+        </li>
+      ))}
+    </ul>
+  );
+}
