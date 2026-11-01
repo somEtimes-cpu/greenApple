@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
+import { Button } from "../../components/ui/button";
 import { useAuth } from "../../app/auth-provider";
 import { ApiFailure } from "../../lib/api";
 import { useReadCooldown, useWorkspaceScope } from "../transactions/workspace";
@@ -11,6 +12,7 @@ import type { GroupDetail } from "../reimbursements/contracts";
 export function GroupPayments({ groupId }: { groupId: string }) {
   const { request } = useAuth();
   const scope = useWorkspaceScope();
+  const panelId = useId();
   const [open, setOpen] = useState(false);
   const [cursor, setCursor] = useState<string>();
   const [retry, setRetry] = useState(0);
@@ -72,60 +74,73 @@ export function GroupPayments({ groupId }: { groupId: string }) {
     };
   }, [request, scope, groupId, open, cursor, retry]);
   return (
-    <details onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <summary>Payment transactions for reimbursement group</summary>
-      {open && (
-        <>
-          <p>
-            <Link href={`/reimbursements/${groupId}`}>{result?.name ?? "Reimbursement group"}</Link>
-            . Payments are pooled across its expenses.
-          </p>
-          {failed ? (
-            <div role="alert">
-              Payments could not be loaded.{" "}
-              <button
-                type="button"
-                aria-disabled={cooling}
-                onClick={() => {
-                  if (!cooling) {
-                    setFailed(false);
-                    setRetry((n) => n + 1);
-                  }
-                }}
-              >
-                Retry payments
-              </button>
-            </div>
-          ) : !result ? (
-            <p>Loading payments…</p>
-          ) : (
-            <>
-              <ul>
-                {result.payments
-                  .filter((p) => p.active && p.counterpart.transaction_kind !== "transfer")
-                  .map((p) => (
-                    <li key={p.transaction_id}>
-                      <Link href={`/transactions/${p.transaction_id}`}>
-                        Payment transaction, {p.counterpart.occurred_on}
-                      </Link>
-                    </li>
-                  ))}
-              </ul>
-              {result.next_payment_cursor && (
+    <div>
+      <Button
+        variant="quiet"
+        className="report-disclosure"
+        aria-expanded={open}
+        aria-controls={panelId}
+        onClick={() => setOpen((value) => !value)}
+      >
+        <span aria-hidden="true">{open ? "▾" : "▸"}</span>
+        Payment transactions for reimbursement group
+      </Button>
+      <div id={panelId} hidden={!open}>
+        {open && (
+          <>
+            <p>
+              <Link href={`/reimbursements/${groupId}`}>
+                {result?.name ?? "Reimbursement group"}
+              </Link>
+              . Payments are pooled across its expenses.
+            </p>
+            {failed ? (
+              <div role="alert">
+                Payments could not be loaded.{" "}
                 <button
                   type="button"
+                  aria-disabled={cooling}
                   onClick={() => {
-                    setCursor(result.next_payment_cursor!);
-                    setResult(undefined);
+                    if (!cooling) {
+                      setFailed(false);
+                      setRetry((n) => n + 1);
+                    }
                   }}
                 >
-                  Next payments
+                  Retry payments
                 </button>
-              )}
-            </>
-          )}
-        </>
-      )}
-    </details>
+              </div>
+            ) : !result ? (
+              <p>Loading payments…</p>
+            ) : (
+              <>
+                <ul>
+                  {result.payments
+                    .filter((p) => p.active && p.counterpart.transaction_kind !== "transfer")
+                    .map((p) => (
+                      <li key={p.transaction_id}>
+                        <Link href={`/transactions/${p.transaction_id}`}>
+                          Payment transaction, {p.counterpart.occurred_on}
+                        </Link>
+                      </li>
+                    ))}
+                </ul>
+                {result.next_payment_cursor && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCursor(result.next_payment_cursor!);
+                      setResult(undefined);
+                    }}
+                  >
+                    Next payments
+                  </button>
+                )}
+              </>
+            )}
+          </>
+        )}
+      </div>
+    </div>
   );
 }

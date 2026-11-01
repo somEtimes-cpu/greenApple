@@ -159,10 +159,14 @@ test("analysis cooldown guards refresh, selectors, month and retry until an expl
   expect(control.request.mock.calls.length).toBeGreaterThan(calls);
 });
 function openPayments() {
-  const summary = screen.getByText("Payment transactions for reimbursement group");
-  const details = summary.closest("details")!;
-  details.open = true;
-  fireEvent(details, new Event("toggle"));
+  const disclosure = screen.getByRole("button", {
+    name: "Payment transactions for reimbursement group",
+  });
+  expect(disclosure.tagName).toBe("BUTTON");
+  expect(disclosure.getAttribute("aria-expanded")).toBe("false");
+  fireEvent.click(disclosure);
+  expect(disclosure.getAttribute("aria-expanded")).toBe("true");
+  expect(document.getElementById(disclosure.getAttribute("aria-controls")!)!.hidden).toBe(false);
 }
 test("missing reimbursement group stays local and leaves ledger access intact", async () => {
   control.request.mockRejectedValue(new ApiFailure("http", 404));
@@ -171,6 +175,27 @@ test("missing reimbursement group stays local and leaves ledger access intact", 
   await flush();
   expect(screen.getByRole("alert").textContent).toContain("Payments could not be loaded");
   expect(control.scope.reject).not.toHaveBeenCalled();
+});
+test("closing the payment disclosure hides its panel and aborts its pending read", async () => {
+  const delayed = deferred<unknown>();
+  control.request.mockImplementationOnce(() => delayed.promise);
+  render(<GroupPayments groupId={reportIds.group} />);
+  openPayments();
+  await flush();
+  const signal = control.request.mock.calls.at(-1)![0].signal as AbortSignal;
+  const disclosure = screen.getByRole("button", {
+    name: "Payment transactions for reimbursement group",
+  });
+  fireEvent.click(disclosure);
+  expect(disclosure.getAttribute("aria-expanded")).toBe("false");
+  expect(document.getElementById(disclosure.getAttribute("aria-controls")!)!.hidden).toBe(true);
+  expect(signal.aborted).toBe(true);
+  await act(async () =>
+    delayed.resolve(
+      claim({ id: reportIds.group, ledger_id: owner.ledgerId, payments: [payment()] }),
+    ),
+  );
+  expect(screen.queryByRole("link", { name: "Payment transaction, 2026-10-10" })).toBeNull();
 });
 test("reimbursement payment links paginate on demand and late pages are purged", async () => {
   const next = reportIds.refund;

@@ -111,8 +111,15 @@ test("personal table, Unclassified, adjustments, group dates and ranked merchant
   const table = screen.getByRole("table", { name: "USD personal spending by category" });
   expect(within(table).getByRole("cell", { name: "$250.0001" })).toBeTruthy();
   expect(within(table).getByRole("rowheader", { name: "Unclassified" })).toBeTruthy();
-  const disclosure = screen.getByText("Adjustments");
+  const disclosure = screen.getByRole("button", { name: "Adjustments" });
+  expect(disclosure.tagName).toBe("BUTTON");
+  expect(disclosure.getAttribute("aria-expanded")).toBe("false");
+  const panel = document.getElementById(disclosure.getAttribute("aria-controls")!)!;
+  expect(panel.hidden).toBe(true);
+  expect(screen.queryByRole("list", { name: "Linked adjustments" })).toBeNull();
   fireEvent.click(disclosure);
+  expect(disclosure.getAttribute("aria-expanded")).toBe("true");
+  expect(panel.hidden).toBe(false);
   expect(
     screen.getByRole("link", { name: "Refund transaction, 2026-10-02" }).getAttribute("href"),
   ).toBe(`/transactions/${reportIds.refund}`);
@@ -122,6 +129,10 @@ test("personal table, Unclassified, adjustments, group dates and ranked merchant
   expect(
     screen.getByRole("list", { name: "USD merchant personal spending net" }).textContent,
   ).toContain("Rail companyNet$200.00");
+  fireEvent.click(disclosure);
+  expect(disclosure.getAttribute("aria-expanded")).toBe("false");
+  expect(panel.hidden).toBe(true);
+  expect(screen.queryByRole("link", { name: "Refund transaction, 2026-10-02" })).toBeNull();
 });
 test("range API rejects mismatched dates and never requests monthly transactions", async () => {
   const selection = { view: "personal-spending" as const, period: "3" as const, month: "2026-09" };

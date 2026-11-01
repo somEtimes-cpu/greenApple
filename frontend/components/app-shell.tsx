@@ -7,7 +7,7 @@ import { TopBar } from "./ui/top-bar";
 // Phone pages whose large title collapses into the top bar on scroll.
 const compactTitles: Record<string, string> = {
   "/transactions": "History",
-  "/reports": "Monthly cash flow",
+  "/reports": "Reports",
   "/learned": "Learned from you",
   "/targets": "Monthly targets",
   "/reimbursements": "Claims",

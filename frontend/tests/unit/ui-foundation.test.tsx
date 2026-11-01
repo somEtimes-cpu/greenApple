@@ -271,7 +271,7 @@ test("read-only shell removes both creation entry points", () => {
 });
 
 test.each([
-  ["/reports", "Monthly cash flow"],
+  ["/reports", "Reports"],
   ["/targets", "Monthly targets"],
   ["/transactions", "History"],
 ])(

@@ -62,7 +62,11 @@ test("cash flow and personal spending retain exact server values across views an
   await expect(
     page.getByRole("list", { name: "USD merchant personal spending net" }),
   ).toContainText("Rail company");
-  await page.getByRole("button", { name: "Adjustments", exact: true }).click();
+  const adjustments = page.getByRole("button", { name: "Adjustments", exact: true });
+  await expect(adjustments).toHaveAttribute("aria-expanded", "false");
+  await adjustments.focus();
+  await page.keyboard.press("Enter");
+  await expect(adjustments).toHaveAttribute("aria-expanded", "true");
   await expect(
     page.getByRole("link", { name: "Refund transaction, 2026-10-02", exact: true }),
   ).toHaveAttribute("href", `/transactions/${reportIds.refund}`);
@@ -81,6 +85,10 @@ test("cash flow and personal spending retain exact server values across views an
   await expect(
     page.getByRole("link", { name: "Payment transaction, 2026-10-03", exact: true }),
   ).toHaveAttribute("href", `/transactions/${paymentId}`);
+  await adjustments.focus();
+  await page.keyboard.press("Space");
+  await expect(adjustments).toHaveAttribute("aria-expanded", "false");
+  await expect(page.getByRole("list", { name: "Linked adjustments" })).toBeHidden();
   await page.getByRole("combobox", { name: "Period", exact: true }).selectOption("3");
   await expect(page).toHaveURL(/period=3/);
   await expect(spending).toBeVisible();

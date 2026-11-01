@@ -212,11 +212,9 @@
 .cash-bar-inflows .bar-list-fill {
   background: var(--leaf-ink);
 }
-.report-adjustments summary {
-  cursor: pointer;
-  padding-block: 12px;
-  min-height: 44px;
-  font-weight: 600;
+.report-disclosure {
+  justify-content: flex-start;
+  text-align: left;
 }
 @media (max-width: 1023px) {
   .report-analysis-grid {
@@ -230,5 +228,37 @@
 @media (min-width: 1024px) {
   .report-analysis .instrument-readouts:has(> :nth-child(4)) {
     grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@media (max-width: 639px) {
+  /* Keep the monthly readouts in the first screen alongside the new selectors. */
+  .monthly-report:has(> .report-selectors) {
+    gap: 12px;
+  }
+  .report-selectors {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 132px;
+    gap: 8px;
+    margin-bottom: 0;
+  }
+  .report-selectors .ui-segmented {
+    min-width: 0;
+    font-size: 14px;
+  }
+  .report-selectors select {
+    width: 100%;
+    min-width: 0;
+    font-size: 14px;
+  }
+  .report-selectors legend,
+  .report-selectors label[for="report-period"] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 }

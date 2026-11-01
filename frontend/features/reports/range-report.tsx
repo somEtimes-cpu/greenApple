@@ -1,8 +1,9 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { BarFill, BarList, categoryBarValue } from "../../components/ui/bar-list";
+import { Button } from "../../components/ui/button";
 import { RollingMoney } from "../../components/ui/rolling-money";
 import { isZeroMoney } from "../../components/ui/format-money";
 import { InstrumentPanel } from "../../components/ui/instrument-panel";
@@ -172,6 +173,8 @@ export function PersonalSpendingDetails({
   merchants: MerchantSpending;
   bars: Map<string, number>;
 }) {
+  const [adjustmentsOpen, setAdjustmentsOpen] = useState(false);
+  const adjustmentsId = useId();
   return (
     <>
       <p className="field-help">
@@ -281,52 +284,63 @@ export function PersonalSpendingDetails({
           </div>
         </section>
       ))}
-      <details className="report-adjustments">
-        <summary>Adjustments</summary>
-        {report.truncated && (
-          <p>Showing the first 200 adjustments. Totals include all adjustments.</p>
-        )}
-        {report.adjustments.length === 0 ? (
-          <p>No linked adjustments in this range.</p>
-        ) : (
-          <ul className="report-adjustment-list" aria-label="Linked adjustments">
-            {report.adjustments.map((a) => (
-              <li key={`${a.original_transaction_id}:${a.relation_id ?? a.group_id}`}>
-                <h3>
-                  {a.relation_id ? "Refund" : "Reimbursement"}{" "}
-                  <Figure
-                    amount={a.amount}
-                    currency={a.currency}
-                    name={`adjustment:${a.original_transaction_id}:${a.relation_id ?? a.group_id}`}
-                  />
-                </h3>
-                <p>
-                  <Link href={`/transactions/${a.original_transaction_id}`}>
-                    Original expense, {a.original_date}
-                  </Link>
-                </p>
-                {a.counterpart_transaction_id ? (
+      <div className="report-adjustments">
+        <Button
+          variant="quiet"
+          className="report-disclosure"
+          aria-expanded={adjustmentsOpen}
+          aria-controls={adjustmentsId}
+          onClick={() => setAdjustmentsOpen((open) => !open)}
+        >
+          <span aria-hidden="true">{adjustmentsOpen ? "▾" : "▸"}</span>
+          Adjustments
+        </Button>
+        <div id={adjustmentsId} hidden={!adjustmentsOpen}>
+          {report.truncated && (
+            <p>Showing the first 200 adjustments. Totals include all adjustments.</p>
+          )}
+          {report.adjustments.length === 0 ? (
+            <p>No linked adjustments in this range.</p>
+          ) : (
+            <ul className="report-adjustment-list" aria-label="Linked adjustments">
+              {report.adjustments.map((a) => (
+                <li key={`${a.original_transaction_id}:${a.relation_id ?? a.group_id}`}>
+                  <h3>
+                    {a.relation_id ? "Refund" : "Reimbursement"}{" "}
+                    <Figure
+                      amount={a.amount}
+                      currency={a.currency}
+                      name={`adjustment:${a.original_transaction_id}:${a.relation_id ?? a.group_id}`}
+                    />
+                  </h3>
                   <p>
-                    <Link href={`/transactions/${a.counterpart_transaction_id}`}>
-                      Refund transaction, {a.counterpart_date}
+                    <Link href={`/transactions/${a.original_transaction_id}`}>
+                      Original expense, {a.original_date}
                     </Link>
                   </p>
-                ) : (
-                  <p>
-                    Latest payment: {a.counterpart_date}. Pooled across the{" "}
-                    <Link href={`/reimbursements/${a.group_id}`}>reimbursement group</Link>.
-                  </p>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-        {[...new Set(report.adjustments.flatMap((a) => (a.group_id ? [a.group_id] : [])))].map(
-          (id) => (
-            <GroupPayments key={id} groupId={id} />
-          ),
-        )}
-      </details>
+                  {a.counterpart_transaction_id ? (
+                    <p>
+                      <Link href={`/transactions/${a.counterpart_transaction_id}`}>
+                        Refund transaction, {a.counterpart_date}
+                      </Link>
+                    </p>
+                  ) : (
+                    <p>
+                      Latest payment: {a.counterpart_date}. Pooled across the{" "}
+                      <Link href={`/reimbursements/${a.group_id}`}>reimbursement group</Link>.
+                    </p>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+          {[...new Set(report.adjustments.flatMap((a) => (a.group_id ? [a.group_id] : [])))].map(
+            (id) => (
+              <GroupPayments key={id} groupId={id} />
+            ),
+          )}
+        </div>
+      </div>
       {merchants.currencies.map((c) => (
         <section
           key={c.currency}
