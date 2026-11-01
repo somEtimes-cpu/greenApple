@@ -52,6 +52,7 @@ def test_valid_signed_identity_and_metadata(
                     "issued_at",
                     "assurance_level",
                     "email",
+                    "email_verified",
                     "display_name",
                 }
             assert calls == 1

@@ -108,6 +108,21 @@ test("login does not redirect until me; stable recovery states stay put", () => 
   expect(controlled.replace).toHaveBeenCalledWith("/");
 });
 
+test.each(["login", "app"] as const)(
+  "%s invite-only screen hides data and offers only sign-out",
+  (route) => {
+    controlled.state = { tag: "not_invited", pending: false };
+    render(view(route));
+    expect(screen.getByRole("alert").textContent).toContain("This app is invite-only");
+    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+    expect(screen.queryByRole("list", { name: "Ledgers" })).toBeNull();
+    expect(screen.queryByText(me.user.display_name)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+    expect(controlled.signOut).toHaveBeenCalledTimes(1);
+    expect(controlled.replace).not.toHaveBeenCalled();
+  },
+);
+
 test("ordered memberships are display-only, escaped and continuously mounted on refresh", () => {
   controlled.state = { tag: "authenticated", me, pending: false };
   const root = render(view());

@@ -77,6 +77,8 @@ services:
       # Only Caddy can reach this unpublished API from outside the app network.
       TRUSTED_PROXY: "true"
       AUTH_PROVIDER: ${AUTH_PROVIDER:-supabase}
+      SIGNUP_POLICY: ${SIGNUP_POLICY:-invite_only}
+      SIGNUP_ALLOWLIST: ${SIGNUP_ALLOWLIST:-}
       AUTH_ISSUER: ${AUTH_ISSUER:?Set AUTH_ISSUER}
       AUTH_REQUIRE_AAL2_FOR_ENROLLED: ${AUTH_REQUIRE_AAL2_FOR_ENROLLED:-true}
       AUTH_AUDIENCE: ${AUTH_AUDIENCE:-authenticated}

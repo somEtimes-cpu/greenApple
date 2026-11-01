@@ -33,7 +33,7 @@ type Wiring = {
 const errorCodes: Record<number, readonly string[]> = {
   400: ["invalid_request"],
   401: ["authentication_required", "invalid_token", "recent_auth_required", "mfa_required"],
-  403: ["forbidden", "insufficient_ledger_role", "account_deleted"],
+  403: ["forbidden", "insufficient_ledger_role", "account_deleted", "not_invited"],
   404: ["not_found"],
   409: [
     "preference_conflict",

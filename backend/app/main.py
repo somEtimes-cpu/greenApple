@@ -15,6 +15,7 @@ from app.accounts.http import router as account_router
 from app.auth.http import AuthHTTPError
 from app.auth.jwks import JwksCache
 from app.auth.settings import AuthSettings
+from app.auth.signup import SignupSettings
 from app.auth.supabase import SupabaseIdentityVerifier
 from app.categories.http import (
     router as category_router,
@@ -64,6 +65,7 @@ def create_app(
 ) -> FastAPI:
     @asynccontextmanager
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
+        application.state.signup_settings = SignupSettings.from_environment()
         application.state.trusted_proxy = rate_limits.trusted_proxy_enabled()
         application.state.rate_limit_store = None
         application.state.ocr_provider = create_ocr_provider()

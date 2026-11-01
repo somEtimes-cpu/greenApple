@@ -152,6 +152,50 @@ test("refresh_keeps_authenticated_me_and_shell", async () => {
   expect(fetch).toHaveBeenCalledTimes(1);
 });
 
+test.each(["bootstrap", "data"] as const)(
+  "not_invited from %s blocks requests through refresh and restoration",
+  async (source) => {
+    const denial = () =>
+      Response.json(
+        {
+          error: {
+            code: "not_invited",
+            message: "backend-private-sentinel",
+            details: {},
+          },
+        },
+        { status: 403 },
+      );
+    if (source === "bootstrap") vi.mocked(fetch).mockResolvedValueOnce(denial());
+    const value = coordinator();
+    if (source === "data") {
+      await authenticated(value);
+      vi.mocked(fetch).mockResolvedValueOnce(denial());
+      await expect(
+        value.request({ path: "/api/v1/later", schema: z.unknown() }),
+      ).rejects.toMatchObject({ code: "not_invited" });
+    }
+    await vi.waitFor(() => expect(value.getSnapshot().tag).toBe("not_invited"));
+    expect("me" in value.getSnapshot()).toBe(false);
+    const calls = vi.mocked(fetch).mock.calls.length;
+    value.retry();
+    observe("TOKEN_REFRESHED");
+    await provider.readCredential();
+    window.dispatchEvent(new PageTransitionEvent("pagehide"));
+    window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+    await provider.readCredential();
+    expect(value.getSnapshot().tag).toBe("not_invited");
+    await expect(
+      value.request({ path: "/api/v1/later", schema: z.unknown() }),
+    ).rejects.toMatchObject({ kind: "unauthenticated" });
+    expect(fetch).toHaveBeenCalledTimes(calls);
+    expect(provider.refresh).not.toHaveBeenCalled();
+    await value.signOut();
+    expect(value.getSnapshot().tag).toBe("unauthenticated");
+    expect(provider.signOut).toHaveBeenCalledTimes(1);
+  },
+);
+
 test("refresh_supersedes_initial_bootstrap", async () => {
   const old = gate<Response>();
   const fresh = gate<Response>();

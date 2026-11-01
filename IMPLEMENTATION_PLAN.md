@@ -1091,10 +1091,13 @@ integration because PEI-085's component is absent from this worktree.
 
 ## PEI-103 Signup/invite policy
 
-Decide:
-- invite-only;
-- allowlist;
-- public signup.
+Status: default chosen by supervisor; user confirmation pending. Implemented
+invite-only via an operator-managed allowlist, with explicit public mode.
+Every authenticated request checks admission; removal blocks access without
+deleting data. Stable frontend denial includes sign-out and no retry loop.
+See [design](docs/specs/2026-10-31-pei-103-signup-policy.md),
+[ADR 0031](docs/adr/0031-invite-only-signup.md),
+[operations](docs/operations/auth.md), and [validation](docs/validation/pei-103.md).
 
 ## PEI-104 Production monitoring
 

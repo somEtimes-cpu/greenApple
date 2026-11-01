@@ -41,6 +41,9 @@ def isolated_rate_limit_store(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture(autouse=True)
 def synthetic_provisioning_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Legacy resource tests explicitly exercise public admission, never operator config.
+    monkeypatch.setenv("SIGNUP_POLICY", "public")
+    monkeypatch.delenv("SIGNUP_ALLOWLIST", raising=False)
     monkeypatch.setenv(
         "DATABASE_URL", "postgresql+psycopg://localhost/pei_unreachable_test"
     )

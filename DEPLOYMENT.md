@@ -242,6 +242,13 @@ Configure authorized redirect URLs for the private application hostname.
 
 If the identity provider is unavailable, manual app entry may also be unavailable; do not bypass auth as a fallback.
 
+PEI-103 defaults to `SIGNUP_POLICY=invite_only` with an empty `SIGNUP_ALLOWLIST`
+(deny all). Configure operator-managed subject or verified-email invitations and
+disable public signup in the provider dashboard before inviting users. Replace
+all API processes after additions/removals; removal blocks existing users without
+deleting data. See [authentication operations](docs/operations/auth.md) for claim
+requirements, secret-managed configuration, rollout and rollback to public mode.
+
 ---
 
 # 9. CI/CD for XPS

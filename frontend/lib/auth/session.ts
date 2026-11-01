@@ -23,6 +23,7 @@ type Presentation =
       retryAt: number;
     }
   | { tag: "provisioning_conflict" }
+  | { tag: "not_invited" }
   | {
       tag: "auth_error";
       reason:
@@ -236,6 +237,7 @@ export function createSessionCoordinator() {
       lost();
       return;
     }
+    if (state.tag === "not_invited") return;
     if (state.tag === "authenticated" && usableHint && usableUntil > Date.now()) return;
     temporary("provider");
   }
@@ -262,6 +264,7 @@ export function createSessionCoordinator() {
     }
     principal = credential.principal;
     changedRevision(credential.revision);
+    if (state.tag === "not_invited") return;
     usableUntil = credential.expiresAt;
     usableHint = usableUntil > Date.now();
     clearTimeout(expiryTimer);
@@ -328,6 +331,16 @@ export function createSessionCoordinator() {
         },
       });
     } catch (error) {
+      if (
+        error instanceof ApiFailure &&
+        error.status === 403 &&
+        error.code === "not_invited" &&
+        current(captured) &&
+        (!bootstrap || bootstrapCurrent(bootstrap))
+      ) {
+        invalidate();
+        set({ tag: "not_invited" });
+      }
       // SDK reads can outlive the UI deadline. Only the completed, still-owned
       // call may publish their failure; a late read itself never mutates state.
       if (credentialFailure && current(captured) && (!bootstrap || bootstrapCurrent(bootstrap)))
@@ -561,6 +574,7 @@ export function createSessionCoordinator() {
     if (!alive) return;
     invalidate();
     suspended = true;
+    if (state.tag === "not_invited") return;
     owned = false;
     principal = null;
     set({ tag: "initializing" });
@@ -568,6 +582,7 @@ export function createSessionCoordinator() {
   function restore() {
     if (!alive || !provider || storageBroken) return;
     suspended = false;
+    if (state.tag === "not_invited") return;
     invalidate();
     owned = true;
     principal = null;

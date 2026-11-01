@@ -13,6 +13,7 @@ class ExternalIdentity(BaseModel):
     issued_at: AwareDatetime | None = None
     assurance_level: Literal["aal1", "aal2"] = "aal1"
     email: str | None = Field(default=None, max_length=320)
+    email_verified: bool = False
     display_name: str | None = Field(default=None, max_length=255)
 
     @field_validator("subject")

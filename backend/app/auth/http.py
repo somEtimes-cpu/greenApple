@@ -1,4 +1,5 @@
 import asyncio
+import hashlib
 import json
 import logging
 import time
@@ -15,6 +16,7 @@ from app.auth.identity import (
     IdentityProviderUnavailable,
     IdentityVerifier,
 )
+from app.auth.signup import SignupSettings
 
 logger = logging.getLogger(__name__)
 bearer_scheme = HTTPBearer(auto_error=False)
@@ -59,7 +61,7 @@ async def get_external_identity(
     try:
         token = extract_bearer_token(request)
         verifier = cast(IdentityVerifier, request.app.state.identity_verifier)
-        return await verifier.verify(token)
+        identity = await verifier.verify(token)
     except asyncio.CancelledError:
         raise
     except AuthenticationError as error:
@@ -111,6 +113,30 @@ async def get_external_identity(
                 }
             },
         ) from None
+
+    signup = cast(SignupSettings, request.app.state.signup_settings)
+    if not signup.allows(identity):
+        logger.info(
+            json.dumps(
+                {
+                    "event": "signup_access_denied",
+                    "subject_hash": hashlib.sha256(
+                        f"{identity.issuer}\0{identity.subject}".encode()
+                    ).hexdigest(),
+                }
+            )
+        )
+        raise AuthHTTPError(
+            status_code=403,
+            detail={
+                "error": {
+                    "code": "not_invited",
+                    "message": "This app is invite-only.",
+                    "details": {},
+                }
+            },
+        )
+    return identity
 
 
 async def auth_error_response(request: Request, exc: Exception) -> JSONResponse:

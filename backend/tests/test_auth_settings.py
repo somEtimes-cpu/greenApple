@@ -89,8 +89,10 @@ def test_identity_is_bounded_aware_and_immutable() -> None:
         "issued_at",
         "assurance_level",
         "email",
+        "email_verified",
         "display_name",
     }
+    assert identity.email_verified is False
     with pytest.raises(ValidationError):
         identity.subject = "changed"
     invalid: list[dict[str, object]] = [
@@ -99,6 +101,9 @@ def test_identity_is_bounded_aware_and_immutable() -> None:
         {"subject": 1},
         {"expires_at": datetime(2030, 1, 1)},
         {"email": "e" * 321},
+        {"email_verified": "true"},
+        {"email_verified": 1},
+        {"email_verified": None},
         {"display_name": "n" * 256},
         {"claims": {}},
     ]

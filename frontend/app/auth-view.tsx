@@ -292,6 +292,13 @@ export function AuthView({
         </div>
       </>
     );
+  else if (state.tag === "not_invited")
+    content = (
+      <>
+        <p role="alert">This app is invite-only. Contact the operator to request access.</p>
+        <SignOut />
+      </>
+    );
   else if (state.tag === "provisioning_conflict")
     content = (
       <>

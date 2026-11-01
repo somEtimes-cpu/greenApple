@@ -112,5 +112,7 @@ class SupabaseIdentityVerifier:
             issued_at=datetime.fromtimestamp(claims["iat"], tz=UTC),
             assurance_level=aal,
             email=_metadata(claims.get("email"), 320),
+            # user_metadata is editable by the user and cannot prove verification.
+            email_verified=claims.get("email_verified") is True,
             display_name=display_name,
         )
