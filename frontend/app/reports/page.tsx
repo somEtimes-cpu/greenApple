@@ -1,5 +1,5 @@
-import { MonthlyReportView } from "../../features/reports/monthly-report";
+import { ReportsView } from "../../features/reports/reports-view";
 
 export default function ReportsPage() {
-  return <MonthlyReportView />;
+  return <ReportsView />;
 }

@@ -2,26 +2,34 @@
 
 import { useId, type ComponentPropsWithoutRef } from "react";
 
-export function SegmentedControl({
+export function SegmentedControl<T extends string = "outflow" | "inflow">({
   name,
   value,
   onChange,
   disabled,
   label = "Direction",
+  options,
   ...props
 }: {
   name?: string;
-  value: "outflow" | "inflow" | "";
-  onChange: (value: "outflow" | "inflow") => void;
+  value: T | "";
+  options?: readonly { value: T; label: string }[];
+  onChange: (value: T) => void;
   disabled?: boolean;
   label?: string;
 } & Pick<ComponentPropsWithoutRef<"fieldset">, "id" | "aria-invalid" | "aria-describedby">) {
   const id = useId();
+  const choices =
+    options ??
+    ([
+      { value: "outflow", label: "Out" },
+      { value: "inflow", label: "In" },
+    ] as { value: T; label: string }[]);
   return (
     <fieldset {...props} className="ui-segmented" disabled={disabled}>
       <legend>{label}</legend>
       <div>
-        {(["outflow", "inflow"] as const).map((direction) => (
+        {choices.map(({ value: direction, label: text }) => (
           <label key={direction}>
             <input
               type="radio"
@@ -30,7 +38,7 @@ export function SegmentedControl({
               checked={value === direction}
               onChange={() => onChange(direction)}
             />
-            <span>{direction === "outflow" ? "Out" : "In"}</span>
+            <span>{text}</span>
           </label>
         ))}
       </div>

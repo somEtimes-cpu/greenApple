@@ -9,13 +9,13 @@ import { RollingMoney } from "./rolling-money";
 export function categoryBarValue(amount: string, maximum: bigint): number {
   return maximum === BigInt(0)
     ? 0
-    : Number((BigInt(amount.replace(".", "")) * BigInt(10000)) / maximum);
+    : Number((BigInt(amount.replace("-", "").replace(".", "")) * BigInt(10000)) / maximum);
 }
 
 // The prototype specifies a fixed 30 ms row stagger; all easing uses the shared spring.
 const rowStagger = 30;
 
-function BarFill({
+export function BarFill({
   value,
   index,
   memoryKey,
@@ -62,7 +62,11 @@ export function BarList({
   currency,
   items,
   previousValues,
+  amountLabel = "Out",
+  signed = false,
 }: {
+  amountLabel?: string;
+  signed?: boolean;
   previousValues?: Map<string, number>;
   label: string;
   currency: string;
@@ -70,7 +74,7 @@ export function BarList({
 }) {
   const [localValues] = useState(() => new Map<string, number>());
   const maximum = items.reduce((largest, item) => {
-    const units = BigInt(item.amount.replace(".", ""));
+    const units = BigInt(item.amount.replace("-", "").replace(".", ""));
     return units > largest ? units : largest;
   }, BigInt(0));
   return (
@@ -81,12 +85,13 @@ export function BarList({
             title={item.label}
             trailing={
               <dl>
-                <dt>Out</dt>
+                <dt>{amountLabel}</dt>
                 <dd>
                   <span className="money money-outflow">
                     <RollingMoney
                       memoryKey={`${label}:${currency}:${item.id}:out`}
                       amount={item.amount}
+                      signed={signed}
                       currency={currency}
                     />
                   </span>

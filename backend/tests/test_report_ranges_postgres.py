@@ -23,7 +23,11 @@ from app.models import (
     TransactionRelation,
 )
 from app.reports.contracts import ReportStateConflict
-from app.reports.range_service import get_cash_flow_report, get_personal_spending_report
+from app.reports.range_service import (
+    get_cash_flow_report,
+    get_merchant_spending_report,
+    get_personal_spending_report,
+)
 
 pytest_plugins = ["transaction_support", "transaction_api_support"]
 
@@ -116,11 +120,11 @@ class ReportSetup:
     def report(
         self, view: str, first: date = date(2026, 8, 1), last: date = date(2026, 8, 31)
     ) -> dict[str, Any]:
-        reader = (
-            get_cash_flow_report
-            if view == "cash-flow"
-            else get_personal_spending_report
-        )
+        reader = {
+            "cash-flow": get_cash_flow_report,
+            "personal-spending": get_personal_spending_report,
+            "merchants": get_merchant_spending_report,
+        }[view]
         with Session(self.base.engine) as session:
             result = reader(
                 access=self.base.access(),
@@ -444,7 +448,7 @@ def test_cash_flow_formula_transfers_voids_currency_and_local_date(
     assert s.report("personal-spending")["currencies"][1]["gross"] == "0.0001"
 
 
-@pytest.mark.parametrize("view", ["cash-flow", "personal-spending"])
+@pytest.mark.parametrize("view", ["cash-flow", "personal-spending", "merchants"])
 def test_reports_tenancy_roles_and_no_writes(
     report_setup: ReportSetup, view: str
 ) -> None:
@@ -461,12 +465,9 @@ def test_reports_tenancy_roles_and_no_writes(
         before = snapshot_aggregate_database(setup.engine)
         response = setup.client.get(path, params=params, headers=headers)
         assert response.status_code == 200, response.text
-        assert (
-            response.json()["currencies"][0][
-                "outflows" if view == "cash-flow" else "gross"
-            ]
-            == expected
-        )
+        currency = response.json()["currencies"][0]
+        values = currency["merchants"][0] if view == "merchants" else currency
+        assert values["outflows" if view == "cash-flow" else "gross"] == expected
         assert response.headers["cache-control"] == "no-store"
         denied = setup.client.get(
             f"/api/v1/ledgers/{other.ledger_id}/reports/{view}",
@@ -508,7 +509,7 @@ def test_reports_tenancy_roles_and_no_writes(
     )
 
 
-@pytest.mark.parametrize("view", ["cash-flow", "personal-spending"])
+@pytest.mark.parametrize("view", ["cash-flow", "personal-spending", "merchants"])
 @pytest.mark.parametrize(
     "query",
     [
@@ -540,7 +541,7 @@ def test_reports_range_validation_after_authorization(
     assert response.json()["error"]["code"] == "validation_error"
 
 
-@pytest.mark.parametrize("view", ["cash-flow", "personal-spending"])
+@pytest.mark.parametrize("view", ["cash-flow", "personal-spending", "merchants"])
 def test_reports_inconsistent_allocations_fail_closed(
     report_setup: ReportSetup, view: str
 ) -> None:
@@ -563,7 +564,7 @@ def test_adjustment_cap_preserves_complete_totals(report_setup: ReportSetup) -> 
     assert body == s.report("personal-spending")
 
 
-@pytest.mark.parametrize("view", ["cash-flow", "personal-spending"])
+@pytest.mark.parametrize("view", ["cash-flow", "personal-spending", "merchants"])
 def test_report_queries_are_scoped_and_constant_count(
     report_setup: ReportSetup, view: str
 ) -> None:
@@ -592,6 +593,7 @@ def test_report_queries_are_scoped_and_constant_count(
             "reimbursement_expenses",
             "reimbursement_payments",
             "transaction_relations",
+            "merchants",
         ):
             if re.search(rf"\b(?:from|join) {table}\b", sql):
                 assert re.search(rf"{table}\.ledger_id\s*=", sql)
@@ -610,10 +612,68 @@ def test_report_queries_are_scoped_and_constant_count(
                 s.transaction("1")
             counts.append(0)
             body = s.report(view)
+            currency = body["currencies"][0]
+            values = currency["merchants"][0] if view == "merchants" else currency
             assert (
-                body["currencies"][0]["outflows" if view == "cash-flow" else "gross"]
-                == f"{size}.0000"
+                values["outflows" if view == "cash-flow" else "gross"] == f"{size}.0000"
             )
     finally:
         event.remove(s.base.engine, "after_cursor_execute", observe)
     assert counts[0] == counts[1] > 0
+
+
+def test_merchant_net_reuses_original_period_attribution(
+    report_setup: ReportSetup,
+) -> None:
+    s = report_setup
+    old = s.transaction(
+        "10.0000", day=date(2026, 7, 1), merchant_display_name="Outside range"
+    )
+    first = s.transaction("10.0000", merchant_display_name="Travel")
+    second = s.transaction("0.0001", merchant_display_name="Unmatched")
+    refund = s.transaction(
+        "1.0001", day=date(2026, 9, 1), direction="inflow", transaction_kind="refund"
+    )
+    payment = s.transaction(
+        "30.0000",
+        day=date(2026, 9, 2),
+        direction="inflow",
+        transaction_kind="reimbursement",
+    )
+    s.refund(first, refund, "1.0001")
+    s.group(
+        [(first, "10.0000", "approved"), (old, "10.0000", "approved")],
+        [(payment, "30.0000")],
+    )
+    s.transaction("999", transaction_kind="transfer", merchant_display_name="Transfer")
+    s.transaction("999", status="voided", merchant_display_name="Void")
+    s.transaction("999", actor="b", merchant_display_name="Foreign")
+    body = s.report("merchants")
+    rows = body["currencies"][0]["merchants"]
+    assert [
+        (row["name"], row["gross"], row["refunds"], row["reimbursements"], row["net"])
+        for row in rows
+    ] == [
+        ("Unmatched", "0.0001", "0.0000", "0.0000", "0.0001"),
+        ("Travel", "10.0000", "1.0001", "10.0000", "-1.0001"),
+    ]
+    assert rows[1]["over_adjusted"] and not body["currencies"][0]["truncated"]
+    assert second is not None
+
+
+def test_merchants_cap_deterministic_ties_and_unknown(
+    report_setup: ReportSetup,
+) -> None:
+    s = report_setup
+    for index in range(21):
+        s.transaction("1", merchant_display_name=f"Shop {index:02d}")
+    s.transaction("2", merchant_display_name=None)
+    body = s.report("merchants")
+    currency = body["currencies"][0]
+    assert currency["truncated"] and len(currency["merchants"]) == 20
+    assert currency["merchants"][0]["name"] == "Unknown merchant"
+    assert currency["merchants"][-1]["name"] == "Shop 18"
+    assert body == s.report("merchants")
+    assert (
+        s.report("merchants", date(2026, 9, 1), date(2026, 9, 30))["currencies"] == []
+    )

@@ -1,4 +1,5 @@
 import type { BrowserContext } from "@playwright/test";
+import { rangeFixtures } from "../report-range-fixtures";
 import type { MonthlyReport } from "../../features/reports/contracts";
 
 // Literal EUR/USD subset of the backend totals-and-splits gold; no browser aggregation.
@@ -102,6 +103,15 @@ export type ReportOutcome = {
   wait?: Promise<void>;
 };
 export async function reportResources(context: BrowserContext, issuedTokens: Set<string>) {
+  await context.route(/\/api\/v1\/ledgers\/[^/]+\/reports\/cash-flow\?/, async (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    const body = rangeFixtures(query.get("date_from")!, query.get("date_to")!).cash;
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(body),
+    });
+  });
   const controls = {
     calls: 0,
     finished: 0,

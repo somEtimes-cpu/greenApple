@@ -12,7 +12,7 @@ import { RollingMoney } from "../../components/ui/rolling-money";
 import { Button } from "../../components/ui/button";
 import { Icon } from "../../components/icon";
 import { useReadCooldown, useWorkspaceScope } from "../transactions/workspace";
-import type { CategoryReport, CurrencyReport } from "./contracts";
+import { MonthStringSchema, type CategoryReport, type CurrencyReport } from "./contracts";
 import { useMonthlyReport } from "./provider";
 
 function CategoryName({ category }: { category: CategoryReport }) {
@@ -148,9 +148,28 @@ function CurrencySection({
   );
 }
 
-export function MonthlyReportView(): ReactNode {
+export function MonthlyReportView({
+  initialMonth,
+  onMonthChange,
+  selectors,
+  supplement,
+}: {
+  initialMonth?: string;
+  onMonthChange?: (month: string) => void;
+  selectors?: ReactNode;
+  supplement?: (month: string) => ReactNode;
+} = {}): ReactNode {
   const { state, getSnapshot, updateDraftMonth, applyMonth, refresh } = useMonthlyReport();
   const cooling = useReadCooldown(state.retryAt);
+  function retryReport() {
+    if (initialMonth && initialMonth !== getSnapshot().appliedMonth) {
+      updateDraftMonth(initialMonth);
+      void applyMonth();
+    } else {
+      void refresh();
+    }
+  }
+
   const scopeSource = useWorkspaceScope();
   const scope = useSyncExternalStore(
     scopeSource.subscribe,
@@ -159,6 +178,12 @@ export function MonthlyReportView(): ReactNode {
   );
   const scopeKey =
     scope.tag === "ready" ? `${scope.epoch}:${scope.userId}:${scope.ledgerId}` : "closed";
+  useLayoutEffect(() => {
+    if (initialMonth && state.tag === "ready" && getSnapshot().appliedMonth !== initialMonth) {
+      updateDraftMonth(initialMonth);
+      void applyMonth();
+    }
+  }, [initialMonth, state.tag, scopeKey, getSnapshot, updateDraftMonth, applyMonth]);
   const [memory, setMemory] = useState(() => ({ scopeKey, bars: new Map<string, number>() }));
   if (memory.scopeKey !== scopeKey) setMemory({ scopeKey, bars: new Map<string, number>() });
   useLayoutEffect(() => {
@@ -206,6 +231,7 @@ export function MonthlyReportView(): ReactNode {
       <div className="page-title">
         <h1 id="monthly-report-heading">Monthly cash flow</h1>
       </div>
+      {selectors}
       <form
         ref={controls}
         className="report-controls"
@@ -227,7 +253,10 @@ export function MonthlyReportView(): ReactNode {
           blocked={cooling}
           onChange={(value) => {
             updateDraftMonth(value);
-            if (!cooling) void applyMonth();
+            if (!cooling) {
+              void applyMonth();
+              if (MonthStringSchema.safeParse(value).success) onMonthChange?.(value);
+            }
           }}
         />
         <Button
@@ -237,7 +266,7 @@ export function MonthlyReportView(): ReactNode {
           title="Refresh"
           aria-disabled={cooling || state.appliedMonth === null}
           onClick={() => {
-            if (!cooling) void refresh();
+            if (!cooling) retryReport();
           }}
         >
           <Icon name="refresh" />
@@ -263,7 +292,7 @@ export function MonthlyReportView(): ReactNode {
             type="button"
             aria-disabled={cooling}
             onClick={() => {
-              if (!cooling) void refresh();
+              if (!cooling) retryReport();
             }}
           >
             Retry
@@ -285,6 +314,7 @@ export function MonthlyReportView(): ReactNode {
             ))}
           </div>
         ))}
+      {resource.tag === "ready" && supplement?.(resource.data.month)}
     </section>
   );
 }

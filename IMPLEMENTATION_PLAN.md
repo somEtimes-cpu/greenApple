@@ -910,6 +910,16 @@ Acceptance:
 
 ## PEI-082 Desktop reports
 
+Status: implemented — `/reports` distinguishes cash flow and personal spending,
+with URL month/range selection, category tables/bars, dated adjustment links and
+merchant ranking. Independent review passed; frontend typecheck/lint/format and
+1,395 unit tests passed; backend focused suite 201 passed plus Ruff/format/mypy.
+Full backend run: 3,642 passed, 276 policy skips; three route-inventory failures
+fixed and passed on recheck. Nine sandbox failures remain. Supervisor-only browser/
+build checks await execution; see [validation](docs/validation/pei-082.md).
+No existing browser assertions changed.
+See [design](docs/specs/2026-11-01-pei-082-desktop-reports-design.md).
+
 Category/month/merchant views.
 
 Acceptance:

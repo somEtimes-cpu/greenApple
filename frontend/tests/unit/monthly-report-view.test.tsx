@@ -617,3 +617,35 @@ test("F5 report figures roll from their last value after loading unmounts them",
     Reflect.deleteProperty(Element.prototype, "animate");
   }
 });
+
+test("URL month changed during cooldown is read only on explicit retry", async () => {
+  const tree = (month: string) => (
+    <TransactionWorkspaceProvider>
+      <MonthlyReportProvider>
+        <Probe />
+        <MonthlyReportView initialMonth={month} />
+      </MonthlyReportProvider>
+    </TransactionWorkspaceProvider>
+  );
+  const view = render(tree("2026-09"));
+  await act(async () => {});
+  control.request.mockRejectedValueOnce(new ApiFailure("http", 503, "report_unavailable", 2));
+  view.rerender(tree("2026-08"));
+  await act(async () => {});
+  expect(report.state.appliedMonth).toBe("2026-08");
+  const count = reads().length;
+  view.rerender(tree("2026-09"));
+  expect((screen.getByLabelText("Month", { exact: true }) as HTMLInputElement).value).toBe(
+    "2026-09",
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+  expect(reads()).toHaveLength(count);
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(2100);
+  });
+  expect(reads()).toHaveLength(count);
+  fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+  await act(async () => {});
+  expect(reads().at(-1)![0].path).toContain("month=2026-09");
+  expect(report.state.appliedMonth).toBe("2026-09");
+});

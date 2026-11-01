@@ -11,7 +11,7 @@ from sqlalchemy.sql.selectable import CTE
 
 from app.auth.ledger import LedgerAccess, require_minimum_role
 from app.db.transaction import db_transaction
-from app.models import Category, TransactionAllocation
+from app.models import Category, Merchant, Transaction, TransactionAllocation
 from app.reports.attribution import Attribution, build_attribution
 from app.reports.contracts import (
     ReportStateConflict,
@@ -21,14 +21,18 @@ from app.reports.contracts import (
 from app.reports.queries import report_parents, validate_parents
 from app.reports.range_contracts import (
     ADJUSTMENT_LIMIT,
+    MERCHANT_LIMIT,
     CashCurrency,
     CashFlowReport,
     CashMonth,
     CashTotals,
+    MerchantCurrency,
+    MerchantSpendingReport,
     PersonalSpendingReport,
     SpendingAdjustment,
     SpendingCategory,
     SpendingCurrency,
+    SpendingMerchant,
     SpendingTotals,
     report_range,
 )
@@ -312,6 +316,129 @@ def get_personal_spending_report(
                     for row in rows[:ADJUSTMENT_LIMIT]
                 ],
                 truncated=len(rows) > ADJUSTMENT_LIMIT,
+            )
+    except ValidationError:
+        raise ReportStateConflict from None
+    return result
+
+
+def get_merchant_spending_report(
+    *, access: LedgerAccess, session: Session, date_from: date, date_to: date
+) -> MerchantSpendingReport:
+    require_minimum_role(access=access, minimum_role="viewer")
+    first, last = report_range(date_from, date_to)
+    parents = report_parents(ledger_id=access.ledger_id, first=first, last=last)
+    originals = select(parents).where(parents.c.direction == "outflow").cte("originals")
+    try:
+        with (
+            db_transaction(
+                session=session,
+                isolation="REPEATABLE READ",
+                read_only=True,
+                unavailable=ReportUnavailable,
+            ) as connection,
+            localcontext(Context(prec=38)),
+        ):
+            attribution = build_attribution(
+                connection=connection, ledger_id=access.ledger_id, originals=originals
+            )
+            validate_parents(
+                connection=connection,
+                parents=attribution.contributors,
+                ledger_id=access.ledger_id,
+            )
+            # Aggregate each original's credits before joining, avoiding fan-out.
+            a = attribution.adjustments.c
+            credits = (
+                select(
+                    a.original_transaction_id,
+                    func.coalesce(
+                        func.sum(a.amount).filter(a.relation_id.is_not(None)),
+                        Decimal(0),
+                    ).label("refunds"),
+                    func.coalesce(
+                        func.sum(a.amount).filter(a.group_id.is_not(None)), Decimal(0)
+                    ).label("reimbursements"),
+                )
+                .group_by(a.original_transaction_id)
+                .cte("merchant_credits")
+            )
+            name = func.coalesce(
+                Merchant.canonical_name,
+                Transaction.merchant_display_name,
+                "Unknown merchant",
+            )
+            gross = func.sum(originals.c.amount)
+            refunds = func.sum(func.coalesce(credits.c.refunds, Decimal(0)))
+            reimbursed = func.sum(func.coalesce(credits.c.reimbursements, Decimal(0)))
+            totals = (
+                select(
+                    originals.c.currency,
+                    Transaction.merchant_id,
+                    name.label("name"),
+                    gross.label("gross"),
+                    refunds.label("refunds"),
+                    reimbursed.label("reimbursements"),
+                    (gross - refunds - reimbursed).label("net"),
+                )
+                .join(
+                    Transaction,
+                    and_(
+                        Transaction.ledger_id == access.ledger_id,
+                        Transaction.id == originals.c.id,
+                    ),
+                )
+                .outerjoin(
+                    Merchant,
+                    and_(
+                        Merchant.ledger_id == access.ledger_id,
+                        Merchant.id == Transaction.merchant_id,
+                    ),
+                )
+                .outerjoin(credits, credits.c.original_transaction_id == originals.c.id)
+                .group_by(originals.c.currency, Transaction.merchant_id, name)
+                .cte("merchant_totals")
+            )
+            ranked = select(
+                totals,
+                func.row_number()
+                .over(
+                    partition_by=totals.c.currency,
+                    order_by=(totals.c.net.desc(), totals.c.name, totals.c.merchant_id),
+                )
+                .label("rank"),
+            ).cte("ranked_merchants")
+            rows = connection.execute(
+                select(ranked)
+                .where(ranked.c.rank <= MERCHANT_LIMIT + 1)
+                .order_by(ranked.c.currency, ranked.c.rank)
+            ).mappings()
+            currencies: dict[str, MerchantCurrency] = {}
+            for row in rows:
+                currency = currencies.setdefault(
+                    row["currency"],
+                    MerchantCurrency(
+                        currency=row["currency"], merchants=[], truncated=False
+                    ),
+                )
+                if row["rank"] > MERCHANT_LIMIT:
+                    currencies[row["currency"]] = currency.model_copy(
+                        update={"truncated": True}
+                    )
+                else:
+                    currency.merchants.append(
+                        SpendingMerchant(
+                            merchant_id=str(row["merchant_id"])
+                            if row["merchant_id"]
+                            else None,
+                            name=row["name"],
+                            **_spending_totals(
+                                row["gross"], row["refunds"], row["reimbursements"]
+                            ).model_dump(),
+                        )
+                    )
+            result = MerchantSpendingReport(
+                date_from=first, date_to=last, currencies=list(currencies.values())
             )
     except ValidationError:
         raise ReportStateConflict from None

@@ -21,10 +21,15 @@ from app.reports.contracts import (
 )
 from app.reports.range_contracts import (
     CashFlowReport,
+    MerchantSpendingReport,
     PersonalSpendingReport,
     report_range,
 )
-from app.reports.range_service import get_cash_flow_report, get_personal_spending_report
+from app.reports.range_service import (
+    get_cash_flow_report,
+    get_merchant_spending_report,
+    get_personal_spending_report,
+)
 from app.reports.service import get_monthly_report
 
 MAX_REPORT_QUERY_BYTES = 4096
@@ -166,6 +171,28 @@ async def get_personal_spending_response(
     result = await run_in_session(
         request,
         lambda session: get_personal_spending_report(
+            access=access,
+            session=session,
+            date_from=first,
+            date_to=last,
+        ),
+        _RANGE_ERRORS,
+    )
+    return json_response(result)
+
+
+@router.get(
+    "/merchants", response_model=MerchantSpendingReport, openapi_extra=_RANGE_PARAMETERS
+)
+async def get_merchant_spending_response(
+    request: Request,
+    access: Annotated[LedgerAccess, Depends(require_ledger_role("viewer"))],
+) -> Response:
+    first, last = _range_query(request)
+    await read_empty_body(request, invalid=_RANGE_INVALID)
+    result = await run_in_session(
+        request,
+        lambda session: get_merchant_spending_report(
             access=access,
             session=session,
             date_from=first,

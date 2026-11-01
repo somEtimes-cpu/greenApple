@@ -423,6 +423,7 @@ def test_probe_routes_are_instance_local(tenant_client: ClientFactory) -> None:
             "/api/v1/ledgers/{ledger_id}/reports/monthly",
             "/api/v1/ledgers/{ledger_id}/reports/cash-flow",
             "/api/v1/ledgers/{ledger_id}/reports/personal-spending",
+            "/api/v1/ledgers/{ledger_id}/reports/merchants",
             "/api/v1/ledgers/{ledger_id}/monthly-targets",
             "/api/v1/ledgers/{ledger_id}/monthly-targets/{target_id}",
         }
@@ -489,6 +490,7 @@ def test_probe_routes_are_instance_local(tenant_client: ClientFactory) -> None:
             "/api/v1/ledgers/{ledger_id}/reports/monthly",
             "/api/v1/ledgers/{ledger_id}/reports/cash-flow",
             "/api/v1/ledgers/{ledger_id}/reports/personal-spending",
+            "/api/v1/ledgers/{ledger_id}/reports/merchants",
             "/api/v1/ledgers/{ledger_id}/monthly-targets",
             "/api/v1/ledgers/{ledger_id}/monthly-targets/{target_id}",
         }

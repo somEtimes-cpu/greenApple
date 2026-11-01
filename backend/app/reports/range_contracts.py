@@ -100,3 +100,23 @@ class PersonalSpendingReport(_PrivateReport):
     currencies: list[SpendingCurrency]
     adjustments: list[SpendingAdjustment] = Field(max_length=ADJUSTMENT_LIMIT)
     truncated: StrictBool
+
+
+MERCHANT_LIMIT = 20
+
+
+class SpendingMerchant(SpendingTotals):
+    merchant_id: ReportCategoryId | None
+    name: str = Field(min_length=1, max_length=255)
+
+
+class MerchantCurrency(_PrivateReport):
+    currency: ReportCurrency
+    merchants: list[SpendingMerchant] = Field(max_length=MERCHANT_LIMIT)
+    truncated: StrictBool
+
+
+class MerchantSpendingReport(_PrivateReport):
+    date_from: date
+    date_to: date
+    currencies: list[MerchantCurrency]

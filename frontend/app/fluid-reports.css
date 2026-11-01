@@ -126,3 +126,109 @@
     animation: none;
   }
 }
+
+.report-selectors {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 24px;
+  margin-bottom: 24px;
+}
+.report-selectors .ui-segmented {
+  flex: 1 1 280px;
+  max-width: 420px;
+}
+.report-selectors select {
+  min-height: 44px;
+}
+.report-analysis-section,
+.report-adjustments {
+  margin-top: 32px;
+}
+.report-analysis-section h2 {
+  margin-bottom: 16px;
+}
+.report-analysis-grid {
+  display: grid;
+  grid-template-columns: minmax(220px, 1fr) minmax(0, 2fr);
+  align-items: start;
+  gap: 24px;
+  margin-top: 24px;
+}
+.report-table-scroll {
+  overflow-x: auto;
+  min-width: 0;
+}
+.report-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+}
+.report-table caption {
+  text-align: left;
+  padding: 12px 0;
+  font-weight: 600;
+}
+.report-table th,
+.report-table td {
+  padding: 12px;
+  border-bottom: 1px solid var(--line);
+  text-align: right;
+  white-space: nowrap;
+}
+.report-table th:first-child {
+  text-align: left;
+  white-space: normal;
+}
+.report-table tfoot {
+  font-weight: 600;
+}
+.cash-month-bars,
+.report-adjustment-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.cash-month-bars > li,
+.report-adjustment-list > li {
+  padding: 16px 0;
+  border-bottom: 1px solid var(--line);
+}
+.cash-bar {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+  font-size: 14px;
+  margin-top: 8px;
+}
+.cash-bar .bar-list-track {
+  margin-top: 0;
+}
+.cash-bar .bar-list-meter {
+  display: none;
+}
+.cash-bar-inflows .bar-list-fill {
+  background: var(--leaf-ink);
+}
+.report-adjustments summary {
+  cursor: pointer;
+  padding-block: 12px;
+  min-height: 44px;
+  font-weight: 600;
+}
+@media (max-width: 1023px) {
+  .report-analysis-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.report-analysis,
+.report-analysis-section {
+  min-width: 0;
+}
+@media (min-width: 1024px) {
+  .report-analysis .instrument-readouts:has(> :nth-child(4)) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
