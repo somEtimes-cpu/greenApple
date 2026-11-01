@@ -93,13 +93,13 @@ test("history filters keep inclusive dates, whole split amounts and applied pagi
   await page.getByLabel("Direction", { exact: true }).selectOption("inflow");
   await closeHistoryFilters(page);
   await page.getByRole("button", { name: "Load more", exact: true }).click();
+  await expect(page.getByText("$2.0001", { exact: true }).filter({ visible: true })).toHaveCount(
+    55,
+  );
   const next = new URL(resources.historyPaths.at(-1)!, "https://synthetic.invalid");
   expect(
     next.searchParams.get("direction") === "outflow" && !!next.searchParams.get("cursor"),
   ).toBe(true);
-  await expect(page.getByText("$2.0001", { exact: true }).filter({ visible: true })).toHaveCount(
-    55,
-  );
   await expect(page.getByRole("button", { name: "Load more", exact: true })).toHaveAttribute(
     "aria-disabled",
     "true",
@@ -145,6 +145,7 @@ test("history filters keep inclusive dates, whole split amounts and applied pagi
   await expect(clear).toBeFocused();
   await expect(page.getByRole("list", { name: "Applied filters" })).toHaveCount(0);
   await expect(page.locator(".history-result-status")).toHaveCount(0);
+  await expect(page).toHaveURL("/transactions");
   await expect(page.locator(".history-day li")).toHaveCount(50);
   expect(
     Object.fromEntries(
@@ -159,18 +160,29 @@ test("history filters keep inclusive dates, whole split amounts and applied pagi
   ).toBeVisible();
   await financialValuesAbsentFromPersistence(page, [
     "2024-02-29",
-    "2099-01-01",
     categoryId,
     fallbackId,
     next.searchParams.get("cursor")!,
   ]);
+  // PEI-083 permits applied filters in the URL; storage and cursor protections still apply.
+  expect(
+    await page.evaluate(() =>
+      [
+        JSON.stringify(window.history.state),
+        ...Object.values(window.localStorage),
+        ...Object.values(window.sessionStorage),
+      ].every((value) => !value.includes("2099-01-01")),
+    ),
+  ).toBe(true);
   expect(
     resources.writes.length === 0 &&
       resources.fixedList &&
       resources.bearerCorrect &&
       resources.cookies === 0,
   ).toBe(true);
-  await expect(page).toHaveURL("/transactions");
+  await expect(page).toHaveURL(
+    `/transactions?date_from=2099-01-01&filter_ledger=${actor.ledgerId}`,
+  );
 });
 
 test("confirmed save and void return to the applied history without changing its draft controls", async ({

@@ -358,7 +358,7 @@ export function HistoryFilterForm({
             if (!cooling) void clearHistoryFilters();
           }}
         >
-          {expanded ? "Clear all" : "Clear filters"}
+          Clear filters
         </button>
       </div>
     </form>

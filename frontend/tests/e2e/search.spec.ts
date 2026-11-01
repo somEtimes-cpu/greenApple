@@ -99,7 +99,7 @@ test("structured filters apply, roundtrip through URL and browser navigation, an
   await page.goForward();
   await expect(page.getByRole("link", { name: "Smaller shop", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Filter", exact: true }).click();
-  await panel.getByRole("button", { name: "Clear all", exact: true }).click();
+  await panel.getByRole("button", { name: "Clear filters", exact: true }).click();
   await expect.poll(() => new URL(page.url()).search).toBe("");
   await panel.getByRole("button", { name: "Close dialog", exact: true }).click();
   await expect(page.getByRole("link", { name: "Other merchant", exact: true })).toBeVisible();

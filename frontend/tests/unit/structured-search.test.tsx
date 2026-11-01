@@ -207,7 +207,7 @@ test("bounds selections and merchant text before transport, retaining raw invali
   expect(draft.amount_min).toBe("1.00001");
 });
 
-test("Sheet applies multiple categories, exact amount and evidence; URL navigation restores and Clear all resets", async () => {
+test("Sheet applies multiple categories, exact amount and evidence; URL navigation restores and Clear filters resets", async () => {
   mount();
   await selectLedger();
   const trigger = screen.getByRole("button", { name: "Filter" });
@@ -247,13 +247,102 @@ test("Sheet applies multiple categories, exact amount and evidence; URL navigati
   expect((screen.getByRole("textbox", { name: "Minimum amount" }) as HTMLInputElement).value).toBe(
     "19.0001",
   );
-  fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
+  const clear = screen.getByRole("button", { name: "Clear filters" });
+  clear.focus();
+  fireEvent.click(clear);
   await act(async () => {});
   expect(lastQuery().get("amount_min")).toBeNull();
   expect(lastQuery().getAll("category_id")).toEqual([]);
   expect(window.location.search).toBe("");
   expect(workspace.state.historyPage).toBe(0);
+  expect(document.activeElement).toBe(clear);
 });
+
+test.each([false, true])(
+  "URL filters preserve applied paging, draft edits and invalid-date results (expanded=%s)",
+  async (expanded) => {
+    mount();
+    await selectLedger();
+    const row = {
+      id,
+      direction: "outflow",
+      transaction_kind: "purchase",
+      amount: "2.0001",
+      currency: "USD",
+      occurred_on: "2024-02-29",
+      occurred_at: null,
+      merchant_display_name: "Matching split",
+      source_name: null,
+      payment_method_id: null,
+      status: "confirmed",
+      created_at: time,
+      updated_at: time,
+    };
+    control.request.mockImplementation(async (options: ApiRequest<unknown>) => ({
+      transactions: [{ ...row, id: options.path.includes("cursor=") ? other : id }],
+      next_cursor: options.path.includes("cursor=") ? null : "next_page",
+    }));
+    function open() {
+      if (expanded) fireEvent.click(screen.getByRole("button", { name: "Filter" }));
+    }
+    function change(label: string, value: string) {
+      fireEvent.change(screen.getByLabelText(label, { exact: true }), { target: { value } });
+    }
+    async function apply() {
+      fireEvent.click(screen.getByRole("button", { name: "Apply filters" }));
+      await act(async () => {});
+    }
+    open();
+    const initialReads = requests("transactions").length;
+    change("From date", "2024-02-29");
+    change("To date", "2024-02-29");
+    change("Direction", "outflow");
+    change("Category", id);
+    expect(requests("transactions")).toHaveLength(initialReads);
+    expect(window.location.search).toBe("");
+    await apply();
+    const appliedUrl = window.location.search;
+    open();
+    change("Direction", "inflow");
+    if (expanded) fireEvent.click(screen.getByRole("button", { name: "Close dialog" }));
+    fireEvent.click(screen.getByRole("button", { name: "Load more" }));
+    await act(async () => {});
+    expect(lastQuery().get("direction")).toBe("outflow");
+    expect(lastQuery().get("cursor")).toBe("next_page");
+    expect(screen.getAllByText("$2.0001", { exact: true })).toHaveLength(2);
+    expect(window.location.search).toBe(appliedUrl);
+    await act(async () => {
+      await workspace.loadHistory();
+    });
+    expect(lastQuery().get("direction")).toBe("outflow");
+    expect(lastQuery().has("cursor")).toBe(false);
+    expect(screen.getAllByText("$2.0001", { exact: true })).toHaveLength(1);
+    open();
+    expect((screen.getByLabelText("Direction") as HTMLSelectElement).value).toBe("inflow");
+    change("Direction", "outflow");
+    change("Category", other);
+    await apply();
+    expect(lastQuery().getAll("category_id")).toEqual([other]);
+    open();
+    const validReads = requests("transactions").length;
+    const validUrl = window.location.search;
+    const history = workspace.state.history;
+    change("From date", "2024-03-01");
+    await apply();
+    expect(document.activeElement).toBe(screen.getByLabelText("To date"));
+    expect(requests("transactions")).toHaveLength(validReads);
+    expect(workspace.state.history).toBe(history);
+    expect(window.location.search).toBe(validUrl);
+    const clear = screen.getByRole("button", { name: "Clear filters" });
+    clear.focus();
+    fireEvent.click(clear);
+    await act(async () => {});
+    expect(document.activeElement).toBe(clear);
+    expect(Object.fromEntries(lastQuery())).toEqual({ status: "all", limit: "50" });
+    expect(screen.queryByRole("list", { name: "Applied filters" })).toBeNull();
+    expect(window.location.search).toBe("");
+  },
+);
 
 test("initial URL roundtrip validates filters before the first read and rejects another ledger marker", async () => {
   window.history.replaceState(
