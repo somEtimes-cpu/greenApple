@@ -161,7 +161,7 @@ async function addExpense(page: Page, merchant: string, amount: string) {
   const picker = page.getByRole("dialog", { name: "Add expenses", exact: true });
   await picker.getByLabel("Merchant", { exact: true }).fill(merchant);
   await picker.getByRole("button", { name: new RegExp(merchant) }).click();
-  await picker.getByLabel("Reimbursable amount", { exact: true }).fill(amount);
+  await picker.getByRole("textbox", { name: "Reimbursable amount", exact: true }).fill(amount);
   await picker.getByRole("button", { name: "Add to claim", exact: true }).click();
   await expect(picker).not.toBeVisible();
 }
@@ -176,8 +176,8 @@ test("create, partial expenses, submit, payment and close keep server figures on
   await page.locator(".page-title").getByRole("button", { name: "New claim", exact: true }).click();
   const editor = page.getByRole("dialog", { name: "New claim", exact: true });
   await expect(editor.getByRole("button", { name: "Close dialog" })).toBeFocused();
-  await editor.getByLabel("Name", { exact: true }).fill("Chicago trip");
-  await expect(editor.getByLabel("Currency", { exact: true })).toHaveValue("USD");
+  await editor.getByRole("textbox", { name: "Name", exact: true }).fill("Chicago trip");
+  await expect(editor.getByRole("textbox", { name: "Currency", exact: true })).toHaveValue("USD");
   await editor.getByRole("button", { name: "Create claim" }).click();
   const detail = page.getByRole("region", { name: "Claim detail", exact: true });
   await expect(detail.getByRole("heading", { name: "Chicago trip", exact: true })).toBeVisible();
@@ -196,7 +196,7 @@ test("create, partial expenses, submit, payment and close keep server figures on
   await detail.getByRole("button", { name: "Add payment", exact: true }).click();
   const picker = page.getByRole("dialog", { name: "Add payment", exact: true });
   await picker.getByRole("button", { name: /Synthetic employer/ }).click();
-  await picker.getByLabel("Applied amount", { exact: true }).fill("50.0000");
+  await picker.getByRole("textbox", { name: "Applied amount", exact: true }).fill("50.0000");
   await picker.getByRole("button", { name: "Add to claim", exact: true }).click();
   await expect(picker).not.toBeVisible();
   await expect(detail.getByText("Partially reimbursed", { exact: true })).toBeVisible();
@@ -247,12 +247,13 @@ for (const direction of ["outflow", "inflow"] as const) {
     if (direction === "inflow") {
       await chooser.getByRole("button", { name: "New claim", exact: true }).click();
       const editor = page.getByRole("dialog", { name: "New claim", exact: true });
-      await editor.getByLabel("Name", { exact: true }).fill("Chicago trip");
+      await editor.getByRole("textbox", { name: "Name", exact: true }).fill("Chicago trip");
       await editor.getByRole("button", { name: "Create claim", exact: true }).click();
       await expect(editor).not.toBeVisible();
     } else await chooser.getByRole("button", { name: "Chicago trip", exact: true }).click();
     await chooser
-      .getByLabel(direction === "outflow" ? "Reimbursable amount" : "Applied amount", {
+      .getByRole("textbox", {
+        name: direction === "outflow" ? "Reimbursable amount" : "Applied amount",
         exact: true,
       })
       .fill(direction === "outflow" ? "75.0001" : "50.0000");

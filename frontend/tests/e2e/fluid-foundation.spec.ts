@@ -122,7 +122,7 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
         "History",
         "Receipts",
         "Reports",
-        ...(width < 1024 ? [] : ["Targets"]),
+        ...(width < 1024 ? [] : ["Claims", "Targets"]),
       ];
       await expect(nav.getByRole("link")).toHaveCount(expected.length);
       for (const [index, name] of expected.entries())
