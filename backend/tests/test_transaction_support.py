@@ -6,15 +6,47 @@ from decimal import Decimal
 
 import pytest
 import transaction_support as support
-from sqlalchemy import event, select
+from allocation_support import snapshot_allocation_database
+from sqlalchemy import event, select, update
 from tenant_support import TenantScenario
 from test_transaction_schema_postgres import SchemaSetup
 from test_transaction_schema_postgres import transaction_setup as _transaction_setup
+from transaction_api_support import snapshot_aggregate_database
 
-from app.models import Transaction, TransactionDirection, TransactionKind
+from app.models import Transaction, TransactionDirection, TransactionKind, User
 
 transaction_setup = _transaction_setup
 pytest_plugins = ["transaction_support"]
+
+
+@support.private_transaction_failures
+def test_complete_snapshots_observe_mfa_policy_at_head(
+    transaction_setup: SchemaSetup,
+) -> None:
+    engine = transaction_setup.scenario.engine
+    user_id = transaction_setup.pair.a.user_id
+    readers = (
+        support.snapshot_database,
+        snapshot_allocation_database,
+        snapshot_aggregate_database,
+    )
+    before = [reader(engine) for reader in readers]
+    with engine.begin() as connection:
+        connection.execute(
+            update(User)
+            .where(User.id == user_id)
+            .values(mfa_required=True, updated_at=User.updated_at)
+        )
+    after = [reader(engine) for reader in readers]
+    for old, new in zip(before, after, strict=True):
+        support.ensure(old != new)
+        support.ensure(
+            next(row for row in old.rows[0] if row.id == user_id).mfa_required is False
+        )
+        support.ensure(
+            next(row for row in new.rows[0] if row.id == user_id).mfa_required is True
+        )
+        support.ensure(old.rows[1:] == new.rows[1:])
 
 
 def test_private_failure_unwinds_work_frame() -> None:

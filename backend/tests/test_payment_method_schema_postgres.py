@@ -11,6 +11,7 @@ from sqlalchemy import Engine, create_engine, insert, inspect, select, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 from test_categories_postgres import owner
+from transaction_support import table_snapshot_rows
 
 from alembic import command
 from app.models import Category, Ledger, LedgerMembership, User
@@ -91,7 +92,9 @@ def test_populated_predecessor_upgrade_and_exact_downgrade(
         def rows() -> list[object]:
             with engine.connect() as connection:
                 return [
-                    list(
+                    table_snapshot_rows(connection, "users")
+                    if model is User
+                    else list(
                         connection.execute(
                             select(model).order_by(*model.__table__.primary_key)
                         )

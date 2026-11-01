@@ -22,7 +22,7 @@ from payment_method_support import Methods
 from sqlalchemy import Engine, delete, event, insert, or_, select
 from sqlalchemy.orm import Session
 from tenant_support import TenantPair, TenantScenario, verify_token
-from transaction_support import transaction_snapshot_rows
+from transaction_support import table_snapshot_rows
 
 from app.auth.ledger import LedgerAccess, require_ledger_access
 from app.models import (
@@ -55,8 +55,8 @@ def snapshot_aggregate_database(engine: Engine) -> AggregateSnapshot:
         )
         return AggregateSnapshot(
             tuple(
-                tuple(transaction_snapshot_rows(connection))
-                if model is Transaction
+                tuple(table_snapshot_rows(connection, model.__tablename__))
+                if model in (User, Transaction)
                 else tuple(
                     connection.execute(
                         select(model).order_by(*model.__table__.primary_key)

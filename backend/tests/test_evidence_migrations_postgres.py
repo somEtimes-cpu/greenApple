@@ -99,6 +99,12 @@ def test_evidence_migration_preserves_populated_predecessor(
         legacy_file = Table("evidence_files", MetaData(), autoload_with=engine)
         after_schema = inventory(engine)
         assert all(item in after_schema for item in before_schema)
+        expected = MetaData()
+        for table in Base.metadata.tables.values():
+            table.to_metadata(expected)
+        # Revision 0026 permits erased actors; 0008 must still require attribution.
+        for name in ("transactions", "evidence_bundles"):
+            expected.tables[name].c.created_by_user_id.nullable = False
         with engine.connect() as connection:
             assert (
                 compare_metadata(
@@ -126,6 +132,9 @@ def test_evidence_migration_preserves_populated_predecessor(
                                 "reimbursement_expenses",
                                 "reimbursement_payments",
                                 "suggestion_dismissals",
+                                "deletion_tombstones",
+                                "evidence_deletions",
+                                "mfa_required",
                                 "submitted_at",
                                 "merchant_id",
                                 "fk_transactions_ledger_merchant",
@@ -138,7 +147,7 @@ def test_evidence_migration_preserves_populated_predecessor(
                             }
                         },
                     ),
-                    Base.metadata,
+                    expected,
                 )
                 == []
             )

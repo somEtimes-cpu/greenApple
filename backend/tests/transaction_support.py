@@ -85,17 +85,15 @@ class TransactionSnapshot:
         return "<private complete transaction snapshot>"
 
 
-def transaction_snapshot_rows(connection: Connection) -> list[Row[Any]]:
-    # Migration observers must capture the actual schema, including later provenance.
-    table = Table(
-        "transactions", MetaData(), autoload_with=connection, resolve_fks=False
-    )
-    return list(connection.execute(select(table).order_by(table.c.id)))
+def table_snapshot_rows(connection: Connection, name: str) -> list[Row[Any]]:
+    # Observe the revision's actual columns, including later MFA/provenance fields.
+    table = Table(name, MetaData(), autoload_with=connection, resolve_fks=False)
+    return list(connection.execute(select(table).order_by(*table.primary_key)))
 
 
 def snapshot_transactions(engine: Engine) -> TransactionSnapshot:
     with engine.connect() as connection:
-        return TransactionSnapshot(transaction_snapshot_rows(connection))
+        return TransactionSnapshot(table_snapshot_rows(connection, "transactions"))
 
 
 def unchanged(engine: Engine, before: TransactionSnapshot) -> None:
@@ -108,13 +106,15 @@ def snapshot_database(
     models = (User, Ledger, LedgerMembership, Category, PaymentMethod)
     with engine.connect() as connection:
         rows = [
-            list(
+            table_snapshot_rows(connection, "users")
+            if model is User
+            else list(
                 connection.execute(select(model).order_by(*model.__table__.primary_key))
             )
             for model in models
         ]
         if include_transactions:
-            rows.append(transaction_snapshot_rows(connection))
+            rows.append(table_snapshot_rows(connection, "transactions"))
         return TransactionSnapshot(rows)
 
 

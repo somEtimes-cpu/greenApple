@@ -15,7 +15,7 @@ from test_categories_postgres import owner
 from test_evidence_schema_postgres import evidence_session
 from test_payment_method_schema_postgres import inventory, owned_database
 from test_proposal_migrations_postgres import values
-from transaction_support import transaction_snapshot_rows
+from transaction_support import table_snapshot_rows
 
 from alembic import command
 from app.db.base import Base
@@ -66,13 +66,13 @@ def test_accept_provenance_upgrade_downgrade_preserves_money(
                 None,
                 None,
             ]
-            before_provenance = transaction_snapshot_rows(conn)
+            before_provenance = table_snapshot_rows(conn, "transactions")
             conn.execute(
                 update(Transaction)
                 .where(Transaction.id == rows_before[0].id)
                 .values(created_from_proposal_id=proposal)
             )
-            after_provenance = transaction_snapshot_rows(conn)
+            after_provenance = table_snapshot_rows(conn, "transactions")
             assert after_provenance != before_provenance
             assert after_provenance[0].created_from_proposal_id == proposal
         command.downgrade(config, "20261019_0013")
