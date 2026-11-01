@@ -125,6 +125,8 @@ def test_evidence_migration_preserves_populated_predecessor(
                                 "reimbursement_groups",
                                 "reimbursement_expenses",
                                 "reimbursement_payments",
+                                "suggestion_dismissals",
+                                "submitted_at",
                                 "merchant_id",
                                 "fk_transactions_ledger_merchant",
                                 "ix_transactions_ledger_merchant",

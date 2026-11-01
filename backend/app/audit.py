@@ -17,6 +17,7 @@ AuditEventType = Literal[
     "transaction.evidence_detached",
     "transaction.relation_created",
     "transaction.relation_deleted",
+    "transaction.suggestion_dismissed",
     "reimbursement.created",
     "reimbursement.updated",
     "reimbursement.deleted",

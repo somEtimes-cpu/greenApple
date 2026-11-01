@@ -64,3 +64,33 @@
     animation: none;
   }
 }
+
+.transaction-suggestions {
+  border-top: 1px solid var(--line);
+  margin-block: 16px;
+  padding-block: 16px;
+}
+.transaction-suggestions summary {
+  cursor: pointer;
+  min-height: 44px;
+  padding-block: 12px;
+  font-weight: 600;
+}
+.suggestion-row {
+  border-top: 1px solid var(--line);
+  padding-block: 16px;
+}
+.suggestion-row time {
+  display: block;
+  color: var(--ink-muted);
+}
+.suggestion-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: end;
+}
+.suggestion-actions .ui-field {
+  flex: 1 1 160px;
+  min-width: 0;
+}

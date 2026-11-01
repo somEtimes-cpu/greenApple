@@ -14,6 +14,7 @@ from app.models.reimbursement import (
     ReimbursementGroup,
     ReimbursementPayment,
 )
+from app.models.suggestion_dismissal import SuggestionDismissal
 from app.models.transaction import (
     Transaction,
     TransactionDirection,
@@ -28,6 +29,7 @@ from app.models.transaction_relation import TransactionRelation
 from app.models.user_category_preference import UserCategoryPreference
 
 __all__ = [
+    "SuggestionDismissal",
     "UserCategoryPreference",
     "AuditEvent",
     "Category",

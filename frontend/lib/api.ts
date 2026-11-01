@@ -38,6 +38,7 @@ const errorCodes: Record<number, readonly string[]> = {
   409: [
     "provisioning_state_conflict",
     "reimbursement_conflict",
+    "relation_conflict",
     "transaction_relations_conflict",
     "transaction_voided",
     "transaction_state_conflict",
@@ -62,6 +63,8 @@ const errorCodes: Record<number, readonly string[]> = {
     "payment_method_ineligible",
     "invalid_evidence_file",
     "invalid_reimbursement",
+    "invalid_relation",
+    "refund_limit_exceeded",
     "reimbursement_limit_exceeded",
   ],
   429: ["rate_limited"],

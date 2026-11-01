@@ -25,6 +25,8 @@ from app.http.responses import json_response
 from app.http.schemas import request_schema
 from app.http.session import run_in_session
 from app.proposals.service import ProposalNotFound, ProposalStateConflict
+from app.suggestions.contracts import DismissSuggestion, Suggestions
+from app.suggestions.service import dismiss_suggestion, list_suggestions
 from app.transactions.allocations_contracts import (
     AllocationCategoryIneligible,
     AllocationCategoryNotFound,
@@ -721,6 +723,57 @@ async def delete_transaction_relation(
             session=session,
             transaction_id=key,
             relation_id=relation_id,
+        ),
+    )
+    return Response(status_code=204, headers={"Cache-Control": "no-store"})
+
+
+@router.get(
+    "/{transaction_id}/suggestions",
+    response_model=Suggestions,
+    responses=_RESPONSES,
+    openapi_extra={"parameters": _ITEM_PARAMETERS},
+)
+async def get_transaction_suggestions(
+    request: Request,
+    access: Annotated[LedgerAccess, Depends(require_ledger_role("viewer"))],
+) -> Response:
+    key = path_uuid(request.path_params["transaction_id"])
+    _query(request, access=access, listing=False)
+    result = await run_transaction_operation(
+        request,
+        lambda session: list_suggestions(
+            access=access, session=session, transaction_id=key
+        ),
+    )
+    return json_response(result)
+
+
+@router.post(
+    "/{transaction_id}/suggestions/dismiss",
+    dependencies=[Depends(limit_writes)],
+    status_code=204,
+    responses=_RESPONSES,
+    openapi_extra={
+        **request_schema(DismissSuggestion.model_json_schema()),
+        "parameters": _ITEM_PARAMETERS,
+    },
+)
+async def post_dismiss_suggestion(
+    request: Request,
+    access: Annotated[LedgerAccess, Depends(require_ledger_role("editor"))],
+) -> Response:
+    key = path_uuid(request.path_params["transaction_id"])
+    _query(request, access=access, listing=False)
+    data = parse_json_body(
+        await read_transaction_body(request),
+        DismissSuggestion.model_validate,
+        invalid=INVALID_TRANSACTION,
+    )
+    await run_transaction_operation(
+        request,
+        lambda session: dismiss_suggestion(
+            access=access, session=session, transaction_id=key, data=data
         ),
     )
     return Response(status_code=204, headers={"Cache-Control": "no-store"})

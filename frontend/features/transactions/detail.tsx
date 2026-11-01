@@ -1,4 +1,5 @@
 "use client";
+import { TransactionSuggestions } from "./suggestions";
 import { AddToClaim } from "../reimbursements/add-to-claim";
 import { TransactionLink } from "./transaction-link";
 import { TransactionEvidenceSection } from "../evidence/transaction-evidence";
@@ -60,6 +61,17 @@ export function TransactionDetailView(props: DetailProps) {
 
 function DetailContent({ transactionId, onBack, onEdit }: DetailProps) {
   const { state, loadDetail, voidDetail, updateItem } = useTransactionWorkspace();
+  const [suggestionStatus, setSuggestionStatus] = useState<{ key: string; message: string } | null>(
+    null,
+  );
+  const focusSuggestion = useRef(false);
+  const suggestionNotice = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (focusSuggestion.current && state.detail.tag === "ready" && suggestionNotice.current) {
+      suggestionNotice.current.focus();
+      focusSuggestion.current = false;
+    }
+  }, [suggestionStatus, state.detail]);
   const [confirm, setConfirm] = useState(false);
   const [trigger, setTrigger] = useState<{
     button: HTMLElement;
@@ -243,6 +255,17 @@ function DetailContent({ transactionId, onBack, onEdit }: DetailProps) {
               : ""}
         </p>
         {state.itemAttempt.error && <p role="alert">{state.itemAttempt.error}</p>}
+        <p ref={suggestionNotice} tabIndex={-1} role="status" aria-live="polite">
+          {suggestionStatus?.key === `${ledgerId}/${detail.id}` ? suggestionStatus.message : ""}
+        </p>
+        <TransactionSuggestions
+          transaction={detail}
+          onChanged={async (message) => {
+            focusSuggestion.current = Boolean(message);
+            setSuggestionStatus({ key: `${ledgerId}/${detail.id}`, message });
+            await loadDetail(detail.id);
+          }}
+        />
         <TransactionEvidenceSection
           key={`${ledgerId}/${detail.id}`}
           transactionId={detail.id}

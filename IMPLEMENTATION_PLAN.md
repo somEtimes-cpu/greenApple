@@ -849,6 +849,13 @@ Acceptance:
 
 ## PEI-075 Optional reimbursement suggestion
 
+Status: done — deterministic claim/forgotten-expense suggestions, optional detail UI
+and transaction-preserving audited dismissal. Independent FULL review approved;
+56 final focused backend tests and 1,381 frontend tests pass. Full-suite sandbox
+failures/restricted skips and supervisor desktop/mobile browser checks are recorded in
+[validation](docs/validation/pei-075-076.md);
+[design](docs/specs/2026-11-01-pei-075-076-suggestions-design.md).
+
 Semantic system may surface candidates.
 
 Acceptance:
@@ -856,6 +863,13 @@ Acceptance:
 - suggestion never mandatory.
 
 ## PEI-076 Refund matching suggestion
+
+Status: done — bounded Decimal refund ranking requires merchant/payment evidence;
+explicit editable linking uses existing relation APIs. Independent FULL review approved;
+56 final focused backend tests and 1,381 frontend tests pass. Full-suite sandbox
+failures/restricted skips and supervisor desktop/mobile browser checks are recorded in
+[validation](docs/validation/pei-075-076.md);
+[design](docs/specs/2026-11-01-pei-075-076-suggestions-design.md).
 
 Provide optional candidate match.
 

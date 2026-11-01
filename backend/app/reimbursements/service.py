@@ -412,6 +412,8 @@ def change_status(
             )
             if all(row[name] == value for name, value in values.items()):
                 return _detail(connection, access, group_id)
+            if current == "open":
+                values["submitted_at"] = func.statement_timestamp()
         elif (
             data.status in {"closed", "cancelled"}
             and current in {"open", *IN_FLIGHT}

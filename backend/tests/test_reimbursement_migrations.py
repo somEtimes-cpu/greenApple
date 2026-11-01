@@ -215,7 +215,7 @@ def roundtrip(engine: Engine) -> None:
             assert compare_metadata(MigrationContext.configure(connection), prior) == []
         for table in prior.sorted_tables:
             assert connection.execute(select(table)).all() == before[table.name]
-    command.upgrade(config, "20261101_0022")
+    command.upgrade(config, "head")
     with engine.connect() as connection:
         for aggregate in (
             ReimbursementGroup,

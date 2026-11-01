@@ -108,6 +108,7 @@ def test_exact_metadata_and_route_inventory() -> None:
         "reimbursement_groups",
         "reimbursement_expenses",
         "reimbursement_payments",
+        "suggestion_dismissals",
     }
     paths = create_app().openapi()["paths"]
     assert {path: set(methods) for path, methods in paths.items()} == {
@@ -157,6 +158,13 @@ def test_exact_metadata_and_route_inventory() -> None:
             "get",
             "post",
         },
+        "/api/v1/ledgers/{ledger_id}/transactions/{transaction_id}/suggestions": {
+            "get"
+        },
+        (
+            "/api/v1/ledgers/{ledger_id}/transactions/"
+            "{transaction_id}/suggestions/dismiss"
+        ): {"post"},
         (
             "/api/v1/ledgers/{ledger_id}/transactions/"
             "{transaction_id}/relations/{relation_id}"

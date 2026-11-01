@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { TransactionWorkspaceProvider } from "../../features/transactions/workspace";
 import { TransactionDetailView } from "../../features/transactions/detail";
@@ -394,4 +394,57 @@ test.each(["viewer", "voided"])("%s transaction items stay read-only", async (st
     (screen.getByLabelText("Item 1: Synthetic eggs. Category") as HTMLSelectElement).disabled,
   ).toBe(true);
   expect(control.request.mock.calls.some(([options]) => options.method === "PATCH")).toBe(false);
+});
+
+test("suggestion refresh focuses its notice once and later item edits keep focus", async () => {
+  const original = control.request.getMockImplementation()!;
+  const incoming = {
+    ...detail,
+    direction: "inflow",
+    transaction_kind: "refund",
+    items: [savedItem],
+  };
+  let dismissed = false;
+  control.request.mockImplementation(async (options: ApiRequest<unknown>) => {
+    if (options.path.endsWith("/suggestions"))
+      return {
+        refund: dismissed
+          ? []
+          : [
+              {
+                candidate_id: id,
+                score: "0.65",
+                reasons: ["same_merchant"],
+                counterpart: {
+                  id,
+                  merchant_display_name: "Merchant",
+                  amount: "1.0000",
+                  currency: "USD",
+                  direction: "outflow",
+                  occurred_on: "2026-10-07",
+                },
+              },
+            ],
+        reimbursement_groups: [],
+        forgotten_expenses: [],
+      };
+    if (options.path.endsWith("/suggestions/dismiss")) {
+      dismissed = true;
+      return undefined;
+    }
+    if (options.method === "PATCH")
+      return { ...incoming, items: [{ ...savedItem, category_id: null, user_confirmed: true }] };
+    if (options.path.endsWith(`/transactions/${id}`)) return incoming;
+    return original(options);
+  });
+  mount();
+  fireEvent.click(await screen.findByRole("button", { name: "Dismiss" }));
+  const notice = await screen.findByText("Suggestion dismissed.");
+  await waitFor(() => expect(document.activeElement).toBe(notice));
+  fireEvent.click(screen.getByText("Items (1)"));
+  const select = screen.getByLabelText("Item 1: Synthetic eggs. Category");
+  select.focus();
+  fireEvent.change(select, { target: { value: "" } });
+  await screen.findByText("Item saved.");
+  expect(document.activeElement).toBe(select);
 });
