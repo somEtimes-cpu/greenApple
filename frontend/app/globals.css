@@ -2991,10 +2991,12 @@ main .danger-quiet {
 .app-content {
   view-transition-name: page;
 }
-.top-bar {
+/* Named only while a transition runs: a view-transition-name makes the element a backdrop
+   root, which would stop the glass inside the shell from blurring the page behind it. */
+html:active-view-transition .top-bar {
   view-transition-name: topbar;
 }
-.mobile-navigation {
+html:active-view-transition .mobile-navigation {
   view-transition-name: tabbar;
 }
 .navigation-lens {

@@ -74,3 +74,24 @@ test.each(routes)(
     expect(screen.getAllByRole("main")).toHaveLength(1);
   },
 );
+
+test("the account menu stays open for a click that moves no focus and closes on outside input", () => {
+  render(
+    <AppShell activePath="/transactions" accountAction={<button>Sign out</button>}>
+      <button>Outside</button>
+    </AppShell>,
+  );
+  const menu = document.querySelector(".account-menu") as HTMLDetailsElement;
+  const summary = screen.getByRole("button", { name: "Account" });
+  menu.open = true;
+  // Safari: clicking a menu link blurs the summary without focusing the link.
+  fireEvent.blur(summary, { relatedTarget: null });
+  expect(menu.open).toBe(true);
+  fireEvent.pointerDown(within(menu).getByRole("link", { name: "Learned from you" }));
+  expect(menu.open).toBe(true);
+  fireEvent.blur(summary, { relatedTarget: screen.getByRole("button", { name: "Outside" }) });
+  expect(menu.open).toBe(false);
+  menu.open = true;
+  fireEvent.pointerDown(screen.getByRole("button", { name: "Outside" }));
+  expect(menu.open).toBe(false);
+});

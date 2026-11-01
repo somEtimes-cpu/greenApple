@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { Tag } from "./tag";
 import { Icon } from "../icon";
 import { DesktopNavigation, NavigationLink } from "./navigation";
@@ -23,6 +23,14 @@ export function TopBar({
   reviewCount?: number | null;
 }) {
   const menu = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    const dismiss = (event: PointerEvent) => {
+      const details = menu.current;
+      if (details?.open && !details.contains(event.target as Node)) details.open = false;
+    };
+    document.addEventListener("pointerdown", dismiss);
+    return () => document.removeEventListener("pointerdown", dismiss);
+  }, []);
   return (
     <header className="top-bar">
       <NavigationLink
@@ -74,8 +82,10 @@ export function TopBar({
           ref={menu}
           className="account-menu"
           onBlur={(event) => {
-            if (!event.currentTarget.contains(event.relatedTarget))
-              event.currentTarget.open = false;
+            // Safari does not focus a clicked link, so a blur without a new focus target is
+            // left to the outside-pointer handler; closing here would swallow the click.
+            const next = event.relatedTarget;
+            if (next && !event.currentTarget.contains(next)) event.currentTarget.open = false;
           }}
           onKeyDown={(event) => {
             if (event.key === "Escape") {
@@ -87,7 +97,7 @@ export function TopBar({
           <summary className="glass" role="button" aria-label="Account">
             <Icon name="account" />
           </summary>
-          <div className="account-menu-content glass">
+          <div className="account-menu-content">
             <NavigationLink
               activePath={activePath}
               href="/?ledgers"
