@@ -11,7 +11,7 @@ afterEach(() => {
   cleanup();
   navigate.mockClear();
 });
-const routes = ["/", "/transactions", "/evidence", "/reports", "/targets"];
+const routes = ["/", "/transactions", "/evidence", "/reports", "/reimbursements", "/targets"];
 
 test("all tab pairs follow the approved order, including nested routes and neutral same-tab links", () => {
   for (const [from, path] of routes.entries()) {
@@ -49,7 +49,7 @@ test.each(routes)(
       expect(within(surface).getByRole("link", { name: "Receipts, 3 to review" })).toBeTruthy();
       const active = surface.querySelector('[aria-current="page"]');
       expect(active?.getAttribute("href") ?? null).toBe(
-        surface === phone && activePath === "/targets" ? null : activePath,
+        surface === phone && !routes.slice(0, 4).includes(activePath) ? null : activePath,
       );
       expect(surface.querySelectorAll(".navigation-lens")).toHaveLength(active ? 1 : 0);
       expect(active?.querySelector(".navigation-lens")?.getAttribute("aria-hidden") ?? null).toBe(

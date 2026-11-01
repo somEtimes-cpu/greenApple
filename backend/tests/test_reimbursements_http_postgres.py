@@ -91,6 +91,62 @@ def status(setup: UploadSetup, key: str, value: str, **changes: Any) -> Any:
     return request(setup, "POST", f"/{key}/status", json={"status": value} | changes)
 
 
+@pytest.mark.parametrize(
+    "submitted,approved,paid,cancelled,expected_status,difference",
+    [
+        (False, None, None, False, "open", None),
+        (True, None, None, False, "submitted", "100.1234"),
+        (True, None, "50.0001", False, "partially_reimbursed", "50.1233"),
+        (True, "80.0123", "50.0001", False, "partially_reimbursed", "30.0122"),
+        (True, "0.0000", "50.0001", False, "reimbursed", "-50.0001"),
+        (True, "80.0123", "50.0001", True, "cancelled", "30.0122"),
+        (False, None, None, True, "cancelled", None),
+    ],
+)
+def test_list_difference_matches_detail(
+    reimbursements: UploadSetup,
+    submitted: bool,
+    approved: str | None,
+    paid: str | None,
+    cancelled: bool,
+    expected_status: str,
+    difference: str | None,
+) -> None:
+    setup = reimbursements
+    key = group(setup)
+    if submitted:
+        assert (
+            status(
+                setup,
+                key,
+                "submitted",
+                submitted_amount="100.1234",
+                approved_amount=approved,
+            ).status_code
+            == 200
+        )
+    if paid is not None:
+        assert (
+            member(
+                setup,
+                key,
+                tx(setup, paid, "inflow"),
+                "payments",
+                json={"applied_amount": paid},
+            ).status_code
+            == 200
+        )
+    if cancelled:
+        assert status(setup, key, "cancelled").status_code == 200
+    detail = request(setup, "GET", f"/{key}").json()
+    listing = request(setup, "GET", f"?status={expected_status}").json()
+    assert len(listing["items"]) == 1
+    summary = listing["items"][0]
+    assert summary["id"] == key
+    assert summary["status"] == detail["status"] == expected_status
+    assert summary["difference"] == detail["difference"] == difference
+
+
 def test_partial_expenses_default_submission_and_claim_states(
     reimbursements: UploadSetup,
 ) -> None:
@@ -547,7 +603,9 @@ def test_foreign_group_and_member_ids_are_indistinguishable_from_missing(
                 404,
                 "not_found",
             )
-    assert request(setup, "GET").json()["items"][0]["id"] == own
+    items = request(setup, "GET").json()["items"]
+    assert [row["id"] for row in items] == [own]
+    assert items[0]["difference"] is None
 
 
 def test_membership_keeps_transaction_contracts_and_blocks_financial_edits(
@@ -776,6 +834,14 @@ def test_list_and_member_pagination_are_bounded_and_totals_are_complete(
     engine = setup.app.state.provisioning_engine
     event.listen(engine, "before_cursor_execute", observe)
     try:
+        single_group = request(setup, "GET", "?limit=1").json()
+        list_count = len(selects)
+        selects.clear()
+        all_groups = request(setup, "GET", "?limit=100").json()
+        assert len(single_group["items"]) == 1 and len(all_groups["items"]) == 3
+        assert len(selects) == list_count
+        assert sum("FROM reimbursement_groups" in sql for sql in selects) == 1
+        selects.clear()
         one = request(setup, "GET", f"/{key}?member_limit=1").json()
         one_count = len(selects)
         selects.clear()

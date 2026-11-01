@@ -128,7 +128,18 @@ def _audit(
 
 
 def _summary(row: RowMapping) -> GroupSummary:
-    values = {name: row[name] for name in GroupSummary.model_fields}
+    values = {
+        name: row[name] for name in GroupSummary.model_fields if name != "difference"
+    }
+    target = (
+        row["approved_amount"]
+        if row["approved_amount"] is not None
+        else row["submitted_amount"]
+    )
+    with localcontext(Context(prec=38)):
+        values["difference"] = (
+            None if target is None else format(target - row["reimbursed_amount"], ".4f")
+        )
     for name in ("submitted_amount", "approved_amount", "reimbursed_amount"):
         values[name] = None if values[name] is None else format(values[name], ".4f")
     return GroupSummary.model_validate(values)
@@ -205,19 +216,9 @@ def _detail(
         query.payment_cursor,
         query.member_limit,
     )
-    target = (
-        row["approved_amount"]
-        if row["approved_amount"] is not None
-        else row["submitted_amount"]
-    )
-    with localcontext(Context(prec=38)):
-        difference = (
-            None if target is None else format(target - row["reimbursed_amount"], ".4f")
-        )
     return GroupDetail(
         **_summary(row).model_dump(),
         expense_total=format(expense_total(connection, access, group_id), ".4f"),
-        difference=difference,
         expenses=[
             ExpenseMember(
                 transaction_id=item["transaction_id"],

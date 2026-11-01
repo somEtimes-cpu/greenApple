@@ -449,3 +449,27 @@ test("cancelled image reads cannot deliver bytes and binary errors keep only all
   expect(failure).toMatchObject({ kind: "unavailable", code: "evidence_unavailable" });
   expect(String(failure)).not.toContain("private");
 });
+
+test("empty DELETE 204 is schema checked without trying to parse JSON", async () => {
+  vi.mocked(fetch).mockResolvedValueOnce(new Response(null, { status: 204 }));
+  await expect(
+    requestApi({ ...options, method: "DELETE", schema: z.undefined() }, wiring),
+  ).resolves.toBeUndefined();
+  vi.mocked(fetch).mockResolvedValueOnce(new Response(null, { status: 204 }));
+  await expect(requestApi({ ...options, method: "DELETE" }, wiring)).rejects.toMatchObject({
+    kind: "contract",
+  });
+  vi.mocked(fetch).mockResolvedValueOnce(new Response(null, { status: 204 }));
+  await expect(requestApi(options, wiring)).rejects.toMatchObject({ kind: "contract" });
+});
+test.each([
+  [409, "reimbursement_conflict"],
+  [409, "transaction_relations_conflict"],
+  [422, "invalid_reimbursement"],
+  [422, "reimbursement_limit_exceeded"],
+] as const)("transport preserves safe reimbursement code %s %s", async (status, code) => {
+  vi.mocked(fetch).mockResolvedValueOnce(
+    Response.json({ error: { code, message: "private", details: {} } }, { status }),
+  );
+  await expect(requestApi(options, wiring)).rejects.toMatchObject({ status, code });
+});

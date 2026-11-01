@@ -16,6 +16,7 @@ const destinations = [
   { href: "/transactions", label: "History", icon: "list" },
   { href: "/evidence", label: "Receipts", icon: "receipt" },
   { href: "/reports", label: "Reports", icon: "chart" },
+  { href: "/reimbursements", label: "Claims", icon: "receipt" },
   { href: "/targets", label: "Targets", icon: "target" },
 ] as const;
 

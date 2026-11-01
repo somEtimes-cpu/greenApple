@@ -155,6 +155,8 @@ const rejectionCopy: Record<number, Record<string, string>> = {
   403: { insufficient_ledger_role: "You do not have permission to save changes in this ledger." },
   404: { not_found: "This transaction or a selected reference is unavailable, or access changed." },
   409: {
+    transaction_relations_conflict:
+      "This transaction has financial links. Remove its claim or refund links before changing the amount, direction or currency.",
     transaction_voided: "This transaction is voided. Load its current read-only detail.",
     transaction_state_conflict:
       "Stored allocations or transaction state need review. Load the latest saved version.",

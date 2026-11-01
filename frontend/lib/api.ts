@@ -37,6 +37,8 @@ const errorCodes: Record<number, readonly string[]> = {
   404: ["not_found"],
   409: [
     "provisioning_state_conflict",
+    "reimbursement_conflict",
+    "transaction_relations_conflict",
     "transaction_voided",
     "transaction_state_conflict",
     "allocation_state_conflict",
@@ -59,6 +61,8 @@ const errorCodes: Record<number, readonly string[]> = {
     "allocation_category_ineligible",
     "payment_method_ineligible",
     "invalid_evidence_file",
+    "invalid_reimbursement",
+    "reimbursement_limit_exceeded",
   ],
   429: ["rate_limited"],
   500: ["internal_error"],
@@ -166,9 +170,11 @@ export async function requestApi<T>(request: ApiRequest<T>, wiring: Wiring): Pro
     let payload: unknown;
     try {
       payload =
-        response.ok && request.responseType === "image"
-          ? await readImage(response, check)
-          : await response.json();
+        response.status === 204 && request.method === "DELETE"
+          ? undefined
+          : response.ok && request.responseType === "image"
+            ? await readImage(response, check)
+            : await response.json();
     } catch {
       check();
       throw new ApiFailure("contract");

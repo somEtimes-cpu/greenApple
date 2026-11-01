@@ -159,6 +159,7 @@ class GroupSummary(ReimbursementModel):
     submitted_amount: MoneyString | None
     approved_amount: MoneyString | None
     reimbursed_amount: MoneyString
+    difference: str | None
     created_by_user_id: UUID
     created_at: datetime
     updated_at: datetime
@@ -196,7 +197,6 @@ class PaymentMember(ReimbursementModel):
 
 class GroupDetail(GroupSummary):
     expense_total: str
-    difference: str | None
     expenses: list[ExpenseMember]
     payments: list[PaymentMember]
     next_expense_cursor: UUID | None

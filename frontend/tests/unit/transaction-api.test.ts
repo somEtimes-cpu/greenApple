@@ -199,3 +199,9 @@ test("item PATCH validates identifiers and explicit category before using the pr
     kind: "contract",
   });
 });
+
+test("financial-link conflicts explain how to unlock a claim member transaction", () => {
+  expect(transactionError(new ApiFailure("http", 409, "transaction_relations_conflict"))).toContain(
+    "Remove its claim or refund links",
+  );
+});

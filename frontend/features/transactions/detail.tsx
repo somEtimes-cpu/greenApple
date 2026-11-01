@@ -1,4 +1,5 @@
 "use client";
+import { AddToClaim } from "../reimbursements/add-to-claim";
 import { TransactionLink } from "./transaction-link";
 import { TransactionEvidenceSection } from "../evidence/transaction-evidence";
 import { Money } from "../../components/ui/money";
@@ -299,6 +300,14 @@ function DetailContent({ transactionId, onBack, onEdit }: DetailProps) {
             >
               Edit transaction
             </TransactionLink>
+            <AddToClaim
+              transaction={detail}
+              disabled={
+                attempt.tag === "submitting" ||
+                attempt.tag === "uncertain" ||
+                state.itemAttempt.tag === "submitting"
+              }
+            />
             <Button
               variant="danger"
               disabled={

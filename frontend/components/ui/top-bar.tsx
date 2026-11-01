@@ -108,6 +108,17 @@ export function TopBar({
             >
               Targets
             </NavigationLink>
+            <NavigationLink
+              activePath={activePath}
+              className="account-targets"
+              href="/reimbursements"
+              aria-current={activePath.startsWith("/reimbursements") ? "page" : undefined}
+              onClick={() => {
+                menu.current!.open = false;
+              }}
+            >
+              Claims
+            </NavigationLink>
             {accountAction}
           </div>
         </details>

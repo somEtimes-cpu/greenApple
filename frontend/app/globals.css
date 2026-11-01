@@ -3162,3 +3162,118 @@ html[data-navigation-transition]::view-transition-new(page) {
     transform: none !important;
   }
 }
+
+/* Claims use the shared page transition, controls and motion tokens. */
+.claims-workspace,
+.claims-view {
+  min-width: 0;
+}
+.claims-view {
+  display: grid;
+  gap: 24px;
+}
+.claim-heading,
+.claim-actions,
+.claim-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.claim-heading {
+  justify-content: space-between;
+}
+.claim-heading h1,
+.claim-heading h2,
+.claim-heading a {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.claim-meta {
+  color: var(--ink-muted);
+  font-size: 14px;
+}
+.claim-figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: 16px;
+  margin: 16px 0;
+}
+.claim-figures dt {
+  color: var(--ink-muted);
+  font-size: 14px;
+}
+.claim-figures dd {
+  margin: 4px 0 0;
+}
+.claim-figures .money {
+  font-size: clamp(16px, 2vw, 20px);
+}
+.claim-list,
+.claim-picker-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.claim-list > li {
+  padding: 24px 0;
+  border-bottom: 1px solid var(--line);
+}
+.claim-list > li:first-child {
+  border-top: 1px solid var(--line);
+}
+.claim-form,
+.claim-form fieldset,
+.claim-columns {
+  display: grid;
+  gap: 16px;
+}
+.claim-form {
+  margin-block: 16px;
+}
+.claim-form fieldset {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  margin: 0;
+}
+.claim-form .ui-money-input {
+  font-size: 20px;
+}
+.claim-form .ui-button {
+  justify-self: start;
+}
+.claim-picker-list .ui-button {
+  width: 100%;
+  justify-content: space-between;
+  text-align: left;
+  gap: 16px;
+  min-height: 48px;
+}
+.claim-picker-list .ui-button[aria-pressed="true"] {
+  background: var(--leaf-soft);
+}
+.claim-picker-list time {
+  display: block;
+  color: var(--ink-muted);
+  font-size: 14px;
+}
+.claims-view .ui-button,
+.claim-form .ui-button,
+.claims-view .ui-input,
+.claim-form .ui-input {
+  min-height: 44px;
+}
+@media (min-width: 640px) {
+  .claim-columns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.claim-figures dd {
+  min-width: 0;
+  overflow-x: auto;
+}
+.claim-picker-list .ui-button > span:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

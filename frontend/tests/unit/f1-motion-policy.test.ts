@@ -3,6 +3,19 @@ import { expect, test } from "vitest";
 import { violations } from "../motion-policy";
 
 const runtime = [
+  "app/reimbursements/layout.tsx",
+  "app/reimbursements/page.tsx",
+  "app/reimbursements/[id]/page.tsx",
+  "features/reimbursements/api.ts",
+  "features/reimbursements/contracts.ts",
+  "features/reimbursements/session.tsx",
+  "features/reimbursements/list.tsx",
+  "features/reimbursements/detail.tsx",
+  "features/reimbursements/editor.tsx",
+  "features/reimbursements/figures.tsx",
+  "features/reimbursements/members.tsx",
+  "features/reimbursements/transaction-picker.tsx",
+  "features/reimbursements/add-to-claim.tsx",
   "app/layout.tsx",
   "app/auth-view.tsx",
   "app/globals.css",

@@ -827,6 +827,12 @@ Acceptance:
 
 ## PEI-074 Reimbursement group UI
 
+Status: done — independently reviewed Claims routes, optional transaction
+entry and approved server-computed list `difference`; frontend gates and 134 focused
+backend tests pass. Desktop/mobile browser execution remains with the supervisor.
+See [design](docs/specs/2026-11-01-pei-074-reimbursement-ui-design.md) and
+[validation](docs/validation/pei-074.md) for full-suite environment limits.
+
 Create/view/edit claim.
 
 Acceptance:

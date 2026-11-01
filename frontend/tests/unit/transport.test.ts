@@ -74,6 +74,7 @@ test("production nonce policy is fresh, restricted and supplied to rendering", a
     "/transactions/:path*",
     "/reports/:path*",
     "/targets/:path*",
+    "/reimbursements/:path*",
     "/evidence/:path*",
   ]);
 });
