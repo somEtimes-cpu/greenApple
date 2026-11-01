@@ -139,6 +139,7 @@ def test_readiness_with_real_postgres_and_redis(
         pytest.skip("PEI_TEST_DATABASE_URL/REDIS_URL are required for readiness")
     parsed = urlsplit(redis_url)
     if parsed.hostname not in {"127.0.0.1", "localhost"} or parsed.path not in {
+        "/12",
         "/13",
         "/14",
         "/15",
