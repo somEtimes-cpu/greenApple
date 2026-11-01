@@ -87,8 +87,7 @@ export function MfaChallenge({ factors }: { factors: MfaFactor[] }) {
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  // The challenge is shown while the sign-in that needs it is still pending, so
-  // only this form's own submission may lock it; the coordinator queues the rest.
+  // Verification locks this form; sign-out can still invalidate the pending work.
   const locked = busy;
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -129,7 +128,7 @@ export function MfaChallenge({ factors }: { factors: MfaFactor[] }) {
       ) : (
         <p role="alert">No supported authenticator is available. Contact your account operator.</p>
       )}
-      <Button type="button" variant="quiet" disabled={locked} onClick={() => void signOut()}>
+      <Button type="button" variant="quiet" onClick={() => void signOut()}>
         Sign out
       </Button>
     </form>

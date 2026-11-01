@@ -725,6 +725,39 @@ test("failed MFA verification keeps bootstrap closed and secrets out of presenta
   expect(JSON.stringify(value.getSnapshot()).includes("123456")).toBe(false);
 });
 
+test.each(["required", "unavailable"])(
+  "a stale %s status read cannot invalidate a newer verification",
+  async (outcome) => {
+    const factors = [{ id: "factor-id", name: "Authenticator", verified: true }];
+    provider.readSecurity.mockResolvedValue({ required: true, factors });
+    const value = coordinator();
+    await vi.waitFor(() => expect(value.getSnapshot().tag).toBe("mfa_required"));
+    const stale = gate<{ required: boolean; factors: typeof factors }>();
+    provider.readSecurity.mockReturnValueOnce(stale.promise);
+    provider.verifyFactor.mockRejectedValueOnce(new ProviderFailure("invalid_code"));
+    await expect(value.verifyFactor("factor-id", "123456")).rejects.toMatchObject({
+      kind: "invalid_code",
+    });
+    await vi.waitFor(() => expect(provider.readSecurity).toHaveBeenCalledTimes(2));
+    const verification = gate<void>();
+    provider.verifyFactor.mockImplementationOnce(async () => {
+      await verification.promise;
+      provider.readSecurity.mockResolvedValue({ required: false, factors });
+      observe("MFA_CHALLENGE_VERIFIED");
+    });
+    const retry = value.verifyFactor("factor-id", "234567");
+    const completed = expect(retry).resolves.toBeUndefined();
+    await vi.waitFor(() => expect(provider.verifyFactor).toHaveBeenCalledTimes(2));
+    if (outcome === "required") stale.resolve({ required: true, factors });
+    else stale.reject(new ProviderFailure("unavailable"));
+    await new Promise<void>((resolve) => queueMicrotask(() => queueMicrotask(resolve)));
+    expect(fetch).not.toHaveBeenCalled();
+    verification.resolve();
+    await completed;
+    await authenticated(value);
+  },
+);
+
 test("a downgraded session clears private state before any further API dispatch", async () => {
   const value = coordinator();
   await authenticated(value);

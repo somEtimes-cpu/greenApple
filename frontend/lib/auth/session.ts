@@ -510,7 +510,14 @@ export function createSessionCoordinator() {
         stop,
       ])
         .then(({ credential, security }) => {
-          if (!same(captured) || !open() || stamp !== observations || readAttempt !== attemptId)
+          // An explicit auth mutation owns reconciliation until it settles.
+          if (
+            authTail ||
+            !same(captured) ||
+            !open() ||
+            stamp !== observations ||
+            readAttempt !== attemptId
+          )
             return;
           reconcile(credential);
           if (!credential) return;
@@ -523,6 +530,7 @@ export function createSessionCoordinator() {
         })
         .catch((error: unknown) => {
           if (
+            !authTail &&
             !(error instanceof ApiFailure && error.kind === "cancelled") &&
             stamp === observations &&
             readAttempt === attemptId

@@ -121,12 +121,11 @@ function RetryButton({ retryAt = 0 }: { retryAt?: number }) {
 }
 
 function SignOut({ action }: { action?: () => Promise<void> }) {
-  const { state, signOut } = useAuth();
+  const { signOut } = useAuth();
   return (
     <button
       type="button"
       className="ui-button ui-button-quiet"
-      disabled={state.pending}
       onClick={() => void (action ?? signOut)()}
     >
       Sign out

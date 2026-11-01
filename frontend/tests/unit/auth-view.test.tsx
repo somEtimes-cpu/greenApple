@@ -213,6 +213,11 @@ test("provider unavailable removes ledger children and offers no entry bypass", 
     "Retry",
     "Sign out",
   ]);
+  emit({ tag: "temporarily_unavailable", reason: "provider", retryAt: 0, pending: true });
+  const signOut = screen.getByRole("button", { name: "Sign out" }) as HTMLButtonElement;
+  expect(signOut.disabled).toBe(false);
+  fireEvent.click(signOut);
+  expect(controlled.signOut).toHaveBeenCalledTimes(1);
 });
 
 test("failed provider cleanup offers a non-submit sign-out retry", () => {

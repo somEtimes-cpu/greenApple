@@ -65,7 +65,14 @@ test("MFA challenge gates all ledger bootstrap and supports invalid-code recover
   auth.mfa.verifyStatus = 422;
   await page.getByRole("textbox", { name: "Authenticator code", exact: true }).fill("123456");
   await page.getByRole("button", { name: "Verify and continue" }).click();
-  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveText(
+    "Unable to verify this code. Enter a new code from your authenticator.",
+  );
+  expect(auth.mfa.verify).toBe(1);
+  await expect(
+    page.getByRole("textbox", { name: "Authenticator code", exact: true }),
+  ).toBeEditable();
+  await expect(page.getByRole("button", { name: "Sign out", exact: true })).toBeEnabled();
   expect(backend.calls).toBe(0);
   auth.mfa.verifyStatus = 200;
   await page.getByRole("textbox", { name: "Authenticator code", exact: true }).fill("234567");
