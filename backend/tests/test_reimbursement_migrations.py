@@ -112,7 +112,6 @@ def roundtrip(engine: Engine) -> None:
         invalid_groups: list[dict[str, object]] = [
             {"ledger_id": None},
             {"ledger_id": uuid4()},
-            {"created_by_user_id": None},
             {"created_by_user_id": uuid4()},
             {"name": " "},
             {"status": "partial"},

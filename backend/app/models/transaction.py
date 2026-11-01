@@ -152,7 +152,7 @@ class Transaction(Base):
         ),
         server_default=text("'confirmed'"),
     )
-    created_by_user_id: Mapped[UUID] = mapped_column(
+    created_by_user_id: Mapped[UUID | None] = mapped_column(
         Uuid, ForeignKey("users.id", onupdate="NO ACTION", ondelete="NO ACTION")
     )
     created_at: Mapped[datetime] = mapped_column(

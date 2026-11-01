@@ -12,6 +12,7 @@
 !backend/app/
 !backend/app/**
 !scripts/
+!scripts/purge_orphaned_evidence.py
 !scripts/backup/
 !scripts/backup/*.py
 !deploy/

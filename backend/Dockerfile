@@ -12,6 +12,7 @@ RUN useradd --uid 1000 --create-home pei && mkdir /monitor-state && chown pei:pe
 COPY --from=builder /app/.venv /app/.venv
 COPY backend/alembic.ini /app/backend/alembic.ini
 COPY backend/alembic /app/backend/alembic
+COPY scripts/purge_orphaned_evidence.py /app/scripts/purge_orphaned_evidence.py
 WORKDIR /app/backend
 ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 USER 1000:1000

@@ -1,7 +1,7 @@
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import Engine, delete, func, insert, select, text
+from sqlalchemy import Engine, MetaData, Table, delete, func, insert, select
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
@@ -13,7 +13,8 @@ from app.provisioning import ProvisioningStateConflict
 
 def owner(session: Session) -> tuple[UUID, UUID]:
     user_id, ledger_id = uuid4(), uuid4()
-    session.add(User(id=user_id, auth_subject=str(user_id)))
+    # Historical migration fixtures must not RETURN newer server-default columns.
+    session.execute(insert(User).values(id=user_id, auth_subject=str(user_id)))
     session.add(Ledger(id=ledger_id, name="Private", timezone="UTC"))
     session.flush()
     session.add(LedgerMembership(user_id=user_id, ledger_id=ledger_id, role="owner"))
@@ -221,16 +222,14 @@ def test_category_upgrade_preserves_existing_identity_rows(
         with Session(postgres_engine) as session, session.begin():
             user_id, ledger_id = owner(session)
         with postgres_engine.connect() as connection:
-            before = [
-                connection.execute(text(f"SELECT * FROM {table}")).all()
-                for table in ("users", "ledgers", "ledger_memberships")
+            tables = [
+                Table(name, MetaData(), autoload_with=connection)
+                for name in ("users", "ledgers", "ledger_memberships")
             ]
+            before = [connection.execute(select(table)).all() for table in tables]
         command.upgrade(config, "head")
         with postgres_engine.connect() as connection:
-            after = [
-                connection.execute(text(f"SELECT * FROM {table}")).all()
-                for table in ("users", "ledgers", "ledger_memberships")
-            ]
+            after = [connection.execute(select(table)).all() for table in tables]
             assert before == after
             assert connection.scalar(select(func.count()).select_from(Category)) == 0
     finally:

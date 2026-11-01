@@ -2,8 +2,9 @@
 
 import asyncio
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import TYPE_CHECKING, TypeVar
+from uuid import UUID
 
 import boto3
 from botocore.config import Config
@@ -15,6 +16,7 @@ from app.storage import (
     EvidenceObjectNotFound,
     EvidenceStorageUnavailable,
     authorize_key,
+    validate_ledger_key,
     validate_put,
     validate_ttl,
     verify_hash,
@@ -23,7 +25,10 @@ from app.storage.settings import EvidenceStorageSettings
 
 if TYPE_CHECKING:
     from mypy_boto3_s3 import S3Client
-    from mypy_boto3_s3.type_defs import HeadObjectOutputTypeDef
+    from mypy_boto3_s3.type_defs import (
+        HeadObjectOutputTypeDef,
+        ListObjectsV2RequestTypeDef,
+    )
 
 _T = TypeVar("_T")
 
@@ -36,7 +41,9 @@ class S3EvidenceStorage:
         self._settings = settings
 
     @classmethod
-    async def open(cls, settings: EvidenceStorageSettings) -> "S3EvidenceStorage":
+    async def open(
+        cls, settings: EvidenceStorageSettings, *, create_bucket: bool = True
+    ) -> "S3EvidenceStorage":
         # SDK wire logs include signed URLs, credentials and response bodies.
         for name in ("boto3", "botocore", "urllib3", "s3transfer"):
             logging.getLogger(name).setLevel(logging.WARNING)
@@ -59,18 +66,24 @@ class S3EvidenceStorage:
         )
         storage = cls(client=client, settings=settings)
         try:
-            await storage._call(storage._initialize, check_privacy=False)
+            await storage._call(
+                lambda: storage._initialize(create_bucket=create_bucket),
+                check_privacy=False,
+            )
         except BaseException:
             await storage.aclose()
             raise
         return storage
 
-    def _initialize(self) -> None:
+    def _initialize(self, *, create_bucket: bool = True) -> None:
         bucket = self._settings.bucket
         try:
             self._client.head_bucket(Bucket=bucket)
         except ClientError as error:
-            if error.response["Error"]["Code"] not in {"404", "NoSuchBucket"}:
+            if not create_bucket or error.response["Error"]["Code"] not in {
+                "404",
+                "NoSuchBucket",
+            }:
                 raise
             try:
                 if self._settings.region == "us-east-1":
@@ -193,6 +206,40 @@ class S3EvidenceStorage:
         await self._call(
             lambda: self._client.delete_object(Bucket=self._settings.bucket, Key=key)
         )
+
+    async def delete_objects(self, *, ledger_id: UUID, keys: Sequence[str]) -> None:
+        if len(keys) > 1000:
+            raise ValueError("Deletion batch exceeds limit")
+        for key in keys:
+            validate_ledger_key(ledger_id=ledger_id, key=key)
+        if not keys:
+            return
+        result = await self._call(
+            lambda: self._client.delete_objects(
+                Bucket=self._settings.bucket,
+                Delete={"Objects": [{"Key": key} for key in keys], "Quiet": True},
+            )
+        )
+        if result.get("Errors"):
+            raise EvidenceStorageUnavailable
+
+    async def list_objects(
+        self, *, cursor: str | None = None
+    ) -> tuple[list[str], str | None]:
+        def page() -> tuple[list[str], str | None]:
+            arguments: ListObjectsV2RequestTypeDef = {
+                "Bucket": self._settings.bucket,
+                "Prefix": "ledgers/",
+                "MaxKeys": 1000,
+            }
+            if cursor is not None:
+                arguments["ContinuationToken"] = cursor
+            result = self._client.list_objects_v2(**arguments)
+            return [item["Key"] for item in result.get("Contents", [])], result.get(
+                "NextContinuationToken"
+            )
+
+        return await self._call(page)
 
     async def create_download_url(
         self,

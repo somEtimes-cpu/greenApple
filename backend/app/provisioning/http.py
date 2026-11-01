@@ -9,8 +9,9 @@ from fastapi.responses import JSONResponse, Response
 from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 
+from app.accounts.identity import AccountDeleted
 from app.auth.http import auth_error_response, get_external_identity
-from app.auth.identity import ExternalIdentity
+from app.auth.identity import AuthenticationError, ExternalIdentity
 from app.http.errors import ApiError
 from app.http.rate_limits import limit_auth_requests
 from app.http.responses import json_response
@@ -41,10 +42,27 @@ def me(
                     ProvisioningSettings, request.app.state.provisioning_settings
                 ),
                 trusted_issuer=cast(str, request.app.state.trusted_issuer),
+                require_aal2_for_enrolled=cast(
+                    bool, request.app.state.require_aal2_for_enrolled
+                ),
             )
         response = json_response(result)
     except Exception as error:
-        if isinstance(error, ProvisioningStateConflict):
+        if isinstance(error, AuthenticationError):
+            status, code, message, outcome = (
+                401,
+                "mfa_required",
+                "Verify your authenticator.",
+                "mfa_required",
+            )
+        elif isinstance(error, AccountDeleted):
+            status, code, message, outcome = (
+                403,
+                "account_deleted",
+                "Local account data has been deleted.",
+                "deleted",
+            )
+        elif isinstance(error, ProvisioningStateConflict):
             status, code, message, outcome = (
                 409,
                 "provisioning_state_conflict",

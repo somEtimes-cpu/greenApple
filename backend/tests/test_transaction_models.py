@@ -57,6 +57,7 @@ def test_exact_metadata_and_route_inventory() -> None:
     for name in ("occurred_at", "created_at", "updated_at"):
         assert isinstance(table.c[name].type, DateTime) and table.c[name].type.timezone
     optional = {
+        "created_by_user_id",
         "occurred_at",
         "merchant_display_name",
         "merchant_id",
@@ -83,6 +84,8 @@ def test_exact_metadata_and_route_inventory() -> None:
         "uq_transactions_created_from_proposal",
     }
     assert set(Base.metadata.tables) == {
+        "deletion_tombstones",
+        "evidence_deletions",
         "users",
         "ledgers",
         "ledger_memberships",
@@ -118,7 +121,10 @@ def test_exact_metadata_and_route_inventory() -> None:
         "/api/v1/ledgers/{ledger_id}/merchants/{merchant_id}/category-profile": {"get"},
         "/health/live": {"get"},
         "/healthz": {"get"},
-        "/api/v1/me": {"get"},
+        "/api/v1/me": {"get", "delete"},
+        "/api/v1/me/mfa": {"post"},
+        "/api/v1/ledgers/{ledger_id}": {"delete"},
+        "/api/v1/ledgers/{ledger_id}/members/{user_id}": {"delete"},
         "/api/v1/ledgers/{ledger_id}/category-preferences": {"get", "post"},
         "/api/v1/ledgers/{ledger_id}/category-preferences/{preference_id}": {
             "patch",

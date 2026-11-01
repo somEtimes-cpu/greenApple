@@ -500,11 +500,10 @@ def test_invalid_stored_role_is_internal_not_denial(
         if "JOIN ledger_memberships" in str(statement):
             return SimpleNamespace(
                 one_or_none=lambda: SimpleNamespace(
-                    _mapping={
-                        "user_id": user_id,
-                        "ledger_id": ledger_id,
-                        "role": "private-sentinel",
-                    }
+                    user_id=user_id,
+                    ledger_id=ledger_id,
+                    role="private-sentinel",
+                    mfa_required=False,
                 )
             )
         return original(connection, statement, *args, **kwargs)

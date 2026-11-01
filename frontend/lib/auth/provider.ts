@@ -2,11 +2,22 @@ import { createClient, type AuthChangeEvent, type Session } from "@supabase/supa
 import { readPublicAuthConfig } from "./config";
 
 export class ProviderFailure extends Error {
-  constructor(readonly kind: "unavailable" | "invalid_credentials" | "session_lost" | "disposed") {
+  constructor(
+    readonly kind:
+      "unavailable" | "invalid_credentials" | "session_lost" | "disposed" | "invalid_code",
+  ) {
     super(`provider_${kind}`);
     this.name = "ProviderFailure";
   }
 }
+
+export type MfaFactor = Readonly<{ id: string; name: string; verified: boolean }>;
+export type MfaStatus = Readonly<{
+  required: boolean;
+  factors: MfaFactor[];
+  verifiedCount: number;
+}>;
+export type MfaEnrollment = Readonly<{ id: string; qrCode: string; secret: string }>;
 
 export type ProviderObservation = Readonly<{
   event: AuthChangeEvent;
@@ -81,6 +92,8 @@ export function createProviderSession() {
   let sequence = 0;
   let revision = 0;
   let held: Session | null = null;
+  let security: { revision: number; status: MfaStatus } | undefined;
+  let verifiedFactor: { id: string; principal: string; at: number } | undefined;
   const listeners = new Set<(observation: ProviderObservation) => void>();
 
   function reconcile(session: Session | null) {
@@ -140,7 +153,145 @@ export function createProviderSession() {
     return new ProviderFailure("unavailable");
   }
 
+  async function readSecurity(fresh = false): Promise<MfaStatus> {
+    if (disposed || !held) throw new ProviderFailure("session_lost");
+    if (!fresh && security?.revision === revision) return security.status;
+    const captured = revision;
+    try {
+      const listed = await sdk.auth.mfa.listFactors();
+      if (listed.error) throw failure(listed.error);
+      const assurance = await sdk.auth.mfa.getAuthenticatorAssuranceLevel();
+      if (assurance.error) throw failure(assurance.error);
+      if (disposed || captured !== revision) throw new ProviderFailure("unavailable");
+      const factors = listed.data.all
+        .filter((factor) => factor.factor_type === "totp")
+        .map((factor) => ({
+          id: factor.id,
+          name: factor.friendly_name || "Authenticator app",
+          verified: factor.status === "verified",
+        }));
+      const status = {
+        verifiedCount: listed.data.all.filter((factor) => factor.status === "verified").length,
+        required:
+          listed.data.all.some((factor) => factor.status === "verified") &&
+          assurance.data.currentLevel !== "aal2",
+        factors,
+      };
+      security = { revision, status };
+      return status;
+    } catch (error) {
+      throw error instanceof ProviderFailure ? error : failure(error);
+    }
+  }
+  async function verifyFactor(factorId: string, code: string) {
+    verifiedFactor = undefined;
+    if (disposed || !held) throw new ProviderFailure("session_lost");
+    if (!/^\d{6}$/.test(code)) throw new ProviderFailure("invalid_code");
+    try {
+      const challenge = await sdk.auth.mfa.challenge({ factorId });
+      if (challenge.error) throw failure(challenge.error);
+      const verified = await sdk.auth.mfa.verify({
+        factorId,
+        challengeId: challenge.data.id,
+        code,
+      });
+      if (verified.error) throw new ProviderFailure("invalid_code");
+      security = undefined;
+      const latest = await sdk.auth.getSession();
+      if (latest.error) throw failure(latest.error);
+      reconcile(latest.data.session);
+      if (!held) throw new ProviderFailure("session_lost");
+      verifiedFactor = { id: factorId, principal: held.user.id, at: Date.now() };
+    } catch (error) {
+      throw error instanceof ProviderFailure ? error : failure(error);
+    }
+  }
+
   return {
+    readSecurity,
+    verifyFactor,
+    async enrollFactor(): Promise<MfaEnrollment> {
+      if (disposed || !held) throw new ProviderFailure("session_lost");
+      try {
+        const { data, error } = await sdk.auth.mfa.enroll({
+          factorType: "totp",
+          issuer: "Personal Expense Intelligence",
+        });
+        if (error) throw failure(error);
+        security = undefined;
+        return { id: data.id, qrCode: data.totp.qr_code, secret: data.totp.secret };
+      } catch (error) {
+        throw error instanceof ProviderFailure ? error : failure(error);
+      }
+    },
+    async discardFactor(factorId: string) {
+      if (disposed || !held) throw new ProviderFailure("session_lost");
+      const captured = revision;
+      try {
+        const { data, error } = await sdk.auth.mfa.listFactors();
+        if (error) throw failure(error);
+        const factor = data.all.find((value) => value.id === factorId);
+        if (
+          disposed ||
+          captured !== revision ||
+          !factor ||
+          factor.status !== "unverified" ||
+          factor.factor_type !== "totp"
+        )
+          throw new ProviderFailure("unavailable");
+        const removed = await sdk.auth.mfa.unenroll({ factorId });
+        if (removed.error) throw failure(removed.error);
+        security = undefined;
+      } catch (error) {
+        throw error instanceof ProviderFailure ? error : failure(error);
+      }
+    },
+    async removeFactor(factorId: string) {
+      // Verification and removal are split so the coordinator can persist policy in between.
+      const verified = verifiedFactor;
+      verifiedFactor = undefined;
+      if (
+        disposed ||
+        !held ||
+        verified?.id !== factorId ||
+        verified.principal !== held.user.id ||
+        Date.now() - verified.at >= 300_000
+      )
+        throw new ProviderFailure("invalid_code");
+      try {
+        const assurance = await sdk.auth.mfa.getAuthenticatorAssuranceLevel();
+        if (assurance.error) throw failure(assurance.error);
+        if (assurance.data.currentLevel !== "aal2") throw new ProviderFailure("invalid_code");
+        const { error } = await sdk.auth.mfa.unenroll({ factorId });
+        if (error) throw failure(error);
+        security = undefined;
+      } catch (error) {
+        throw error instanceof ProviderFailure ? error : failure(error);
+      }
+    },
+    async reauthenticate(password: string, factorId?: string, code?: string) {
+      const email = held?.user.email;
+      const principal = held?.user.id;
+      if (disposed || !email) throw new ProviderFailure("session_lost");
+      try {
+        const { data, error } = await sdk.auth.signInWithPassword({ email, password });
+        if (error) throw failure(error, true);
+        if (data.session?.user.id !== principal) throw new ProviderFailure("session_lost");
+        reconcile(data.session);
+        const status = await readSecurity(true);
+        if (status.required) {
+          if (
+            !factorId ||
+            !code ||
+            !status.factors.some((factor) => factor.id === factorId && factor.verified)
+          )
+            throw new ProviderFailure("invalid_code");
+          await verifyFactor(factorId, code);
+        }
+      } catch (error) {
+        throw error instanceof ProviderFailure ? error : failure(error, true);
+      }
+    },
     subscribe(listener: (observation: ProviderObservation) => void) {
       listeners.add(listener);
       return () => {

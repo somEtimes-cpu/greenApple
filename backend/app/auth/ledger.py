@@ -5,7 +5,7 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.auth.identity import ExternalIdentity
+from app.auth.identity import ExternalIdentity, require_aal2
 from app.db.transaction import db_transaction
 from app.models import Ledger, LedgerMembership, User
 
@@ -50,6 +50,7 @@ def require_ledger_access(
     minimum_role: Role,
     session: Session,
     trusted_issuer: str,
+    require_aal2_for_enrolled: bool = True,
 ) -> LedgerAccess:
     if identity.issuer != trusted_issuer:
         raise ValueError("Identity verifier configuration mismatch")
@@ -66,6 +67,7 @@ def require_ledger_access(
                 User.id.label("user_id"),
                 LedgerMembership.ledger_id,
                 LedgerMembership.role,
+                User.mfa_required,
             )
             .select_from(User)
             .join(LedgerMembership, LedgerMembership.user_id == User.id)
@@ -77,7 +79,11 @@ def require_ledger_access(
         ).one_or_none()
         if row is None:
             raise LedgerNotFound
-        access = LedgerAccess.model_validate(dict(row._mapping))
+        if require_aal2_for_enrolled and row.mfa_required:
+            require_aal2(identity)
+        access = LedgerAccess(
+            user_id=row.user_id, ledger_id=row.ledger_id, role=row.role
+        )
         require_minimum_role(access=access, minimum_role=minimum_role)
     # Nothing escapes until transaction completion has been confirmed.
     return access

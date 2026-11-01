@@ -16,6 +16,8 @@ import { ConfirmDialog } from "../features/transactions/confirm-dialog";
 import { Card } from "../components/ui/card";
 import { Button } from "../components/ui/button";
 import { DotField } from "../components/ui/dot-field";
+import { AccountSettings } from "../features/account/account-settings";
+import { MfaChallenge } from "../features/account/security";
 import { AppShell } from "../components/app-shell";
 import { useEvidenceReviewCount } from "../features/evidence/use-review-count";
 import { ExportAction } from "../features/exports/export-action";
@@ -285,6 +287,7 @@ export function AuthView({
         )}
       </>
     );
+  else if (state.tag === "mfa_required") content = <MfaChallenge factors={state.factors} />;
   else if (state.tag === "temporarily_unavailable")
     content = (
       <>
@@ -318,11 +321,13 @@ export function AuthView({
         <p role="alert">
           {state.reason === "configuration"
             ? "Sign-in is not configured correctly."
-            : state.reason === "storage"
-              ? "Sign-in requires available browser storage and synchronization."
-              : state.reason === "invalid_token" || state.reason === "authentication_required"
-                ? "Your session could not be verified. Sign in again."
-                : "Something went wrong loading your account."}
+            : state.reason === "account_deleted"
+              ? "Your local account has been deleted. Contact your operator about your Supabase sign-in account."
+              : state.reason === "storage"
+                ? "Sign-in requires available browser storage and synchronization."
+                : state.reason === "invalid_token" || state.reason === "authentication_required"
+                  ? "Your session could not be verified. Sign in again."
+                  : "Something went wrong loading your account."}
         </p>
         {terminal ? (
           <button className={control} onClick={() => window.location.reload()}>
@@ -344,7 +349,12 @@ export function AuthView({
         ledgerName={ledgerName}
         readOnly={readOnly}
         activePath={activePath}
-        accountAction={<SignOut action={signOutAction} />}
+        accountAction={
+          <>
+            <AccountSettings />
+            <SignOut action={signOutAction} />
+          </>
+        }
         topBarAction={topBarAction}
       >
         <div className={!children ? "ledger-select" : undefined}>

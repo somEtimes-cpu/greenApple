@@ -1,7 +1,13 @@
+import { z } from "zod";
 import { ApiFailure, requestApi, type ApiRequest } from "../api";
 import { MeResponseSchema, type MeResponse } from "../me";
 import { readPublicAuthConfig } from "./config";
-import { createProviderSession, ProviderFailure, type ProviderObservation } from "./provider";
+import {
+  createProviderSession,
+  ProviderFailure,
+  type ProviderObservation,
+  type MfaFactor,
+} from "./provider";
 
 type Presentation =
   | { tag: "initializing" | "authenticating" | "bootstrapping" }
@@ -10,6 +16,7 @@ type Presentation =
       reason?: "invalid_credentials" | "signed_out" | "cleanup_failed" | "storage_cleanup_failed";
     }
   | { tag: "authenticated"; me: MeResponse }
+  | { tag: "mfa_required"; factors: MfaFactor[] }
   | {
       tag: "temporarily_unavailable";
       reason: "provider" | "verification" | "provisioning" | "network";
@@ -24,8 +31,16 @@ type Presentation =
         | "invalid_request"
         | "authentication_required"
         | "invalid_token"
-        | "contract";
+        | "contract"
+        | "account_deleted";
     };
+export class MfaPolicyFailure extends Error {
+  constructor(readonly kind: "sync" | "removal" | "restore") {
+    super(`mfa_policy_${kind}`);
+    this.name = "MfaPolicyFailure";
+  }
+}
+
 export type AuthState = Presentation & { pending: boolean };
 export const INITIAL_AUTH_STATE: AuthState = Object.freeze({ tag: "initializing", pending: false });
 
@@ -52,6 +67,7 @@ export function createSessionCoordinator() {
   const lifetime = Symbol("session");
   let generation = 0;
   let credentialRevision = 0;
+  let mfaDeniedRevision: number | undefined;
   let attemptId = 0;
   let alive = true;
   let started = false;
@@ -278,7 +294,16 @@ export function createSessionCoordinator() {
         signal: controller.signal,
         readCredential: async () => {
           try {
-            return await provider!.readCredential();
+            const credential = await provider!.readCredential();
+            if (credential) {
+              const security = await provider!.readSecurity();
+              if (!same(captured) || !open()) throw new ApiFailure("cancelled");
+              if (security.required) {
+                requireMfa(security.factors);
+                throw new ApiFailure("cancelled");
+              }
+            }
+            return credential;
           } catch (error) {
             credentialFailure = error;
             throw new ApiFailure(
@@ -312,12 +337,31 @@ export function createSessionCoordinator() {
       requests.delete(entry);
     }
   }
+  function requireMfa(factors: MfaFactor[]) {
+    invalidate();
+    set({ tag: "mfa_required", factors: factors.filter((factor) => factor.verified) });
+  }
   function failure(error: unknown) {
+    if (error instanceof MfaPolicyFailure) {
+      temporary("verification");
+      return;
+    }
     if (!(error instanceof ApiFailure)) {
       set({ tag: "auth_error", reason: "contract" });
       return;
     }
     if (error.kind === "cancelled") return;
+    if (error.code === "account_deleted") {
+      invalidate();
+      set({ tag: "auth_error", reason: "account_deleted" });
+      return;
+    }
+    if (error.code === "mfa_required") {
+      mfaDeniedRevision = credentialRevision;
+      requireMfa([]);
+      queueReconcile();
+      return;
+    }
     if (error.kind === "unauthenticated") {
       lost();
       return;
@@ -393,7 +437,14 @@ export function createSessionCoordinator() {
     active = captured;
     if (state.tag !== "bootstrapping") set({ tag: "bootstrapping" });
     void call({ path: "/api/v1/me", schema: MeResponseSchema }, { ...captured }, captured)
-      .then((me) => {
+      .then(async (me) => {
+        const security = await provider!.readSecurity();
+        if (!bootstrapCurrent(captured)) return;
+        if (security.required) {
+          requireMfa(security.factors);
+          return;
+        }
+        if (security.verifiedCount > 0) await enableMfaPolicy(captured);
         // The actual publication boundary rechecks ownership after queued work.
         queueMicrotask(() => {
           if (bootstrapCurrent(captured) && state.tag === "bootstrapping")
@@ -437,11 +488,24 @@ export function createSessionCoordinator() {
         rejectStop(new ApiFailure("cancelled"));
       };
       controller.signal.addEventListener("abort", cancel, { once: true });
-      void Promise.race([provider!.readCredential(), stop])
-        .then((credential) => {
+      void Promise.race([
+        (async () => {
+          const credential = await provider!.readCredential();
+          const security = credential ? await provider!.readSecurity(true) : null;
+          return { credential, security };
+        })(),
+        stop,
+      ])
+        .then(({ credential, security }) => {
           if (!same(captured) || !open() || stamp !== observations || readAttempt !== attemptId)
             return;
           reconcile(credential);
+          if (!credential) return;
+          if (security?.required || mfaDeniedRevision === credentialRevision) {
+            requireMfa(security?.factors ?? []);
+            return;
+          }
+          if (state.tag === "mfa_required") set({ tag: "bootstrapping" });
           bootstrap();
         })
         .catch((error: unknown) => {
@@ -529,7 +593,146 @@ export function createSessionCoordinator() {
   };
   mutationListeners.add(pendingChanged);
 
+  async function securityAction<T>(
+    action: (
+      session: NonNullable<typeof provider>,
+      captured: SessionOwner,
+      check: () => void,
+    ) => Promise<T>,
+    mutation = true,
+  ): Promise<T> {
+    if (
+      !provider ||
+      !alive ||
+      suspended ||
+      authTail ||
+      !open() ||
+      (state.tag !== "authenticated" && state.tag !== "mfa_required")
+    )
+      throw new ApiFailure("unauthenticated");
+    const captured = owner();
+    let result!: T;
+    let problem: unknown;
+    let accepting = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const check = () => {
+      if (!accepting || !same(captured) || !open()) throw new ApiFailure("cancelled");
+    };
+    const work = Promise.resolve().then(async () => {
+      try {
+        check();
+        result = await action(provider!, captured, check);
+        if (!accepting || !same(captured) || !open()) throw new ApiFailure("cancelled");
+        const credential = await provider!.readCredential();
+        if (!accepting || !same(captured) || !open()) throw new ApiFailure("cancelled");
+        reconcile(credential);
+      } catch (error) {
+        problem = error;
+      }
+    });
+    if (mutation) trackMutation(work);
+    try {
+      await Promise.race([
+        work,
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => {
+            accepting = false;
+            if (mutation && same(captured) && open()) temporary("provider");
+            reject(new ProviderFailure("unavailable"));
+          }, 20_000);
+        }),
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
+    if (mutation && same(captured) && open()) queueReconcile();
+    if (problem) throw problem;
+    if (!same(captured) || !open()) throw new ApiFailure("cancelled");
+    return result;
+  }
+
+  async function persistMfaPolicy(required: boolean, captured: SessionOwner) {
+    const update = () =>
+      call(
+        { path: "/api/v1/me/mfa", method: "POST", json: { required }, schema: z.undefined() },
+        { ...captured },
+      );
+    try {
+      await update();
+    } catch (error) {
+      if (
+        !required ||
+        !(error instanceof ApiFailure) ||
+        error.status !== 404 ||
+        error.code !== "not_found"
+      )
+        throw error;
+      // The policy endpoint has already verified AAL2; first-time users still need local provisioning.
+      await call({ path: "/api/v1/me", schema: MeResponseSchema }, { ...captured });
+      await update();
+    }
+  }
+  async function enableMfaPolicy(captured: SessionOwner) {
+    try {
+      await persistMfaPolicy(true, captured);
+      mfaDeniedRevision = undefined;
+    } catch (error) {
+      if (error instanceof ApiFailure && error.code === "account_deleted" && same(captured))
+        failure(error);
+      // A successful provider challenge alone must not bypass a failed policy sync at sign-in.
+      if (same(captured) && state.tag === "mfa_required") mfaDeniedRevision = credentialRevision;
+      throw new MfaPolicyFailure("sync");
+    }
+  }
+
   return {
+    readSecurity: async () => {
+      const status = await securityAction((session) => session.readSecurity(true), false);
+      if (status.required) requireMfa(status.factors);
+      return status;
+    },
+    enrollFactor: () => securityAction((session) => session.enrollFactor()),
+    discardFactor: (factorId: string) =>
+      securityAction((session) => session.discardFactor(factorId)),
+    verifyFactor: (factorId: string, code: string) =>
+      securityAction(async (session, captured, check) => {
+        await session.verifyFactor(factorId, code);
+        check();
+        await enableMfaPolicy(captured);
+      }),
+    removeFactor: (factorId: string, code: string) =>
+      securityAction(async (session, captured, check) => {
+        await session.verifyFactor(factorId, code);
+        check();
+        const status = await session.readSecurity(true);
+        check();
+        if (!status.factors.some((factor) => factor.id === factorId && factor.verified))
+          throw new ProviderFailure("unavailable");
+        const lastFactor = status.verifiedCount === 1;
+        if (!lastFactor) await enableMfaPolicy(captured);
+        try {
+          if (lastFactor) await persistMfaPolicy(false, captured);
+          check();
+          await session.removeFactor(factorId);
+        } catch {
+          if (lastFactor) {
+            try {
+              await persistMfaPolicy(true, captured);
+            } catch {
+              throw new MfaPolicyFailure("restore");
+            }
+          }
+          throw new MfaPolicyFailure("removal");
+        }
+      }),
+    reauthenticate: (password: string, factorId?: string, code?: string) =>
+      securityAction(async (session, captured, check) => {
+        await session.reauthenticate(password, factorId, code);
+        check();
+        const status = await session.readSecurity(true);
+        check();
+        if (status.verifiedCount > 0) await enableMfaPolicy(captured);
+      }),
     start() {
       if (started || !alive) return;
       started = true;
@@ -709,6 +912,7 @@ export function createSessionCoordinator() {
       void provider?.dispose();
     },
     async request<T>(options: ApiRequest<T>): Promise<T> {
+      if (authTail) throw new ApiFailure("cancelled");
       if (state.tag !== "authenticated" || !open()) throw new ApiFailure("unauthenticated");
       return await call(options, owner());
     },

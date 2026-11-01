@@ -38,7 +38,7 @@ class CorrectionEvent(Base):
     ledger_id: Mapped[UUID] = mapped_column(
         Uuid, ForeignKey("ledgers.id", ondelete="NO ACTION")
     )
-    user_id: Mapped[UUID] = mapped_column(
+    user_id: Mapped[UUID | None] = mapped_column(
         Uuid, ForeignKey("users.id", ondelete="NO ACTION")
     )
     entity_type: Mapped[str] = mapped_column(String(64))

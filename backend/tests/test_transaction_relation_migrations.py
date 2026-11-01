@@ -83,7 +83,6 @@ def roundtrip(engine: Engine) -> None:
             {"amount": Decimal("-1")},
             {"confidence": Decimal("1.0001")},
             {"created_by_user_id": uuid4()},
-            {"created_by_user_id": None},
         ):
             with pytest.raises((DBAPIError, ValueError)), conn.begin_nested():
                 # Raw Numeric binding exercises the CHECK instead of the typed writer.

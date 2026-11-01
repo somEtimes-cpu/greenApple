@@ -72,7 +72,7 @@ class ReimbursementGroup(Base):
         TransactionAmount(), server_default=text("0")
     )
     currency: Mapped[str] = mapped_column(CHAR(3))
-    created_by_user_id: Mapped[UUID] = mapped_column(
+    created_by_user_id: Mapped[UUID | None] = mapped_column(
         Uuid, ForeignKey("users.id", ondelete="NO ACTION")
     )
     created_at: Mapped[datetime] = mapped_column(

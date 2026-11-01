@@ -11,7 +11,7 @@ from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 
 from app.auth.http import get_external_identity
-from app.auth.identity import ExternalIdentity
+from app.auth.identity import AuthenticationError, ExternalIdentity
 from app.auth.ledger import (
     InsufficientLedgerRole,
     LedgerAccess,
@@ -31,7 +31,14 @@ _UUID_PATTERN = re.compile(
 
 
 def _error(error: Exception, started: float) -> ApiError:
-    if isinstance(error, LedgerNotFound):
+    if isinstance(error, AuthenticationError):
+        status, code, message, outcome = (
+            401,
+            "mfa_required",
+            "Verify your authenticator.",
+            "mfa_required",
+        )
+    elif isinstance(error, LedgerNotFound):
         status, code, message, outcome = 404, "not_found", "Not found.", "not_found"
     elif isinstance(error, InsufficientLedgerRole):
         status, code, message, outcome = (
@@ -92,6 +99,9 @@ def _get_ledger_access(
                 minimum_role="viewer",
                 session=session,
                 trusted_issuer=issuer,
+                require_aal2_for_enrolled=cast(
+                    bool, request.app.state.require_aal2_for_enrolled
+                ),
             )
         return access
     except Exception as error:

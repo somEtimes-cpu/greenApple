@@ -22,6 +22,8 @@ import type { MeResponse } from "../../lib/me";
 
 const provider = vi.hoisted(() => ({
   readCredential: vi.fn(),
+  readSecurity: vi.fn().mockResolvedValue({ required: false, factors: [] }),
+  verifyFactor: vi.fn(),
   signIn: vi.fn(),
   refresh: vi.fn(),
   signOut: vi.fn(),
@@ -33,6 +35,7 @@ vi.mock("../../lib/auth/provider", async (load) => ({
   ...(await load<typeof import("../../lib/auth/provider")>()),
   createProviderSession: () => ({
     readCredential: provider.readCredential,
+    readSecurity: provider.readSecurity,
     signIn: provider.signIn,
     refresh: provider.refresh,
     signOut: provider.signOut,

@@ -6,7 +6,10 @@ import { z } from "zod";
 import { AuthProvider, useAuth } from "../../app/auth-provider";
 import { ApiFailure } from "../../lib/api";
 
-const provider = vi.hoisted(() => ({ readCredential: vi.fn() }));
+const provider = vi.hoisted(() => ({
+  readCredential: vi.fn(),
+  readSecurity: vi.fn().mockResolvedValue({ required: false, factors: [] }),
+}));
 vi.mock("../../lib/auth/provider", () => ({
   createProviderSession: () => ({ ...provider, subscribe: () => () => {}, dispose: () => {} }),
 }));

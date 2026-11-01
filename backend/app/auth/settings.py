@@ -14,6 +14,7 @@ class AuthSettings(BaseModel):
     audience: str = Field(min_length=1)
     jwks_url: str
     allowed_algorithms: frozenset[str] = frozenset({"ES256", "RS256"})
+    require_aal2_for_enrolled: bool = True
     clock_skew_seconds: int = Field(default=30, ge=0, le=60)
     jwks_ttl_seconds: int = Field(default=300, ge=30, le=600)
     jwks_refresh_cooldown_seconds: int = Field(default=30, ge=5, le=60)
@@ -59,6 +60,10 @@ class AuthSettings(BaseModel):
                 continue
             if name == "allowed_algorithms":
                 values[name] = frozenset(raw.split(","))
+            elif name == "require_aal2_for_enrolled":
+                if raw.lower() not in {"true", "false"}:
+                    raise ValueError("invalid boolean auth setting")
+                values[name] = raw.lower() == "true"
             elif name.endswith("_seconds"):
                 if not re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", raw):
                     raise ValueError("invalid numeric auth setting")

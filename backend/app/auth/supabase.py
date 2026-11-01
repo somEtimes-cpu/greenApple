@@ -85,6 +85,20 @@ class SupabaseIdentityVerifier:
             "nbf" in claims and claims["nbf"] >= claims["exp"]
         ):
             raise AuthenticationError()
+        aal = claims.get("aal", "aal1")
+        amr = claims.get("amr", [])
+        if aal not in ("aal1", "aal2") or not isinstance(amr, list) or len(amr) > 32:
+            raise AuthenticationError()
+        for method in amr:
+            if (
+                not isinstance(method, dict)
+                or not isinstance(method.get("method"), str)
+                or not 1 <= len(method["method"]) <= 64
+                or type(method.get("timestamp")) is not int
+                or not 0 <= method["timestamp"] <= claims["iat"]
+            ):
+                raise AuthenticationError()
+        # Enrollment policy belongs to the local user; AMR only records past methods.
         profile = claims.get("user_metadata")
         display_name = None
         if isinstance(profile, dict):
@@ -95,6 +109,8 @@ class SupabaseIdentityVerifier:
             issuer=self.settings.issuer,
             subject=subject,
             expires_at=datetime.fromtimestamp(claims["exp"], tz=UTC),
+            issued_at=datetime.fromtimestamp(claims["iat"], tz=UTC),
+            assurance_level=aal,
             email=_metadata(claims.get("email"), 320),
             display_name=display_name,
         )

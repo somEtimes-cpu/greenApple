@@ -11,6 +11,7 @@ import httpx
 from fastapi import FastAPI
 from pydantic import BaseModel
 
+from app.accounts.http import router as account_router
 from app.auth.http import AuthHTTPError
 from app.auth.jwks import JwksCache
 from app.auth.settings import AuthSettings
@@ -84,6 +85,7 @@ def create_app(
         application.state.evidence_upload_limits = upload_limits
         application.state.provisioning_engine = engine
         application.state.trusted_issuer = settings.issuer
+        application.state.require_aal2_for_enrolled = settings.require_aal2_for_enrolled
         # No HTTP wire/debug output: URLs and exception context can expose inputs.
         for name in ("httpx", "httpcore", "uvicorn.access"):
             logging.getLogger(name).setLevel(logging.WARNING)
@@ -127,6 +129,7 @@ def create_app(
     application.add_exception_handler(AuthHTTPError, me_auth_error_response)
     application.add_exception_handler(ApiError, api_error_response)
     application.include_router(router)
+    application.include_router(account_router)
     application.include_router(category_router)
     application.include_router(category_preference_router)
     application.include_router(merchant_router)

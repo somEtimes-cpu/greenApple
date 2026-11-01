@@ -32,11 +32,12 @@ type Wiring = {
 };
 const errorCodes: Record<number, readonly string[]> = {
   400: ["invalid_request"],
-  401: ["authentication_required", "invalid_token"],
-  403: ["forbidden", "insufficient_ledger_role"],
+  401: ["authentication_required", "invalid_token", "recent_auth_required", "mfa_required"],
+  403: ["forbidden", "insufficient_ledger_role", "account_deleted"],
   404: ["not_found"],
   409: [
     "preference_conflict",
+    "last_owner",
     "provisioning_state_conflict",
     "reimbursement_conflict",
     "relation_conflict",
@@ -58,6 +59,7 @@ const errorCodes: Record<number, readonly string[]> = {
   ],
   415: ["unsupported_media_type", "unsupported_evidence_type"],
   422: [
+    "confirmation_mismatch",
     "validation_error",
     "allocation_total_mismatch",
     "allocation_category_ineligible",

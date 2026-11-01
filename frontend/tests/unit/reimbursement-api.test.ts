@@ -82,6 +82,9 @@ test("payment responses require warning and never coerce money", async () => {
 });
 test("responses validate nulls, signed difference, currencies, fields and page limits", () => {
   expect(
+    GroupDetailSchema.parse({ ...claim(), created_by_user_id: null }).created_by_user_id,
+  ).toBeNull();
+  expect(
     GroupDetailSchema.parse(claim({ difference: "-0.0001", approved_amount: "0.0000" })).difference,
   ).toBe("-0.0001");
   expect(GroupDetailSchema.safeParse({ ...claim(), reimbursed_amount: 50 }).success).toBe(false);

@@ -1,3 +1,4 @@
+from app.models.account_deletion import DeletionTombstone, EvidenceDeletion
 from app.models.audit_event import AuditEvent
 from app.models.category import Category
 from app.models.correction_event import CorrectionEvent
@@ -29,6 +30,8 @@ from app.models.transaction_relation import TransactionRelation
 from app.models.user_category_preference import UserCategoryPreference
 
 __all__ = [
+    "DeletionTombstone",
+    "EvidenceDeletion",
     "SuggestionDismissal",
     "UserCategoryPreference",
     "AuditEvent",

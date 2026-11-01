@@ -378,6 +378,9 @@ def test_probe_routes_are_instance_local(tenant_client: ClientFactory) -> None:
         paths = app.openapi()["paths"]
         assert set(paths) == {
             "/api/v1/me",
+            "/api/v1/me/mfa",
+            "/api/v1/ledgers/{ledger_id}",
+            "/api/v1/ledgers/{ledger_id}/members/{user_id}",
             "/health/live",
             "/healthz",
             "/api/v1/ledgers/{ledger_id}/category-preferences",
@@ -452,6 +455,9 @@ def test_probe_routes_are_instance_local(tenant_client: ClientFactory) -> None:
     with tenant_client() as client:
         assert set(cast(FastAPI, client.app).openapi()["paths"]) == {
             "/api/v1/me",
+            "/api/v1/me/mfa",
+            "/api/v1/ledgers/{ledger_id}",
+            "/api/v1/ledgers/{ledger_id}/members/{user_id}",
             "/health/live",
             "/healthz",
             "/api/v1/ledgers/{ledger_id}/category-preferences",
@@ -660,7 +666,8 @@ def test_reservation_captures_real_me_even_when_browser_request_fails(
                 nonlocal graph
                 with scenario.reserve_personal_provisioning() as subject:
                     response = client.get(
-                        "/api/v1/me", headers=auth_headers(token_for(subject=subject))
+                        "/api/v1/me",
+                        headers=auth_headers(token_for(subject=subject)),
                     )
                     assert_valid_access(response, expected_status=200)
                     graph = MeResponse.model_validate_json(response.content)

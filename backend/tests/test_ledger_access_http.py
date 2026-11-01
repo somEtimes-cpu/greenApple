@@ -669,6 +669,9 @@ def test_probes_are_absent_from_production_routes_and_openapi(
     paths = app.openapi()["paths"]
     assert set(paths) == {
         "/api/v1/me",
+        "/api/v1/me/mfa",
+        "/api/v1/ledgers/{ledger_id}",
+        "/api/v1/ledgers/{ledger_id}/members/{user_id}",
         "/health/live",
         "/healthz",
         "/api/v1/ledgers/{ledger_id}/category-preferences",

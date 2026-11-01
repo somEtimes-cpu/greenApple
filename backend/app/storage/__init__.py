@@ -1,6 +1,7 @@
 """Private evidence contract; callers supply fresh server-authorized membership."""
 
 import re
+from collections.abc import Sequence
 from hashlib import sha256 as digest_sha256
 from typing import Literal, Protocol
 from uuid import UUID, uuid5
@@ -48,10 +49,14 @@ def evidence_key(
 
 
 def authorize_key(*, access: LedgerAccess, key: str, write: bool = False) -> None:
-    match = _KEY.fullmatch(key)
-    if match is None or match[1] != str(access.ledger_id):
-        raise EvidenceObjectNotFound
+    validate_ledger_key(ledger_id=access.ledger_id, key=key)
     require_minimum_role(access=access, minimum_role="editor" if write else "viewer")
+
+
+def validate_ledger_key(*, ledger_id: UUID, key: str) -> None:
+    match = _KEY.fullmatch(key)
+    if match is None or match[1] != str(ledger_id):
+        raise EvidenceObjectNotFound
 
 
 def verify_hash(data: bytes, expected: str) -> None:
@@ -94,6 +99,11 @@ class EvidenceStorage(Protocol):
     async def get(self, *, access: LedgerAccess, key: str) -> bytes: ...
     async def exists(self, *, access: LedgerAccess, key: str) -> bool: ...
     async def delete(self, *, access: LedgerAccess, key: str) -> None: ...
+    # Lifecycle maintenance only: caller proves committed deletion/absent ledger.
+    async def delete_objects(self, *, ledger_id: UUID, keys: Sequence[str]) -> None: ...
+    async def list_objects(
+        self, *, cursor: str | None = None
+    ) -> tuple[list[str], str | None]: ...
     async def create_download_url(
         self,
         *,

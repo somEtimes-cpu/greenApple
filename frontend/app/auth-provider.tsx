@@ -16,7 +16,17 @@ type Coordinator = ReturnType<typeof createSessionCoordinator>;
 type Observer = (state: AuthState) => void;
 type AuthContextValue = Pick<
   Coordinator,
-  "getSnapshot" | "signIn" | "retry" | "signOut" | "request"
+  | "getSnapshot"
+  | "signIn"
+  | "retry"
+  | "signOut"
+  | "request"
+  | "readSecurity"
+  | "enrollFactor"
+  | "discardFactor"
+  | "verifyFactor"
+  | "removeFactor"
+  | "reauthenticate"
 > & { state: AuthState; observeState: (listener: Observer) => () => void };
 const serverSnapshot = () => INITIAL_AUTH_STATE;
 const cleanupFailure: AuthState = Object.freeze({
@@ -34,6 +44,24 @@ const AuthContext = createContext<AuthContextValue>({
   signIn: async () => {},
   retry: () => {},
   signOut: async () => {},
+  readSecurity: async () => {
+    throw new ApiFailure("unauthenticated");
+  },
+  discardFactor: async () => {
+    throw new ApiFailure("unauthenticated");
+  },
+  enrollFactor: async () => {
+    throw new ApiFailure("unauthenticated");
+  },
+  verifyFactor: async () => {
+    throw new ApiFailure("unauthenticated");
+  },
+  removeFactor: async () => {
+    throw new ApiFailure("unauthenticated");
+  },
+  reauthenticate: async () => {
+    throw new ApiFailure("unauthenticated");
+  },
   request: async () => {
     throw new ApiFailure("unauthenticated");
   },
@@ -121,6 +149,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       },
       signOut: async () => {
         await coordinator.current?.signOut();
+      },
+      readSecurity: async () => {
+        if (failed.current || !coordinator.current) throw new ApiFailure("unauthenticated");
+        return coordinator.current.readSecurity();
+      },
+      discardFactor: async (factorId: string) => {
+        if (failed.current || !coordinator.current) throw new ApiFailure("unauthenticated");
+        return coordinator.current.discardFactor(factorId);
+      },
+      enrollFactor: async () => {
+        if (failed.current || !coordinator.current) throw new ApiFailure("unauthenticated");
+        return coordinator.current.enrollFactor();
+      },
+      verifyFactor: async (factorId: string, code: string) => {
+        if (failed.current || !coordinator.current) throw new ApiFailure("unauthenticated");
+        return coordinator.current.verifyFactor(factorId, code);
+      },
+      removeFactor: async (factorId: string, code: string) => {
+        if (failed.current || !coordinator.current) throw new ApiFailure("unauthenticated");
+        return coordinator.current.removeFactor(factorId, code);
+      },
+      reauthenticate: async (password: string, factorId?: string, code?: string) => {
+        if (failed.current || !coordinator.current) throw new ApiFailure("unauthenticated");
+        return coordinator.current.reauthenticate(password, factorId, code);
       },
       request: async <T,>(options: ApiRequest<T>): Promise<T> => {
         if (failed.current || !coordinator.current) throw new ApiFailure("unauthenticated");

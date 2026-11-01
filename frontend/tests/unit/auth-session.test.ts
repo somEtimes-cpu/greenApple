@@ -5,6 +5,10 @@ import { ProviderFailure, type ProviderObservation } from "../../lib/auth/provid
 
 const provider = vi.hoisted(() => ({
   readCredential: vi.fn(),
+  readSecurity: vi.fn().mockResolvedValue({ required: false, factors: [] }),
+  verifyFactor: vi.fn(),
+  removeFactor: vi.fn(),
+  reauthenticate: vi.fn(),
   signIn: vi.fn(),
   refresh: vi.fn(),
   signOut: vi.fn(),
@@ -86,6 +90,7 @@ beforeEach(() => {
   vi.stubGlobal("localStorage", localStorage);
   localStorage.clear();
   provider.listeners.clear();
+  provider.readSecurity.mockResolvedValue({ required: false, factors: [] });
   credential = {
     accessToken: "access-private-sentinel",
     principal: "A",
@@ -98,13 +103,19 @@ beforeEach(() => {
     observe("TOKEN_REFRESHED");
     return credential;
   });
+  provider.verifyFactor.mockResolvedValue(undefined);
+  provider.removeFactor.mockResolvedValue(undefined);
   provider.signOut.mockResolvedValue(undefined);
   provider.dispose.mockResolvedValue(undefined);
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://synthetic.supabase.co");
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "sb_publishable_synthetic_test_only");
   vi.stubGlobal(
     "fetch",
-    vi.fn().mockImplementation(async () => Response.json(me())),
+    vi
+      .fn()
+      .mockImplementation(async (path: string) =>
+        path === "/api/v1/me/mfa" ? new Response(null, { status: 204 }) : Response.json(me()),
+      ),
   );
 });
 afterEach(() => {
@@ -626,4 +637,388 @@ test("initial session acquisition has the same bounded deadline and ignores late
   expect(value.getSnapshot().tag).toBe("temporarily_unavailable");
   expect(fetch).not.toHaveBeenCalled();
   expect(vi.getTimerCount()).toBe(0);
+});
+
+test("verified MFA gates restoration before any ledger bootstrap", async () => {
+  provider.readSecurity.mockResolvedValue({
+    required: true,
+    factors: [{ id: "factor-id", name: "Authenticator", verified: true }],
+  });
+  const value = coordinator();
+  await vi.waitFor(() => expect(value.getSnapshot().tag).toBe("mfa_required"));
+  expect(fetch).not.toHaveBeenCalled();
+  await expect(
+    value.request({ path: "/api/v1/later", schema: z.object({}) }),
+  ).rejects.toMatchObject({ kind: "unauthenticated" });
+  provider.verifyFactor.mockImplementationOnce(async () => {
+    provider.readSecurity.mockResolvedValue({
+      required: false,
+      factors: [{ id: "factor-id", name: "Authenticator", verified: true }],
+    });
+    observe("TOKEN_REFRESHED");
+  });
+  await value.verifyFactor("factor-id", "123456");
+  await authenticated(value);
+  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(vi.mocked(fetch).mock.calls.map(([path]) => path)).toEqual([
+    "/api/v1/me/mfa",
+    "/api/v1/me",
+  ]);
+});
+
+test("failed MFA verification keeps bootstrap closed and secrets out of presentation", async () => {
+  provider.readSecurity.mockResolvedValue({
+    required: true,
+    factors: [{ id: "factor-id", name: "Authenticator", verified: true }],
+  });
+  provider.verifyFactor.mockRejectedValueOnce(new ProviderFailure("invalid_code"));
+  const value = coordinator();
+  await vi.waitFor(() => expect(value.getSnapshot().tag).toBe("mfa_required"));
+  await expect(value.verifyFactor("factor-id", "123456")).rejects.toMatchObject({
+    kind: "invalid_code",
+  });
+  expect(fetch).not.toHaveBeenCalled();
+  expect(JSON.stringify(value.getSnapshot()).includes("123456")).toBe(false);
+});
+
+test("a downgraded session clears private state before any further API dispatch", async () => {
+  const value = coordinator();
+  await authenticated(value);
+  provider.readSecurity.mockResolvedValue({
+    required: true,
+    factors: [{ id: "factor-id", name: "Authenticator", verified: true }],
+  });
+  observe("TOKEN_REFRESHED");
+  await vi.waitFor(() => expect(value.getSnapshot().tag).toBe("mfa_required"));
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
+
+test("reauthentication and fresh MFA events preserve the authenticated sheet until deletion", async () => {
+  const value = coordinator();
+  await authenticated(value);
+  const tags: string[] = [];
+  value.subscribe(() => tags.push(value.getSnapshot().tag));
+  provider.reauthenticate.mockImplementationOnce(async () => {
+    observe("SIGNED_IN");
+    observe("TOKEN_REFRESHED");
+    observe("MFA_CHALLENGE_VERIFIED");
+  });
+  await value.reauthenticate("synthetic-password", "factor-id", "123456");
+  vi.mocked(fetch).mockResolvedValueOnce(new Response(null, { status: 204 }));
+  await value.request({
+    path: "/api/v1/me",
+    method: "DELETE",
+    json: { confirmation: "DELETE MY DATA" },
+    schema: z.undefined(),
+  });
+  expect(tags.every((tag) => tag === "authenticated")).toBe(true);
+  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(provider.reauthenticate).toHaveBeenCalledTimes(1);
+});
+
+test("reading factor status does not interrupt authenticated data reads", async () => {
+  const value = coordinator();
+  await authenticated(value);
+  const pending = gate<{ required: boolean; factors: [] }>();
+  provider.readSecurity.mockReturnValueOnce(pending.promise);
+  const reading = value.readSecurity();
+  await Promise.resolve();
+  expect(value.getSnapshot().pending).toBe(false);
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json({ ok: true }));
+  await expect(
+    value.request({ path: "/api/v1/later", schema: z.object({ ok: z.boolean() }) }),
+  ).resolves.toEqual({ ok: true });
+  pending.resolve({ required: false, factors: [] });
+  await reading;
+});
+
+test("server MFA denial without an enrolled factor never replays bootstrap with the denied credential", async () => {
+  provider.readSecurity.mockResolvedValue({ required: false, factors: [] });
+  vi.mocked(fetch).mockResolvedValue(
+    Response.json(
+      { error: { code: "mfa_required", message: "synthetic", details: {} } },
+      { status: 401 },
+    ),
+  );
+  const value = coordinator();
+  await vi.waitFor(() => expect(value.getSnapshot().tag).toBe("mfa_required"));
+  await vi.waitFor(() => expect(provider.readSecurity.mock.calls.length).toBeGreaterThanOrEqual(4));
+  for (let index = 0; index < 10; index += 1) await Promise.resolve();
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(value.getSnapshot().tag).toBe("mfa_required");
+  provider.readSecurity.mockResolvedValue({ required: false, factors: [] });
+  vi.mocked(fetch).mockResolvedValue(Response.json(me()));
+  observe("TOKEN_REFRESHED");
+  await authenticated(value);
+  expect(fetch).toHaveBeenCalledTimes(2);
+});
+
+test("session loss without an SDK sign-out event clears a previous server MFA denial", async () => {
+  vi.mocked(fetch).mockResolvedValue(
+    Response.json(
+      { error: { code: "mfa_required", message: "synthetic", details: {} } },
+      { status: 401 },
+    ),
+  );
+  const value = coordinator();
+  await vi.waitFor(() => expect(value.getSnapshot().tag).toBe("mfa_required"));
+  credential = null;
+  window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+  await vi.waitFor(() => expect(value.getSnapshot().tag).toBe("unauthenticated"));
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
+
+function verifiedStatus(verifiedCount = 1) {
+  return {
+    required: false,
+    verifiedCount,
+    factors: [{ id: "factor-id", name: "Authenticator", verified: true }],
+  };
+}
+
+test("verification persists MFA protection with the rotated credential before reporting success", async () => {
+  const value = coordinator();
+  await authenticated(value);
+  provider.verifyFactor.mockImplementationOnce(async () => {
+    provider.readSecurity.mockResolvedValue(verifiedStatus());
+    observe("TOKEN_REFRESHED");
+  });
+  await value.verifyFactor("factor-id", "123456");
+  const [path, options] = vi.mocked(fetch).mock.calls.at(-1)!;
+  expect(path).toBe("/api/v1/me/mfa");
+  expect(options?.method).toBe("POST");
+  expect(options?.body).toBe(JSON.stringify({ required: true }));
+  expect(
+    (options?.headers as Record<string, string>).Authorization ===
+      `Bearer ${credential!.accessToken}`,
+  ).toBe(true);
+  expect(
+    provider.verifyFactor.mock.invocationCallOrder[0] <
+      vi.mocked(fetch).mock.invocationCallOrder.at(-1)!,
+  ).toBe(true);
+});
+
+test("failed policy sync keeps sign-in challenge gated until an explicit successful retry", async () => {
+  provider.readSecurity.mockResolvedValue({ ...verifiedStatus(), required: true });
+  const value = coordinator();
+  await vi.waitFor(() => expect(value.getSnapshot().tag).toBe("mfa_required"));
+  provider.verifyFactor.mockImplementationOnce(async () => {
+    provider.readSecurity.mockResolvedValue(verifiedStatus());
+    observe("TOKEN_REFRESHED");
+  });
+  vi.mocked(fetch).mockResolvedValueOnce(
+    Response.json(
+      { error: { code: "internal_error", message: "synthetic", details: {} } },
+      { status: 500 },
+    ),
+  );
+  await expect(value.verifyFactor("factor-id", "123456")).rejects.toMatchObject({ kind: "sync" });
+  for (let index = 0; index < 10; index += 1) await Promise.resolve();
+  expect(value.getSnapshot().tag).toBe("mfa_required");
+  expect(vi.mocked(fetch).mock.calls.every(([path]) => path === "/api/v1/me/mfa")).toBe(true);
+  await value.verifyFactor("factor-id", "234567");
+  await authenticated(value);
+});
+
+test.each([1, 2])(
+  "factor removal updates the policy before provider removal (%i verified factors)",
+  async (count) => {
+    const value = coordinator();
+    await authenticated(value);
+    provider.readSecurity.mockResolvedValue(verifiedStatus(count));
+    const order: string[] = [];
+    provider.verifyFactor.mockImplementationOnce(async () => {
+      order.push("verify");
+      observe("TOKEN_REFRESHED");
+    });
+    vi.mocked(fetch).mockImplementationOnce(async (_path, options) => {
+      order.push(`policy:${JSON.parse(String(options?.body)).required}`);
+      return new Response(null, { status: 204 });
+    });
+    provider.removeFactor.mockImplementationOnce(async () => {
+      order.push("remove");
+    });
+    await value.removeFactor("factor-id", "123456");
+    expect(order).toEqual(["verify", `policy:${count > 1}`, "remove"]);
+  },
+);
+
+test("provider removal failure restores required=true and rejects the operation", async () => {
+  const value = coordinator();
+  await authenticated(value);
+  provider.readSecurity.mockResolvedValue(verifiedStatus());
+  provider.removeFactor.mockRejectedValueOnce(new ProviderFailure("unavailable"));
+  await expect(value.removeFactor("factor-id", "123456")).rejects.toMatchObject({
+    kind: "removal",
+  });
+  const writes = vi.mocked(fetch).mock.calls.filter(([path]) => path === "/api/v1/me/mfa");
+  expect(writes.map(([, options]) => JSON.parse(String(options?.body)).required)).toEqual([
+    false,
+    true,
+  ]);
+  expect(
+    vi.mocked(fetch).mock.invocationCallOrder.at(-1)! >
+      provider.removeFactor.mock.invocationCallOrder[0],
+  ).toBe(true);
+});
+
+test("a policy-clear error prevents provider removal and restores protection", async () => {
+  const value = coordinator();
+  await authenticated(value);
+  provider.readSecurity.mockResolvedValue(verifiedStatus());
+  vi.mocked(fetch).mockResolvedValueOnce(
+    Response.json(
+      { error: { code: "internal_error", message: "synthetic", details: {} } },
+      { status: 500 },
+    ),
+  );
+  await expect(value.removeFactor("factor-id", "123456")).rejects.toMatchObject({
+    kind: "removal",
+  });
+  expect(provider.removeFactor).not.toHaveBeenCalled();
+  expect(JSON.parse(String(vi.mocked(fetch).mock.calls.at(-1)![1]?.body)).required).toBe(true);
+});
+
+test("failed policy restoration is reported distinctly instead of removal success", async () => {
+  const value = coordinator();
+  await authenticated(value);
+  provider.readSecurity.mockResolvedValue(verifiedStatus());
+  provider.removeFactor.mockRejectedValueOnce(new ProviderFailure("unavailable"));
+  vi.mocked(fetch)
+    .mockResolvedValueOnce(new Response(null, { status: 204 }))
+    .mockResolvedValueOnce(
+      Response.json(
+        { error: { code: "internal_error", message: "synthetic", details: {} } },
+        { status: 500 },
+      ),
+    );
+  await expect(value.removeFactor("factor-id", "123456")).rejects.toMatchObject({
+    kind: "restore",
+  });
+});
+
+test("rotation during policy clearing restores true with the latest credential and does not remove", async () => {
+  const value = coordinator();
+  await authenticated(value);
+  provider.readSecurity.mockResolvedValue(verifiedStatus());
+  const waiting = gate<Response>();
+  vi.mocked(fetch).mockReturnValueOnce(waiting.promise);
+  const removal = value.removeFactor("factor-id", "123456").catch((error: unknown) => error);
+  await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+  observe("TOKEN_REFRESHED");
+  expect(await removal).toMatchObject({ kind: "removal" });
+  expect(provider.removeFactor).not.toHaveBeenCalled();
+  const options = vi.mocked(fetch).mock.calls.at(-1)![1]!;
+  expect(JSON.parse(String(options.body)).required).toBe(true);
+  expect(
+    (options.headers as Record<string, string>).Authorization ===
+      `Bearer ${credential!.accessToken}`,
+  ).toBe(true);
+  waiting.resolve(new Response(null, { status: 204 }));
+});
+
+test("a first-time enrolled user is provisioned privately after AAL2, then policy sync unlocks bootstrap", async () => {
+  provider.readSecurity.mockResolvedValue({ ...verifiedStatus(), required: true });
+  const value = coordinator();
+  await vi.waitFor(() => expect(value.getSnapshot().tag).toBe("mfa_required"));
+  provider.verifyFactor.mockImplementationOnce(async () => {
+    provider.readSecurity.mockResolvedValue(verifiedStatus());
+    observe("TOKEN_REFRESHED");
+  });
+  const policy = gate<Response>();
+  vi.mocked(fetch)
+    .mockResolvedValueOnce(
+      Response.json(
+        { error: { code: "not_found", message: "synthetic", details: {} } },
+        { status: 404 },
+      ),
+    )
+    .mockResolvedValueOnce(Response.json(me()))
+    .mockReturnValueOnce(policy.promise);
+  const verifying = value.verifyFactor("factor-id", "123456");
+  await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(3));
+  expect(value.getSnapshot().tag).toBe("mfa_required");
+  expect(vi.mocked(fetch).mock.calls.map(([path]) => path)).toEqual([
+    "/api/v1/me/mfa",
+    "/api/v1/me",
+    "/api/v1/me/mfa",
+  ]);
+  policy.resolve(new Response(null, { status: 204 }));
+  await verifying;
+  await authenticated(value);
+});
+
+test("tombstoned first-time provisioning stops policy retries and keeps private state closed", async () => {
+  provider.readSecurity.mockResolvedValue({ ...verifiedStatus(), required: true });
+  const value = coordinator();
+  await vi.waitFor(() => expect(value.getSnapshot().tag).toBe("mfa_required"));
+  provider.verifyFactor.mockImplementationOnce(async () => {
+    provider.readSecurity.mockResolvedValue(verifiedStatus());
+    observe("TOKEN_REFRESHED");
+  });
+  vi.mocked(fetch)
+    .mockResolvedValueOnce(
+      Response.json(
+        { error: { code: "not_found", message: "synthetic", details: {} } },
+        { status: 404 },
+      ),
+    )
+    .mockResolvedValueOnce(
+      Response.json(
+        { error: { code: "account_deleted", message: "synthetic", details: {} } },
+        { status: 403 },
+      ),
+    );
+  await expect(value.verifyFactor("factor-id", "123456")).rejects.toMatchObject({ kind: "sync" });
+  expect(value.getSnapshot()).toMatchObject({ tag: "auth_error", reason: "account_deleted" });
+  expect(fetch).toHaveBeenCalledTimes(2);
+});
+
+test("restored AAL2 with existing factors provisions locally and persists policy before private publication", async () => {
+  provider.readSecurity.mockResolvedValue(verifiedStatus());
+  const policy = gate<Response>();
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json(me())).mockReturnValueOnce(policy.promise);
+  const value = coordinator();
+  await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+  expect(value.getSnapshot().tag).toBe("bootstrapping");
+  expect(vi.mocked(fetch).mock.calls.map(([path]) => path)).toEqual([
+    "/api/v1/me",
+    "/api/v1/me/mfa",
+  ]);
+  expect(provider.verifyFactor).not.toHaveBeenCalled();
+  policy.resolve(new Response(null, { status: 204 }));
+  await authenticated(value);
+});
+
+test("failed policy sync on restored AAL2 never publishes private bootstrap data", async () => {
+  provider.readSecurity.mockResolvedValue(verifiedStatus());
+  vi.mocked(fetch)
+    .mockResolvedValueOnce(Response.json(me()))
+    .mockResolvedValueOnce(
+      Response.json(
+        { error: { code: "internal_error", message: "synthetic", details: {} } },
+        { status: 500 },
+      ),
+    );
+  const value = coordinator();
+  const tags: string[] = [];
+  value.subscribe(() => tags.push(value.getSnapshot().tag));
+  await vi.waitFor(() => expect(value.getSnapshot().tag).toBe("temporarily_unavailable"));
+  expect(tags).not.toContain("authenticated");
+  expect(fetch).toHaveBeenCalledTimes(2);
+});
+
+test("sign-out during restored AAL2 policy synchronization rejects the late private bootstrap", async () => {
+  provider.readSecurity.mockResolvedValue(verifiedStatus());
+  const policy = gate<Response>();
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json(me())).mockReturnValueOnce(policy.promise);
+  const value = coordinator();
+  const tags: string[] = [];
+  value.subscribe(() => tags.push(value.getSnapshot().tag));
+  await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+  await value.signOut();
+  policy.resolve(new Response(null, { status: 204 }));
+  for (let index = 0; index < 10; index += 1) await Promise.resolve();
+  expect(value.getSnapshot().tag).toBe("unauthenticated");
+  expect(tags).not.toContain("authenticated");
 });

@@ -87,7 +87,6 @@ def roundtrip(engine: Engine) -> None:
             {"confidence": Decimal("1.0001")},
             {"observation_count": -1},
             {"concept_key": "x" * 65},
-            {"created_by_user_id": None},
         ):
             with pytest.raises(DBAPIError), connection.begin_nested():
                 connection.execute(insert(Preference).values(values | changes))

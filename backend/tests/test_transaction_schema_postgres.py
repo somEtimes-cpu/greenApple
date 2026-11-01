@@ -161,10 +161,15 @@ def test_text_and_required_fields(transaction_setup: SchemaSetup) -> None:
     with transaction_setup.scenario.engine.connect() as connection, connection.begin():
         row = raw_insert(connection, transaction_setup)
         ensure(row["status"] == "confirmed")
+        ensure(
+            raw_insert(connection, transaction_setup, created_by_user_id=None)[
+                "created_by_user_id"
+            ]
+            is None
+        )
         for field in (
             "id",
             "ledger_id",
-            "created_by_user_id",
             "direction",
             "transaction_kind",
             "amount",

@@ -62,20 +62,29 @@ export const actor = {
   ledgerId: "00000000-0000-4000-8000-000000000002",
   ledgerName: "Synthetic ledger",
 };
+export type MfaFixture = {
+  id: string;
+  friendly_name: string;
+  factor_type: "totp";
+  status: "verified" | "unverified";
+  created_at: string;
+  updated_at: string;
+};
 export type Actor = typeof actor & {
+  factors?: MfaFixture[];
   accessToken?: string;
   expiresAt?: number;
   loginEmail?: string;
 };
 
-export function session(who: Actor = actor, revision = 1) {
+export function session(who: Actor = actor, revision = 1, aal: "aal1" | "aal2" = "aal1") {
   const expiresAt = who.expiresAt ?? Math.floor(Date.now() / 1000) + 3600;
   // SDK fixture only, not evidence of backend verification. Backend acceptance
   // supplies genuinely signed tokens instead; application code never decodes.
   const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
   const token =
     who.accessToken ??
-    `${encode({ alg: "RS256", typ: "JWT" })}.${encode({ sub: who.id, exp: expiresAt, iat: expiresAt - 3600, aud: "authenticated", role: "authenticated", revision })}.${encode("synthetic-signature")}`;
+    `${encode({ alg: "RS256", typ: "JWT" })}.${encode({ sub: who.id, exp: expiresAt, iat: expiresAt - 3600, aud: "authenticated", role: "authenticated", revision, aal })}.${encode("synthetic-signature")}`;
   return {
     access_token: token,
     refresh_token: `synthetic-refresh-${who.id}-${revision}`,
@@ -91,6 +100,7 @@ export function session(who: Actor = actor, revision = 1) {
       user_metadata: { display_name: who.displayName },
       created_at: "2026-01-01T00:00:00Z",
       identities: [],
+      factors: who.factors ?? [],
     },
   };
 }
@@ -173,6 +183,14 @@ export async function provider(context: BrowserContext, who: Actor = actor, orig
   const issuedTokens = new Set([current.access_token]);
   const controls = {
     calls,
+    mfa: {
+      enroll: 0,
+      challenge: 0,
+      verify: 0,
+      remove: 0,
+      verifyStatus: 200,
+      factors: [...(who.factors ?? [])],
+    },
     issuedTokens,
     get token() {
       return current.access_token;
@@ -192,7 +210,7 @@ export async function provider(context: BrowserContext, who: Actor = actor, orig
       "access-control-allow-origin": "http://127.0.0.1:3103",
       "access-control-allow-headers":
         "authorization,apikey,content-type,x-client-info,x-supabase-api-version",
-      "access-control-allow-methods": "POST,GET,OPTIONS",
+      "access-control-allow-methods": "POST,GET,DELETE,OPTIONS",
     };
     if (request.method() === "OPTIONS") {
       await route.fulfill({ status: 204, headers });
@@ -228,10 +246,72 @@ export async function provider(context: BrowserContext, who: Actor = actor, orig
           },
         });
       } else {
-        current = session(currentWho, revision);
+        current = session({ ...currentWho, factors: controls.mfa.factors }, revision);
         issuedTokens.add(current.access_token);
         await route.fulfill({ status: 200, headers, json: current });
       }
+    } else if (url.pathname === "/auth/v1/factors" && request.method() === "POST") {
+      controls.mfa.enroll += 1;
+      const factor: MfaFixture = {
+        id: `00000000-0000-4000-8000-00000000010${controls.mfa.enroll}`,
+        friendly_name: "Authenticator app",
+        factor_type: "totp",
+        status: "unverified",
+        created_at: "2026-01-01T00:00:00Z",
+        updated_at: "2026-01-01T00:00:00Z",
+      };
+      controls.mfa.factors.push(factor);
+      await route.fulfill({
+        status: 200,
+        headers,
+        json: {
+          ...factor,
+          type: "totp",
+          totp: {
+            qr_code: '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"></svg>',
+            secret: "synthetic-setup-private-sentinel",
+            uri: "otpauth://totp/synthetic",
+          },
+        },
+      });
+    } else if (/\/auth\/v1\/factors\/[^/]+\/challenge$/.test(url.pathname)) {
+      controls.mfa.challenge += 1;
+      await route.fulfill({
+        status: 200,
+        headers,
+        json: {
+          id: "synthetic-challenge",
+          type: "totp",
+          expires_at: Math.floor(Date.now() / 1000) + 300,
+        },
+      });
+    } else if (/\/auth\/v1\/factors\/[^/]+\/verify$/.test(url.pathname)) {
+      controls.mfa.verify += 1;
+      if (controls.mfa.verifyStatus !== 200) {
+        await route.fulfill({
+          status: controls.mfa.verifyStatus,
+          headers,
+          json: { code: "mfa_verification_failed", message: "provider-private-error-sentinel" },
+        });
+      } else {
+        const factor = controls.mfa.factors.find(
+          (item) => item.id === url.pathname.split("/").at(-2),
+        );
+        if (factor) factor.status = "verified";
+        current = session(
+          { ...controls.who, factors: controls.mfa.factors },
+          100 + controls.mfa.verify,
+          "aal2",
+        );
+        issuedTokens.add(current.access_token);
+        await route.fulfill({ status: 200, headers, json: current });
+      }
+    } else if (/\/auth\/v1\/factors\/[^/]+$/.test(url.pathname) && request.method() === "DELETE") {
+      controls.mfa.remove += 1;
+      controls.mfa.factors = controls.mfa.factors.filter(
+        (factor) => factor.id !== url.pathname.split("/").at(-1),
+      );
+      await route.fulfill({ status: 200, headers, json: { id: url.pathname.split("/").at(-1) } });
     } else if (url.pathname === "/auth/v1/logout") {
       calls.logout += 1;
       await controls.logoutGate?.waiting;
@@ -243,7 +323,11 @@ export async function provider(context: BrowserContext, who: Actor = actor, orig
           : { json: { message: "provider-private-error-sentinel" } }),
       });
     } else if (url.pathname === "/auth/v1/user")
-      await route.fulfill({ status: 200, headers, json: current.user });
+      await route.fulfill({
+        status: 200,
+        headers,
+        json: { ...current.user, factors: controls.mfa.factors },
+      });
     else {
       calls.unexpected += 1;
       await route.abort();

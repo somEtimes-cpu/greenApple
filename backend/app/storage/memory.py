@@ -1,11 +1,13 @@
 """In-memory contract fake; synthetic URLs never resolve to a download service."""
 
-from uuid import uuid4
+from collections.abc import Sequence
+from uuid import UUID, uuid4
 
 from app.auth.ledger import LedgerAccess
 from app.storage import (
     EvidenceObjectNotFound,
     authorize_key,
+    validate_ledger_key,
     validate_put,
     validate_ttl,
     verify_hash,
@@ -45,6 +47,24 @@ class MemoryEvidenceStorage:
     async def delete(self, *, access: LedgerAccess, key: str) -> None:
         authorize_key(access=access, key=key, write=True)
         self._objects.pop(key, None)
+
+    async def delete_objects(self, *, ledger_id: UUID, keys: Sequence[str]) -> None:
+        if len(keys) > 1000:
+            raise ValueError("Deletion batch exceeds limit")
+        for key in keys:
+            validate_ledger_key(ledger_id=ledger_id, key=key)
+        for key in keys:
+            self._objects.pop(key, None)
+
+    async def list_objects(
+        self, *, cursor: str | None = None
+    ) -> tuple[list[str], str | None]:
+        keys = sorted(
+            key
+            for key in self._objects
+            if key.startswith("ledgers/") and (cursor is None or key > cursor)
+        )[:1000]
+        return keys, keys[-1] if len(keys) == 1000 else None
 
     async def create_download_url(
         self,

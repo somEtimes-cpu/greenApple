@@ -8,7 +8,8 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import DBAPIError, TimeoutError
 from sqlalchemy.orm import Session
 
-from app.auth.identity import ExternalIdentity
+from app.accounts.identity import require_active_account
+from app.auth.identity import ExternalIdentity, require_aal2
 from app.auth.ledger import Role
 from app.categories.defaults import (
     check_system_fallback_category,
@@ -82,6 +83,7 @@ def provision_me(
     session: Session,
     settings: ProvisioningSettings,
     trusted_issuer: str,
+    require_aal2_for_enrolled: bool = True,
 ) -> tuple[MeResponse, ProvisioningOutcome]:
     if identity.issuer != trusted_issuer:
         raise ValueError("Identity verifier configuration mismatch")
@@ -99,6 +101,7 @@ def provision_me(
                 raise
             session.execute(text("SET LOCAL lock_timeout = '5s'"))
             session.execute(text("SET LOCAL statement_timeout = '10s'"))
+            require_active_account(session, identity)
             inserted = session.execute(
                 insert(User)
                 .values(
@@ -118,6 +121,8 @@ def provision_me(
                 .where(User.auth_subject == identity.subject)
                 .with_for_update()
             ).scalar_one()
+            if require_aal2_for_enrolled and user.mfa_required:
+                require_aal2(identity)
             memberships = _memberships(session=session, user_id=user.id)
             for membership, ledger in memberships:
                 _ledger_response(membership, ledger)

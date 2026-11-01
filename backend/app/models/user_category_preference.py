@@ -51,7 +51,7 @@ class UserCategoryPreference(Base):
             name="ck_category_preferences_concept",
         ),
         CheckConstraint(
-            "source <> 'user' OR (confidence = 1 AND created_by_user_id IS NOT NULL)",
+            "source <> 'user' OR confidence = 1",
             name="ck_category_preferences_user",
         ),
     )

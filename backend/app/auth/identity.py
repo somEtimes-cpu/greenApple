@@ -10,6 +10,8 @@ class ExternalIdentity(BaseModel):
     issuer: str
     subject: str = Field(min_length=1, max_length=255)
     expires_at: AwareDatetime
+    issued_at: AwareDatetime | None = None
+    assurance_level: Literal["aal1", "aal2"] = "aal1"
     email: str | None = Field(default=None, max_length=320)
     display_name: str | None = Field(default=None, max_length=255)
 
@@ -34,7 +36,10 @@ class AuthenticationError(Exception):
     def __init__(
         self,
         code: Literal[
-            "authentication_required", "invalid_request", "invalid_token"
+            "authentication_required",
+            "invalid_request",
+            "invalid_token",
+            "mfa_required",
         ] = "invalid_token",
     ) -> None:
         self.code = code
@@ -45,3 +50,8 @@ class IdentityProviderUnavailable(Exception):
     def __init__(self, retry_after_seconds: int) -> None:
         self.retry_after_seconds = retry_after_seconds
         super().__init__("identity_provider_unavailable")
+
+
+def require_aal2(identity: ExternalIdentity) -> None:
+    if identity.assurance_level != "aal2":
+        raise AuthenticationError("mfa_required")

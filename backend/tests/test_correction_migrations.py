@@ -65,8 +65,9 @@ def roundtrip(engine: Engine) -> None:
     table = Table("correction_events", MetaData(), autoload_with=engine)
     assert all(
         not table.c[name].nullable
-        for name in ("ledger_id", "user_id", "corrected_value", "created_at")
+        for name in ("ledger_id", "corrected_value", "created_at")
     )
+    assert table.c.user_id.nullable  # Deleted account attribution (ADR-0030).
     assert any(
         index["column_names"] == ["ledger_id", "entity_type", "entity_id"]
         for index in inspect(engine).get_indexes(table.name)
@@ -95,7 +96,6 @@ def roundtrip(engine: Engine) -> None:
             {"ledger_id": uuid4()},
             {"user_id": uuid4()},
             {"ledger_id": None},
-            {"user_id": None},
             {"entity_type": "proposal"},
             {"corrected_value": null()},
         ):

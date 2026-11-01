@@ -160,7 +160,7 @@ class GroupSummary(ReimbursementModel):
     approved_amount: MoneyString | None
     reimbursed_amount: MoneyString
     difference: str | None
-    created_by_user_id: UUID
+    created_by_user_id: UUID | None
     created_at: datetime
     updated_at: datetime
     closed_at: datetime | None

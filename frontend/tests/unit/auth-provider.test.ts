@@ -4,6 +4,12 @@ import { createProviderSession } from "../../lib/auth/provider";
 
 const sdk = vi.hoisted(() => ({
   create: vi.fn(),
+  listFactors: vi.fn(),
+  getAuthenticatorAssuranceLevel: vi.fn(),
+  enroll: vi.fn(),
+  challenge: vi.fn(),
+  verify: vi.fn(),
+  unenroll: vi.fn(),
   getSession: vi.fn(),
   signInWithPassword: vi.fn(),
   refreshSession: vi.fn(),
@@ -22,7 +28,7 @@ const session = (token = "access-private-sentinel", expires = Date.now() / 1000 
     token_type: "bearer",
     expires_in: 3600,
     expires_at: expires,
-    user: { id: "provider-hint" },
+    user: { id: "provider-hint", email: "synthetic@example.invalid" },
   }) as Session;
 
 beforeEach(() => {
@@ -30,6 +36,14 @@ beforeEach(() => {
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "sb_publishable_synthetic_test_only");
   sdk.create.mockReturnValue({
     auth: {
+      mfa: {
+        listFactors: sdk.listFactors,
+        getAuthenticatorAssuranceLevel: sdk.getAuthenticatorAssuranceLevel,
+        enroll: sdk.enroll,
+        challenge: sdk.challenge,
+        verify: sdk.verify,
+        unenroll: sdk.unenroll,
+      },
       getSession: sdk.getSession,
       signInWithPassword: sdk.signInWithPassword,
       refreshSession: sdk.refreshSession,
@@ -41,6 +55,14 @@ beforeEach(() => {
       },
     },
   });
+  sdk.listFactors.mockResolvedValue({ data: { all: [] }, error: null });
+  sdk.getAuthenticatorAssuranceLevel.mockResolvedValue({
+    data: { currentLevel: "aal1", nextLevel: "aal1" },
+    error: null,
+  });
+  sdk.challenge.mockResolvedValue({ data: { id: "challenge-id" }, error: null });
+  sdk.verify.mockResolvedValue({ data: {}, error: null });
+  sdk.unenroll.mockResolvedValue({ data: {}, error: null });
   sdk.getSession.mockResolvedValue({ data: { session: session() }, error: null });
   sdk.signInWithPassword.mockResolvedValue({ data: { session: session() }, error: null });
   sdk.refreshSession.mockResolvedValue({
@@ -218,4 +240,133 @@ test("failed proactive refresh preserves a still-usable credential, never an exp
   expect((await value.refresh())?.revision).toBe(initial!.revision);
   sdk.callback!("TOKEN_REFRESHED", session("expired-private-sentinel", Date.now() / 1000 - 1));
   await expect(value.refresh()).rejects.toMatchObject({ kind: "unavailable" });
+});
+
+test("MFA enrollment status is read from verified provider factors, not token method history", async () => {
+  const value = adapter();
+  await value.readCredential();
+  sdk.listFactors.mockResolvedValue({
+    data: { all: [{ id: "factor-id", factor_type: "totp", status: "verified" }] },
+    error: null,
+  });
+  expect((await value.readSecurity()).required).toBe(true);
+  sdk.getAuthenticatorAssuranceLevel.mockResolvedValue({
+    data: { currentLevel: "aal2" },
+    error: null,
+  });
+  expect((await value.readSecurity(true)).required).toBe(false);
+});
+
+test("factor removal always performs a new challenge and failed verification prevents removal", async () => {
+  const value = adapter();
+  await value.readCredential();
+  sdk.verify.mockResolvedValueOnce({ data: null, error: { message: "private-sentinel" } });
+  await expect(value.verifyFactor("factor-id", "123456")).rejects.toMatchObject({
+    kind: "invalid_code",
+  });
+  expect(sdk.unenroll).not.toHaveBeenCalled();
+  sdk.getAuthenticatorAssuranceLevel.mockResolvedValue({
+    data: { currentLevel: "aal2" },
+    error: null,
+  });
+  await value.verifyFactor("factor-id", "234567");
+  await value.removeFactor("factor-id");
+  expect(sdk.challenge).toHaveBeenCalledTimes(2);
+  expect(sdk.verify).toHaveBeenLastCalledWith({
+    factorId: "factor-id",
+    challengeId: "challenge-id",
+    code: "234567",
+  });
+  expect(sdk.unenroll).toHaveBeenCalledWith({ factorId: "factor-id" });
+});
+
+test("explicit reauthentication signs into the same provider account and verifies MFA", async () => {
+  const value = adapter();
+  await value.readCredential();
+  sdk.listFactors.mockResolvedValue({
+    data: { all: [{ id: "factor-id", factor_type: "totp", status: "verified" }] },
+    error: null,
+  });
+  await value.reauthenticate("password-private-sentinel", "factor-id", "123456");
+  expect(sdk.signInWithPassword).toHaveBeenCalledWith({
+    email: "synthetic@example.invalid",
+    password: "password-private-sentinel",
+  });
+  expect(sdk.verify).toHaveBeenCalledTimes(1);
+});
+
+test("enrollment returns only transient setup data and sanitized failures", async () => {
+  const value = adapter();
+  await value.readCredential();
+  sdk.enroll.mockResolvedValueOnce({
+    data: {
+      id: "factor-id",
+      totp: { qr_code: "data:image/svg+xml;utf8,synthetic", secret: "setup-private-sentinel" },
+    },
+    error: null,
+  });
+  const enrollment = await value.enrollFactor();
+  expect(enrollment.secret === "setup-private-sentinel").toBe(true);
+  expect(sdk.enroll).toHaveBeenCalledWith({
+    factorType: "totp",
+    issuer: "Personal Expense Intelligence",
+  });
+  sdk.enroll.mockRejectedValueOnce(new Error("setup-private-sentinel"));
+  await expect(value.enrollFactor()).rejects.toMatchObject({ kind: "unavailable" });
+});
+
+test("discarding incomplete setup checks current provider status and cannot remove a verified factor", async () => {
+  const value = adapter();
+  await value.readCredential();
+  sdk.listFactors.mockResolvedValue({
+    data: { all: [{ id: "factor-id", factor_type: "totp", status: "verified" }] },
+    error: null,
+  });
+  await expect(value.discardFactor("factor-id")).rejects.toMatchObject({ kind: "unavailable" });
+  expect(sdk.unenroll).not.toHaveBeenCalled();
+  sdk.listFactors.mockResolvedValue({
+    data: { all: [{ id: "factor-id", factor_type: "totp", status: "unverified" }] },
+    error: null,
+  });
+  await value.discardFactor("factor-id");
+  expect(sdk.unenroll).toHaveBeenCalledWith({ factorId: "factor-id" });
+  expect(sdk.challenge).not.toHaveBeenCalled();
+});
+
+test("a successful challenge that does not elevate assurance cannot remove a verified factor", async () => {
+  const value = adapter();
+  await value.readCredential();
+  await value.verifyFactor("factor-id", "123456");
+  await expect(value.removeFactor("factor-id")).rejects.toMatchObject({ kind: "invalid_code" });
+  expect(sdk.unenroll).not.toHaveBeenCalled();
+});
+
+test("provider removal needs a fresh verification of the same factor and consumes it", async () => {
+  const value = adapter();
+  await value.readCredential();
+  sdk.getAuthenticatorAssuranceLevel.mockResolvedValue({
+    data: { currentLevel: "aal2" },
+    error: null,
+  });
+  await expect(value.removeFactor("factor-id")).rejects.toMatchObject({ kind: "invalid_code" });
+  await value.verifyFactor("factor-id", "123456");
+  await value.removeFactor("factor-id");
+  await expect(value.removeFactor("factor-id")).rejects.toMatchObject({ kind: "invalid_code" });
+  expect(sdk.unenroll).toHaveBeenCalledTimes(1);
+});
+
+test("verified factor count includes provider factors beyond TOTP", async () => {
+  const value = adapter();
+  await value.readCredential();
+  sdk.listFactors.mockResolvedValue({
+    data: {
+      all: [
+        { id: "totp-id", factor_type: "totp", status: "verified" },
+        { id: "phone-id", factor_type: "phone", status: "verified" },
+        { id: "incomplete-id", factor_type: "totp", status: "unverified" },
+      ],
+    },
+    error: null,
+  });
+  expect((await value.readSecurity()).verifiedCount).toBe(2);
 });

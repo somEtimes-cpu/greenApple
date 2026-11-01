@@ -1064,11 +1064,30 @@ See [design](docs/specs/2026-11-01-pei-100-rate-limiting-design.md) and
 
 ## PEI-101 MFA settings/documentation
 
-Support provider MFA where appropriate.
+Status: implemented — native Supabase TOTP Security sheet, enrollment/cancellation,
+challenge before ledger bootstrap, fresh AAL2 factor removal, persisted local MFA
+policy and audited AAL2-only policy endpoint. Password-only AAL1 tokens cannot
+access data after the flag is set, including after refresh. Recovery documents
+verified operator SQL. Independent FULL review approved; 191 focused backend tests
+and 1,449 frontend tests pass. Full backend has 3,765 passes, 280 policy skips and
+six sandbox process failures; validation/review is recorded in
+[ADR-0030](docs/adr/0030-account-deletion-semantics.md),
+[operations](docs/operations/mfa.md) and [validation](docs/validation/pei-101-102.md).
+Supervisor desktop/mobile Playwright and live-provider acceptance remain unrun.
 
 ## PEI-102 Account export/deletion plan
 
-Implement or finalize before public signup.
+Status: implemented — recent-auth, typed-confirmation ledger/account deletion and
+access-only membership removal; shared history survives with erased authors.
+Post-commit private evidence cleanup has durable retries and a counts-only orphan
+purge command. Counts-only hashed tombstones survive deletion and prevent automatic
+local-account recreation. Supabase account deletion remains an operator action.
+Migration 0026 is additive with guarded rollback. Independent FULL review approved;
+see [design](docs/specs/2026-11-01-pei-101-102-mfa-account-design.md),
+[operations](docs/operations/account-data.md) and [validation](docs/validation/pei-101-102.md)
+for full-suite results/exclusions and deferred browser commands. Export opens the
+existing Account action; supervisor must wire the `account-export` entry ID at
+integration because PEI-085's component is absent from this worktree.
 
 ## PEI-103 Signup/invite policy
 

@@ -76,7 +76,7 @@ export const GroupSummarySchema = z.strictObject({
   submitted_amount: money.nullable(),
   approved_amount: money.nullable(),
   reimbursed_amount: money,
-  created_by_user_id: UUIDSchema,
+  created_by_user_id: UUIDSchema.nullable(),
   created_at: timestamp,
   updated_at: timestamp,
   closed_at: timestamp.nullable(),
