@@ -1116,6 +1116,8 @@ and proxy/volume runtime acceptance pending. Validation results and exact comman
 
 ## PEI-105 Security review
 
+Status: automated review done (2026-11-01): tenant isolation, upload abuse, signed URL, rate-limit and auth suites green; gitleaks 0 findings; pip-audit and pnpm audit findings triaged and fixed (pypdf, pyasn1, Next.js, zod), both audits clean. Live penetration test of the deployed XPS stack pending the operator deployment. See [validation](docs/validation/pei-105.md).
+
 Run:
 - tenant isolation suite;
 - dependency scan;
