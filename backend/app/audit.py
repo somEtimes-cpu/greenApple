@@ -10,6 +10,7 @@ from app.auth.ledger import LedgerAccess
 from app.models import AuditEvent
 
 AuditEventType = Literal[
+    "ledger.transactions_exported",
     "transaction.created",
     "transaction.updated",
     "transaction.voided",
@@ -77,7 +78,9 @@ def _row(
         ledger_id=access.ledger_id,
         user_id=access.user_id,
         event_type=event_type,
-        resource_type="transaction"
+        resource_type="ledger"
+        if event_type.startswith("ledger.")
+        else "transaction"
         if event_type.startswith("transaction.")
         else "reimbursement_group",
         resource_id=resource_id,

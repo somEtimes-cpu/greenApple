@@ -16,6 +16,7 @@ vi.mock("../../features/transactions/workspace", () => ({
   useWorkspaceScope: () => control.env.scope,
 }));
 beforeEach(() => {
+  window.history.replaceState(null, "", "/evidence");
   control.pathname = "/evidence";
   control.env = evidenceEnvironment();
   Object.defineProperty(HTMLDialogElement.prototype, "showModal", {
@@ -38,6 +39,42 @@ beforeEach(() => {
       static revokeObjectURL = vi.fn();
     },
   );
+});
+
+test("segmented filters show counts, update URLs, and restore navigation with scoped empty states", async () => {
+  const original = control.env.request.getMockImplementation()!;
+  control.env.request.mockImplementation(async (options) => {
+    if (options.path.endsWith("/counts"))
+      return { all: 1, review: 0, processing: 0, failed: 0, saved: 0 };
+    if (options.path.includes("&state=")) return { items: [], next_cursor: null };
+    return original(options);
+  });
+  await mount();
+  expect((screen.getByRole("radio", { name: "All (1)" }) as HTMLInputElement).checked).toBe(true);
+  for (const [label, state, empty] of [
+    ["Needs review", "review", "No receipts need review."],
+    ["Processing", "processing", "No receipts are processing."],
+    ["Failed", "failed", "No failed receipts."],
+    ["Saved", "saved", "No saved receipts yet."],
+  ]) {
+    fireEvent.click(screen.getByRole("radio", { name: `${label} (0)` }));
+    await act(flush);
+    expect(window.location.search).toBe(`?state=${state}`);
+    expect(screen.getByText(empty)).toBeTruthy();
+    expect(
+      control.env.request.mock.calls.some(([options]) => options.path.endsWith(`&state=${state}`)),
+    ).toBe(true);
+  }
+  window.history.replaceState(null, "", "/evidence?state=review");
+  fireEvent.popState(window);
+  await act(flush);
+  expect(
+    (screen.getByRole("radio", { name: "Needs review (0)" }) as HTMLInputElement).checked,
+  ).toBe(true);
+  fireEvent.click(screen.getByRole("radio", { name: "All (1)" }));
+  await act(flush);
+  expect(window.location.search).toBe("");
+  expect(screen.getByRole("button", { name: "Open Synthetic evidence" })).toBeTruthy();
 });
 afterEach(() => {
   cleanup();
@@ -374,6 +411,17 @@ test.each(["viewer", "extracting", "interpreting", "review_required", "ready", "
 );
 
 test("failed thumbnail bytes and decoded image failures show the same private fallback", async () => {
+  const original = control.env.request.getMockImplementation()!;
+  let failed = false;
+  control.env.request.mockImplementation(async (options) => {
+    if (options.responseType === "image" && !failed) {
+      failed = true;
+      throw Object.assign(new ApiFailure("unavailable", 503, "evidence_unavailable"), {
+        message: "private failure",
+      });
+    }
+    return original(options);
+  });
   control.env.request.mockImplementationOnce(async (options) =>
     options.schema.parse({
       items: [
@@ -388,11 +436,6 @@ test("failed thumbnail bytes and decoded image failures show the same private fa
         },
       ],
       next_cursor: null,
-    }),
-  );
-  control.env.request.mockRejectedValueOnce(
-    Object.assign(new ApiFailure("unavailable", 503, "evidence_unavailable"), {
-      message: "private failure",
     }),
   );
   await mount();
@@ -726,7 +769,11 @@ test.each([
     });
     await mount();
     expect(screen.getAllByText(label, { exact: true }).length).toBeGreaterThan(0);
-    expect(control.env.request.mock.calls.filter(([o]) => !o.responseType)).toHaveLength(1);
+    expect(
+      control.env.request.mock.calls.filter(
+        ([o]) => !o.responseType && !o.path.endsWith("/counts"),
+      ),
+    ).toHaveLength(1);
     expect(
       Boolean(screen.queryByRole("button", { name: "Needs review: Synthetic evidence" })),
     ).toBe(!!pending_proposal_id);

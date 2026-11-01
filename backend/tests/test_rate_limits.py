@@ -76,6 +76,7 @@ def client(
         ("text", rate_limits.limit_text_proposals),
         ("write", rate_limits.limit_writes),
         ("auth", rate_limits.limit_auth_requests),
+        ("export", rate_limits.limit_exports),
     ):
         app.add_api_route(
             f"/test/{name}",
@@ -96,7 +97,9 @@ def headers(token_for: Callable[..., str]) -> dict[str, str]:
     return {"Authorization": "Bearer " + token_for(subject="rate-user-a")}
 
 
-@pytest.mark.parametrize("operation", ["upload", "process", "text", "write", "auth"])
+@pytest.mark.parametrize(
+    "operation", ["upload", "process", "text", "write", "auth", "export"]
+)
 def test_limit_retry_after_and_window_reset(
     operation: str,
     client: TestClient,
@@ -105,6 +108,7 @@ def test_limit_retry_after_and_window_reset(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(rate_limits, "COST_WINDOWS", ((2, 60),))
+    monkeypatch.setattr(rate_limits, "EXPORT_WINDOWS", ((2, 60),))
     monkeypatch.setattr(
         rate_limits, "WRITE_WINDOWS", ((2 if operation == "write" else 600, 60),)
     )
@@ -239,7 +243,7 @@ def test_outage_policy_and_private_logs(
     cast(FastAPI, client.app).state.rate_limit_store = (
         None if failure == "missing" else store
     )
-    for operation in ("upload", "process", "text"):
+    for operation in ("upload", "process", "text", "export"):
         response = client.post(f"/test/{operation}", headers=headers)
         assert response.status_code == 503
         assert response.json()["error"]["code"] == "rate_limit_unavailable"
@@ -363,3 +367,21 @@ def test_proxy_setting_and_launch_configuration(
     )
     for file in ("backend/Dockerfile", "Makefile"):
         assert "--no-proxy-headers" in (root / file).read_text()
+
+
+def test_export_quota_is_per_user_and_production_get_fails_closed(
+    client: TestClient,
+    headers: dict[str, str],
+    token_for: Callable[..., str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    assert rate_limits.EXPORT_WINDOWS == ((30, 3600),)
+    monkeypatch.setattr(rate_limits, "EXPORT_WINDOWS", ((1, 3600),))
+    assert client.post("/test/export", headers=headers).status_code == 200
+    assert client.post("/test/export", headers=headers).status_code == 429
+    other = {"Authorization": "Bearer " + token_for(subject="export-user-b")}
+    assert client.post("/test/export", headers=other).status_code == 200
+    path = f"/api/v1/ledgers/{uuid4()}/exports/transactions"
+    assert client.get(path, headers=headers).status_code == 429
+    cast(FastAPI, client.app).state.rate_limit_store = None
+    assert client.get(path, headers=headers).status_code == 503

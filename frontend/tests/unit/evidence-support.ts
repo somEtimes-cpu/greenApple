@@ -88,8 +88,9 @@ export function evidenceEnvironment(role: "owner" | "viewer" = "owner") {
     }),
   };
   const request = vi.fn(async (options: ApiRequest<unknown>): Promise<unknown> => {
-    const payload =
-      options.responseType === "image"
+    const payload = options.path.endsWith("/bundles/counts")
+      ? { all: 1, processing: 0, review: 0, failed: 0, saved: 0 }
+      : options.responseType === "image"
         ? new Blob([new Uint8Array([1])], { type: "image/png" })
         : options.method === "POST"
           ? uploaded

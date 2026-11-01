@@ -18,10 +18,22 @@ import { Button } from "../components/ui/button";
 import { DotField } from "../components/ui/dot-field";
 import { AppShell } from "../components/app-shell";
 import { useEvidenceReviewCount } from "../features/evidence/use-review-count";
+import { ExportAction } from "../features/exports/export-action";
 
 function WorkspaceAppShell(props: ComponentProps<typeof AppShell>) {
   const reviewCount = useEvidenceReviewCount(props.activePath);
-  return <AppShell {...props} reviewCount={reviewCount} />;
+  return (
+    <AppShell
+      {...props}
+      reviewCount={reviewCount}
+      accountAction={
+        <>
+          <ExportAction />
+          {props.accountAction}
+        </>
+      }
+    />
+  );
 }
 
 const control = "ui-input";

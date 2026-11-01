@@ -212,7 +212,9 @@ test.each(["Receipt photo", "Upload files"])(
     expect(screen.getByRole("img", { name: "Ready to review" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Needs review: Synthetic evidence" })).toBeTruthy();
     expect(
-      control.env.request.mock.calls.filter(([options]) => !options.responseType),
+      control.env.request.mock.calls.filter(
+        ([options]) => !options.responseType && !options.path.endsWith("/counts"),
+      ),
     ).toHaveLength(6);
     expect(control.env.request.mock.calls.filter(([options]) => options.responseType)).toHaveLength(
       1,
@@ -229,7 +231,9 @@ test.each(["Receipt photo", "Upload files"])(
     expect(screen.getByRole("button", { name: "Needs review: Synthetic evidence" })).toBeTruthy();
     expect(document.querySelector(".receipt-card img")?.getAttribute("src")).toBe("blob:synthetic");
     expect(
-      control.env.request.mock.calls.filter(([options]) => !options.responseType),
+      control.env.request.mock.calls.filter(
+        ([options]) => !options.responseType && !options.path.endsWith("/counts"),
+      ),
     ).toHaveLength(6);
   },
 );
@@ -409,36 +413,48 @@ test("text proposal waits for the composer snapshot and scope loss cancels it wi
   expect(control.env.request).toHaveBeenCalledOnce();
 });
 
-test("accepted upload remains a card with file recovery when its list refresh fails", async () => {
-  let accepted = false;
-  control.env.request.mockImplementation(async (options) => {
-    if (options.method === "POST") {
-      accepted = true;
-      return options.schema.parse(uploaded);
+test.each(["all", "failed"] as const)(
+  "accepted upload from %s remains a card with file recovery when its list refresh fails",
+  async (filter) => {
+    let accepted = false;
+    control.env.request.mockImplementation(async (options) => {
+      if (options.method === "POST") {
+        accepted = true;
+        return options.schema.parse(uploaded);
+      }
+      if (options.path.includes("after_file_order"))
+        return options.schema.parse({ ...bundle, status: "failed", files: [] });
+      if (accepted) throw new ApiFailure("unavailable", 503);
+      return options.schema.parse({ items: [], next_cursor: null });
+    });
+    await mount();
+    if (filter === "failed") {
+      fireEvent.click(screen.getByRole("radio", { name: /^Failed/ }));
+      await act(flush);
+      expect(window.location.search).toBe("?state=failed");
     }
-    if (options.path.includes("after_file_order"))
-      return options.schema.parse({ ...bundle, status: "failed", files: [] });
-    if (accepted) throw new ApiFailure("unavailable", 503);
-    return options.schema.parse({ items: [], next_cursor: null });
-  });
-  await mount();
-  fireEvent.change(screen.getByLabelText("Receipt photo"), {
-    target: { files: [new File(["synthetic"], "synthetic.png", { type: "image/png" })] },
-  });
-  await act(flush);
-  await commit();
-  expect(screen.getByText("Evidence could not be loaded.")).toBeTruthy();
-  expect(screen.getByText("Failed", { exact: true })).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "Open Synthetic evidence" }));
-  expect(screen.getByRole("button", { name: "Retry processing" })).toBeTruthy();
-  expect(screen.getByText("No files in this bundle.")).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "Back to receipts" }));
-  await act(flush);
-  expect(screen.getByRole("button", { name: "Open Synthetic evidence" })).toBeTruthy();
-  expect(screen.getByText("Failed", { exact: true })).toBeTruthy();
-  expect(screen.getByText("Evidence could not be loaded.")).toBeTruthy();
-  expect(control.env.request).toHaveBeenCalledTimes(4);
-});
+    fireEvent.change(screen.getByLabelText("Receipt photo"), {
+      target: { files: [new File(["synthetic"], "synthetic.png", { type: "image/png" })] },
+    });
+    await act(flush);
+    await commit();
+    expect((screen.getByRole("radio", { name: /^All/ }) as HTMLInputElement).checked).toBe(true);
+    if (filter === "failed") expect(window.location.search).toBe("");
+    expect(screen.getByText("Evidence could not be loaded.")).toBeTruthy();
+    expect(screen.getByText("Failed", { exact: true })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Open Synthetic evidence" }));
+    expect(screen.getByRole("button", { name: "Retry processing" })).toBeTruthy();
+    expect(screen.getByText("No files in this bundle.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Back to receipts" }));
+    await act(flush);
+    expect(screen.getByRole("button", { name: "Open Synthetic evidence" })).toBeTruthy();
+    expect(screen.getByText("Failed", { exact: true })).toBeTruthy();
+    expect(screen.getByText("Evidence could not be loaded.")).toBeTruthy();
+    expect(
+      control.env.request.mock.calls.filter(([options]) => !options.path.endsWith("/counts")),
+    ).toHaveLength(filter === "all" ? 4 : 6);
+  },
+);
 
 test.each([false, true])(
   "confirmed review preserves edited snapshot; scope loss=%s fences delayed navigation",

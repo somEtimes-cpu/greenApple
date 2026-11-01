@@ -6,7 +6,7 @@ export type ApiRequest<T> = Readonly<{
   method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   json?: unknown;
   multipart?: FormData;
-  responseType?: "image";
+  responseType?: "image" | "csv" | "json";
   schema: z.ZodType<T>;
   signal?: AbortSignal;
   cache?: RequestCache;
@@ -121,7 +121,9 @@ export async function requestApi<T>(request: ApiRequest<T>, wiring: Wiring): Pro
       ? 8 * 60_000
       : request.method === "POST" && /^\/api\/v1\/ledgers\/[^/]+\/proposals$/.test(pathname)
         ? 70_000 // Allow the semantic wrapper's 60-second deadline to return its sanitized response.
-        : 20_000,
+        : request.responseType === "csv" || request.responseType === "json"
+          ? 70_000
+          : 20_000,
   );
   const signals = [request.signal, wiring.signal].filter(
     (signal): signal is AbortSignal => !!signal,
@@ -146,7 +148,12 @@ export async function requestApi<T>(request: ApiRequest<T>, wiring: Wiring): Pro
     if (request.multipart && request.json !== undefined) throw new ApiFailure("contract");
     const headers: Record<string, string> = {
       Authorization: `Bearer ${credential.accessToken}`,
-      Accept: request.responseType === "image" ? "image/webp, image/png" : "application/json",
+      Accept:
+        request.responseType === "image"
+          ? "image/webp, image/png"
+          : request.responseType === "csv"
+            ? "text/csv"
+            : "application/json",
     };
     let body: string | FormData | undefined = request.multipart;
     if (request.json !== undefined) {
@@ -178,8 +185,8 @@ export async function requestApi<T>(request: ApiRequest<T>, wiring: Wiring): Pro
       payload =
         response.status === 204
           ? undefined
-          : response.ok && request.responseType === "image"
-            ? await readImage(response, check)
+          : response.ok && request.responseType
+            ? await readBlob(response, check, request.responseType)
             : await response.json();
     } catch {
       check();
@@ -246,12 +253,25 @@ export async function requestApi<T>(request: ApiRequest<T>, wiring: Wiring): Pro
   }
 }
 
-async function readImage(response: Response, check: () => void): Promise<Blob> {
-  const type = response.headers.get("Content-Type");
+async function readBlob(
+  response: Response,
+  check: () => void,
+  responseType: NonNullable<ApiRequest<Blob>["responseType"]>,
+): Promise<Blob> {
+  const type = response.headers.get("Content-Type")?.split(";")[0].trim();
   const length = response.headers.get("Content-Length");
-  const maximum = 20 * 1024 * 1024;
+  const isImage = responseType === "image";
+  const maximum = (isImage ? 20 : 32) * 1024 * 1024;
   if (
-    (type !== "image/webp" && type !== "image/png") ||
+    (isImage
+      ? type !== "image/webp" && type !== "image/png"
+      : type !== (responseType === "csv" ? "text/csv" : "application/json")) ||
+    (!isImage &&
+      (!/^attachment(?:;|$)/i.test(response.headers.get("Content-Disposition") ?? "") ||
+        !response.headers
+          .get("Cache-Control")
+          ?.split(",")
+          .some((directive) => directive.trim().toLowerCase() === "no-store"))) ||
     !response.body ||
     (length !== null &&
       (!/^[0-9]+$/.test(length) ||
@@ -283,6 +303,6 @@ async function readImage(response: Response, check: () => void): Promise<Blob> {
       ? [137, 80, 78, 71, 13, 10, 26, 10].every((byte, index) => head[index] === byte)
       : [82, 73, 70, 70].every((byte, index) => head[index] === byte) &&
         [87, 69, 66, 80].every((byte, index) => head[index + 8] === byte);
-  if (!matches) throw new ApiFailure("contract");
+  if (isImage && !matches) throw new ApiFailure("contract");
   return blob;
 }

@@ -6,6 +6,7 @@ import type { WorkspaceScope, WorkspaceScopeSource } from "../transactions/works
 import {
   evidenceUploadError,
   getEvidenceBundle,
+  getEvidenceCounts,
   getEvidenceImage,
   listEvidence,
   processEvidence,
@@ -18,8 +19,8 @@ import {
   detachTransactionEvidence,
   listTransactionEvidence,
 } from "./transaction-api";
-import type { EvidenceSummary } from "./contracts";
-import { isReorderable, needsProcessingRecovery } from "./contracts";
+import type { EvidenceCounts, EvidenceStateFilter, EvidenceSummary } from "./contracts";
+import { isReorderable, matchesEvidenceState, needsProcessingRecovery } from "./contracts";
 import type { EvidenceBundle, EvidenceFile, EvidenceList, EvidenceVariant } from "./contracts";
 
 type Resource<T> =
@@ -30,6 +31,9 @@ export type EvidenceState = {
   readOnly: boolean;
   timezone: string;
   list: Resource<EvidenceList>;
+  filter: EvidenceStateFilter;
+  counts: EvidenceCounts | null;
+  retryAll: { pending: boolean; completed: number; message: string };
   bundle: Resource<EvidenceBundle>;
   images: Record<string, ImageState>;
   selected: number | null;
@@ -48,6 +52,9 @@ export const closedEvidence: EvidenceState = {
   readOnly: true,
   timezone: "UTC",
   list: { tag: "idle" },
+  filter: "all",
+  counts: null,
+  retryAll: { pending: false, completed: 0, message: "" },
   bundle: { tag: "idle" },
   images: {},
   selected: null,
@@ -75,6 +82,7 @@ export function createEvidenceController(
   const { publish } = store;
   let connected = false;
   let navigation = "";
+  let filter: EvidenceStateFilter = "all";
   let owner: ReadyScope | null = null;
   const addedLinks = new Set<string>();
   const operations = createOperationTracker<string, { scope: ReadyScope }>();
@@ -173,6 +181,7 @@ export function createEvidenceController(
         operation.scope.ledgerId,
         operation.controller.signal,
         cursor ?? undefined,
+        transactionId ? "all" : filter,
       );
       if (!current("list", operation)) return;
       const attached =
@@ -215,6 +224,98 @@ export function createEvidenceController(
       operations.finish("list", operation);
     }
   }
+  async function refreshCounts() {
+    if (transactionId) return;
+    const operation = begin("counts");
+    if (!operation) return;
+    try {
+      const counts = await getEvidenceCounts(
+        auth.request,
+        operation.scope.ledgerId,
+        operation.controller.signal,
+      );
+      if (current("counts", operation)) publish({ ...store.snapshot, counts });
+    } catch {
+      if (current("counts", operation)) publish({ ...store.snapshot, counts: null });
+    } finally {
+      operations.finish("counts", operation);
+    }
+  }
+  async function retryAllFailed() {
+    if (
+      transactionId ||
+      store.snapshot.readOnly ||
+      store.snapshot.retryAll.pending ||
+      store.snapshot.upload.tag === "pending" ||
+      store.snapshot.processing.pending ||
+      store.snapshot.reorder.pending
+    )
+      return;
+    const operation = begin("retry-all");
+    if (!operation) return;
+    let completed = 0;
+    let cursor: string | undefined;
+    publish({
+      ...store.snapshot,
+      retryAll: { pending: true, completed, message: "Finding failed receipts…" },
+    });
+    try {
+      do {
+        const page = await listEvidence(
+          auth.request,
+          operation.scope.ledgerId,
+          operation.controller.signal,
+          cursor,
+          "failed",
+        );
+        if (!current("retry-all", operation)) return;
+        for (const bundle of page.items) {
+          if (bundle.status !== "failed") throw new ApiFailure("contract");
+          await processEvidence(
+            auth.request,
+            operation.scope.ledgerId,
+            bundle.id,
+            operation.controller.signal,
+          );
+          if (!current("retry-all", operation)) return;
+          completed++;
+          publish({
+            ...store.snapshot,
+            retryAll: {
+              pending: true,
+              completed,
+              message: `${completed} receipts queued for retry…`,
+            },
+          });
+        }
+        if (page.next_cursor === cursor) throw new ApiFailure("contract");
+        cursor = page.next_cursor ?? undefined;
+      } while (cursor);
+      publish({
+        ...store.snapshot,
+        retryAll: { pending: false, completed, message: `${completed} receipts queued for retry.` },
+      });
+    } catch (error) {
+      if (!current("retry-all", operation) || reject(error, operation, true)) return;
+      publish({
+        ...store.snapshot,
+        retryAll: {
+          pending: false,
+          completed,
+          message:
+            `${completed} receipts queued. ` +
+            (error instanceof ApiFailure && error.status === 429
+              ? "Processing limit reached. Retry stopped; please try again later."
+              : "Retry stopped. Refresh receipts before trying again."),
+        },
+      });
+    } finally {
+      if (current("retry-all", operation)) {
+        operations.finish("retry-all", operation);
+        await refresh();
+      }
+    }
+  }
   function loadedBundle(data: EvidenceBundle): Pick<EvidenceState, "bundle" | "list"> {
     const list = store.snapshot.list;
     return {
@@ -225,16 +326,18 @@ export function createEvidenceController(
               ...list,
               data: {
                 ...list.data,
-                items: list.data.items.map((row) =>
-                  row.id === data.id
-                    ? {
-                        ...row,
-                        status: data.status,
-                        pending_proposal_id: data.pending_proposal_id,
-                        first_file: data.files[0] ?? null,
-                      }
-                    : row,
-                ),
+                items: list.data.items
+                  .filter((row) => row.id !== data.id || matchesEvidenceState(data, filter))
+                  .map((row) =>
+                    row.id === data.id
+                      ? {
+                          ...row,
+                          status: data.status,
+                          pending_proposal_id: data.pending_proposal_id,
+                          first_file: data.files[0] ?? null,
+                        }
+                      : row,
+                  ),
               },
             }
           : list,
@@ -408,6 +511,7 @@ export function createEvidenceController(
   }
   async function retryProcessing() {
     if (
+      store.snapshot.retryAll.pending ||
       store.snapshot.readOnly ||
       store.snapshot.processing.pending ||
       store.snapshot.reorder.pending ||
@@ -495,6 +599,7 @@ export function createEvidenceController(
   }
   async function moveFile(fileId: string, direction: -1 | 1) {
     if (
+      store.snapshot.retryAll.pending ||
       store.snapshot.readOnly ||
       store.snapshot.reorder.pending ||
       store.snapshot.processing.pending ||
@@ -552,6 +657,7 @@ export function createEvidenceController(
   }
   async function upload(files: readonly File[]) {
     if (
+      store.snapshot.retryAll.pending ||
       store.snapshot.readOnly ||
       store.snapshot.upload.tag === "pending" ||
       store.snapshot.reorder.pending ||
@@ -742,6 +848,7 @@ export function createEvidenceController(
     publish({
       ...closedEvidence,
       tag: "ready",
+      filter,
       readOnly: active.ledger.role === "viewer",
       timezone: active.ledger.timezone,
     });
@@ -773,6 +880,15 @@ export function createEvidenceController(
     pollBundle,
     stopPolling: () => cancel("poll"),
     refresh,
+    refreshCounts,
+    retryAllFailed,
+    setFilter: (value: EvidenceStateFilter) => {
+      if (transactionId || value === filter) return;
+      filter = value;
+      cancel("list");
+      publish({ ...store.snapshot, filter, more: false });
+      void refresh();
+    },
     openBundle,
     loadImage,
     releaseImage,

@@ -24,6 +24,7 @@ KEY_PREFIX = "pei:rate:v1"
 COST_WINDOWS = ((60, 3600), (300, 86400))
 WRITE_WINDOWS = ((600, 60),)
 AUTH_WINDOWS = ((60, 60),)
+EXPORT_WINDOWS = ((30, 3600),)
 
 _ADMIT = """
 local retry = 0
@@ -170,5 +171,18 @@ async def limit_text_proposals(
         group="text",
         principal=_user_key(identity),
         windows=COST_WINDOWS,
+        fail_closed=True,
+    )
+
+
+async def limit_exports(
+    request: Request,
+    identity: Annotated[ExternalIdentity, Depends(get_external_identity)],
+) -> None:
+    await _check(
+        request,
+        group="export",
+        principal=_user_key(identity),
+        windows=EXPORT_WINDOWS,
         fail_closed=True,
     )

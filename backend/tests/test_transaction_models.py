@@ -192,6 +192,8 @@ def test_exact_metadata_and_route_inventory() -> None:
         "/api/v1/ledgers/{ledger_id}/monthly-targets": {"get", "post"},
         "/api/v1/ledgers/{ledger_id}/monthly-targets/{target_id}": {"patch", "delete"},
         "/api/v1/ledgers/{ledger_id}/evidence/review-count": {"get"},
+        "/api/v1/ledgers/{ledger_id}/evidence/bundles/counts": {"get"},
+        "/api/v1/ledgers/{ledger_id}/exports/transactions": {"get"},
         "/api/v1/ledgers/{ledger_id}/evidence/bundles": {"get", "post"},
         "/api/v1/ledgers/{ledger_id}/evidence/bundles/{bundle_id}": {"get"},
         "/api/v1/ledgers/{ledger_id}/evidence/bundles/{bundle_id}/order": {"put"},

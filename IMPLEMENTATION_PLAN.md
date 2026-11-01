@@ -957,6 +957,8 @@ Search/filter by:
 
 ## PEI-084 Evidence inbox
 
+Status: Implemented — filtered inbox, aggregate counts and sequential failed retries; focused/backend and frontend checks passed. Supervisor browser validation pending. See [validation](docs/validation/pei-084-085.md).
+
 List processed bundles/proposals.
 
 Acceptance:
@@ -964,6 +966,8 @@ Acceptance:
 - bulk actions optional.
 
 ## PEI-085 Export
+
+Status: Implemented — bounded authenticated CSV/JSON export with reconciliation proof and independent full review. Supervisor browser validation and six existing sandbox process checks pending. See [design](docs/specs/2026-11-01-pei-084-085-inbox-export-design.md) and [validation](docs/validation/pei-084-085.md).
 
 CSV + JSON.
 

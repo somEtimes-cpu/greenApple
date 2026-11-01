@@ -44,7 +44,9 @@ test("review URL validates UUID and uses only the current ledger's pending list 
   expect(screen.getByRole("dialog", { name: "Existing review" }).textContent).toContain(
     list.items[0].id,
   );
-  expect(control.env.request).toHaveBeenCalledTimes(1);
+  expect(
+    control.env.request.mock.calls.filter(([options]) => !options.path.endsWith("/counts")),
+  ).toHaveLength(1);
   fireEvent.click(screen.getByRole("button", { name: "Close" }));
   expect(screen.queryByRole("dialog")).toBeNull();
 });
@@ -59,7 +61,9 @@ test.each(["not-an-id", user.id, undefined])(
     );
     await act(flush);
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(control.env.request).toHaveBeenCalledTimes(1);
+    expect(
+      control.env.request.mock.calls.filter(([options]) => !options.path.endsWith("/counts")),
+    ).toHaveLength(1);
   },
 );
 

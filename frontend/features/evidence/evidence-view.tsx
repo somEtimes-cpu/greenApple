@@ -14,10 +14,13 @@ import { Dialog } from "../../components/ui/dialog";
 import { EmptyState } from "../../components/ui/empty-state";
 import { Field, Input } from "../../components/ui/field";
 import { InlineNotice } from "../../components/ui/inline-notice";
+import { SegmentedControl } from "../../components/ui/segmented-control";
 import { imageKey } from "./controller";
 import {
   isReorderable,
   needsProcessingRecovery,
+  EvidenceStateFilterSchema,
+  type EvidenceStateFilter,
   type EvidenceBundle,
   type EvidenceFile,
   type EvidenceSummary,
@@ -108,7 +111,8 @@ function UploadCard({
   const captureControl = useRef<HTMLButtonElement>(null);
   const uploadControl = useRef<HTMLButtonElement>(null);
   const filesInput = useRef<HTMLInputElement>(null);
-  const disabled = pending || state.reorder.pending || state.processing.pending;
+  const disabled =
+    pending || state.reorder.pending || state.processing.pending || state.retryAll.pending;
   if (state.readOnly) return null;
   return (
     <Card className="evidence-upload">
@@ -198,6 +202,7 @@ function ReorderControls({
   }, [pending]);
   const blocked =
     pending ||
+    state.retryAll.pending ||
     state.processing.pending ||
     state.more ||
     state.upload.tag === "pending" ||
@@ -283,7 +288,10 @@ export function ImageViewer() {
     </Dialog>
   );
 }
-export function EvidenceView({ reviewBundleId }: { reviewBundleId?: string } = {}) {
+export function EvidenceView({
+  reviewBundleId,
+  initialFilter = "all",
+}: { reviewBundleId?: string; initialFilter?: EvidenceStateFilter } = {}) {
   const { state } = useEvidence();
   const scope = useWorkspaceScope();
   const owner = useSyncExternalStore(scope.subscribe, scope.getSnapshot, scope.getSnapshot);
@@ -293,12 +301,51 @@ export function EvidenceView({ reviewBundleId }: { reviewBundleId?: string } = {
     <ReadyEvidenceView
       key={`${owner.userId}:${owner.ledgerId}:${owner.epoch}:${owner.ledger.role}:${reviewBundleId ?? ""}`}
       reviewBundleId={reviewBundleId}
+      initialFilter={initialFilter}
     />
   );
 }
-function ReadyEvidenceView({ reviewBundleId }: { reviewBundleId?: string }) {
-  const { state, refresh, openBundle, closeBundle, select, retryProcessing, upload } =
-    useEvidence();
+const inboxFilters = [
+  { value: "all", label: "All", empty: "No receipts yet" },
+  { value: "review", label: "Needs review", empty: "No receipts need review." },
+  { value: "processing", label: "Processing", empty: "No receipts are processing." },
+  { value: "failed", label: "Failed", empty: "No failed receipts." },
+  { value: "saved", label: "Saved", empty: "No saved receipts yet." },
+] as const;
+
+function ReadyEvidenceView({
+  reviewBundleId,
+  initialFilter,
+}: {
+  reviewBundleId?: string;
+  initialFilter: EvidenceStateFilter;
+}) {
+  const {
+    state,
+    refresh,
+    refreshCounts,
+    setFilter,
+    retryAllFailed,
+    openBundle,
+    closeBundle,
+    select,
+    retryProcessing,
+    upload,
+  } = useEvidence();
+  useLayoutEffect(() => {
+    setFilter(initialFilter);
+    const restore = () => {
+      const parsed = EvidenceStateFilterSchema.safeParse(
+        new URLSearchParams(window.location.search).get("state"),
+      );
+      setFilter(parsed.success ? parsed.data : "all");
+    };
+    window.addEventListener("popstate", restore);
+    return () => window.removeEventListener("popstate", restore);
+  }, [initialFilter, setFilter]);
+  useEffect(() => {
+    if (state.list.tag === "ready") void refreshCounts();
+  }, [state.list, refreshCounts]);
   const [detailOpen, setDetailOpen] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [uploadedReceipt, setUploadedReceipt] = useState<{
@@ -328,6 +375,18 @@ function ReadyEvidenceView({ reviewBundleId }: { reviewBundleId?: string }) {
       : selectedReview;
   const [reprocess, setReprocess] = useState(false);
   const [notice, setNotice] = useState("");
+  function selectFilter(filter: EvidenceStateFilter) {
+    const params = new URLSearchParams(window.location.search);
+    params.delete("review");
+    if (filter === "all") params.delete("state");
+    else params.set("state", filter);
+    const query = params.toString();
+    window.history.pushState(null, "", `/evidence${query ? `?${query}` : ""}`);
+    setDetailOpen(false);
+    setDismissed([]);
+    setReview(null);
+    setFilter(filter);
+  }
   function reviewBundle(row: Pick<EvidenceSummary, "id" | "pending_proposal_id">) {
     if (review || !row.pending_proposal_id) return;
     select(null);
@@ -345,7 +404,7 @@ function ReadyEvidenceView({ reviewBundleId }: { reviewBundleId?: string }) {
     const items = state.list.tag === "ready" ? state.list.data.items : [];
     const uploadedBundle = uploadedReceipt?.bundle;
     const available =
-      uploadedBundle && !items.some((row) => row.id === uploadedBundle.id)
+      state.filter === "all" && uploadedBundle && !items.some((row) => row.id === uploadedBundle.id)
         ? [
             {
               ...uploadedBundle,
@@ -356,7 +415,7 @@ function ReadyEvidenceView({ reviewBundleId }: { reviewBundleId?: string }) {
           ]
         : items;
     return available.filter((row) => !dismissed.includes(row.id));
-  }, [state.list, uploading, uploadedReceipt, dismissed]);
+  }, [state.list, state.filter, uploading, uploadedReceipt, dismissed]);
   if (state.tag !== "ready")
     return <p role="status">Select an available ledger to view receipts.</p>;
   const showingBundle = detailOpen && state.bundle.tag !== "idle";
@@ -383,8 +442,43 @@ function ReadyEvidenceView({ reviewBundleId }: { reviewBundleId?: string }) {
           Refresh receipts
         </Button>
       </div>
+      <div className="inbox-filters">
+        <SegmentedControl
+          label="Receipt state"
+          value={state.filter}
+          disabled={
+            state.upload.tag === "pending" || state.reorder.pending || state.processing.pending
+          }
+          options={inboxFilters.map(({ value, label }) => ({
+            value,
+            label: `${label} (${state.counts?.[value] ?? "–"})`,
+          }))}
+          onChange={selectFilter}
+        />
+        {!state.readOnly &&
+        (state.counts?.failed ||
+          state.retryAll.pending ||
+          (state.filter === "failed" &&
+            state.list.tag === "ready" &&
+            state.list.data.items.length > 0)) ? (
+          <Button
+            variant="quiet"
+            disabled={
+              state.retryAll.pending ||
+              state.upload.tag === "pending" ||
+              state.reorder.pending ||
+              state.processing.pending
+            }
+            onClick={() => void retryAllFailed()}
+          >
+            Retry all failed
+          </Button>
+        ) : null}
+        {state.retryAll.message && <p role="status">{state.retryAll.message}</p>}
+      </div>
       <UploadCard
         onUpload={async (files, origin) => {
+          if (state.filter !== "all") selectFilter("all");
           setDetailOpen(false);
           setUploading(true);
           const id = await upload(files);
@@ -465,6 +559,7 @@ function ReadyEvidenceView({ reviewBundleId }: { reviewBundleId?: string }) {
                       variant="quiet"
                       disabled={
                         !!review ||
+                        state.retryAll.pending ||
                         state.processing.pending ||
                         state.reorder.pending ||
                         state.more ||
@@ -538,7 +633,9 @@ function ReadyEvidenceView({ reviewBundleId }: { reviewBundleId?: string }) {
             </InlineNotice>
           )}
           {state.list.tag === "ready" && rows?.length === 0 && (
-            <EmptyState action={null}>No receipts yet</EmptyState>
+            <EmptyState action={null}>
+              {inboxFilters.find(({ value }) => value === state.filter)?.empty}
+            </EmptyState>
           )}
           <ReceiptList rows={rows} upload={uploadedReceipt}>
             {(bundle) => (

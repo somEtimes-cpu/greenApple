@@ -33,9 +33,12 @@ from app.evidence.processing import (
 from app.evidence.reads import (
     EvidenceBundlePage,
     EvidenceBundleView,
+    EvidenceInboxCounts,
+    EvidenceInboxState,
     EvidenceReviewCount,
     get_evidence_bundle_view_for_ledger,
     get_evidence_content_for_ledger,
+    get_evidence_inbox_counts_for_ledger,
     get_evidence_review_count_for_ledger,
     list_evidence_bundles_for_ledger,
 )
@@ -289,8 +292,9 @@ async def get_bundles(
     request: Request,
     access: Annotated[LedgerAccess, Depends(require_ledger_role("viewer"))],
 ) -> Response:
-    values = query_values(request, {"limit", "cursor"}, invalid=_INVALID)
+    values = query_values(request, {"limit", "cursor", "state"}, invalid=_INVALID)
     try:
+        state = EvidenceInboxState(values["state"]) if "state" in values else None
         raw = values.get("limit", "20")
         if len(raw) > 2 or not raw.isascii() or not raw.isdigit():
             raise ValueError
@@ -303,7 +307,23 @@ async def get_bundles(
     result = await run_in_session(
         request,
         lambda session: list_evidence_bundles_for_ledger(
-            session=session, access=access, limit=limit, cursor=cursor
+            session=session, access=access, limit=limit, cursor=cursor, state=state
+        ),
+        _ERROR_MAP,
+    )
+    return json_response(result)
+
+
+@router.get("/bundles/counts", response_model=EvidenceInboxCounts)
+async def get_bundle_counts(
+    request: Request,
+    access: Annotated[LedgerAccess, Depends(require_ledger_role("viewer"))],
+) -> Response:
+    query_values(request, set(), invalid=_INVALID)
+    result = await run_in_session(
+        request,
+        lambda session: get_evidence_inbox_counts_for_ledger(
+            session=session, access=access
         ),
         _ERROR_MAP,
     )

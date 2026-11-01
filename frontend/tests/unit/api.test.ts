@@ -465,6 +465,61 @@ test.each(["DELETE", "POST"] as const)(
     await expect(requestApi(options, wiring)).rejects.toMatchObject({ kind: "contract" });
   },
 );
+
+const exportOptions = {
+  ...imageOptions,
+  path: "/api/v1/ledgers/synthetic/exports/transactions?format=csv",
+  responseType: "csv" as const,
+};
+const exportHeaders = {
+  "Content-Type": "text/csv; charset=utf-8",
+  "Content-Disposition": "attachment; filename=transactions.csv",
+  "Cache-Control": "no-store",
+};
+test("export bytes retain credential reconciliation, no-store fetch and a bounded Blob", async () => {
+  vi.mocked(fetch).mockResolvedValueOnce(
+    new Response("amount\r\n1.0001", { headers: exportHeaders }),
+  );
+  const blob = await requestApi(exportOptions, wiring);
+  expect(blob.type).toBe("text/csv");
+  expect(blob.size).toBe(14);
+  expect(vi.mocked(fetch).mock.calls[0][1]).toMatchObject({
+    cache: "no-store",
+    credentials: "omit",
+    redirect: "error",
+  });
+  expect(new Headers(vi.mocked(fetch).mock.calls[0][1]!.headers).get("Accept")).toBe("text/csv");
+  vi.mocked(fetch).mockResolvedValueOnce(
+    new Response("[]", { headers: { ...exportHeaders, "Content-Type": "application/json" } }),
+  );
+  await expect(
+    requestApi({ ...exportOptions, responseType: "json" }, wiring),
+  ).resolves.toBeInstanceOf(Blob);
+  readCredential.mockResolvedValueOnce(credential).mockImplementationOnce(async () => {
+    revision = 2;
+    return { ...credential, revision };
+  });
+  vi.mocked(fetch).mockResolvedValueOnce(new Response("private", { headers: exportHeaders }));
+  await expect(requestApi(exportOptions, wiring)).rejects.toMatchObject({ kind: "cancelled" });
+});
+
+test.each(["mime", "cache", "attachment", "declared_size", "streamed_size"])(
+  "export rejects %s before exposing its private bytes",
+  async (invalid) => {
+    const headers: Record<string, string> = { ...exportHeaders };
+    if (invalid === "mime") headers["Content-Type"] = "text/html";
+    if (invalid === "cache") delete headers["Cache-Control"];
+    if (invalid === "attachment") headers["Content-Disposition"] = "inline";
+    if (invalid === "declared_size") headers["Content-Length"] = String(32 * 1024 * 1024 + 1);
+    vi.mocked(fetch).mockResolvedValueOnce(
+      new Response(
+        invalid === "streamed_size" ? new Uint8Array(32 * 1024 * 1024 + 1) : "synthetic",
+        { headers },
+      ),
+    );
+    await expect(requestApi(exportOptions, wiring)).rejects.toMatchObject({ kind: "contract" });
+  },
+);
 test.each([
   [409, "reimbursement_conflict"],
   [409, "transaction_relations_conflict"],

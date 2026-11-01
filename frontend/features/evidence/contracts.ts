@@ -1,7 +1,17 @@
 import { z } from "zod";
+import { UUIDSchema } from "../transactions/contracts";
 
 export const EvidenceReviewCountSchema = z.strictObject({ count: z.number().int().nonnegative() });
-import { UUIDSchema } from "../transactions/contracts";
+export const EvidenceStateFilterSchema = z.enum(["all", "review", "processing", "failed", "saved"]);
+export type EvidenceStateFilter = z.infer<typeof EvidenceStateFilterSchema>;
+export const EvidenceCountsSchema = z.strictObject({
+  all: z.number().int().nonnegative(),
+  review: z.number().int().nonnegative(),
+  processing: z.number().int().nonnegative(),
+  failed: z.number().int().nonnegative(),
+  saved: z.number().int().nonnegative(),
+});
+export type EvidenceCounts = z.infer<typeof EvidenceCountsSchema>;
 
 z.config({ jitless: true });
 const mediaType = z.enum(["image/jpeg", "image/png", "image/webp", "application/pdf"]);
@@ -120,3 +130,15 @@ export const TransactionEvidenceLinkSchema = z.strictObject({
   created_at: z.iso.datetime(),
 });
 export type EvidenceSummary = EvidenceList["items"][number];
+
+export function matchesEvidenceState(
+  bundle: Pick<EvidenceSummary, "status" | "pending_proposal_id">,
+  filter: EvidenceStateFilter,
+) {
+  if (filter === "all") return true;
+  if (filter === "review")
+    return bundle.status === "review_required" && !!bundle.pending_proposal_id;
+  if (filter === "processing")
+    return ["queued", "preprocessing", "extracting", "interpreting"].includes(bundle.status);
+  return bundle.status === filter;
+}

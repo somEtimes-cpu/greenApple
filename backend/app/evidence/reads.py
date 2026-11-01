@@ -2,12 +2,14 @@
 
 from dataclasses import dataclass
 from datetime import datetime
+from enum import StrEnum
 from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import func, select, tuple_
 from sqlalchemy.orm import Session
+from sqlalchemy.sql.elements import ColumnElement
 
 from app.auth.ledger import LedgerAccess, require_minimum_role
 from app.evidence.service import EvidenceNotFound, get_evidence_bundle_for_ledger
@@ -52,6 +54,66 @@ class EvidenceReviewCount(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
 
     count: int
+
+
+class EvidenceInboxState(StrEnum):
+    PROCESSING = "processing"
+    REVIEW = "review"
+    FAILED = "failed"
+    SAVED = "saved"
+
+
+class EvidenceInboxCounts(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
+
+    all: int
+    processing: int
+    review: int
+    failed: int
+    saved: int
+
+
+def _inbox_filters(ledger_id: UUID) -> dict[EvidenceInboxState, ColumnElement[bool]]:
+    pending = (
+        select(TransactionProposal.id)
+        .where(
+            TransactionProposal.ledger_id == ledger_id,
+            TransactionProposal.evidence_bundle_id == EvidenceBundle.id,
+            TransactionProposal.status == "pending",
+        )
+        .exists()
+    )
+    return {
+        EvidenceInboxState.PROCESSING: EvidenceBundle.status.in_(
+            ("queued", "preprocessing", "extracting", "interpreting")
+        ),
+        EvidenceInboxState.REVIEW: (EvidenceBundle.status == "review_required")
+        & pending,
+        EvidenceInboxState.FAILED: EvidenceBundle.status == "failed",
+        EvidenceInboxState.SAVED: EvidenceBundle.status == "saved",
+    }
+
+
+def get_evidence_inbox_counts_for_ledger(
+    *, session: Session, access: LedgerAccess
+) -> EvidenceInboxCounts:
+    require_minimum_role(access=access, minimum_role="viewer")
+    counts = (
+        session.execute(
+            select(
+                func.count().label("all"),
+                *(
+                    func.count().filter(condition).label(state.value)
+                    for state, condition in _inbox_filters(access.ledger_id).items()
+                ),
+            )
+            .select_from(EvidenceBundle)
+            .where(EvidenceBundle.ledger_id == access.ledger_id)
+        )
+        .mappings()
+        .one()
+    )
+    return EvidenceInboxCounts.model_validate(dict(counts))
 
 
 def get_evidence_review_count_for_ledger(
@@ -109,11 +171,14 @@ def list_evidence_bundles_for_ledger(
     access: LedgerAccess,
     limit: int = 20,
     cursor: UUID | None = None,
+    state: EvidenceInboxState | None = None,
 ) -> EvidenceBundlePage:
     require_minimum_role(access=access, minimum_role="viewer")
     if type(limit) is not int or not 1 <= limit <= 50:
         raise ValueError("Invalid evidence page size")
     query = select(EvidenceBundle).where(EvidenceBundle.ledger_id == access.ledger_id)
+    if state is not None:
+        query = query.where(_inbox_filters(access.ledger_id)[state])
     if cursor is not None:
         boundary = get_evidence_bundle_for_ledger(
             session=session, access=access, bundle_id=cursor

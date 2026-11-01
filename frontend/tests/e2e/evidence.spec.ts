@@ -20,7 +20,9 @@ test("429 upload explains the pause and does not replay", async ({ page, context
     return route.fulfill({
       json: route.request().url().includes("review-count")
         ? { count: 0 }
-        : { items: [], next_cursor: null },
+        : route.request().url().includes("/counts")
+          ? { all: 0, review: 0, processing: 0, failed: 0, saved: 0 }
+          : { items: [], next_cursor: null },
     });
   });
   await page.goto("/login");
@@ -65,6 +67,11 @@ test("failed evidence retries processing and reaches a processed preview", async
     expect(auth.issuedTokens.has((request.headers().authorization ?? "").slice(7))).toBe(true);
     expect(request.headers().cookie).toBeUndefined();
     const headers = { "cache-control": "no-store", "x-content-type-options": "nosniff" };
+    if (url.pathname.endsWith("/counts"))
+      return route.fulfill({
+        headers,
+        json: { all: 1, review: 0, processing: retries ? 1 : 0, failed: retries ? 0 : 1, saved: 0 },
+      });
     if (url.pathname.endsWith("/process")) {
       expect(request.method()).toBe("POST");
       retries += 1;
@@ -172,6 +179,11 @@ test("three synthetic images reorder persistently with responsive keyboard viewi
     controls.bearer &&= bearer.startsWith("Bearer ") && auth.issuedTokens.has(bearer.slice(7));
     if (request.headers().cookie) controls.cookies += 1;
     const headers = { "cache-control": "no-store", "x-content-type-options": "nosniff" };
+    if (url.pathname.endsWith("/counts"))
+      return route.fulfill({
+        headers,
+        json: { all: controls.uploaded ? 1 : 0, review: 0, processing: 0, failed: 0, saved: 0 },
+      });
     if (request.method() === "PUT" && url.pathname.endsWith("/order")) {
       const ids = request.postDataJSON().file_ids as string[];
       expect(ids).toEqual([files[0].id, files[2].id, files[1].id]);

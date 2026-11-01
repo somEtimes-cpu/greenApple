@@ -22,6 +22,7 @@ from app.category_preferences.http import router as category_preference_router
 from app.decision_shadow.client import DecisionSettings
 from app.evidence.contracts import EvidenceUploadLimits
 from app.evidence.http import router as evidence_router
+from app.exports.http import router as export_router
 from app.extraction.ocr import create_ocr_provider
 from app.health import ready
 from app.http import rate_limits
@@ -132,6 +133,7 @@ def create_app(
     application.include_router(merchant_router)
     application.include_router(reimbursement_router)
     application.include_router(evidence_router)
+    application.include_router(export_router)
     application.include_router(proposal_router)
     application.include_router(report_router)
     application.include_router(monthly_target_router)

@@ -172,6 +172,13 @@ export async function financialResources(
       await route.fulfill({ headers, json: { count: 0 } });
       return;
     }
+    if (resource === "evidence" && id === "bundles" && parts[7] === "counts") {
+      await route.fulfill({
+        headers,
+        json: { all: 0, review: 0, processing: 0, failed: 0, saved: 0 },
+      });
+      return;
+    }
     if (resource === "reports" && id === "monthly") {
       if (ledgerId !== auth.who.ledgerId) {
         await error(404, "not_found");

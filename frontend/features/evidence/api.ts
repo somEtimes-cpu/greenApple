@@ -2,16 +2,28 @@ import { ApiFailure, type ApiRequest } from "../../lib/api";
 import { UUIDSchema } from "../transactions/contracts";
 import {
   EvidenceBundleSchema,
+  EvidenceCountsSchema,
   EvidenceImageSchema,
   EvidenceListSchema,
   EvidenceProcessingSchema,
   EvidenceReorderSchema,
   EvidenceReviewCountSchema,
   EvidenceUploadSchema,
+  EvidenceStateFilterSchema,
+  type EvidenceStateFilter,
   type EvidenceVariant,
 } from "./contracts";
 
 export type EvidenceRequest = <T>(options: ApiRequest<T>) => Promise<T>;
+
+export function getEvidenceCounts(request: EvidenceRequest, ledgerId: string, signal: AbortSignal) {
+  return request({
+    path: `${root(ledgerId)}/bundles/counts`,
+    schema: EvidenceCountsSchema,
+    signal,
+    cache: "no-store",
+  });
+}
 
 export function getEvidenceReviewCount(
   request: EvidenceRequest,
@@ -39,9 +51,11 @@ export function listEvidence(
   ledgerId: string,
   signal: AbortSignal,
   cursor?: string,
+  state: EvidenceStateFilter = "all",
 ) {
+  if (!EvidenceStateFilterSchema.safeParse(state).success) throw new ApiFailure("contract");
   return request({
-    path: `${root(ledgerId)}/bundles?limit=20${cursor ? `&cursor=${id(cursor)}` : ""}`,
+    path: `${root(ledgerId)}/bundles?limit=20${cursor ? `&cursor=${id(cursor)}` : ""}${state === "all" ? "" : `&state=${state}`}`,
     schema: EvidenceListSchema,
     signal,
     cache: "no-store",

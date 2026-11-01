@@ -134,6 +134,18 @@ export async function reviewEnvironment(
         },
       });
     }
+    if (url.pathname.endsWith("/bundles/counts")) {
+      return route.fulfill({
+        headers,
+        json: {
+          all: controls.exists ? 1 : 0,
+          review: controls.exists && proposal.status === "pending" && !controls.processing ? 1 : 0,
+          processing: controls.exists && controls.processing ? 1 : 0,
+          failed: 0,
+          saved: controls.exists && proposal.status === "accepted" ? 1 : 0,
+        },
+      });
+    }
     if (url.pathname.includes("/proposals/")) {
       if (request.method() === "GET") {
         controls.proposalReads++;

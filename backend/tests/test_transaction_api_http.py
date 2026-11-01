@@ -988,7 +988,7 @@ def test_openapi_exact_operations_and_strict_public_contracts() -> None:
         {
             path: set(methods)
             for path, methods in document["paths"].items()
-            if "transactions" in path
+            if path == root or path.startswith(root + "/")
         }
         == {
             root: {"get", "post"},
