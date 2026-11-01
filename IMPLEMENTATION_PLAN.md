@@ -1079,6 +1079,13 @@ Alerts for:
 - worker failures;
 - server errors.
 
+Status: implemented — private five-minute monitor, bounded service/capacity checks,
+fixed-text webhook alerts with persistent deduplication/recovery, and internal 5xx
+counter blocked by Caddy. Independent review passed; supervisor local-stack alert
+and proxy/volume runtime acceptance pending. Validation results and exact commands:
+[PEI-104 validation](docs/validation/pei-104.md);
+[operations](docs/operations/monitoring.md). No migration or new dependency.
+
 ## PEI-105 Security review
 
 Run:

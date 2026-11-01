@@ -28,6 +28,7 @@ from app.health import ready
 from app.http import rate_limits
 from app.http.errors import ApiError, api_error_response
 from app.merchants.http import router as merchant_router
+from app.monitoring.metrics import ErrorMetrics
 from app.monthly_targets.http import router as monthly_target_router
 from app.payment_methods.http import router as payment_method_router
 from app.proposals.http import router as proposal_router
@@ -121,6 +122,7 @@ def create_app(
                     await application.state.rate_limit_store.aclose()
 
     application = FastAPI(title="Personal Expense Intelligence", lifespan=lifespan)
+    application.add_middleware(ErrorMetrics)
     application.state.evidence_storage = None
     application.add_exception_handler(AuthHTTPError, me_auth_error_response)
     application.add_exception_handler(ApiError, api_error_response)

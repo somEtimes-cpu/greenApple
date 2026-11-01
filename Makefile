@@ -70,11 +70,11 @@ prod-build:
 
 # Stop writers before migrations; rerun completed jobs even for config-only releases.
 prod-up:
-	$(PROD_COMPOSE) stop backup reverse_proxy frontend backend worker
+	$(PROD_COMPOSE) stop monitor backup reverse_proxy frontend backend worker
 	$(PROD_COMPOSE) rm -f migrate minio-init
 	$(PROD_COMPOSE) up -d --wait --wait-timeout 180 frontend backend worker reverse_proxy
 # A full backup can exceed the app startup wait; monitor its health separately.
-	$(PROD_COMPOSE) up -d --no-deps backup
+	$(PROD_COMPOSE) up -d --no-deps backup monitor
 
 prod-down:
 	$(PROD_COMPOSE) down
@@ -97,3 +97,10 @@ restore-drill:
 
 test-backup:
 	uv run --frozen --package personal-expense-intelligence-backend python -m unittest discover -s scripts/backup/tests -v
+
+.PHONY: monitor-status monitor-test-alert
+monitor-status:
+	@$(PROD_COMPOSE) exec -T monitor python -m app.monitoring status
+
+monitor-test-alert:
+	@$(PROD_COMPOSE) exec -T monitor python -m app.monitoring test-alert

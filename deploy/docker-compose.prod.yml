@@ -238,6 +238,34 @@ services:
     networks: [data, backup_egress]
     logging: *logging
 
+  monitor:
+    <<: *app
+    command: ["sh", "-c", "while :; do python -m app.monitoring run; sleep 300; done"]
+    environment:
+      REDIS_URL: redis://:${REDIS_PASSWORD:?Set REDIS_PASSWORD}@redis:6379/0
+      S3_ENDPOINT_URL: http://minio:9000
+      S3_REGION: ${S3_REGION:-us-east-1}
+      S3_BUCKET: ${S3_BUCKET:-evidence}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:?Set S3_ACCESS_KEY_ID}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?Set S3_SECRET_ACCESS_KEY}
+      ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}
+      MONITOR_DISK_WARN_PERCENT: ${MONITOR_DISK_WARN_PERCENT:-20}
+      MONITOR_DISK_FAIL_PERCENT: ${MONITOR_DISK_FAIL_PERCENT:-10}
+      MONITOR_OBJECT_QUOTA_BYTES: ${MONITOR_OBJECT_QUOTA_BYTES:-107374182400}
+      MONITOR_OBJECT_QUOTA_COUNT: ${MONITOR_OBJECT_QUOTA_COUNT:-1000000}
+      MONITOR_SILENCED: ${MONITOR_SILENCED:-false}
+    volumes:
+      - backup_status:/backup-status:ro
+      - postgres_data:/volumes/postgres:ro
+      - minio_data:/volumes/minio:ro
+      - monitor_state:/monitor-state
+    healthcheck:
+      test: ["CMD", "python", "-m", "app.monitoring", "health"]
+      interval: 60s
+      timeout: 10s
+      retries: 1
+      start_period: 2m
+
   reverse_proxy:
     image: caddy:2.10.2-alpine
     restart: unless-stopped
@@ -266,3 +294,4 @@ volumes:
   backup_work:
   backup_status:
   backup_repository:
+  monitor_state:

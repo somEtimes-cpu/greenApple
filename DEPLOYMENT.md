@@ -209,6 +209,11 @@ Optional:
 
 Avoid a large observability stack for V1.
 
+PEI-104 uses the existing backend image for a private five-minute `monitor`
+service. See [monitoring operations](docs/operations/monitoring.md) for thresholds,
+ntfy-compatible alerts, silence controls and known sampling limits. Use
+`make monitor-status`, `make monitor-test-alert` and `make prod-ps`.
+
 ---
 
 # 7. XPS hardware/model usage

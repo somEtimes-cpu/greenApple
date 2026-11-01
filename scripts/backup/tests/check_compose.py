@@ -75,3 +75,38 @@ for name, service in drill["services"].items():
         "docker.sock" not in str(volume) for volume in service.get("volumes", [])
     )
 print("PASS production_and_drill_compose")
+
+monitor = prod["services"]["monitor"]
+assert monitor["image"] == prod["services"]["backend"]["image"]
+assert set(monitor["networks"]) == {"app", "data"}
+assert not monitor.get("ports") and not prod["services"]["backend"].get("ports")
+assert monitor["read_only"] and monitor["cap_drop"] == ["ALL"]
+assert "no-new-privileges:true" in monitor["security_opt"]
+assert monitor["healthcheck"]["test"] == [
+    "CMD",
+    "python",
+    "-m",
+    "app.monitoring",
+    "health",
+]
+assert "sleep 300" in monitor["command"][-1]
+mounts = {volume["target"]: volume for volume in monitor["volumes"]}
+assert set(mounts) == {
+    "/backup-status",
+    "/volumes/postgres",
+    "/volumes/minio",
+    "/monitor-state",
+}
+assert all(mounts[path]["read_only"] for path in mounts if path != "/monitor-state")
+assert mounts["/volumes/postgres"]["source"] == "postgres_data"
+assert mounts["/volumes/minio"]["source"] == "minio_data"
+assert (
+    not {"DATABASE_URL", "RESTIC_PASSWORD", "GEMINI_API_KEY"}
+    & monitor["environment"].keys()
+)
+assert not any(
+    "docker.sock" in str(volume)
+    for service in prod["services"].values()
+    for volume in service.get("volumes", [])
+)
+print("PASS monitor_compose")

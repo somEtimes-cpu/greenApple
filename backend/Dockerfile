@@ -8,7 +8,7 @@ COPY backend/app backend/app
 RUN uv sync --frozen --package personal-expense-intelligence-backend --no-dev --no-editable
 
 FROM python:3.12.12-slim-bookworm@sha256:593bd06efe90efa80dc4eee3948be7c0fde4134606dd40d8dd8dbcade98e669c AS runtime
-RUN useradd --uid 1000 --create-home pei
+RUN useradd --uid 1000 --create-home pei && mkdir /monitor-state && chown pei:pei /monitor-state
 COPY --from=builder /app/.venv /app/.venv
 COPY backend/alembic.ini /app/backend/alembic.ini
 COPY backend/alembic /app/backend/alembic

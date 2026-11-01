@@ -17,6 +17,11 @@
 	request_body {
 		max_size 104923136
 	}
+	# Private middleware metrics must never cross the public proxy boundary.
+	@internal path /internal /internal/* /api/internal /api/internal/*
+	handle @internal {
+		respond 404
+	}
 	handle /api/* {
 		reverse_proxy backend:8000 {
 			# App limits are authoritative; stock Caddy has no rate-limit module.
