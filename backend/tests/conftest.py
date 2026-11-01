@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from datetime import datetime, tzinfo
 from pathlib import Path
 from typing import Self
+from unittest.mock import AsyncMock
 from uuid import UUID, uuid4
 
 import httpx
@@ -23,9 +24,19 @@ from tenant_support import TenantScenario
 
 from alembic import command
 from app.auth.settings import AuthSettings
+from app.http import rate_limits
 from app.main import create_app
 from app.models import Category, Ledger, LedgerMembership, User
 from app.provisioning.settings import ProvisioningSettings, make_engine
+
+
+@pytest.fixture(autouse=True)
+def isolated_rate_limit_store(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Existing resource tests keep real auth/authorization without sharing quotas.
+    store = AsyncMock()
+    store.eval.return_value = 0
+    monkeypatch.setattr(rate_limits, "create_store", lambda: store)
+    monkeypatch.delenv("TRUSTED_PROXY", raising=False)
 
 
 @pytest.fixture(autouse=True)

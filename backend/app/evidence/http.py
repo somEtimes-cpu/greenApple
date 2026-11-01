@@ -51,6 +51,7 @@ from app.http.inputs import (
     query_values,
     read_body,
 )
+from app.http.rate_limits import limit_processing, limit_uploads, limit_writes
 from app.http.responses import json_response
 from app.http.schemas import request_schema
 from app.http.session import run_in_session
@@ -165,6 +166,7 @@ router = APIRouter(
 
 @router.post(
     "/bundles",
+    dependencies=[Depends(limit_uploads)],
     status_code=201,
     response_model=UploadedEvidenceBundle,
     responses={
@@ -242,7 +244,11 @@ async def post_evidence_bundle(
     return json_response(uploaded, status=201)
 
 
-@router.post("/bundles/{bundle_id}/process", response_model=EvidenceProcessingResult)
+@router.post(
+    "/bundles/{bundle_id}/process",
+    response_model=EvidenceProcessingResult,
+    dependencies=[Depends(limit_processing)],
+)
 def process_bundle(
     request: Request,
     bundle_id: str,
@@ -335,6 +341,7 @@ async def get_bundle(
 
 @router.put(
     "/bundles/{bundle_id}/order",
+    dependencies=[Depends(limit_writes)],
     response_model=EvidenceBundleView,
     openapi_extra=request_schema(EvidenceReorder.model_json_schema()),
 )

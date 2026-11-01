@@ -28,7 +28,7 @@ async function textEnvironment(page: Page, context: BrowserContext) {
   proposal.candidate.allocations[0].amount = "18.0000";
   const controls = {
     proposal,
-    failure: null as "503" | "offline" | "422" | null,
+    failure: null as "503" | "offline" | "422" | "429" | null,
     writes: [] as { path: string; body: unknown }[],
     reads: 0,
   };
@@ -57,7 +57,12 @@ async function textEnvironment(page: Page, context: BrowserContext) {
           headers,
           json: {
             error: {
-              code: failure === "503" ? "proposal_unavailable" : "validation_error",
+              code:
+                failure === "429"
+                  ? "rate_limited"
+                  : failure === "503"
+                    ? "proposal_unavailable"
+                    : "validation_error",
               message: "text-provider-private-sentinel",
               details: {},
             },
@@ -196,7 +201,7 @@ test("ambiguous description remains editable, requires its missing date and pres
   expect(e.resources.writes).toEqual([]);
 });
 
-for (const failure of ["503", "offline", "422"] as const) {
+for (const failure of ["503", "offline", "422", "429"] as const) {
   test(`${failure} retains text with sanitized explicit recovery and no automatic create retry`, async ({
     page,
     context,
@@ -205,16 +210,18 @@ for (const failure of ["503", "offline", "422"] as const) {
     e.controls.failure = failure;
     await e.describe("paid 18 cash yesterday");
     await expect(page.locator(".describe-entry .ui-notice")).toContainText(
-      failure === "503"
-        ? "temporarily unavailable"
-        : failure === "422"
-          ? "Check the description"
-          : "Check your connection",
+      failure === "429"
+        ? "Draft limit reached"
+        : failure === "503"
+          ? "temporarily unavailable"
+          : failure === "422"
+            ? "Check the description"
+            : "Check your connection",
     );
     await expect(page.getByLabel("Describe it", { exact: true })).toHaveValue(
       "paid 18 cash yesterday",
     );
-    if (failure === "503")
+    if (failure === "503" || failure === "429")
       await expect(
         page.getByRole("button", { name: "Please wait before retrying", exact: true }),
       ).toBeDisabled();

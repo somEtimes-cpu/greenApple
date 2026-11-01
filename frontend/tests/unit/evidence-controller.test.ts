@@ -32,6 +32,29 @@ async function mount(role: "owner" | "viewer" = "owner") {
   return { ...env, controller };
 }
 
+test("429 upload is a definite rejection with pause copy and no automatic replay", async () => {
+  const { controller, request } = await mount();
+  const file = new File(["synthetic"], "receipt.png", { type: "image/png" });
+  request.mockRejectedValueOnce(new ApiFailure("http", 429, "rate_limited", 3600));
+  await controller.upload([file]);
+  expect(controller.getSnapshot().upload).toEqual({
+    tag: "rejected",
+    error: "Upload limit reached. Your files have not been uploaded. Please try again later.",
+  });
+  await flush();
+  expect(request.mock.calls.filter(([options]) => options.method === "POST")).toHaveLength(1);
+});
+
+test("429 processing keeps the bundle and explains the pause", async () => {
+  const { controller, request } = await mount();
+  await controller.openBundle(bundle.id);
+  request.mockRejectedValueOnce(new ApiFailure("http", 429, "rate_limited", 3600));
+  await controller.retryProcessing();
+  expect(controller.getSnapshot().error).toBe("Processing limit reached. Please try again later.");
+  expect(controller.getSnapshot().bundle).toEqual({ tag: "ready", data: bundle });
+  expect(controller.getSnapshot().processing.pending).toBe(false);
+});
+
 test("viewer cannot retry and a stale retry response cannot mutate a new scope", async () => {
   const viewer = await mount("viewer");
   await viewer.controller.openBundle(bundle.id);

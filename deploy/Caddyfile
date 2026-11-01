@@ -19,6 +19,8 @@
 	}
 	handle /api/* {
 		reverse_proxy backend:8000 {
+			# App limits are authoritative; stock Caddy has no rate-limit module.
+			header_up X-Forwarded-For {http.request.remote.host}
 			transport http {
 				response_header_timeout 480s
 			}

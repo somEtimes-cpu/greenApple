@@ -20,6 +20,7 @@ from app.http.inputs import (
     read_empty_body,
     read_json_body,
 )
+from app.http.rate_limits import limit_text_proposals, limit_writes
 from app.http.responses import json_response
 from app.http.schemas import request_schema
 from app.http.session import run_in_session
@@ -80,6 +81,7 @@ TEXT_ERRORS: ErrorMap = {
 
 @router.post(
     "",
+    dependencies=[Depends(limit_text_proposals)],
     response_model=ProposalView,
     status_code=201,
     openapi_extra=request_schema(TextProposalCreate.model_json_schema()),
@@ -161,6 +163,7 @@ def _action_id(request: Request, proposal_id: str) -> UUID:
 
 @router.post(
     "/{proposal_id}/accept",
+    dependencies=[Depends(limit_writes)],
     response_model=TransactionDetail,
     status_code=201,
     responses={200: {"model": TransactionDetail, "description": "Already accepted."}},
@@ -191,7 +194,11 @@ async def post_accept_proposal(
     return json_response(result, status=201 if created else 200)
 
 
-@router.post("/{proposal_id}/reject", response_model=ProposalView)
+@router.post(
+    "/{proposal_id}/reject",
+    response_model=ProposalView,
+    dependencies=[Depends(limit_writes)],
+)
 async def post_reject_proposal(
     request: Request,
     proposal_id: str,

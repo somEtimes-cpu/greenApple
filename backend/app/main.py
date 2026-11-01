@@ -24,6 +24,7 @@ from app.evidence.contracts import EvidenceUploadLimits
 from app.evidence.http import router as evidence_router
 from app.extraction.ocr import create_ocr_provider
 from app.health import ready
+from app.http import rate_limits
 from app.http.errors import ApiError, api_error_response
 from app.monthly_targets.http import router as monthly_target_router
 from app.payment_methods.http import router as payment_method_router
@@ -59,6 +60,8 @@ def create_app(
 ) -> FastAPI:
     @asynccontextmanager
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
+        application.state.trusted_proxy = rate_limits.trusted_proxy_enabled()
+        application.state.rate_limit_store = None
         application.state.ocr_provider = create_ocr_provider()
         application.state.semantic_provider = create_semantic_provider()
         DecisionSettings.from_environment()
@@ -82,6 +85,7 @@ def create_app(
         for name in ("httpx", "httpcore", "uvicorn.access"):
             logging.getLogger(name).setLevel(logging.WARNING)
         try:
+            application.state.rate_limit_store = rate_limits.create_store()
             storage: EvidenceStorage | None = None
             if storage_settings is not None or os.environ.get("S3_ENDPOINT_URL"):
                 storage = await S3EvidenceStorage.open(
@@ -111,6 +115,8 @@ def create_app(
             finally:
                 application.state.evidence_storage = None
                 engine.dispose()
+                if application.state.rate_limit_store is not None:
+                    await application.state.rate_limit_store.aclose()
 
     application = FastAPI(title="Personal Expense Intelligence", lifespan=lifespan)
     application.state.evidence_storage = None

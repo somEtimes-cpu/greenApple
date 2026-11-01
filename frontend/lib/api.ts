@@ -60,8 +60,10 @@ const errorCodes: Record<number, readonly string[]> = {
     "payment_method_ineligible",
     "invalid_evidence_file",
   ],
+  429: ["rate_limited"],
   500: ["internal_error"],
   503: [
+    "rate_limit_unavailable",
     "identity_provider_unavailable",
     "provisioning_unavailable",
     "category_unavailable",
@@ -207,7 +209,9 @@ export async function requestApi<T>(request: ApiRequest<T>, wiring: Wiring): Pro
     const code = errorCodes[response.status]?.includes(error.code) ? error.code : undefined;
     const header = response.headers.get("Retry-After");
     const seconds = header && /^[0-9]+$/.test(header) ? Number(header) : 0;
-    const retryAfter = Number.isSafeInteger(seconds) && seconds >= 1 && seconds <= 30 ? seconds : 1;
+    const maximumRetry = response.status === 429 ? 86400 : 30;
+    const retryAfter =
+      Number.isSafeInteger(seconds) && seconds >= 1 && seconds <= maximumRetry ? seconds : 1;
     throw new ApiFailure(
       response.status === 503 ? "unavailable" : "http",
       response.status,

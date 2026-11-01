@@ -74,6 +74,8 @@ services:
     <<: *app
     environment:
       <<: *app-environment
+      # Only Caddy can reach this unpublished API from outside the app network.
+      TRUSTED_PROXY: "true"
       AUTH_PROVIDER: ${AUTH_PROVIDER:-supabase}
       AUTH_ISSUER: ${AUTH_ISSUER:?Set AUTH_ISSUER}
       AUTH_AUDIENCE: ${AUTH_AUDIENCE:-authenticated}

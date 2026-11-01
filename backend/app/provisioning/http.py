@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from app.auth.http import auth_error_response, get_external_identity
 from app.auth.identity import ExternalIdentity
 from app.http.errors import ApiError
+from app.http.rate_limits import limit_auth_requests
 from app.http.responses import json_response
 from app.provisioning import ProvisioningStateConflict, ProvisioningUnavailable
 from app.provisioning.service import MeResponse, provision_me
@@ -21,7 +22,9 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
-@router.get("/api/v1/me", response_model=MeResponse)
+@router.get(
+    "/api/v1/me", response_model=MeResponse, dependencies=[Depends(limit_auth_requests)]
+)
 def me(
     request: Request,
     identity: Annotated[ExternalIdentity, Depends(get_external_identity)],

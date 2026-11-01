@@ -22,6 +22,7 @@ from app.http.inputs import (
     read_empty_body,
     read_json_body,
 )
+from app.http.rate_limits import limit_writes
 from app.http.responses import json_response
 from app.http.schemas import request_schema
 from app.http.session import run_in_session
@@ -151,6 +152,7 @@ async def get_monthly_target_response(
 
 @router.post(
     "",
+    dependencies=[Depends(limit_writes)],
     status_code=201,
     response_model=MonthlyTargetResponse,
     openapi_extra=request_schema(MonthlyTargetCreate.model_json_schema()),
@@ -174,6 +176,7 @@ async def post_monthly_target(
 
 @router.patch(
     "/{target_id}",
+    dependencies=[Depends(limit_writes)],
     response_model=MonthlyTargetResponse,
     openapi_extra={
         **request_schema(MonthlyTargetPatch.model_json_schema()),
@@ -200,6 +203,7 @@ async def patch_monthly_target(
 
 @router.delete(
     "/{target_id}",
+    dependencies=[Depends(limit_writes)],
     response_model=TargetCleared,
     openapi_extra={"parameters": _ITEM_PARAMETERS},
 )

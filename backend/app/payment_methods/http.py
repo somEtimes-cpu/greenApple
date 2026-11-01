@@ -18,6 +18,7 @@ from app.http.inputs import (
     read_empty_body,
     read_json_body,
 )
+from app.http.rate_limits import limit_writes
 from app.http.responses import json_response
 from app.http.schemas import request_schema
 from app.http.session import run_in_session
@@ -149,6 +150,7 @@ async def get_payment_methods(
 
 @router.post(
     "",
+    dependencies=[Depends(limit_writes)],
     status_code=201,
     response_model=PaymentMethodResponse,
     responses=_RESPONSES,
@@ -174,6 +176,7 @@ async def post_payment_method(
 
 @router.patch(
     "/{payment_method_id}",
+    dependencies=[Depends(limit_writes)],
     response_model=PaymentMethodResponse,
     responses=_RESPONSES,
     openapi_extra={
@@ -202,6 +205,7 @@ async def patch_payment_method(
 
 @router.delete(
     "/{payment_method_id}",
+    dependencies=[Depends(limit_writes)],
     status_code=204,
     response_class=Response,
     responses=_RESPONSES,

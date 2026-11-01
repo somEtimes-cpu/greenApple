@@ -969,6 +969,15 @@ Playwright or scripted checks:
 
 Protect auth-adjacent and upload/processing endpoints.
 
+Status: implemented — explicit Redis-backed route budgets, verified-user/IP keying,
+trusted Caddy ingress, safe 429/503 handling and frontend recovery messages.
+Independent FULL security review approved. Focused backend 96 passed; frontend
+1,293 passed; lint/format/types passed. Full backend: 3,338 passed, 276 single-DB
+policy skips, 9 sandbox process/browser failures, plus one cache-related packaging
+failure that passed on rerun. No unrestricted full-suite or human acceptance claim.
+See [design](docs/specs/2026-11-01-pei-100-rate-limiting-design.md) and
+[validation/handoff](docs/validation/pei-100.md) for limits, proof and exclusions.
+
 ## PEI-101 MFA settings/documentation
 
 Support provider MFA where appropriate.

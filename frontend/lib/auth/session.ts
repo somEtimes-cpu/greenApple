@@ -322,11 +322,11 @@ export function createSessionCoordinator() {
       lost();
       return;
     }
-    if (error.kind === "unavailable") {
+    if (error.kind === "unavailable" || error.status === 429) {
       temporary(
         error.code === "identity_provider_unavailable"
           ? "verification"
-          : error.code === "provisioning_unavailable"
+          : error.code === "provisioning_unavailable" || error.status === 429
             ? "provisioning"
             : "network",
         error.retryAfter,

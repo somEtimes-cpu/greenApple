@@ -204,6 +204,28 @@ test.each([
   });
 });
 
+test.each([
+  ["60", 60],
+  ["3600", 3600],
+  ["86400", 86400],
+  ["86401", 1],
+  ["bad", 1],
+])("rate limits preserve bounded long Retry-After (%s)", async (header, expected) => {
+  vi.mocked(fetch).mockResolvedValueOnce(
+    Response.json(
+      { error: { code: "rate_limited", message: "private server copy", details: {} } },
+      { status: 429, headers: { "Retry-After": String(header) } },
+    ),
+  );
+  await expect(requestApi(options, wiring)).rejects.toMatchObject({
+    kind: "http",
+    status: 429,
+    code: "rate_limited",
+    retryAfter: expected,
+  });
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
+
 test.each(["malformed", "invalid_success", "invalid_error", "network", "redirect"])(
   "contract/network failures discard raw values (case %#)",
   async (scenario) => {

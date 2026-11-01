@@ -34,6 +34,7 @@ from app.http.inputs import (
     read_empty_body,
     read_json_body,
 )
+from app.http.rate_limits import limit_writes
 from app.http.responses import json_response
 from app.http.schemas import request_schema
 from app.http.session import run_in_session
@@ -148,6 +149,7 @@ async def get_categories(
 
 @router.post(
     "",
+    dependencies=[Depends(limit_writes)],
     status_code=201,
     response_model=CategoryResponse,
     responses=_RESPONSES,
@@ -169,6 +171,7 @@ async def post_category(
 
 @router.patch(
     "/{category_id}",
+    dependencies=[Depends(limit_writes)],
     response_model=CategoryResponse,
     responses=_RESPONSES,
     openapi_extra={
@@ -195,6 +198,7 @@ async def patch_category(
 
 @router.delete(
     "/{category_id}",
+    dependencies=[Depends(limit_writes)],
     status_code=204,
     response_class=Response,
     responses=_RESPONSES,

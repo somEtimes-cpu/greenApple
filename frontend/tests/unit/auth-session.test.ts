@@ -428,12 +428,17 @@ test("bootstrap_recovery_is_bounded", async () => {
   expect(fetch).toHaveBeenCalledTimes(2);
 });
 
-test.each([409, 503])("outage_and_conflict_do_not_loop (%i)", async (status) => {
+test.each([409, 429, 503])("outage_and_conflict_do_not_loop (%i)", async (status) => {
   vi.mocked(fetch).mockResolvedValueOnce(
     Response.json(
       {
         error: {
-          code: status === 409 ? "provisioning_state_conflict" : "provisioning_unavailable",
+          code:
+            status === 409
+              ? "provisioning_state_conflict"
+              : status === 429
+                ? "rate_limited"
+                : "provisioning_unavailable",
           message: "safe",
           details: {},
         },

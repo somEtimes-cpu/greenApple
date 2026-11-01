@@ -97,13 +97,15 @@ export function createTextEntryController(
         ...store.snapshot,
         busy: false,
         error:
-          status === 503
-            ? "Draft creation is temporarily unavailable. Try again after the pause."
-            : status && [400, 413, 415, 422].includes(status)
-              ? "Check the description and try again."
-              : status === 502
-                ? "The description could not be interpreted. Edit it and try again."
-                : "The draft could not be confirmed. Check your connection before trying again. Retrying may create another draft; no transaction is saved until you accept.",
+          status === 429
+            ? "Draft limit reached. Your description is still here. Please try again after the pause."
+            : status === 503
+              ? "Draft creation is temporarily unavailable. Try again after the pause."
+              : status && [400, 413, 415, 422].includes(status)
+                ? "Check the description and try again."
+                : status === 502
+                  ? "The description could not be interpreted. Edit it and try again."
+                  : "The draft could not be confirmed. Check your connection before trying again. Retrying may create another draft; no transaction is saved until you accept.",
         retryAt:
           error instanceof ApiFailure ? Date.now() + Math.max(0, error.retryAfter) * 1000 : 0,
       });

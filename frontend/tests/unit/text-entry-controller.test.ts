@@ -72,6 +72,28 @@ test("503 observes Retry-After, sanitizes errors and only retries by an explicit
   e.disconnect();
 });
 
+test("429 retains description, explains the pause and blocks early resubmission", async () => {
+  const e = environment();
+  e.controller.updateText("paid 18 cash for lunch");
+  e.request.mockRejectedValueOnce(new ApiFailure("http", 429, "rate_limited", 3600));
+  const now = Date.now();
+  await e.controller.submit();
+  expect(e.controller.getSnapshot()).toMatchObject({
+    text: "paid 18 cash for lunch",
+    proposal: null,
+    busy: false,
+    error: "Draft limit reached. Your description is still here. Please try again after the pause.",
+  });
+  expect(e.controller.getSnapshot().retryAt).toBeGreaterThanOrEqual(now + 3600_000);
+  await e.controller.submit();
+  expect(e.request).toHaveBeenCalledOnce();
+  const clock = vi.spyOn(Date, "now").mockReturnValue(now + 3601_000);
+  await e.controller.submit();
+  expect(e.request).toHaveBeenCalledTimes(2);
+  clock.mockRestore();
+  e.disconnect();
+});
+
 test.each(["unavailable", "http", "contract"] as const)(
   "%s errors keep the text and return only fixed recovery copy",
   async (kind) => {

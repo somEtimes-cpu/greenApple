@@ -20,6 +20,7 @@ from app.http.inputs import (
     read_empty_body,
     read_json_body,
 )
+from app.http.rate_limits import limit_writes
 from app.http.responses import json_response
 from app.http.schemas import request_schema
 from app.http.session import run_in_session
@@ -299,6 +300,7 @@ async def get_transactions(
 
 @router.post(
     "",
+    dependencies=[Depends(limit_writes)],
     status_code=201,
     response_model=TransactionDetail,
     responses=_RESPONSES,
@@ -350,6 +352,7 @@ async def get_transaction_detail(
 
 @router.patch(
     "/{transaction_id}",
+    dependencies=[Depends(limit_writes)],
     response_model=TransactionDetail,
     responses=_RESPONSES,
     openapi_extra={
@@ -379,6 +382,7 @@ async def patch_transaction(
 
 @router.post(
     "/{transaction_id}/void",
+    dependencies=[Depends(limit_writes)],
     response_model=TransactionDetail,
     responses=_RESPONSES,
     openapi_extra={"parameters": _ITEM_PARAMETERS},
@@ -489,6 +493,7 @@ _EVIDENCE_PARAMETERS = _ITEM_PARAMETERS + [
 
 @router.put(
     "/{transaction_id}/evidence/{bundle_id}",
+    dependencies=[Depends(limit_writes)],
     response_model=TransactionEvidenceLink,
     responses=_RESPONSES,
     openapi_extra={"parameters": _EVIDENCE_PARAMETERS},
@@ -518,6 +523,7 @@ async def put_transaction_evidence(
 
 @router.delete(
     "/{transaction_id}/evidence/{bundle_id}",
+    dependencies=[Depends(limit_writes)],
     response_model=TransactionEvidenceLink,
     responses=_RESPONSES,
     openapi_extra={"parameters": _EVIDENCE_PARAMETERS},
@@ -547,6 +553,7 @@ async def delete_transaction_evidence(
 
 @router.patch(
     "/{transaction_id}/items/{item_id}",
+    dependencies=[Depends(limit_writes)],
     response_model=TransactionDetail,
     responses=_RESPONSES,
     openapi_extra=request_schema(TransactionItemPatch.model_json_schema()),
@@ -590,6 +597,7 @@ _RELATION_PARAMETERS = _ITEM_PARAMETERS + [
 
 @router.post(
     "/{transaction_id}/relations",
+    dependencies=[Depends(limit_writes)],
     status_code=201,
     response_model=RelationResponse,
     responses={
@@ -693,6 +701,7 @@ async def get_transaction_relations(
 
 @router.delete(
     "/{transaction_id}/relations/{relation_id}",
+    dependencies=[Depends(limit_writes)],
     status_code=204,
     responses=_RESPONSES,
     openapi_extra={"parameters": _RELATION_PARAMETERS},

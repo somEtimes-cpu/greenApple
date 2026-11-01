@@ -454,7 +454,10 @@ export function createEvidenceController(
       publish({
         ...store.snapshot,
         processing: { ...store.snapshot.processing, pending: false },
-        error: "Processing could not be started. Try again.",
+        error:
+          error instanceof ApiFailure && error.status === 429
+            ? "Processing limit reached. Please try again later."
+            : "Processing could not be started. Try again.",
       });
     } finally {
       operations.finish("process", operation);

@@ -381,6 +381,29 @@ retain 20s deadlines. Outer proxies must allow that upload size/window. Next's
 rewrite can buffer ~100 MiB per concurrent upload; budget Node memory accordingly.
 Enqueue failure preserves pending files; PEI-041 owns recovery/re-enqueue UI.
 
+PEI-100 rate limits use the same private `REDIS_URL`; no additional service or
+schema migration. Limits are constants in `backend/app/http/rate_limits.py`:
+upload, process/reprocess and text proposals each allow 60/hour and 300/day per
+verified JWT user, plus a shared 600/minute ceiling on tenant writes. `/api/v1/me`
+allows 60/minute per IP before JWT verification. Health and ordinary reads are
+excluded. Counters expire from first admission; 429 returns `rate_limited` and
+`Retry-After`. Redis failure blocks model-cost routes with 503, while manual
+writes and provisioning remain available with a payload-free warning log.
+
+The production Compose backend sets `TRUSTED_PROXY=true` only because it has no
+published port and Caddy owns external API ingress. Caddy overwrites
+`X-Forwarded-For` with its immediate peer; the app accepts only one valid IP.
+Default `TRUSTED_PROXY=false` ignores forwarded headers. All API launch commands
+must retain `--no-proxy-headers`, so Uvicorn cannot bypass that application setting.
+Do not enable trust for an API directly reachable by untrusted clients. An outer
+proxy (including Tailscale Serve) or NAT shares its peer IP budget; this setup does
+not trust forwarded chains. Stock Caddy has no native per-IP rate-limit directive;
+application limits are authoritative and the existing upload-size cap remains.
+Deploy Caddy, API and frontend together, replacing all old API instances before
+claiming enforcement. Roll back their configuration/code together; expiring Redis
+keys need no destructive cleanup. Redis loss/restart without persisted counters
+resets budgets; these admission limits are not an exact provider billing cap.
+
 ---
 
 # 15. Object storage migration

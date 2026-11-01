@@ -167,6 +167,8 @@ export function uploadSelectionError(files: readonly File[]): string | null {
 }
 export function evidenceUploadError(error: unknown): string {
   const messages: Record<string, string> = {
+    rate_limited:
+      "Upload limit reached. Your files have not been uploaded. Please try again later.",
     evidence_file_count_exceeded: "Choose fewer files.",
     evidence_file_too_large: "A file exceeds the upload limit.",
     evidence_bundle_too_large: "The selected files exceed the upload limit.",

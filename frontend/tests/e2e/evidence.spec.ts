@@ -3,6 +3,40 @@ import { syntheticPng } from "./evidence-support";
 import { expect, login, mockMe, observeErrors, provider, test } from "./auth-support";
 import { financialResources } from "./transaction-support";
 
+test("429 upload explains the pause and does not replay", async ({ page, context }) => {
+  const auth = await provider(context);
+  await mockMe(context, auth);
+  await financialResources(context, auth);
+  let uploads = 0;
+  await context.route(/\/api\/v1\/ledgers\/[^/]+\/evidence\//, async (route) => {
+    if (route.request().method() === "POST") {
+      uploads++;
+      return route.fulfill({
+        status: 429,
+        headers: { "retry-after": "3600", "cache-control": "no-store" },
+        json: { error: { code: "rate_limited", message: "Try later.", details: {} } },
+      });
+    }
+    return route.fulfill({
+      json: route.request().url().includes("review-count")
+        ? { count: 0 }
+        : { items: [], next_cursor: null },
+    });
+  });
+  await page.goto("/login");
+  await login(page);
+  await page.getByRole("link", { name: "History", exact: true }).filter({ visible: true }).click();
+  await page.getByRole("link", { name: "Receipts", exact: true }).click();
+  await page.getByLabel("Upload files", { exact: true }).setInputFiles({
+    name: "synthetic.png",
+    mimeType: "image/png",
+    buffer: syntheticPng(47, 93, 80),
+  });
+  await expect(page.getByText(/Upload limit reached/)).toBeVisible();
+  await expect(page.getByText("No receipts yet", { exact: true })).toBeVisible();
+  expect(uploads).toBe(1);
+});
+
 test("failed evidence retries processing and reaches a processed preview", async ({
   page,
   context,
