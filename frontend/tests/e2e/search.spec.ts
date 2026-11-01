@@ -71,7 +71,7 @@ test("structured filters apply, roundtrip through URL and browser navigation, an
   expect(queries.at(-1)!.getAll("category_id").sort()).toEqual([categoryId, fallbackId].sort());
   expect(queries.at(-1)!.getAll("merchant_id")).toEqual([merchantId]);
   expect(merchantQueries.at(-1)!.get("limit")).toBe("20");
-  expect(merchantQueries.at(-1)!.get("q")).toBe("Synthetic");
+  expect(merchantQueries.at(-1)!.get("query")).toBe("Synthetic");
   const appliedUrl = page.url();
   const applied = new URL(appliedUrl).searchParams;
   expect(applied.get("amount_min")).toBe("19.0001");

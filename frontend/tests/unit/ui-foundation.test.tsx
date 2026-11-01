@@ -394,10 +394,7 @@ test("Receipts compact title preserves names in the fluid tab order", () => {
   expect(document.querySelector(".top-bar-compact-title")?.textContent).toBe("Receipts");
   for (const [selector, expected] of [
     [".tab-bar", ["Today", "History", "Receipts", "Reports"]],
-    [
-      ".desktop-navigation",
-      ["Today", "History", "Receipts", "Reports", "Claims", "Learned from you", "Targets"],
-    ],
+    [".desktop-navigation", ["Today", "History", "Receipts", "Reports", "Claims", "Targets"]],
   ] as const) {
     const links = Array.from(document.querySelectorAll(`${selector} a`));
     expect(links.map((a) => a.textContent?.trim())).toEqual(expected);

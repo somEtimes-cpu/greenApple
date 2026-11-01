@@ -121,7 +121,7 @@ export function TopBar({
             </NavigationLink>
             <NavigationLink
               activePath={activePath}
-              className="account-targets"
+              className="account-learned"
               href="/learned"
               aria-current={activePath === "/learned" ? "page" : undefined}
               onClick={() => {

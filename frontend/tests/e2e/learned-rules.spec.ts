@@ -73,17 +73,12 @@ async function start(page: Page, context: BrowserContext) {
   await page.goto("/login");
   await login(page);
   await expect(page.getByRole("heading", { name: "Today", exact: true })).toBeVisible();
-  if (page.viewportSize()!.width < 1024) {
-    await page.getByRole("button", { name: "Account", exact: true }).click();
-    await page
-      .locator(".account-menu")
-      .getByRole("link", { name: "Learned from you", exact: true })
-      .click();
-  } else
-    await page
-      .locator(".desktop-navigation")
-      .getByRole("link", { name: "Learned from you", exact: true })
-      .click();
+  // Learned rules live in the Account menu on every viewport.
+  await page.getByRole("button", { name: "Account", exact: true }).click();
+  await page
+    .locator(".account-menu")
+    .getByRole("link", { name: "Learned from you", exact: true })
+    .click();
   await expect(page.getByRole("heading", { name: "Learned from you", exact: true })).toBeVisible();
   return { state, errors };
 }
