@@ -324,7 +324,7 @@ def test_all_production_write_routes_are_guarded_before_body_or_db(
             response = client.request(method, resolved, headers=headers)
             assert response.status_code == 429, (method, path, response.text)
             checked += 1
-    assert checked == 35
+    assert checked == 36
 
 
 @pytest.mark.parametrize(

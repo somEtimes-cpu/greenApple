@@ -138,13 +138,18 @@ def install(item: Any, state: Any) -> None:
     state.patch.setattr(RaisesExc, "__exit__", raised)
     case = state.case
     if case == "list_scope":
+        # The list query is built in app.transactions.search; service holds its
+        # own import binding, so rebind it to the unscoped mutant as well.
+        from app.transactions import search
+
         replace(
             state,
-            service,
-            "list_transactions",
-            ").where(Transaction.ledger_id == access.ledger_id)",
+            search,
+            "history_statement",
+            ").where(Transaction.ledger_id == ledger_id)",
             ")",
         )
+        state.patch.setattr(service, "history_statement", search.history_statement)
     elif case == "item_scope":
         replace(
             state,
