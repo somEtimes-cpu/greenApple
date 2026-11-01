@@ -14,6 +14,8 @@ from sqlalchemy.orm import Session
 
 from app.auth.ledger import LedgerAccess, LedgerNotFound, require_minimum_role
 from app.categories.defaults import SYSTEM_FALLBACK
+from app.category_preferences.application import prepare_preferred_proposal
+from app.category_preferences.service import lock_preference_ledger
 from app.corrections.service import (
     canonical_transaction,
     diff_corrections,
@@ -52,7 +54,7 @@ from app.proposals.semantic_contracts import (
     SemanticModelProvider,
     SemanticProposal,
 )
-from app.proposals.validation import ProposalReferences, validate_proposal
+from app.proposals.validation import ProposalReferences
 from app.transactions.allocations_contracts import AllocationCategoryNotFound
 from app.transactions.contracts import (
     InvalidTransactionRequest,
@@ -207,6 +209,7 @@ def accept_proposal(
     except (ValidationError, AttributeError, TypeError):
         raise InvalidTransactionRequest from None
     with transaction_resource(session=session, mode="write") as connection:
+        lock_preference_ledger(connection, access)
         status, bundle_id = _lock_proposal(
             session=session, access=access, proposal_id=proposal_id
         )
@@ -410,8 +413,10 @@ def persist_proposal(
         raise EvidenceTransitionConflict
     refs, timezone = load_proposal_references(session=session, access=access)
     try:
-        candidate = validate_proposal(
-            checked.proposal,
+        candidate = prepare_preferred_proposal(
+            connection=session.connection(),
+            access=access,
+            proposal=checked.proposal,
             extraction=DocumentExtraction.model_validate(extraction),
             refs=refs,
             today=datetime.now(UTC).astimezone(ZoneInfo(timezone)).date(),

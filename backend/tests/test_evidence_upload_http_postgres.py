@@ -40,6 +40,7 @@ from app.models import (
     TransactionItemSource,
     TransactionProposal,
     User,
+    UserCategoryPreference,
 )
 from app.storage import EvidenceStorageUnavailable
 from app.storage.memory import MemoryEvidenceStorage
@@ -150,6 +151,7 @@ def upload_setup(
                 TransactionAllocation,
                 Transaction,
                 MerchantItemMapping,
+                UserCategoryPreference,
                 Merchant,
                 Category,
                 PaymentMethod,

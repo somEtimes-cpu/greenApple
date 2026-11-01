@@ -60,6 +60,7 @@ def save_proposal_items(
                 transaction_id=transaction_id,
                 item_order=index,
                 raw_description=item.description,
+                concept_key=item.concept_key,
                 quantity=item.quantity,
                 unit_price=item.unit_price,
                 total_amount=item.total_amount,

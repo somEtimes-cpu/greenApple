@@ -671,6 +671,8 @@ def test_probes_are_absent_from_production_routes_and_openapi(
         "/api/v1/me",
         "/health/live",
         "/healthz",
+        "/api/v1/ledgers/{ledger_id}/category-preferences",
+        "/api/v1/ledgers/{ledger_id}/category-preferences/{preference_id}",
         "/api/v1/ledgers/{ledger_id}/categories",
         "/api/v1/ledgers/{ledger_id}/categories/{category_id}",
         "/api/v1/ledgers/{ledger_id}/payment-methods",

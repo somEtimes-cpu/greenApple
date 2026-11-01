@@ -53,6 +53,11 @@ router = APIRouter(
 )
 
 
+# Existing item clients reject unknown fields; PEI-065 owns exposing this metadata.
+_PREFERENCE_METADATA = {
+    "candidate": {"items": {"__all__": {"concept_key", "rationale_code"}}}
+}
+
 INVALID_TEXT = (422, "validation_error", "Invalid text proposal request.")
 TEXT_ERRORS: ErrorMap = {
     SemanticUnavailable: (
@@ -128,7 +133,7 @@ async def post_text_proposal(
         TEXT_ERRORS,
     )
     await run_in_threadpool(enqueue_shadow, access=access, proposal_id=view.id)
-    return json_response(view, status=201)
+    return json_response(view, status=201, exclude=_PREFERENCE_METADATA)
 
 
 @router.get("/{proposal_id}", response_model=ProposalView)
@@ -145,7 +150,7 @@ async def get_proposal(
         ),
         {ProposalNotFound: (404, "not_found", "Not found.")},
     )
-    return json_response(result)
+    return json_response(result, exclude=_PREFERENCE_METADATA)
 
 
 def _action_id(request: Request, proposal_id: str) -> UUID:
@@ -200,4 +205,4 @@ async def post_reject_proposal(
             session=session, access=access, proposal_id=target
         ),
     )
-    return json_response(result)
+    return json_response(result, exclude=_PREFERENCE_METADATA)

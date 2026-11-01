@@ -12,6 +12,7 @@ from sqlalchemy import (
     Index,
     Integer,
     Numeric,
+    String,
     Text,
     UniqueConstraint,
     Uuid,
@@ -46,6 +47,18 @@ class TransactionItem(Base):
             name="uq_transaction_items_ledger_transaction_order",
         ),
         Index("ix_transaction_items_ledger_category", "ledger_id", "category_id"),
+        CheckConstraint(
+            "concept_key IS NULL OR length(concept_key) BETWEEN 1 AND 64",
+            name="ck_transaction_items_concept",
+        ),
+        Index(
+            "ix_transaction_items_concept_confirmation",
+            "ledger_id",
+            "concept_key",
+            "updated_at",
+            "id",
+            postgresql_where=text("user_confirmed"),
+        ),
         CheckConstraint("item_order >= 0", name="ck_transaction_items_order"),
         *(
             CheckConstraint(
@@ -67,6 +80,7 @@ class TransactionItem(Base):
     transaction_id: Mapped[UUID] = mapped_column(Uuid)
     item_order: Mapped[int] = mapped_column(Integer)
     raw_description: Mapped[str] = mapped_column(Text)
+    concept_key: Mapped[str | None] = mapped_column(String(64))
     quantity: Mapped[Decimal | None] = mapped_column(Numeric(19, 4))
     unit_price: Mapped[Decimal | None] = mapped_column(Numeric(19, 4))
     total_amount: Mapped[Decimal | None] = mapped_column(Numeric(19, 4))

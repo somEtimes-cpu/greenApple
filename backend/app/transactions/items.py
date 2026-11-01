@@ -6,6 +6,7 @@ from uuid import UUID
 from sqlalchemy import Connection, bindparam, func, select, update
 
 from app.auth.ledger import LedgerAccess, require_minimum_role
+from app.category_preferences.learning import learn_category_preferences
 from app.corrections.service import record_item_category_corrections
 from app.merchants.items import learn_confirmed_items
 from app.models import Category, TransactionItem
@@ -126,4 +127,11 @@ def confirm_items_in_transaction(
                 (row["raw_description"], confirmations[row["id"]]) for row in changed
             ],
         )
+    learn_category_preferences(
+        connection=connection,
+        access=access,
+        concepts={
+            row["concept_key"] for row in changed if row["concept_key"] is not None
+        },
+    )
     return True

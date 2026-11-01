@@ -22,6 +22,7 @@ from test_proposal_validation import allocation, candidate
 from test_semantic import PRIVATE_TEXT, ResultProvider
 
 from app.auth.ledger import LedgerNotFound
+from app.category_preferences import application as preference_application
 from app.jobs import evidence
 from app.models import Category, Ledger, PaymentMethod
 from app.models import EvidenceBundleStatus as S
@@ -280,7 +281,7 @@ def test_validation_exception_is_private_and_atomic(
     def fail(*args: Any, **kwargs: Any) -> Any:
         raise ValueError(PRIVATE_TEXT)
 
-    monkeypatch.setattr(proposal_service, "validate_proposal", fail)
+    monkeypatch.setattr(preference_application, "validate_proposal", fail)
     with pytest.raises(evidence.EvidenceJobFailed, match="semantic_failed"):
         case.run()
     assert_state(case, S.FAILED, "semantic_failed")

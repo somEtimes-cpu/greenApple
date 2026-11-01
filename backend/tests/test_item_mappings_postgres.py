@@ -642,7 +642,7 @@ def test_competing_accepts_do_not_deadlock_or_lose_observations(
         context: Any,
         executemany: bool,
     ) -> None:
-        if statement.startswith("INSERT INTO transactions "):
+        if "FROM ledgers" in statement and "FOR NO KEY UPDATE" in statement:
             gate.wait(timeout=10)
 
     data = ProposalAccept.model_validate(
@@ -662,7 +662,7 @@ def test_competing_accepts_do_not_deadlock_or_lose_observations(
             )
             return created
 
-    event.listen(case.upload.engine, "after_cursor_execute", synchronize)
+    event.listen(case.upload.engine, "before_cursor_execute", synchronize)
     try:
         with ThreadPoolExecutor(max_workers=2) as pool:
             one, two = (
@@ -671,7 +671,7 @@ def test_competing_accepts_do_not_deadlock_or_lose_observations(
             )
             assert one.result(timeout=20) and two.result(timeout=20)
     finally:
-        event.remove(case.upload.engine, "after_cursor_execute", synchronize)
+        event.remove(case.upload.engine, "before_cursor_execute", synchronize)
     learned = mappings(case)
     assert len(learned) == 1
     assert learned[0].observation_count == learned[0].agreeing_observation_count == 2

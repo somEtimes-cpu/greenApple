@@ -88,7 +88,10 @@ def test_delimited_data_no_tools_no_money_schema() -> None:
     assert config.tools is None and config.cached_content is None
     assert config.automatic_function_calling.disable
     assert config.tool_config.function_calling_config.mode == "NONE"
-    assert config.candidate_count == 1 and config.max_output_tokens == 4096
+    assert (
+        config.candidate_count == 1
+        and config.max_output_tokens == gemini.MAX_ITEM_OUTPUT_TOKENS
+    )
     assert config.response_mime_type == "application/json"
     schema = config.response_json_schema
     assert set(schema["properties"]) == {
@@ -98,6 +101,7 @@ def test_delimited_data_no_tools_no_money_schema() -> None:
         "category_id",
         "overall_confidence",
         "review_reasons",
+        "items",
     }
     assert "additionalProperties" not in json.dumps(schema)
     assert "maxItems" not in json.dumps(schema)

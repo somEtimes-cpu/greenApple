@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import AfterValidator, Field, JsonValue, model_validator
 
+from app.category_preferences.contracts import ConceptKey
 from app.extraction.contracts import (
     Confidence,
     DocumentExtraction,
@@ -94,6 +95,8 @@ class AllocationCandidate(_ExtractionModel):
 
 class ProposedItem(_ExtractionModel):
     description: str = Field(min_length=1, max_length=1024)
+    concept_key: ConceptKey | None = None
+    rationale_code: Literal["category_preference"] | None = None
     quantity: Amount | None = None
     unit_price: Amount | None = None
     total_amount: Amount | None = None

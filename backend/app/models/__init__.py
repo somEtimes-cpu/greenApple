@@ -25,8 +25,10 @@ from app.models.transaction_evidence import TransactionEvidence
 from app.models.transaction_item import TransactionItem, TransactionItemSource
 from app.models.transaction_proposal import TransactionProposal
 from app.models.transaction_relation import TransactionRelation
+from app.models.user_category_preference import UserCategoryPreference
 
 __all__ = [
+    "UserCategoryPreference",
     "AuditEvent",
     "Category",
     "CorrectionEvent",

@@ -118,6 +118,7 @@ def test_evidence_migration_preserves_populated_predecessor(
                                 "correction_events",
                                 "merchants",
                                 "merchant_item_mappings",
+                                "user_category_preferences",
                                 "transaction_items",
                                 "transaction_item_sources",
                                 "transaction_relations",

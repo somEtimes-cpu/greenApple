@@ -24,6 +24,7 @@ from sqlalchemy.orm import Session
 
 from app.audit import insert_resource_audit
 from app.auth.ledger import LedgerAccess, LedgerNotFound, require_minimum_role
+from app.category_preferences.service import lock_preference_ledger
 from app.corrections.service import (
     canonical_transaction,
     diff_corrections,
@@ -533,6 +534,7 @@ def update_transaction_item(
     require_minimum_role(access=access, minimum_role="editor")
     data = _validated(data, TransactionItemPatch)
     with transaction_resource(session=session, mode="write") as connection:
+        lock_preference_ledger(connection, access)
         row = _target(
             connection=connection,
             access=access,

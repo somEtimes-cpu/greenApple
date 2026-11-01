@@ -243,3 +243,21 @@ def test_json_response_keeps_failures_private(
             }
             assert caught.value.__suppress_context__
         assert not emitted
+
+
+def test_json_response_nested_exclusion_does_not_mutate_model() -> None:
+    from pydantic import BaseModel
+
+    from app.http.responses import json_response
+
+    class PrivateDetails(BaseModel):
+        visible: str
+        internal: str
+
+    class PublicContainer(BaseModel):
+        items: list[PrivateDetails]
+
+    model = PublicContainer(items=[PrivateDetails(visible="shown", internal="hidden")])
+    response = json_response(model, exclude={"items": {"__all__": {"internal"}}})
+    assert response.body == b'{"items":[{"visible":"shown"}]}'
+    assert model.items[0].internal == "hidden"

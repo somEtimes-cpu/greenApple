@@ -18,6 +18,7 @@ from app.auth.supabase import SupabaseIdentityVerifier
 from app.categories.http import (
     router as category_router,
 )
+from app.category_preferences.http import router as category_preference_router
 from app.decision_shadow.client import DecisionSettings
 from app.evidence.contracts import EvidenceUploadLimits
 from app.evidence.http import router as evidence_router
@@ -117,6 +118,7 @@ def create_app(
     application.add_exception_handler(ApiError, api_error_response)
     application.include_router(router)
     application.include_router(category_router)
+    application.include_router(category_preference_router)
     application.include_router(payment_method_router)
     application.include_router(transaction_router)
     application.include_router(reimbursement_router)

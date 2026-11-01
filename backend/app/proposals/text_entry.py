@@ -6,6 +6,7 @@ from pydantic import field_validator
 from sqlalchemy.orm import Session
 
 from app.auth.ledger import LedgerAccess
+from app.category_preferences.application import prepare_preferred_proposal
 from app.evidence.state import lock_evidence_membership
 from app.extraction.contracts import _ExtractionModel
 from app.models import TransactionProposal
@@ -20,7 +21,6 @@ from app.proposals.service import (
     get_proposal_for_ledger,
     load_proposal_references,
 )
-from app.proposals.validation import validate_proposal
 from app.transactions.service import transaction_resource
 
 
@@ -55,8 +55,13 @@ def persist_text_proposal(
     with transaction_resource(session=session, mode="write"):
         lock_evidence_membership(session, access)
         refs, _ = load_proposal_references(session=session, access=access)
-        candidate = validate_proposal(
-            checked.proposal, extraction=None, refs=refs, today=today
+        candidate = prepare_preferred_proposal(
+            connection=session.connection(),
+            access=access,
+            proposal=checked.proposal,
+            extraction=None,
+            refs=refs,
+            today=today,
         )
         row = TransactionProposal(
             ledger_id=access.ledger_id,

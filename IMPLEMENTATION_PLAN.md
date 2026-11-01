@@ -746,6 +746,13 @@ Acceptance:
 
 ## PEI-063 Explicit category preferences
 
+Status: done — backend-only implementation and independent FULL review complete.
+[Design](docs/specs/2026-11-01-pei-063-category-preferences-design.md) and
+[validation](docs/validation/pei-063.md): 453 focused checks pass; final full suite
+3362 passed, 9 sandbox process-inspection failures, 276 assigned-resource skips.
+Explicit/learned rules, deterministic override and legacy HTTP compatibility covered;
+live evaluation and git writes remain supervisor-owned.
+
 Support learned/user-defined concept mapping.
 
 Acceptance:
