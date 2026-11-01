@@ -86,8 +86,8 @@ def roundtrip(engine: Engine) -> None:
             table.name: connection.execute(select(table)).all()
             for table in prior.sorted_tables
         }
-    command.upgrade(config, "20261101_0022")
-    command.upgrade(config, "20261101_0022")
+    command.upgrade(config, "head")
+    command.upgrade(config, "head")
     with engine.begin() as connection:
         if engine.dialect.name == "sqlite":
             connection.exec_driver_sql("PRAGMA foreign_keys=ON")
