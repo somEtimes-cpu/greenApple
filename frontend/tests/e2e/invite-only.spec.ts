@@ -26,7 +26,9 @@ test("invite-only login stays blocked without data requests and can sign out", a
   await page.clock.install();
   await page.goto("/login");
   await login(page);
-  await expect(page.getByRole("alert")).toContainText("This app is invite-only");
+  await expect(page.getByRole("alert").filter({ hasText: /\S/ })).toContainText(
+    "This app is invite-only",
+  );
   await expect(page.getByRole("button", { name: "Sign out", exact: true })).toBeEnabled();
   await expect(page.getByRole("button", { name: "Retry" })).toHaveCount(0);
   await expect(page.locator(".top-bar-ledger")).toHaveCount(0);
@@ -35,7 +37,7 @@ test("invite-only login stays blocked without data requests and can sign out", a
   expect(dataRequests).toBe(0);
   expect(auth.calls.refresh).toBe(0);
   await assertPrivateValuesAbsent(page, [actor.displayName, actor.ledgerName, auth.token]);
-  await expect(page.getByRole("alert")).toBeInViewport();
+  await expect(page.getByRole("alert").filter({ hasText: /\S/ })).toBeInViewport();
   await expect(page.getByRole("button", { name: "Sign out", exact: true })).toBeInViewport();
   await page.getByRole("button", { name: "Sign out", exact: true }).focus();
   await page.keyboard.press("Enter");
