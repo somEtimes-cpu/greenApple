@@ -38,8 +38,8 @@ const paths = {
   back: <path d="m14 5-7 7 7 7" />,
   refresh: (
     <>
-      <path d="M20 7v5h-5" />
-      <path d="M19.1 8a8 8 0 1 0 .3 7M20 12l-3-4" />
+      <path d="M20 12a8 8 0 1 1-8-8c2.2 0 4.3.9 5.8 2.4L20 8.5" />
+      <path d="M20 4v4.5h-4.5" />
     </>
   ),
 };
