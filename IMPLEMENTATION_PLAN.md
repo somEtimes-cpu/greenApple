@@ -868,11 +868,27 @@ Acceptance:
 
 ## PEI-080 Cash-flow report
 
+Status: implemented — backend cash-flow API with ledger-local dates, per-currency
+monthly series and separate transfer totals. Independent FULL review approved;
+314 focused tests and Ruff/format/mypy passed. Full suite: 3,587 passed,
+276 policy skips; four initial failures cleared on retest. Nine sandbox failures
+and one pre-existing write-rate-limit integration failure remain.
+See [validation](docs/validation/pei-080-081.md).
+
 Acceptance:
 - timing reflects actual inflow/outflow dates;
 - transfers excluded from spending/income totals.
 
 ## PEI-081 Adjusted personal-spending report
+
+Status: implemented — original-period category attribution for refunds and
+reimbursements, exact largest-remainder splits, explicit overpayments and capped
+adjustment details. Independent FULL review approved; 314 focused tests and
+Ruff/format/mypy passed. Full suite: 3,587 passed, 276 policy skips; four initial
+failures cleared on retest. Nine sandbox failures and one pre-existing
+write-rate-limit integration failure remain.
+See [design](docs/specs/2026-11-01-pei-080-081-reports-design.md) and
+[validation](docs/validation/pei-080-081.md).
 
 Acceptance:
 - later linked reimbursement/refund adjusts original economic period;

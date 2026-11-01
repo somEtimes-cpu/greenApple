@@ -1,0 +1,318 @@
+"""Two report views over the same authorized, read-only financial snapshot."""
+
+from datetime import date
+from decimal import Context, Decimal, localcontext
+from uuid import UUID
+
+from pydantic import ValidationError
+from sqlalchemy import Connection, Numeric, and_, func, select, type_coerce
+from sqlalchemy.orm import Session
+from sqlalchemy.sql.selectable import CTE
+
+from app.auth.ledger import LedgerAccess, require_minimum_role
+from app.db.transaction import db_transaction
+from app.models import Category, TransactionAllocation
+from app.reports.attribution import Attribution, build_attribution
+from app.reports.contracts import (
+    ReportStateConflict,
+    ReportUnavailable,
+    format_report_money,
+)
+from app.reports.queries import report_parents, validate_parents
+from app.reports.range_contracts import (
+    ADJUSTMENT_LIMIT,
+    CashCurrency,
+    CashFlowReport,
+    CashMonth,
+    CashTotals,
+    PersonalSpendingReport,
+    SpendingAdjustment,
+    SpendingCategory,
+    SpendingCurrency,
+    SpendingTotals,
+    report_range,
+)
+
+
+def _cash_totals(values: dict[str, Decimal]) -> CashTotals:
+    return CashTotals(
+        **{key: format_report_money(value) for key, value in values.items()},
+        net=format_report_money(values["inflows"] - values["outflows"], signed=True),
+    )
+
+
+def get_cash_flow_report(
+    *, access: LedgerAccess, session: Session, date_from: date, date_to: date
+) -> CashFlowReport:
+    require_minimum_role(access=access, minimum_role="viewer")
+    first, last = report_range(date_from, date_to)
+    parents = report_parents(
+        ledger_id=access.ledger_id, first=first, last=last, include_transfers=True
+    )
+    p = parents.c
+    sums = {
+        "inflows": and_(p.direction == "inflow", p.transaction_kind != "transfer"),
+        "outflows": and_(p.direction == "outflow", p.transaction_kind != "transfer"),
+        "transfers_in": and_(p.direction == "inflow", p.transaction_kind == "transfer"),
+        "transfers_out": and_(
+            p.direction == "outflow", p.transaction_kind == "transfer"
+        ),
+    }
+    month = func.to_char(p.occurred_on, "YYYY-MM")
+    try:
+        with (
+            db_transaction(
+                session=session,
+                isolation="REPEATABLE READ",
+                read_only=True,
+                unavailable=ReportUnavailable,
+            ) as connection,
+            localcontext(Context(prec=38)),
+        ):
+            validate_parents(
+                connection=connection, parents=parents, ledger_id=access.ledger_id
+            )
+            rows = connection.execute(
+                select(
+                    p.currency,
+                    month.label("month"),
+                    *(
+                        type_coerce(
+                            func.coalesce(
+                                func.sum(p.amount).filter(condition), Decimal(0)
+                            ),
+                            Numeric(),
+                        ).label(key)
+                        for key, condition in sums.items()
+                    ),
+                )
+                .group_by(p.currency, month)
+                .order_by(p.currency, month)
+            ).mappings()
+            currencies: dict[str, dict[str, dict[str, Decimal]]] = {}
+            for row in rows:
+                currencies.setdefault(row["currency"], {})[row["month"]] = {
+                    key: row[key] for key in sums
+                }
+            months = [
+                f"{index // 12:04d}-{index % 12 + 1:02d}"
+                for index in range(
+                    first.year * 12 + first.month - 1, last.year * 12 + last.month
+                )
+            ]
+            cash_currencies = []
+            for currency, series in currencies.items():
+                totals = {
+                    key: sum((values[key] for values in series.values()), Decimal(0))
+                    for key in sums
+                }
+                cash_months = [
+                    CashMonth(
+                        month=month,
+                        **_cash_totals(
+                            series.get(month, dict.fromkeys(sums, Decimal(0)))
+                        ).model_dump(),
+                    )
+                    for month in months
+                ]
+                cash_currencies.append(
+                    CashCurrency(
+                        currency=currency,
+                        **_cash_totals(totals).model_dump(),
+                        months=cash_months,
+                    )
+                )
+            result = CashFlowReport(
+                date_from=first,
+                date_to=last,
+                currencies=cash_currencies,
+            )
+    except ValidationError:
+        raise ReportStateConflict from None
+    return result
+
+
+def _spending_totals(
+    gross: Decimal, refunds: Decimal, reimbursements: Decimal
+) -> SpendingTotals:
+    net = gross - refunds - reimbursements
+    return SpendingTotals(
+        gross=format_report_money(gross),
+        refunds=format_report_money(refunds),
+        reimbursements=format_report_money(reimbursements),
+        net=format_report_money(net, signed=True),
+        over_adjusted=net < 0,
+    )
+
+
+def _spending_currencies(
+    connection: Connection, ledger_id: UUID, originals: CTE, attribution: Attribution
+) -> list[SpendingCurrency]:
+    allocation = TransactionAllocation.__table__.c
+    category = Category.__table__.c
+    gross = (
+        select(
+            originals.c.currency,
+            allocation.category_id,
+            type_coerce(func.sum(allocation.amount), Numeric()).label("gross"),
+        )
+        .join(
+            TransactionAllocation,
+            and_(
+                allocation.ledger_id == ledger_id,
+                allocation.transaction_id == originals.c.id,
+            ),
+        )
+        .group_by(originals.c.currency, allocation.category_id)
+        .cte("category_gross")
+    )
+    shares = attribution.allocation_shares.c
+    credits = (
+        select(
+            shares.currency,
+            shares.category_id,
+            func.coalesce(
+                func.sum(shares.share).filter(shares.relation_id.is_not(None)),
+                Decimal(0),
+            ).label("refunds"),
+            func.coalesce(
+                func.sum(shares.share).filter(shares.group_id.is_not(None)), Decimal(0)
+            ).label("reimbursements"),
+        )
+        .group_by(shares.currency, shares.category_id)
+        .cte("category_credits")
+    )
+    rows = connection.execute(
+        select(
+            gross,
+            category.name,
+            category.is_system,
+            func.coalesce(credits.c.refunds, Decimal(0)).label("refunds"),
+            func.coalesce(credits.c.reimbursements, Decimal(0)).label("reimbursements"),
+        )
+        .join(
+            Category,
+            and_(category.ledger_id == ledger_id, category.id == gross.c.category_id),
+        )
+        .outerjoin(
+            credits,
+            and_(
+                credits.c.currency == gross.c.currency,
+                credits.c.category_id == gross.c.category_id,
+            ),
+        )
+        .order_by(gross.c.currency, gross.c.category_id)
+    ).mappings()
+    categories: dict[str, list[SpendingCategory]] = {}
+    totals: dict[str, list[Decimal]] = {}
+    for row in rows:
+        values = [row["gross"], row["refunds"], row["reimbursements"]]
+        categories.setdefault(row["currency"], []).append(
+            SpendingCategory(
+                category_id=str(row["category_id"]),
+                name=row["name"],
+                is_unclassified=row["is_system"],
+                **_spending_totals(*values).model_dump(),
+            )
+        )
+        prior = totals.setdefault(row["currency"], [Decimal(0)] * 3)
+        totals[row["currency"]] = [a + b for a, b in zip(prior, values, strict=True)]
+    group = attribution.groups.c
+    unattributed = dict(
+        connection.execute(
+            select(
+                group.currency, type_coerce(func.sum(group.unattributed), Numeric())
+            ).group_by(group.currency)
+        )
+        .tuples()
+        .all()
+    )
+    result = []
+    for currency in sorted(totals.keys() | unattributed.keys()):
+        summary = _spending_totals(*totals.get(currency, [Decimal(0)] * 3))
+        lines = categories.get(currency, [])
+        result.append(
+            SpendingCurrency(
+                currency=currency,
+                **summary.model_dump(exclude={"over_adjusted"}),
+                over_adjusted=summary.over_adjusted
+                or any(line.over_adjusted for line in lines),
+                unattributed_reimbursement=format_report_money(
+                    unattributed.get(currency, Decimal(0))
+                ),
+                categories=lines,
+            )
+        )
+    return result
+
+
+def get_personal_spending_report(
+    *, access: LedgerAccess, session: Session, date_from: date, date_to: date
+) -> PersonalSpendingReport:
+    require_minimum_role(access=access, minimum_role="viewer")
+    first, last = report_range(date_from, date_to)
+    parents = report_parents(ledger_id=access.ledger_id, first=first, last=last)
+    originals = select(parents).where(parents.c.direction == "outflow").cte("originals")
+    try:
+        with (
+            db_transaction(
+                session=session,
+                isolation="REPEATABLE READ",
+                read_only=True,
+                unavailable=ReportUnavailable,
+            ) as connection,
+            localcontext(Context(prec=38)),
+        ):
+            attribution = build_attribution(
+                connection=connection, ledger_id=access.ledger_id, originals=originals
+            )
+            validate_parents(
+                connection=connection,
+                parents=attribution.contributors,
+                ledger_id=access.ledger_id,
+            )
+            currencies = _spending_currencies(
+                connection, access.ledger_id, originals, attribution
+            )
+            adjustments = attribution.adjustments
+            rows = (
+                connection.execute(
+                    select(adjustments)
+                    .order_by(
+                        adjustments.c.original_date,
+                        adjustments.c.original_transaction_id,
+                        adjustments.c.relation_id,
+                        adjustments.c.group_id,
+                    )
+                    .limit(ADJUSTMENT_LIMIT + 1)
+                )
+                .mappings()
+                .all()
+            )
+            result = PersonalSpendingReport(
+                date_from=first,
+                date_to=last,
+                currencies=currencies,
+                adjustments=[
+                    SpendingAdjustment.model_validate(
+                        {
+                            **row,
+                            "amount": format_report_money(row["amount"]),
+                            **{
+                                key: None if row[key] is None else str(row[key])
+                                for key in (
+                                    "original_transaction_id",
+                                    "relation_id",
+                                    "group_id",
+                                    "counterpart_transaction_id",
+                                )
+                            },
+                        }
+                    )
+                    for row in rows[:ADJUSTMENT_LIMIT]
+                ],
+                truncated=len(rows) > ADJUSTMENT_LIMIT,
+            )
+    except ValidationError:
+        raise ReportStateConflict from None
+    return result
