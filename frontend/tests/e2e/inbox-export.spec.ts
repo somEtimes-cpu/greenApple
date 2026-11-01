@@ -121,6 +121,7 @@ for (const format of ["csv", "json"] as const) {
     await login(page);
     await expect(page.getByRole("heading", { name: "Today", exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Account", exact: true }).click();
+    await page.getByRole("button", { name: "Data & account", exact: true }).click();
     await page.getByRole("button", { name: "Export", exact: true }).click();
     const form = page.getByRole("form", { name: "Export transactions", exact: true });
     await form.getByRole("combobox", { name: /Format/ }).selectOption(format);

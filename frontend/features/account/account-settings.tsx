@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from "react";
+import { createPortal } from "react-dom";
 import { z } from "zod";
 import { useAuth } from "../../app/auth-provider";
 import { Button } from "../../components/ui/button";
@@ -10,6 +11,7 @@ import { ApiFailure } from "../../lib/api";
 import type { MeResponse } from "../../lib/me";
 import type { MfaFactor } from "../../lib/auth/provider";
 import { AuthenticatorCode, FactorSelect, SecuritySettings, securityError } from "./security";
+import { ExportAction } from "../exports/export-action";
 
 type Ledger = MeResponse["ledgers"][number];
 type Deletion = { kind: "account" } | { kind: "ledger" | "leave"; ledger: Ledger };
@@ -36,7 +38,7 @@ export function accountError(error: unknown) {
   }
 }
 
-function DataSettings({ onExport }: { onExport: () => void }) {
+function DataSettings() {
   const { state, readSecurity, reauthenticate, request, signOut } = useAuth();
   const [deletion, setDeletion] = useState<Deletion | null>(null);
   const [ledgerId, setLedgerId] = useState("");
@@ -118,7 +120,7 @@ function DataSettings({ onExport }: { onExport: () => void }) {
   }
   return (
     <div className="space-y-4">
-      <Button onClick={onExport}>Export</Button>
+      <ExportAction />
       {error && <p role="alert">{error}</p>}
       {!deletion ? (
         <>
@@ -233,34 +235,33 @@ function DataSettings({ onExport }: { onExport: () => void }) {
 
 export function AccountSettings() {
   const [sheet, setSheet] = useState<"security" | "data" | null>(null);
-  function openExport() {
-    setSheet(null);
-    requestAnimationFrame(() => {
-      // PEI-085 integration hook: activate the existing Account export entry when mounted.
-      const action = document.getElementById("account-export");
-      if (action) {
-        action.focus();
-        action.click();
-      } else window.location.hash = "account-export";
-    });
+  function openSheet(event: MouseEvent<HTMLButtonElement>, next: "security" | "data") {
+    const menu = event.currentTarget.closest("details");
+    if (menu) {
+      menu.open = false;
+      menu.querySelector("summary")?.focus();
+    }
+    setSheet(next);
   }
   return (
     <>
-      <button type="button" onClick={() => setSheet("security")}>
+      <button type="button" onClick={(event) => openSheet(event, "security")}>
         Security
       </button>
-      <button type="button" onClick={() => setSheet("data")}>
+      <button type="button" onClick={(event) => openSheet(event, "data")}>
         Data &amp; account
       </button>
-      {sheet && (
-        <Sheet
-          open
-          title={sheet === "security" ? "Security" : "Data & account"}
-          onClose={() => setSheet(null)}
-        >
-          {sheet === "security" ? <SecuritySettings /> : <DataSettings onExport={openExport} />}
-        </Sheet>
-      )}
+      {sheet &&
+        createPortal(
+          <Sheet
+            open
+            title={sheet === "security" ? "Security" : "Data & account"}
+            onClose={() => setSheet(null)}
+          >
+            {sheet === "security" ? <SecuritySettings /> : <DataSettings />}
+          </Sheet>,
+          document.body,
+        )}
     </>
   );
 }

@@ -58,14 +58,17 @@ test("MFA challenge gates all ledger bootstrap and supports invalid-code recover
   await page.goto("/login");
   await login(page);
   await expect(page.getByRole("form", { name: "Verify authenticator" })).toBeVisible();
+  await expect(
+    page.getByRole("textbox", { name: "Authenticator code", exact: true }),
+  ).toBeEditable();
   expect(backend.calls).toBe(0);
   auth.mfa.verifyStatus = 422;
-  await page.getByLabel("Authenticator code").fill("123456");
+  await page.getByRole("textbox", { name: "Authenticator code", exact: true }).fill("123456");
   await page.getByRole("button", { name: "Verify and continue" }).click();
   await expect(page.getByRole("alert")).toBeVisible();
   expect(backend.calls).toBe(0);
   auth.mfa.verifyStatus = 200;
-  await page.getByLabel("Authenticator code").fill("234567");
+  await page.getByRole("textbox", { name: "Authenticator code", exact: true }).fill("234567");
   await page.getByRole("button", { name: "Verify and continue" }).click();
   await expect.poll(() => backend.calls).toBe(2);
   await expect.poll(() => policyWrites).toBe(3);
@@ -84,20 +87,21 @@ test("security sheet enrolls and removes an authenticator through fresh verifica
   await page.getByRole("button", { name: "Account", exact: true }).click();
   await page.getByRole("button", { name: "Security", exact: true }).click();
   await page.getByRole("button", { name: "Add authenticator" }).click();
+  await expect.poll(() => auth.mfa.enroll).toBe(1);
   await expect(page.getByRole("img", { name: "Authenticator setup QR code" })).toBeVisible();
   expect(
     await page
-      .getByLabel("Manual setup key")
+      .getByRole("textbox", { name: "Manual setup key", exact: true })
       .inputValue()
       .then((value) => value === "synthetic-setup-private-sentinel"),
   ).toBe(true);
-  await page.getByLabel("Authenticator code").fill("123456");
+  await page.getByRole("textbox", { name: "Authenticator code", exact: true }).fill("123456");
   await page.getByRole("button", { name: "Verify authenticator", exact: true }).click();
   await expect(
     page.getByText("Two-factor authentication is enabled.", { exact: true }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Remove Authenticator app" }).click();
-  await page.getByLabel("Authenticator code").fill("234567");
+  await page.getByRole("textbox", { name: "Authenticator code", exact: true }).fill("234567");
   await page.getByRole("button", { name: "Verify and remove" }).click();
   await expect(
     page.getByText("Two-factor authentication is not enabled.", { exact: true }),
@@ -142,15 +146,24 @@ test("ledger deletion confirms exact name, explains errors, reauthenticates and 
   await page.getByRole("button", { name: "Account", exact: true }).click();
   await page.getByRole("button", { name: "Data & account" }).click();
   await expect(page.getByRole("button", { name: "Export", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Export", exact: true })).toHaveCount(1);
+  await page.getByRole("button", { name: "Export", exact: true }).click();
+  const exportDialog = page.getByRole("dialog", { name: "Export transactions", exact: true });
+  await expect(exportDialog).toBeVisible();
+  await exportDialog.getByRole("button", { name: "Close dialog" }).click();
   await page.getByRole("button", { name: "Delete ledger", exact: true }).click();
-  await page.getByLabel(`Type ${actor.ledgerName} to confirm`).fill("incorrect");
-  await page.getByLabel("Current password").fill(PASSWORD);
+  await page
+    .getByRole("textbox", { name: `Type ${actor.ledgerName} to confirm`, exact: true })
+    .fill("incorrect");
+  await page.getByLabel(/Current password/).fill(PASSWORD);
   await expect(page.getByRole("button", { name: "Confirm delete ledger" })).toBeDisabled();
-  await page.getByLabel(`Type ${actor.ledgerName} to confirm`).fill(actor.ledgerName);
+  await page
+    .getByRole("textbox", { name: `Type ${actor.ledgerName} to confirm`, exact: true })
+    .fill(actor.ledgerName);
   await page.getByRole("button", { name: "Confirm delete ledger" }).click();
   await expect(page.getByRole("alert")).toContainText("verification expired");
-  await expect(page.getByLabel("Current password")).toBeEmpty();
-  await page.getByLabel("Current password").fill(PASSWORD);
+  await expect(page.getByLabel(/Current password/)).toBeEmpty();
+  await page.getByLabel(/Current password/).fill(PASSWORD);
   const before = backend.calls;
   await page.getByRole("button", { name: "Confirm delete ledger" }).click();
   await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
@@ -176,7 +189,7 @@ test("delete my data explains retained shared ledgers and separate provider dele
   });
   await page.goto("/login");
   await login(page);
-  await page.getByLabel("Authenticator code").fill("123456");
+  await page.getByRole("textbox", { name: "Authenticator code", exact: true }).fill("123456");
   await page.getByRole("button", { name: "Verify and continue" }).click();
   await expect(page.getByRole("button", { name: "Account", exact: true })).toBeVisible();
   await page.goto("/?ledgers");
@@ -186,9 +199,11 @@ test("delete my data explains retained shared ledgers and separate provider dele
   const form = page.getByRole("form", { name: "Delete my data" });
   await expect(form).toContainText("Shared ledger records remain");
   await expect(form).toContainText("Supabase sign-in account remains");
-  await page.getByLabel("Type DELETE MY DATA to confirm").fill("DELETE MY DATA");
-  await page.getByLabel("Current password").fill(PASSWORD);
-  await page.getByLabel("Authenticator code").fill("234567");
+  await page
+    .getByRole("textbox", { name: "Type DELETE MY DATA to confirm", exact: true })
+    .fill("DELETE MY DATA");
+  await page.getByLabel(/Current password/).fill(PASSWORD);
+  await page.getByRole("textbox", { name: "Authenticator code", exact: true }).fill("234567");
   await page.getByRole("button", { name: "Confirm delete my data" }).click();
   await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
   expect(writes).toBe(1);
