@@ -39,7 +39,9 @@ test("429 upload explains the pause and does not replay", async ({ page, context
     buffer: syntheticPng(47, 93, 80),
   });
   await expect(page.getByText(/Upload limit reached/)).toBeVisible();
-  await expect(page.getByText("No receipts yet", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText("No receipts yet. Take a photo or upload a file to start.", { exact: true }),
+  ).toBeVisible();
   expect(uploads).toBe(1);
 });
 
@@ -115,10 +117,11 @@ test("failed evidence retries processing and reaches a processed preview", async
   await expect(page.getByRole("heading", { name: "History", exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Receipts", exact: true }).click();
   await page.getByRole("button", { name: "Open Retry evidence", exact: true }).click();
-  await expect(
-    page.getByRole("link", { name: "Add transaction manually", exact: true }),
-  ).toHaveAttribute("href", "/transactions/new");
-  const retry = page.getByRole("button", { name: "Retry processing", exact: true });
+  await expect(page.getByRole("link", { name: "Enter it manually", exact: true })).toHaveAttribute(
+    "href",
+    "/transactions/new",
+  );
+  const retry = page.getByRole("button", { name: "Try again", exact: true });
   await retry.focus();
   await page.keyboard.press("Enter");
   await expect(page.getByText("Processing…", { exact: true })).toBeVisible();
@@ -277,7 +280,9 @@ test("three synthetic images reorder persistently with responsive keyboard viewi
   await page.getByRole("link", { name: "History", exact: true }).filter({ visible: true }).click();
   await expect(page.getByRole("heading", { name: "History", exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Receipts", exact: true }).click();
-  await expect(page.getByText("No receipts yet", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText("No receipts yet. Take a photo or upload a file to start.", { exact: true }),
+  ).toBeVisible();
   const upload = page.getByLabel("Upload files", { exact: true });
   await expect(upload).not.toHaveAttribute("capture");
   await expect(page.getByLabel("Receipt photo")).toHaveAttribute("capture", "environment");
@@ -289,7 +294,7 @@ test("three synthetic images reorder persistently with responsive keyboard viewi
     })),
   );
   await expect(page.getByText("Files uploaded.", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Open receipt bundle", exact: true }).click();
+  await page.getByRole("button", { name: "Open untitled receipt", exact: true }).click();
   await expect(page.getByRole("list", { name: "Receipt files" })).toBeVisible();
   await expect(page.getByText("Processing…", { exact: true })).toHaveCount(3);
   await expect(page.getByText("Processing…", { exact: true })).toHaveCount(0);
@@ -307,7 +312,7 @@ test("three synthetic images reorder persistently with responsive keyboard viewi
   ).toBeFocused();
   expect(controls.reorders).toBe(1);
   await page.reload();
-  const tile = page.getByRole("button", { name: "Open receipt bundle", exact: true });
+  const tile = page.getByRole("button", { name: "Open untitled receipt", exact: true });
   await expect(tile).toContainText("3 files");
   await expect
     .poll(async () =>
@@ -387,7 +392,7 @@ for (const outcome of ["accepted", "rejected"] as const) {
         .getByRole("dialog", { name: "Reject proposal?", exact: true })
         .getByRole("button", { name: "Reject", exact: true })
         .click();
-      await expect(page.getByText("Proposal rejected.", { exact: true })).toBeVisible();
+      await expect(page.getByText("Draft rejected.", { exact: true })).toBeVisible();
     }
     await expect.poll(() => e.controls.reviewCountReads).toBeGreaterThan(before);
     await expect(page.getByRole("link", { name: "Receipts", exact: true })).toBeVisible();

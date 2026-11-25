@@ -115,7 +115,7 @@ test("Describe it opens the shared review while the manual draft remains unchang
   fireEvent.change(within(manual).getByLabelText("Merchant"), {
     target: { value: "Manual draft" },
   });
-  fireEvent.change(screen.getByLabelText("Describe it"), {
+  fireEvent.change(screen.getByLabelText("Quick add"), {
     target: { value: "paid 18 cash yesterday" },
   });
   const raw = proposalFixture();
@@ -137,7 +137,7 @@ test("Describe it opens the shared review while the manual draft remains unchang
   );
   await act(async () => {});
   expect(screen.queryByRole("form", { name: "Proposal review" })).toBeNull();
-  expect((screen.getByLabelText("Describe it") as HTMLTextAreaElement).value).toBe("");
+  expect((screen.getByLabelText("Quick add") as HTMLTextAreaElement).value).toBe("");
   expect((within(manual).getByLabelText("Merchant") as HTMLInputElement).value).toBe(
     "Manual draft",
   );
@@ -154,7 +154,7 @@ test("Describe it hides for viewers and removes private text on session loss", a
       <DescribeIt />
     </TransactionWorkspaceProvider>,
   );
-  const input = await screen.findByLabelText("Describe it");
+  const input = await screen.findByLabelText("Quick add");
   expect(input.getAttribute("maxlength")).toBe("4000");
   fireEvent.change(input, { target: { value: "private description" } });
   await act(async () => {
@@ -165,12 +165,12 @@ test("Describe it hides for viewers and removes private text on session loss", a
     };
     for (const observer of control.observers) observer(control.state);
   });
-  expect(screen.queryByLabelText("Describe it")).toBeNull();
+  expect(screen.queryByLabelText("Quick add")).toBeNull();
   await act(async () => {
     control.state = { tag: "authenticated", pending: false, me };
     for (const observer of control.observers) observer(control.state);
   });
-  expect(((await screen.findByLabelText("Describe it")) as HTMLTextAreaElement).value).toBe("");
+  expect(((await screen.findByLabelText("Quick add")) as HTMLTextAreaElement).value).toBe("");
   root.unmount();
 });
 test("defaults and controlled exact text produce complete create with one full Category", async () => {
@@ -278,7 +278,7 @@ test("create body errors link to a visible explanation and focusable target", as
   const summary = await screen.findByRole("alert", { name: "Review transaction" });
   const link = summary.querySelector<HTMLAnchorElement>('a[href$="-body"]')!;
   const target = document.getElementById(link.hash.slice(1))!;
-  expect(target.textContent).toContain("Reduce the transaction text before saving.");
+  expect(target.textContent).toContain("Shorten the text before saving.");
   fireEvent.click(link);
   expect(document.activeElement).toBe(target);
   expect((screen.getByText("More").parentElement as HTMLDetailsElement).open).toBe(true);
@@ -345,7 +345,7 @@ test("Category refresh failure keeps draft and blocks positive submit until reco
     mutations().length === 0 &&
       (screen.getByLabelText("Notes") as HTMLTextAreaElement).value === "Kept",
   ).toBe(true);
-  fireEvent.click(screen.getByRole("button", { name: "Retry Categories" }));
+  fireEvent.click(screen.getByRole("button", { name: "Retry categories" }));
   await act(async () => {});
   fireEvent.submit(screen.getByRole("form", { name: "Manual transaction" }));
   await vi.waitFor(() => expect(mutations().length === 1).toBe(true));
@@ -427,7 +427,7 @@ test.each(["notes", "allocations", "ordinary"])(
         mutations().length === 0 &&
           screen
             .getByRole("alert", { name: "Review transaction" })
-            .textContent?.includes("100 allocations"),
+            .textContent?.includes("100 splits"),
       ).toBe(true);
       change("Currency", "USD");
     }

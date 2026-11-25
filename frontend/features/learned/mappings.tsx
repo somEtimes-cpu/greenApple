@@ -31,25 +31,23 @@ export function Mappings() {
       <div className="learned-heading">
         <div>
           <h2 id="mappings-title" ref={setHeading} tabIndex={-1}>
-            Item mappings
+            Receipt items
           </h2>
-          <p>Receipt descriptions linked to categories through your confirmations.</p>
+          <p>Receipt lines you’ve confirmed, and the category each one goes in.</p>
         </div>
       </div>
       {notice && <p role="status">{notice}</p>}
       {write.error && !removing && <InlineNotice tone="error">{write.error}</InlineNotice>}
       {write.needsReview && (
-        <InlineNotice>
-          Close the dialog and refresh mappings to review the saved entries.
-        </InlineNotice>
+        <InlineNotice>Close this and refresh to see what was saved.</InlineNotice>
       )}
       {page.error ? (
         <InlineNotice tone="error">{page.error}</InlineNotice>
       ) : !page.data ? (
-        <p role="status">Loading item mappings…</p>
+        <p role="status">Loading receipt items…</p>
       ) : !page.data.items.length ? (
         <EmptyState action={null}>
-          No item mappings yet. Confirm receipt items to teach their categories.
+          Nothing yet. Items you confirm on a receipt show up here.
         </EmptyState>
       ) : (
         Array.from(groups, ([id, items]) => (
@@ -65,11 +63,11 @@ export function Mappings() {
                     </p>
                     <dl className="learned-metadata">
                       <div>
-                        <dt>Observations</dt>
+                        <dt>Seen</dt>
                         <dd>{item.observation_count}</dd>
                       </div>
                       <div>
-                        <dt>Corrections</dt>
+                        <dt>Corrected</dt>
                         <dd>{item.correction_count}</dd>
                       </div>
                       <div>
@@ -125,7 +123,7 @@ export function Mappings() {
               () => {
                 withViewTransition(() => {
                   setRemoving(null);
-                  setNotice("Mapping deleted. Past transactions are not changed.");
+                  setNotice("Removed. Past transactions stay as they are.");
                   page.read();
                 });
               },

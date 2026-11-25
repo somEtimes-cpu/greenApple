@@ -12,7 +12,7 @@ function BundleLabel({ bundle }: { bundle: EvidenceSummary }) {
   const { state } = useEvidence();
   return (
     <span className="evidence-tile-meta">
-      <strong>{bundle.title || "Evidence bundle"}</strong>
+      <strong>{bundle.title || "Untitled receipt"}</strong>
       <span>
         {bundle.file_count} {bundle.file_count === 1 ? "file" : "files"},{" "}
         <time dateTime={bundle.created_at}>
@@ -44,7 +44,7 @@ function EvidenceSection({ editable }: { editable: boolean }) {
   const writable = editable && !state.readOnly;
   const attachments = state.attachments.tag === "ready" ? state.attachments.data : null;
   return (
-    <section className="transaction-evidence" aria-label="Transaction evidence">
+    <section className="transaction-evidence" aria-label="Receipts">
       <div className="section-heading">
         <h2 ref={heading} tabIndex={-1}>
           Receipts
@@ -59,11 +59,11 @@ function EvidenceSection({ editable }: { editable: boolean }) {
               void refresh();
             }}
           >
-            Attach evidence
+            Attach a receipt
           </Button>
         )}
       </div>
-      {state.attachments.tag === "loading" && <p role="status">Loading attached evidence…</p>}
+      {state.attachments.tag === "loading" && <p role="status">Loading receipts…</p>}
       {state.attachments.tag === "failed" && (
         <InlineNotice tone="error">
           {state.attachments.error}{" "}
@@ -78,19 +78,19 @@ function EvidenceSection({ editable }: { editable: boolean }) {
         </InlineNotice>
       )}
       {!picker && state.error && <InlineNotice tone="error">{state.error}</InlineNotice>}
-      {state.bundle.tag === "loading" && <p role="status">Loading evidence…</p>}
+      {state.bundle.tag === "loading" && <p role="status">Loading receipts…</p>}
       {state.bundle.tag === "failed" && (
         <InlineNotice tone="error">{state.bundle.error}</InlineNotice>
       )}
       {attachments && (
         <>
-          <ul className="attached-evidence-list" aria-label="Attached evidence">
+          <ul className="attached-evidence-list" aria-label="Attached receipts">
             {attachments.items.map((bundle) => (
               <li key={bundle.id}>
                 <button
                   type="button"
                   className="attached-evidence-open"
-                  aria-label={`View ${bundle.title || "evidence bundle"}`}
+                  aria-label={`View ${bundle.title || "untitled receipt"}`}
                   aria-disabled={state.bundle.tag === "loading"}
                   onClick={async () => {
                     if (state.bundle.tag === "loading") return;
@@ -115,7 +115,7 @@ function EvidenceSection({ editable }: { editable: boolean }) {
                   <Button
                     variant="quiet"
                     disabled={state.linkPending}
-                    aria-label={`Detach ${bundle.title || "evidence bundle"}`}
+                    aria-label={`Detach ${bundle.title || "untitled receipt"}`}
                     onClick={() => {
                       setFallbackFocus(heading.current);
                       setDetach(bundle);
@@ -135,7 +135,7 @@ function EvidenceSection({ editable }: { editable: boolean }) {
                 void refreshAttachments(true);
               }}
             >
-              Load more attached evidence
+              Load more
             </Button>
           )}
           {state.error && !picker && (
@@ -146,7 +146,7 @@ function EvidenceSection({ editable }: { editable: boolean }) {
                 void refreshAttachments();
               }}
             >
-              Refresh attached evidence
+              Refresh
             </Button>
           )}
         </>
@@ -154,13 +154,13 @@ function EvidenceSection({ editable }: { editable: boolean }) {
       {picker && writable && (
         <Sheet
           open
-          title="Attach evidence"
+          title="Attach a receipt"
           onClose={() => {
             if (!state.linkPending) setPicker(false);
           }}
           fallbackFocus={fallbackFocus}
         >
-          {state.list.tag === "loading" && <p role="status">Loading evidence…</p>}
+          {state.list.tag === "loading" && <p role="status">Loading receipts…</p>}
           {state.error && <InlineNotice tone="error">{state.error}</InlineNotice>}
           {state.list.tag === "failed" && (
             <InlineNotice tone="error">
@@ -177,7 +177,7 @@ function EvidenceSection({ editable }: { editable: boolean }) {
           )}
           {state.list.tag === "ready" && (
             <>
-              {state.list.data.items.length === 0 && <p>No evidence yet</p>}
+              {state.list.data.items.length === 0 && <p>No receipts yet</p>}
               <ul className="evidence-picker-list">
                 {state.list.data.items.map((bundle) => {
                   const attached =
@@ -218,7 +218,7 @@ function EvidenceSection({ editable }: { editable: boolean }) {
       {detach && writable && (
         <Dialog
           open
-          title="Detach evidence?"
+          title="Detach this receipt?"
           fallbackFocus={fallbackFocus}
           onClose={() => {
             if (!state.linkPending) setDetach(null);

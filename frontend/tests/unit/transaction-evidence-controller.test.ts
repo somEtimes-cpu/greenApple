@@ -99,7 +99,7 @@ test("stale denial cannot close replacement scope; voided failure is fixed and i
   expect(scope.reject).not.toHaveBeenCalled();
   request.mockRejectedValueOnce(new ApiFailure("http", 409, "transaction_voided"));
   expect(await controller.attachBundle(list.items[0])).toBe(false);
-  expect(controller.getSnapshot().error).toBe("Voided transaction cannot be changed.");
+  expect(controller.getSnapshot().error).toBe("A voided transaction can’t be changed.");
   const calls = request.mock.calls.length;
   await flush();
   expect(request.mock.calls.length).toBe(calls);

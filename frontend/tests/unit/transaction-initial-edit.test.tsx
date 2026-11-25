@@ -135,7 +135,7 @@ test("initial voided Edit shows read-only Detail recovery without creating a dra
       screen.queryByRole("form") === null &&
       workspace.state.draft === null,
   ).toBe(true);
-  expect(reads === 1 && writes() === 0 && !screen.queryByText("Preparing transaction…")).toBe(true);
+  expect(reads === 1 && writes() === 0 && !screen.queryByText("Getting things ready…")).toBe(true);
 });
 
 test.each([

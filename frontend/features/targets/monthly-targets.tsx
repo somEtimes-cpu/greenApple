@@ -51,8 +51,7 @@ export function MonthlyTargetsView(): ReactNode {
     if (Object.keys(errors).length) summary.current?.focus();
   }, [errors]);
   const sameDraft = confirmation?.draft === state.draft && confirmation?.applied === state.applied;
-  if (state.tag !== "ready")
-    return <p role="status">Select an available ledger to see its reference targets.</p>;
+  if (state.tag !== "ready") return <p role="status">Choose a ledger to see its targets.</p>;
   const submitting = state.mutation.tag === "submitting";
   const needsReview = targetNeedsReview(state);
   const frozen = submitting || state.mutation.tag === "uncertain";
@@ -88,11 +87,14 @@ export function MonthlyTargetsView(): ReactNode {
     }
   }
   return (
-    <section className="monthly-targets" aria-label="Monthly reference targets">
+    <section className="monthly-targets" aria-label="Monthly targets">
       <div className="page-title">
         <h1 ref={heading} tabIndex={-1}>
           Monthly targets
         </h1>
+        <p className="field-help">
+          A number to keep in mind for each month. It isn’t compared against your spending.
+        </p>
       </div>
       <Card className="target-card">
         <form
@@ -139,8 +141,8 @@ export function MonthlyTargetsView(): ReactNode {
           <Button
             variant="quiet"
             className="icon-button"
-            aria-label="Refresh reference"
-            title="Refresh reference"
+            aria-label="Refresh"
+            title="Refresh"
             disabled={submitting || cooling || !state.applied}
             onClick={() => {
               void (needsReview ? target.checkSaved() : target.refresh());
@@ -152,18 +154,18 @@ export function MonthlyTargetsView(): ReactNode {
         <p className="report-status sr-only" role="status" aria-atomic="true">
           {state.applied
             ? `Selected: ${state.applied.month}, ${state.applied.currency}. `
-            : "No applied selection. "}
+            : "Nothing selected. "}
           {submitting
-            ? "Saving reference…"
+            ? "Saving target…"
             : resource.tag === "loading"
-              ? "Loading reference…"
+              ? "Loading target…"
               : resource.tag === "ready"
                 ? saved
-                  ? `Reference target: ${formatMoney(saved.target_amount, saved.currency)}`
-                  : "No reference set"
+                  ? `Target: ${formatMoney(saved.target_amount, saved.currency)}`
+                  : "No target set"
                 : resource.tag === "failed"
-                  ? "Saved reference is unknown."
-                  : "Apply a selection or resume your target draft."}
+                  ? "Couldn’t load the saved target."
+                  : "Pick a month and currency, or finish your unsaved target."}
         </p>
         {state.readOnly && (
           <p className="draft-notice">
@@ -173,13 +175,13 @@ export function MonthlyTargetsView(): ReactNode {
         )}
         {resource.tag === "loading" && (
           <p className="empty-state" aria-busy="true">
-            Loading reference…
+            Loading target…
           </p>
         )}
         {resource.tag === "failed" && (
           <div role="alert">
             <p>{resource.error}</p>
-            <p>The saved value is unknown; this does not mean no reference is set.</p>
+            <p>Couldn’t load the saved target. That doesn’t mean there isn’t one.</p>
             <button
               type="button"
               disabled={cooling}
@@ -187,14 +189,14 @@ export function MonthlyTargetsView(): ReactNode {
                 void (needsReview ? target.checkSaved() : target.refresh());
               }}
             >
-              Retry reading reference
+              Retry
             </button>
           </div>
         )}
         {resource.tag === "ready" && (!showEditor || needsReview) && (
           <section
             className={`target-saved target-group${!saved && !needsReview ? " target-unset" : ""}`}
-            aria-label="Saved reference"
+            aria-label="Saved target"
           >
             {needsReview && <h2>Latest saved target</h2>}
             {saved ? (
@@ -228,8 +230,8 @@ export function MonthlyTargetsView(): ReactNode {
         )}
         {state.mutation.error && <p role="alert">{state.mutation.error}</p>}
         {needsReview && (
-          <section className="target-review" aria-label="Review uncertain reference">
-            <h2>Review before another action</h2>
+          <section className="target-review" aria-label="Check the saved target">
+            <h2>Check before doing anything else</h2>
             <p>
               The earlier request may have succeeded. Another tab may have changed this reference; a
               matching value or absence does not prove what happened.
@@ -250,14 +252,14 @@ export function MonthlyTargetsView(): ReactNode {
                   void target.checkSaved();
                 }}
               >
-                Check saved reference
+                Check saved target
               </button>
               <button
                 type="button"
                 disabled={!state.readbackReady || state.readOnly}
                 onClick={(event) => confirm("resume_reviewed", event.currentTarget)}
               >
-                Review and resume target draft
+                Check and resume your draft
               </button>
             </div>
           </section>
@@ -270,7 +272,7 @@ export function MonthlyTargetsView(): ReactNode {
               void target.refresh();
             }}
           >
-            Resume target draft
+            Resume draft
           </button>
         )}
         {!state.readOnly && state.draft && (resource.tag === "ready" || needsReview) && (
@@ -279,7 +281,7 @@ export function MonthlyTargetsView(): ReactNode {
             data-open={showEditor}
             aria-hidden={!showEditor}
             inert={!showEditor}
-            aria-label="Reference editor"
+            aria-label="Target editor"
             autoComplete="off"
             noValidate
             aria-busy={submitting}
@@ -289,11 +291,9 @@ export function MonthlyTargetsView(): ReactNode {
               if (!draft || frozen || needsReview) return;
               const next: typeof errors = {};
               if (!TargetAmountInputSchema.safeParse(draft.amount).success)
-                next.amount =
-                  "Enter a non-negative amount with up to 15 whole digits and four decimal places. Do not use signs, grouping or exponents.";
+                next.amount = "Enter an amount like 3600 or 3600.50, without commas or signs.";
               if (!TargetNotesSchema.safeParse(draft.notes).success)
-                next.notes =
-                  "Use at most 500 characters after trimming, without control characters.";
+                next.notes = "Keep the note under 500 characters.";
               setErrors(next);
               if (!Object.keys(next).length) {
                 await target.save();
@@ -307,8 +307,8 @@ export function MonthlyTargetsView(): ReactNode {
             <div className="target-reveal-inner">
               <div className="target-editor-fields">
                 {Object.keys(errors).length > 0 && (
-                  <div role="alert" aria-label="Review reference" tabIndex={-1} ref={summary}>
-                    <p>Review the reference before saving.</p>
+                  <div role="alert" aria-label="Check target" tabIndex={-1} ref={summary}>
+                    <p>Check the target before saving.</p>
                     <ul>
                       {Object.entries(errors).map(([field, message]) => (
                         <li key={field}>
@@ -381,7 +381,7 @@ export function MonthlyTargetsView(): ReactNode {
                       disabled={frozen || cooling || resource.tag !== "ready"}
                       onClick={(event) => confirm("clear", event.currentTarget)}
                     >
-                      Clear reference
+                      Clear target
                     </button>
                   )}
                 </div>

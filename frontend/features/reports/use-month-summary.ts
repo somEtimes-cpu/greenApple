@@ -12,6 +12,10 @@ type MonthSummary =
   | { tag: "unavailable" }
   | { tag: "ready"; month: MonthString; currency: CurrencyReport | null; otherCurrencies: number };
 
+export function otherCurrenciesLabel(count: number) {
+  return `${count} more ${count === 1 ? "currency" : "currencies"} in Reports →`;
+}
+
 export function useMonthSummary(retry = 0): MonthSummary {
   const { request } = useAuth();
   const scope = useWorkspaceScope();

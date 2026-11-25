@@ -135,7 +135,7 @@ export function createWorkspaceHistory(model: WorkspaceModel, session: Workspace
     model.data.historyFilters = Object.freeze(parsed.data);
     model.data.historyFilterDraft = historyFilterDraft(parsed.data);
     model.data.historyFilterErrors = invalid
-      ? { merchant_q: "The URL filters are invalid. Review and apply filters again." }
+      ? { merchant_q: "The filters in this link aren’t valid. Set them again." }
       : {};
     model.resetHistory();
     publish();

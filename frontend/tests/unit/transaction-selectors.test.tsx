@@ -119,7 +119,7 @@ test("failed and empty payment lookups differ and neither invents Cash", () => {
       onRetry={retry}
     />,
   );
-  expect(screen.getByText("Payment methods could not be loaded.") !== null).toBe(true);
+  expect(screen.getByText("Couldn’t load payment methods.") !== null).toBe(true);
   fireEvent.click(screen.getByRole("button", { name: "Retry payment methods" }));
   expect(retry.mock.calls.length === 1).toBe(true);
   root.rerender(
@@ -131,7 +131,7 @@ test("failed and empty payment lookups differ and neither invents Cash", () => {
     />,
   );
   expect(
-    screen.getByText("No saved payment methods. You can save without one.") !== null &&
+    screen.getByText("No saved payment methods. That’s fine, it’s optional.") !== null &&
       (screen.getByLabelText("Payment method") as HTMLSelectElement).options.length === 1,
   ).toBe(true);
 });
@@ -154,6 +154,6 @@ test("proposal payment hint remains described alongside failure recovery and val
     .map((id) => document.getElementById(id)?.textContent)
     .join(" ");
   expect(described).toContain("Choose an available method or leave it blank.");
-  expect(described).toContain("Payment methods could not be loaded.");
-  expect(described).toContain("Review the selected payment method.");
+  expect(described).toContain("Couldn’t load payment methods.");
+  expect(described).toContain("This payment method needs a look.");
 });

@@ -46,13 +46,13 @@ function TransactionFormContent({
     if (transactionId) void beginEdit(transactionId);
     else beginCreate();
   }, [state.tag, state.readOnly, ledgerId, transactionId, beginCreate, beginEdit]);
-  if (state.tag !== "ready" || !state.ledger) return <p>Select an available ledger to continue.</p>;
+  if (state.tag !== "ready" || !state.ledger) return <p>Choose a ledger to continue.</p>;
   if (state.readOnly && !state.draft) return <p>This ledger is read-only.</p>;
   if (!state.draft)
     return transactionId ? (
       <InitialEditState transactionId={transactionId} />
     ) : (
-      <p>{state.save.tag === "succeeded" ? "Transaction saved." : "Preparing transaction…"}</p>
+      <p>{state.save.tag === "succeeded" ? "Transaction saved." : "Getting things ready…"}</p>
     );
   if ((state.draft.baseline?.id ?? undefined) !== transactionId)
     return <RetainedDraft transactionId={transactionId} />;
@@ -93,7 +93,7 @@ function InitialEditState({ transactionId }: { transactionId: string }) {
         {voided && <Link href={`/transactions/${transactionId}`}>View read-only detail</Link>}
       </div>
     );
-  return <p role="status">Loading transaction for editing…</p>;
+  return <p role="status">Loading transaction…</p>;
 }
 function ManualForm({ draft, onSaved, onDiscard, onHistory }: { draft: Draft } & FormActions) {
   const workspace = useTransactionWorkspace();
@@ -184,21 +184,21 @@ function ManualForm({ draft, onSaved, onDiscard, onHistory }: { draft: Draft } &
       {state.save.error && <InlineNotice tone="error">{state.save.error}</InlineNotice>}
       {state.readOnly && (
         <InlineNotice tone="error">
-          This ledger is read-only. Your same-ledger draft is kept for review or deliberate discard.
+          This ledger is read-only. Your draft is kept so you can review or discard it.
         </InlineNotice>
       )}
       {voided && draft.baseline && (
         <InlineNotice tone="warn">
           This transaction is voided.{" "}
-          <Link href={`/transactions/${draft.baseline.id}`}>View current read-only detail</Link>
+          <Link href={`/transactions/${draft.baseline.id}`}>View it</Link>
         </InlineNotice>
       )}
       {state.save.tag === "uncertain" && (
         <>
           <InlineNotice tone="error">
             {draft.baseline
-              ? "The save outcome is unknown. Review the latest saved version before deciding to save reviewed changes."
-              : "Saving may have succeeded, but we could not confirm it. Do not save again yet. Check your transaction history. A matching entry is not proof that this attempt created it."}
+              ? "We couldn’t confirm the save. Check the latest saved version before saving again."
+              : "The save may have gone through, but we couldn’t confirm it. Don’t save again yet: check History first. A matching entry there may have come from an earlier save."}
           </InlineNotice>
           <Link
             href="/transactions"
@@ -239,7 +239,7 @@ function ManualForm({ draft, onSaved, onDiscard, onHistory }: { draft: Draft } &
                   void workspace.loadDetail(draft.baseline!.id);
                 }}
               >
-                Review latest saved version
+                Check latest saved version
               </button>
               {state.detail.tag === "failed" && <p role="alert">{state.detail.error}</p>}
               {state.save.reviewed &&
@@ -340,8 +340,7 @@ function RetainedDraft({ transactionId }: { transactionId?: string }) {
   return (
     <>
       <InlineNotice>
-        A different draft is kept in memory. Resume or discard it before starting another
-        transaction.
+        You have another unsaved draft. Finish or discard it before starting a new one.
       </InlineNotice>
       <Link href={draft.baseline ? `/transactions/${draft.baseline.id}/edit` : "/transactions/new"}>
         Resume draft
@@ -353,7 +352,7 @@ function RetainedDraft({ transactionId }: { transactionId?: string }) {
           setConfirm(true);
         }}
       >
-        Discard draft and continue
+        Discard it and continue
       </button>
       <ConfirmDialog
         open={confirm}
@@ -403,7 +402,7 @@ function ReviewValues({
           </div>
         ))}
       </dl>
-      <p>Allocations (current Category labels)</p>
+      <p>Categories</p>
       <ul>
         {allocations.map((row, index) => {
           const category =

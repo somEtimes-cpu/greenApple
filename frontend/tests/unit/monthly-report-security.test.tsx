@@ -858,7 +858,7 @@ test("report data failures and month controls stay out of URLs storage history a
   });
   expect(controller.getSnapshot().resource).toEqual({
     tag: "failed",
-    error: "Monthly report could not be loaded.",
+    error: "Couldn’t load the monthly report.",
   });
   await act(async () => {
     await controller.refresh();

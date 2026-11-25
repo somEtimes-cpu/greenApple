@@ -97,7 +97,7 @@ function DetailContent({
   const ledgerId = state.ledger?.id;
   const cooling = useReadCooldown(state.detail.tag === "failed" ? state.detail.retryAt : 0);
   if (state.tag !== "ready" || !state.ledger)
-    return <p>Select an available ledger to see this transaction.</p>;
+    return <p>Choose a ledger to see this transaction.</p>;
   const resource = state.detail;
   if (resource.tag === "failed")
     return (
@@ -111,7 +111,7 @@ function DetailContent({
             void loadDetail(transactionId);
           }}
         >
-          Review latest saved version
+          Check latest saved version
         </button>
       </div>
     );
@@ -168,7 +168,7 @@ function DetailContent({
           <dd>{detail.currency}</dd>
           {detail.occurred_at && (
             <>
-              <dt>Local time</dt>
+              <dt>Time</dt>
               <dd>
                 <time dateTime={detail.occurred_at}>
                   {new Intl.DateTimeFormat("en-US", {
@@ -210,11 +210,11 @@ function DetailContent({
           )}
         </dl>
         <div className="section-heading">
-          <h2>Allocations</h2>
+          <h2>Categories</h2>
           {balance.tag === "balanced" && <Chip>Balanced</Chip>}
         </div>
         {detail.allocations.length === 0 ? (
-          <p>No recorded allocations.</p>
+          <p>No categories recorded.</p>
         ) : (
           <ul className="allocation-list">
             {detail.allocations.map((row, index) => {
@@ -243,10 +243,7 @@ function DetailContent({
           </ul>
         )}
         {balance.tag !== "balanced" && (
-          <p>
-            Recorded allocations do not match the total. This saved history needs attention before
-            editing.
-          </p>
+          <p>The category amounts don’t add up to the total. Fix this before editing.</p>
         )}
         <ItemsSection
           items={detail.items ?? []}
@@ -280,14 +277,14 @@ function DetailContent({
         />
         {detail.status === "voided" && (
           <p>
-            This transaction remains in history. It cannot be restored or edited through this app.
+            This transaction is voided. It stays in your history but can’t be edited or restored.
           </p>
         )}
         {attempt.error && <p role="alert">{attempt.error}</p>}
         {attempt.tag === "uncertain" && (
           <p role="alert">
-            The void outcome is unknown. Read the latest saved version before deciding on another
-            attempt.
+            We couldn’t confirm whether it was voided. Check the latest saved version before trying
+            again.
           </p>
         )}
         <button
@@ -298,7 +295,7 @@ function DetailContent({
             void loadDetail(transactionId);
           }}
         >
-          Review latest saved version
+          Check latest saved version
         </button>
       </div>
       <ConfirmDialog

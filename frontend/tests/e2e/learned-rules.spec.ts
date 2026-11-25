@@ -73,12 +73,14 @@ async function start(page: Page, context: BrowserContext) {
   await page.goto("/login");
   await login(page);
   await expect(page.getByRole("heading", { name: "Today", exact: true })).toBeVisible();
-  // Learned rules live in the Account menu on every viewport.
-  await page.getByRole("button", { name: "Account", exact: true }).click();
-  await page
-    .locator(".account-menu")
-    .getByRole("link", { name: "Learned from you", exact: true })
-    .click();
+  // Learned sits in the desktop sidebar and in the Account menu on phones.
+  const sidebar = page.locator(".desktop-navigation");
+  if (await sidebar.isVisible()) {
+    await sidebar.getByRole("link", { name: "Learned", exact: true }).click();
+  } else {
+    await page.getByRole("button", { name: "Account", exact: true }).click();
+    await page.locator(".account-menu").getByRole("link", { name: "Learned", exact: true }).click();
+  }
   await expect(page.getByRole("heading", { name: "Learned from you", exact: true })).toBeVisible();
   return { state, errors };
 }
@@ -89,7 +91,7 @@ test("view, add and edit user rule, confirm learned rule deletion and mapping de
 }) => {
   const { state, errors } = await start(page, context);
   const rules = page.getByRole("region", { name: "Rules", exact: true });
-  const mappings = page.getByRole("region", { name: "Item mappings", exact: true });
+  const mappings = page.getByRole("region", { name: "Receipt items", exact: true });
   await expect(rules.getByText("skincare", { exact: true })).toBeVisible();
   await expect(rules.getByText("Learned", { exact: true })).toBeVisible();
   await expect(mappings.getByRole("heading", { name: "Synthetic pharmacy" })).toBeVisible();
@@ -131,7 +133,7 @@ test("view, add and edit user rule, confirm learned rule deletion and mapping de
     await confirmation.getByRole("button", { name: `Delete ${kind}`, exact: true }).click();
     await expect(confirmation).not.toBeVisible();
     await expect(
-      page.getByRole("heading", { name: kind === "rule" ? "Rules" : "Item mappings", exact: true }),
+      page.getByRole("heading", { name: kind === "rule" ? "Rules" : "Receipt items", exact: true }),
     ).toBeFocused();
   }
   await expect(rules.getByText("skincare", { exact: true })).toHaveCount(0);

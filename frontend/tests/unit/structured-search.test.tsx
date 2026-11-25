@@ -222,7 +222,7 @@ test("Sheet applies multiple categories, exact amount and evidence; URL navigati
   fireEvent.change(within(panel).getByRole("textbox", { name: "Minimum amount" }), {
     target: { value: "19.0001" },
   });
-  fireEvent.change(within(panel).getByRole("combobox", { name: "Evidence" }), {
+  fireEvent.change(within(panel).getByRole("combobox", { name: "Receipt" }), {
     target: { value: "false" },
   });
   fireEvent.click(within(panel).getByRole("button", { name: "Apply filters" }));

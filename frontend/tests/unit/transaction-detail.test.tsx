@@ -134,13 +134,13 @@ test("uncertain void keeps readable detail and requires explicit latest read bef
   fireEvent.click(await screen.findByRole("button", { name: "Void transaction" }));
   control.request.mockRejectedValueOnce(new ApiFailure("unavailable"));
   fireEvent.click(screen.getByRole("dialog").querySelectorAll("button")[1]);
-  await screen.findByText(/The void outcome is unknown/);
+  await screen.findByText(/couldn’t confirm whether it was voided/);
   await act(async () => {});
   expect(
     (screen.getByRole("button", { name: "Void transaction" }) as HTMLButtonElement).disabled &&
       screen.getByText("Merchant", { selector: "dd" }) !== null,
   ).toBe(true);
-  fireEvent.click(screen.getByRole("button", { name: "Review latest saved version" }));
+  fireEvent.click(screen.getByRole("button", { name: "Check latest saved version" }));
   await act(async () => {});
   expect(
     !(screen.getByRole("button", { name: "Void transaction" }) as HTMLButtonElement).disabled,
@@ -162,7 +162,7 @@ test("viewer can read deficient legacy allocations without edit or void controls
           : { ...detail, allocations },
   );
   mount();
-  await screen.findByText(/Recorded allocations do not match/);
+  await screen.findByText(/category amounts don’t add up/);
   expect(
     screen.getAllByText("Category unavailable").length === 101 &&
       screen.queryByRole("button", { name: "Void transaction" }) === null &&
@@ -280,7 +280,7 @@ test("equal evidence-file objects preserve an intersecting detail thumbnail's pe
     );
     await screen.findByRole("button", { name: "View Synthetic evidence" });
     await act(flush);
-    const section = screen.getByRole("region", { name: "Transaction evidence" });
+    const section = screen.getByRole("region", { name: "Receipts" });
     const thumbnail = section.querySelector(".evidence-image")!;
     const observer = observers.get(thumbnail)!;
     await act(async () => {
@@ -291,7 +291,7 @@ test("equal evidence-file objects preserve an intersecting detail thumbnail's pe
       await flush();
     });
     expect(signal?.aborted).toBe(false);
-    fireEvent.click(screen.getByRole("button", { name: "Load more attached evidence" }));
+    fireEvent.click(screen.getByRole("button", { name: "Load more" }));
     await act(flush);
     view.rerender(
       <TransactionWorkspaceProvider>
@@ -300,7 +300,7 @@ test("equal evidence-file objects preserve an intersecting detail thumbnail's pe
     );
     expect(files.at(-1)).toEqual(files[0]);
     expect(files.at(-1)).not.toBe(files[0]);
-    expect(screen.getByRole("region", { name: "Transaction evidence" })).toBe(section);
+    expect(screen.getByRole("region", { name: "Receipts" })).toBe(section);
     expect(section.querySelector(".evidence-image")).toBe(thumbnail);
     await act(async () => {
       download.resolve(new Blob(["synthetic"], { type: "image/png" }));

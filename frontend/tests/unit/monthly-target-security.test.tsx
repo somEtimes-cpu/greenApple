@@ -294,44 +294,42 @@ afterEach(() => {
 test("reference absence, required summary focus, zero, edit and clear confirmation are distinct", async () => {
   await mount();
   expect(screen.getByText("No target for September")).toBeTruthy();
-  expect(screen.queryByRole("form", { name: "Reference editor" })).toBeNull();
+  expect(screen.queryByRole("form", { name: "Target editor" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Apply selection" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Set target" }));
-  fireEvent.submit(screen.getByRole("form", { name: "Reference editor" }));
+  fireEvent.submit(screen.getByRole("form", { name: "Target editor" }));
   await flush();
-  expect(document.activeElement).toBe(screen.getByRole("alert", { name: "Review reference" }));
+  expect(document.activeElement).toBe(screen.getByRole("alert", { name: "Check target" }));
   expect(writes()).toHaveLength(0);
   fireEvent.change(screen.getByLabelText("Amount"), { target: { value: "0" } });
-  fireEvent.submit(screen.getByRole("form", { name: "Reference editor" }));
+  fireEvent.submit(screen.getByRole("form", { name: "Target editor" }));
   await flush();
   expect(screen.getByText("$0.00")).toBeTruthy();
-  expect(screen.queryByText("No reference set")).toBeNull();
-  expect(screen.queryByRole("form", { name: "Reference editor" })).toBeNull();
+  expect(screen.queryByText("No target set")).toBeNull();
+  expect(screen.queryByRole("form", { name: "Target editor" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Edit target" }));
   fireEvent.change(screen.getByLabelText("Amount"), { target: { value: "999999999999999.9999" } });
   fireEvent.change(screen.getByLabelText("Notes"), {
     target: { value: "<script>fictional</script>" },
   });
-  fireEvent.submit(screen.getByRole("form", { name: "Reference editor" }));
+  fireEvent.submit(screen.getByRole("form", { name: "Target editor" }));
   await flush();
   expect(screen.getByText("$999,999,999,999,999.9999")).toBeTruthy();
   expect(document.querySelector("script")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Edit target" }));
-  const clear = screen.getByRole("button", { name: "Clear reference" });
+  const clear = screen.getByRole("button", { name: "Clear target" });
   clear.focus();
   fireEvent.click(clear);
   await flush();
   const dialog = screen.getByRole("dialog");
-  expect(within(dialog).getByText(/transactions stay unchanged/)).toBeTruthy();
+  expect(within(dialog).getByText(/transactions aren’t affected/)).toBeTruthy();
   expect(document.activeElement).toBe(within(dialog).getByRole("button", { name: "Cancel" }));
   fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
   expect(document.activeElement).toBe(clear);
   expect(writes()).toHaveLength(2);
   fireEvent.click(clear);
   await flush();
-  fireEvent.click(
-    within(screen.getByRole("dialog")).getByRole("button", { name: "Clear reference" }),
-  );
+  fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Clear target" }));
   await flush();
   expect(screen.getByText("No target for September")).toBeTruthy();
   expect(writes()).toHaveLength(3);
@@ -349,9 +347,7 @@ test("dirty selection Keep/Discard preserves the applied pair until explicit con
   expect(target.getSnapshot().draft).toBe(before);
   fireEvent.keyDown(screen.getByLabelText("Month"), { key: "Enter" });
   await flush();
-  fireEvent.click(
-    screen.getByRole("button", { name: "Discard target draft and change selection" }),
-  );
+  fireEvent.click(screen.getByRole("button", { name: "Discard and switch" }));
   await flush();
   expect(target.getSnapshot().applied?.month).toBe("2026-10");
   expect(target.getSnapshot().draft?.amount).toBe("");
@@ -362,26 +358,26 @@ test("uncertain writes render readback separately and require reviewed identity 
   outcomes.push(new Error("synthetic transport loss"));
   fireEvent.click(screen.getByRole("button", { name: "Set target" }));
   fireEvent.change(screen.getByLabelText("Amount"), { target: { value: "1" } });
-  fireEvent.submit(screen.getByRole("form", { name: "Reference editor" }));
+  fireEvent.submit(screen.getByRole("form", { name: "Target editor" }));
   await flush();
   expect(target.getSnapshot().mutation.tag).toBe("uncertain");
   expect((screen.getByLabelText("Amount") as HTMLInputElement).disabled).toBe(true);
   expect(
-    (screen.getByRole("button", { name: "Review and resume target draft" }) as HTMLButtonElement)
+    (screen.getByRole("button", { name: "Check and resume your draft" }) as HTMLButtonElement)
       .disabled,
   ).toBe(true);
   stored = record;
-  fireEvent.click(screen.getByRole("button", { name: "Check saved reference" }));
+  fireEvent.click(screen.getByRole("button", { name: "Check saved target" }));
   await flush();
-  expect(screen.getByRole("region", { name: "Saved reference" }).textContent).toContain("$0.00");
+  expect(screen.getByRole("region", { name: "Saved target" }).textContent).toContain("$0.00");
   expect(writes()).toHaveLength(1);
-  fireEvent.click(screen.getByRole("button", { name: "Review and resume target draft" }));
+  fireEvent.click(screen.getByRole("button", { name: "Check and resume your draft" }));
   await flush();
-  fireEvent.click(screen.getByRole("button", { name: "Use reviewed reference" }));
+  fireEvent.click(screen.getByRole("button", { name: "Use latest target" }));
   await flush();
   expect(writes()).toHaveLength(1);
   expect((screen.getByLabelText("Amount") as HTMLInputElement).value).toBe("1");
-  fireEvent.submit(screen.getByRole("form", { name: "Reference editor" }));
+  fireEvent.submit(screen.getByRole("form", { name: "Target editor" }));
   await flush();
   expect(writes()).toHaveLength(2);
   expect(writes()[1][1]?.method).toBe("PATCH");
@@ -392,7 +388,7 @@ test("viewer can read a genuine zero and cannot render or dispatch mutation cont
   await mount();
   expect(screen.getByText("$0.00")).toBeTruthy();
   expect(screen.getByText(/Read-only membership/)).toBeTruthy();
-  expect(screen.queryByRole("form", { name: "Reference editor" })).toBeNull();
+  expect(screen.queryByRole("form", { name: "Target editor" })).toBeNull();
   await act(async () => {
     target.updateDraft("amount", "10");
     await target.save();
@@ -406,15 +402,15 @@ test("an absent readback offers no clear action and reviewed editing becomes an 
   fireEvent.click(screen.getByRole("button", { name: "Edit target" }));
   outcomes.push(new Error("Synthetic lost acknowledgement"));
   fireEvent.change(screen.getByLabelText("Amount"), { target: { value: "1" } });
-  fireEvent.submit(screen.getByRole("form", { name: "Reference editor" }));
+  fireEvent.submit(screen.getByRole("form", { name: "Target editor" }));
   await flush();
   stored = null;
-  fireEvent.click(screen.getByRole("button", { name: "Check saved reference" }));
+  fireEvent.click(screen.getByRole("button", { name: "Check saved target" }));
   await flush();
-  expect(screen.queryByRole("button", { name: "Clear reference" })).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Review and resume target draft" }));
+  expect(screen.queryByRole("button", { name: "Clear target" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Check and resume your draft" }));
   await flush();
-  fireEvent.click(screen.getByRole("button", { name: "Use reviewed reference" }));
+  fireEvent.click(screen.getByRole("button", { name: "Use latest target" }));
   await flush();
   expect(screen.getByRole("button", { name: "Set target" })).toBeTruthy();
   expect(writes()).toHaveLength(1);
@@ -450,7 +446,7 @@ test("target navigation preserves the actual financial draft and target draft ac
     root.rerender(tree());
   });
   await flush();
-  fireEvent.click(screen.getByRole("button", { name: "Resume target draft" }));
+  fireEvent.click(screen.getByRole("button", { name: "Resume draft" }));
   await flush();
   expect(target.getSnapshot().draft).toBe(draft);
   expect(workspace.getSnapshot().draft).toBe(financial);
@@ -535,7 +531,7 @@ test("same-ledger role rebootstrap purges the editor draft before rendering a vi
   expect(target.getSnapshot().submitted).toBeNull();
   expect(target.getSnapshot().draft?.amount).toBe("");
   expect(screen.queryByDisplayValue("Synthetic editor-only draft")).toBeNull();
-  expect(screen.queryByRole("form", { name: "Reference editor" })).toBeNull();
+  expect(screen.queryByRole("form", { name: "Target editor" })).toBeNull();
 });
 test("a late denial from the prior account and ledger cannot close the new private scope", async () => {
   await mount();
@@ -606,7 +602,7 @@ test("target groups keep a quiet opener, primary inline submit and amount focus 
   vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => frames.push(callback));
   await mount();
   const selection = screen.getByRole("form", { name: "Target selection" });
-  const saved = screen.getByRole("region", { name: "Saved reference" });
+  const saved = screen.getByRole("region", { name: "Saved target" });
   expect(selection.classList.contains("target-group")).toBe(true);
   expect(saved.classList.contains("target-group")).toBe(true);
   expect(saved.classList.contains("target-unset")).toBe(true);
@@ -620,7 +616,7 @@ test("target groups keep a quiet opener, primary inline submit and amount focus 
   opener.focus();
   fireEvent.click(opener);
   act(() => frames.splice(0).forEach((callback) => callback(0)));
-  const editor = screen.getByRole("form", { name: "Reference editor" });
+  const editor = screen.getByRole("form", { name: "Target editor" });
   expect(editor.classList.contains("target-group")).toBe(true);
   expect(editor.closest(".target-card")).toBe(group);
   expect(
@@ -647,13 +643,13 @@ test.each([
     );
     stored = { ...record, target_amount: amount, notes: "Reference note" };
     await mount();
-    const saved = screen.getByRole("region", { name: "Saved reference" });
+    const saved = screen.getByRole("region", { name: "Saved target" });
     expect(saved.classList.contains("target-group")).toBe(true);
     expect(within(saved).getByText(formatted)).toBeTruthy();
     expect(within(saved).getByText("Reference note")).toBeTruthy();
     fireEvent.click(within(saved).getByRole("button", { name: "Edit target" }));
     act(() => frames.splice(0).forEach((callback) => callback(0)));
-    const editor = screen.getByRole("form", { name: "Reference editor" });
+    const editor = screen.getByRole("form", { name: "Target editor" });
     expect(document.activeElement).toBe(within(editor).getByLabelText("Amount", { exact: true }));
     expect(
       within(editor).getByRole("button", { name: "Save" }).classList.contains("ui-button-primary"),
@@ -668,11 +664,11 @@ test("read-only target groups expose selection and exact reference without edito
   expect(
     screen.getByRole("form", { name: "Target selection" }).classList.contains("target-group"),
   ).toBe(true);
-  const saved = screen.getByRole("region", { name: "Saved reference" });
+  const saved = screen.getByRole("region", { name: "Saved target" });
   expect(within(saved).getByText("$0.00")).toBeTruthy();
-  expect(screen.getByRole("button", { name: "Refresh reference" })).toBeTruthy();
-  expect(screen.queryByRole("form", { name: "Reference editor" })).toBeNull();
-  for (const name of ["Set target", "Edit target", "Clear reference", "Discard target draft"])
+  expect(screen.getByRole("button", { name: "Refresh" })).toBeTruthy();
+  expect(screen.queryByRole("form", { name: "Target editor" })).toBeNull();
+  for (const name of ["Set target", "Edit target", "Clear target", "Discard target draft"])
     expect(screen.queryByRole("button", { name })).toBeNull();
 });
 
@@ -701,13 +697,13 @@ test.each([false, true])(
       );
       expect(reveal.getAttribute("data-open")).toBe("false");
       expect(reveal.hasAttribute("inert")).toBe(true);
-      expect(screen.queryByRole("form", { name: "Reference editor" })).toBeNull();
+      expect(screen.queryByRole("form", { name: "Target editor" })).toBeNull();
       fireEvent.click(screen.getByRole("button", { name: "Edit target" }));
       await flush();
       expect(reveal.getAttribute("data-open")).toBe("true");
       expect(reveal.hasAttribute("inert")).toBe(false);
       fireEvent.change(screen.getByLabelText("Amount"), { target: { value: "56.78" } });
-      fireEvent.submit(screen.getByRole("form", { name: "Reference editor" }));
+      fireEvent.submit(screen.getByRole("form", { name: "Target editor" }));
       await flush();
       expect(screen.getByRole("img", { name: "$56.78" })).toBeTruthy();
       expect(reveal.getAttribute("data-open")).toBe("false");
@@ -723,11 +719,11 @@ test.each([false, true])(
       fireEvent.click(screen.getByRole("button", { name: "Discard target draft" }));
       await flush();
       expect(document.querySelector(".target-reveal")?.getAttribute("data-open")).toBe("false");
-      expect(screen.queryByRole("form", { name: "Reference editor" })).toBeNull();
+      expect(screen.queryByRole("form", { name: "Target editor" })).toBeNull();
       fireEvent.click(screen.getByRole("button", { name: "Edit target" }));
-      fireEvent.click(screen.getByRole("button", { name: "Clear reference" }));
+      fireEvent.click(screen.getByRole("button", { name: "Clear target" }));
       fireEvent.click(
-        within(screen.getByRole("dialog")).getByRole("button", { name: "Clear reference" }),
+        within(screen.getByRole("dialog")).getByRole("button", { name: "Clear target" }),
       );
       await flush();
       expect(document.querySelector(".target-unset")).not.toBeNull();

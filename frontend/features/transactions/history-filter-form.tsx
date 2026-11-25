@@ -197,7 +197,7 @@ export function HistoryFilterForm({
             <>
               {field(
                 "merchant_q",
-                "Merchant text",
+                "Name contains",
                 <input
                   {...attributes("merchant_q")}
                   value={draft.merchant_q ?? ""}
@@ -224,20 +224,18 @@ export function HistoryFilterForm({
                   />,
                 ),
               )}
-              <p className="field-help">
-                Amount bounds apply to each transaction in its recorded currency.
-              </p>
+              <p className="field-help">Amounts are compared in each transaction’s own currency.</p>
               {select(
                 "kind",
-                "Transaction kind",
+                "Type",
                 ["purchase", "income", "refund", "reimbursement", "transfer", "adjustment"].map(
                   (value) => [value, value[0].toUpperCase() + value.slice(1)],
                 ),
-                "All kinds",
+                "All types",
               )}
               {select(
                 "status",
-                "Transaction status",
+                "Status",
                 [
                   ["confirmed", "Confirmed"],
                   ["voided", "Voided"],
@@ -246,16 +244,17 @@ export function HistoryFilterForm({
               )}
               {select(
                 "has_evidence",
-                "Evidence",
+                "Receipt",
                 [
-                  ["true", "Has evidence"],
-                  ["false", "No evidence"],
+                  ["true", "Has a receipt"],
+                  ["false", "No receipt"],
                 ],
-                "Any evidence status",
+                "With or without",
               )}
               {field(
                 "reimbursement",
-                "Reimbursement",
+                "Claim",
+
                 <select
                   {...attributes("reimbursement")}
                   value={
@@ -265,20 +264,20 @@ export function HistoryFilterForm({
                   }
                   onChange={(event) => update("reimbursement", event.target.value)}
                 >
-                  <option value="">Any reimbursement status</option>
-                  <option value="any">In a reimbursement group</option>
-                  <option value="none">No reimbursement group</option>
+                  <option value="">Any</option>
+                  <option value="any">In any claim</option>
+                  <option value="none">Not in a claim</option>
                   {reimbursementStatuses.map((status) => (
                     <option key={status} value={`status:${status}`}>
                       {status.replaceAll("_", " ")}
                     </option>
                   ))}
-                  <option value="group:">Specific group</option>
+                  <option value="group:">A specific claim</option>
                 </select>,
               )}
               {draft.reimbursement?.startsWith("group:") && (
                 <div className="form-field">
-                  <label htmlFor="history-reimbursement-group">Reimbursement group ID</label>
+                  <label htmlFor="history-reimbursement-group">Claim ID</label>
                   <input
                     id="history-reimbursement-group"
                     value={draft.reimbursement.slice(6)}
@@ -292,12 +291,12 @@ export function HistoryFilterForm({
               )}
               {select(
                 "refund_linked",
-                "Refund link",
+                "Refund",
                 [
-                  ["true", "Has refund link"],
-                  ["false", "No refund link"],
+                  ["true", "Refund linked"],
+                  ["false", "No refund linked"],
                 ],
-                "Any refund link status",
+                "Either",
               )}
             </>
           )}
@@ -309,8 +308,8 @@ export function HistoryFilterForm({
             "Loading categories…"
           ) : (
             <>
-              Categories could not be loaded. Category selections are kept; other filters remain
-              available.{" "}
+              Couldn’t load categories. Your category picks are kept and the other filters still
+              work.{" "}
               <button
                 className="text-button"
                 type="button"
@@ -329,7 +328,7 @@ export function HistoryFilterForm({
             "Loading payment methods…"
           ) : (
             <>
-              Payment methods could not be loaded. Selections are kept.{" "}
+              Couldn’t load payment methods. Your picks are kept.{" "}
               <button
                 className="text-button"
                 type="button"
@@ -343,9 +342,7 @@ export function HistoryFilterForm({
         </p>
       )}
       {Object.keys(errors).length > 0 && (
-        <p role="alert">
-          Review the filter fields. The applied filters and results have not changed.
-        </p>
+        <p role="alert">Some filters need fixing. Your current results haven’t changed.</p>
       )}
       <div className="history-filter-actions">
         <button className="button-primary" type="submit" aria-disabled={cooling}>
@@ -395,7 +392,7 @@ function HistoryMerchantPicker() {
         }}
       />
       <p id="history-merchant-help" className="field-help">
-        Search to choose up to 20 merchants. Merchant text filters the saved transaction name.
+        Pick up to 20 merchants. To match part of a name, use Name contains instead.
       </p>
       <label htmlFor="history-merchant_id">Merchants</label>
       <select
@@ -433,7 +430,7 @@ function HistoryMerchantPicker() {
             : resource.tag === "ready" && resource.data.items.length === 0
               ? "No matching merchants."
               : resource.tag === "ready" && resource.data.next_cursor
-                ? "Showing 20 merchants. Refine your search for more."
+                ? "Showing the first 20 merchants. Narrow the search to see others."
                 : ""}
       </p>
       {resource.tag === "failed" && (

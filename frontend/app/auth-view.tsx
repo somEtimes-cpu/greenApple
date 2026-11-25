@@ -63,7 +63,7 @@ function LoginForm() {
       className="login-form space-y-4"
     >
       {state.tag === "unauthenticated" && state.reason === "invalid_credentials" && (
-        <p role="alert">Unable to sign in. Check your details.</p>
+        <p role="alert">That email and password don’t match. Try again.</p>
       )}
       {state.tag === "unauthenticated" && state.reason === "cleanup_failed" && (
         <>
@@ -234,8 +234,8 @@ export function AuthView({
     content = (
       <>
         <p role="alert">
-          Session verification is required or ledger access changed. Protected results are hidden.
-          Signing out clears this tab’s draft. Sign in again to continue.
+          Please confirm it’s you, or your access to this ledger has changed. Your data stays hidden
+          until then. Signing out clears this tab’s draft. Sign in again to continue.
         </p>
         <SignOut action={signOutAction} />
       </>
@@ -280,10 +280,10 @@ export function AuthView({
       <>
         <p role="alert">
           {state.reason === "verification"
-            ? "Sign-in verification is temporarily unavailable."
+            ? "We can’t verify sign-ins right now. Try again in a moment."
             : state.reason === "provisioning"
-              ? "Account setup is temporarily unavailable."
-              : "Sign-in is temporarily unavailable. Please retry."}
+              ? "Account setup isn’t available right now. Try again in a moment."
+              : "Sign-in isn’t available right now. Try again in a moment."}
         </p>
         <div className="flex flex-wrap gap-3">
           <RetryButton retryAt={state.retryAt} />
@@ -294,7 +294,7 @@ export function AuthView({
   else if (state.tag === "not_invited")
     content = (
       <>
-        <p role="alert">This app is invite-only. Contact the operator to request access.</p>
+        <p role="alert">This app is invite-only. Ask the person who runs it for access.</p>
         <SignOut />
       </>
     );
@@ -314,13 +314,13 @@ export function AuthView({
       <>
         <p role="alert">
           {state.reason === "configuration"
-            ? "Sign-in is not configured correctly."
+            ? "Sign-in isn’t set up correctly."
             : state.reason === "account_deleted"
-              ? "Your local account has been deleted. Contact your operator about your Supabase sign-in account."
+              ? "Your account here has been deleted. To remove your sign-in too, ask the person who runs this app."
               : state.reason === "storage"
-                ? "Sign-in requires available browser storage and synchronization."
+                ? "Sign-in needs browser storage. Check that it isn’t blocked."
                 : state.reason === "invalid_token" || state.reason === "authentication_required"
-                  ? "Your session could not be verified. Sign in again."
+                  ? "We couldn’t verify your session. Please sign in again."
                   : "Something went wrong loading your account."}
         </p>
         {terminal ? (

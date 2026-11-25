@@ -89,15 +89,15 @@ test("upload, proposal and evidence", async ({ page }) => {
         .getByRole("dialog", { name: "Reject proposal?", exact: true })
         .getByRole("button", { name: "Reject", exact: true })
         .click();
-      await expect(page.getByText("Proposal rejected.", { exact: true })).toBeVisible();
+      await expect(page.getByText("Draft rejected.", { exact: true })).toBeVisible();
     });
     await test.step("evidence view", async () => {
-      await page.getByRole("button", { name: "View receipt files", exact: true }).click();
+      await page.getByRole("button", { name: "View files", exact: true }).click();
       await expect(page.getByRole("list", { name: "Receipt files", exact: true })).toBeVisible();
       await expect
         .poll(() =>
           page
-            .getByRole("region", { name: "Receipt bundle", exact: true })
+            .getByRole("region", { name: "Untitled receipt", exact: true })
             .getByRole("img")
             .evaluateAll((images) =>
               images.some(
@@ -215,7 +215,7 @@ test("reports", async ({ page }) => {
       merchants.then((response) => checked(response, MerchantSpendingSchema)),
       page.getByRole("radio", { name: "Personal spending", exact: true }).check(),
     ]);
-    await expect(page.getByText("Loading analysis…", { exact: true })).not.toBeVisible();
+    await expect(page.getByText("Loading report…", { exact: true })).not.toBeVisible();
     await expect(page.locator(".report-analysis").getByRole("alert")).toHaveCount(0);
     await expect(
       page.getByRole("heading", { name: "Personal spending", exact: true }),

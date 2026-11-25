@@ -52,8 +52,8 @@ test("segmented filters show counts, update URLs, and restore navigation with sc
   await mount();
   expect((screen.getByRole("radio", { name: "All (1)" }) as HTMLInputElement).checked).toBe(true);
   for (const [label, state, empty] of [
-    ["Needs review", "review", "No receipts need review."],
-    ["Processing", "processing", "No receipts are processing."],
+    ["To check", "review", "Nothing to check."],
+    ["In progress", "processing", "Nothing in progress."],
     ["Failed", "failed", "No failed receipts."],
     ["Saved", "saved", "No saved receipts yet."],
   ]) {
@@ -68,9 +68,9 @@ test("segmented filters show counts, update URLs, and restore navigation with sc
   window.history.replaceState(null, "", "/evidence?state=review");
   fireEvent.popState(window);
   await act(flush);
-  expect(
-    (screen.getByRole("radio", { name: "Needs review (0)" }) as HTMLInputElement).checked,
-  ).toBe(true);
+  expect((screen.getByRole("radio", { name: "To check (0)" }) as HTMLInputElement).checked).toBe(
+    true,
+  );
   fireEvent.click(screen.getByRole("radio", { name: "All (1)" }));
   await act(flush);
   expect(window.location.search).toBe("");
@@ -124,18 +124,18 @@ test.each(["failed", "review_required"])(
       await mount();
       fireEvent.click(screen.getByRole("button", { name: "Open Synthetic evidence" }));
       await act(flush);
-      const retry = screen.getByRole("button", { name: "Retry processing" });
+      const retry = screen.getByRole("button", { name: "Try again" });
       expect(retry.className).toContain("ui-button-quiet");
-      expect(
-        screen.getByRole("link", { name: "Add transaction manually" }).getAttribute("href"),
-      ).toBe("/transactions/new");
+      expect(screen.getByRole("link", { name: "Enter it manually" }).getAttribute("href")).toBe(
+        "/transactions/new",
+      );
       fireEvent.click(retry);
       await act(flush);
       expect(
         control.env.request.mock.calls.filter(([options]) => options.path.endsWith("/process")),
       ).toHaveLength(1);
       expect(screen.getByText("Processing…")).toBeTruthy();
-      expect(screen.queryByRole("button", { name: "Retry processing" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
       status = "uploaded";
       await act(async () => {
         await vi.advanceTimersByTimeAsync(2000);
@@ -175,8 +175,8 @@ test.each([
   await mount();
   fireEvent.click(screen.getByRole("button", { name: "Open Synthetic evidence" }));
   await act(flush);
-  expect(Boolean(screen.queryByRole("button", { name: "Retry processing" }))).toBe(visible);
-  expect(Boolean(screen.queryByRole("link", { name: "Add transaction manually" }))).toBe(visible);
+  expect(Boolean(screen.queryByRole("button", { name: "Try again" }))).toBe(visible);
+  expect(Boolean(screen.queryByRole("link", { name: "Enter it manually" }))).toBe(visible);
 });
 
 test("retry pending disables duplicate submission and safely displays a failed response", async () => {
@@ -185,7 +185,7 @@ test("retry pending disables duplicate submission and safely displays a failed r
   await act(flush);
   const delayed = deferred<never>();
   control.env.request.mockImplementationOnce(() => delayed.promise);
-  const retry = screen.getByRole("button", { name: "Retry processing" }) as HTMLButtonElement;
+  const retry = screen.getByRole("button", { name: "Try again" }) as HTMLButtonElement;
   fireEvent.click(retry);
   fireEvent.click(retry);
   await act(flush);
@@ -199,7 +199,7 @@ test("retry pending disables duplicate submission and safely displays a failed r
     await flush();
   });
   expect(retry.disabled).toBe(false);
-  expect(screen.getByRole("alert").textContent).toContain("Processing could not be started.");
+  expect(screen.getByRole("alert").textContent).toContain("Couldn’t start reading this receipt.");
   expect(document.body.textContent).not.toContain("private queue sentinel");
   expect(
     control.env.request.mock.calls.filter(([options]) => options.path.endsWith("/process")),
@@ -227,12 +227,12 @@ test.each([
       await mount();
       fireEvent.click(screen.getByRole("button", { name: "Open Synthetic evidence" }));
       await act(flush);
-      expect(screen.queryByRole("button", { name: "Retry processing" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
       await act(async () => {
         await vi.advanceTimersByTimeAsync(120_000);
         await flush();
       });
-      fireEvent.click(screen.getByRole("button", { name: "Retry processing" }));
+      fireEvent.click(screen.getByRole("button", { name: "Try again" }));
       await act(flush);
       const count = control.env.request.mock.calls.length;
       await act(async () => {
@@ -240,7 +240,7 @@ test.each([
         await flush();
       });
       expect(control.env.request.mock.calls.length).toBeGreaterThan(count);
-      expect(screen.queryByRole("button", { name: "Retry processing" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
     } finally {
       cleanup();
       vi.useRealTimers();
@@ -384,7 +384,7 @@ test("moves disable ends and pending actions, preserve focus at a new end, annou
   control.env.request.mockRejectedValueOnce(new Error("private sentinel"));
   fireEvent.click(screen.getByRole("button", { name: "Move file 1 later" }));
   await act(flush);
-  expect(screen.getByRole("alert").textContent).toContain("could not be saved");
+  expect(screen.getByRole("alert").textContent).toContain("Couldn’t save the file order");
   expect(screen.getByRole("button", { name: "Move file 1 earlier" })).toBe(move);
   expect(document.body.textContent).not.toContain("private sentinel");
 });
@@ -441,7 +441,7 @@ test("failed thumbnail bytes and decoded image failures show the same private fa
   await mount();
   expect(screen.getByText("Preview unavailable")).toBeTruthy();
   expect(document.body.textContent).not.toContain("private failure");
-  fireEvent.click(screen.getByRole("button", { name: "Refresh receipts" }));
+  fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
   await act(flush);
   fireEvent.error(document.querySelector(".evidence-image img")!);
   expect(screen.getByText("Preview unavailable")).toBeTruthy();
@@ -463,7 +463,7 @@ test("upload has pending, known rejection and unknown-outcome states without exp
     delayed.reject(new ApiFailure("unavailable"));
     await flush();
   });
-  expect(screen.getByText(/Upload outcome is unknown/)).toBeTruthy();
+  expect(screen.getByText(/couldn’t confirm the upload/)).toBeTruthy();
   expect(input.disabled).toBe(false);
   control.env.request.mockRejectedValueOnce(new ApiFailure("http", 422, "invalid_evidence_file"));
   fireEvent.change(input, { target: { files: [file] } });
@@ -484,7 +484,7 @@ test("read-only has four destinations and no upload; writable navigation has fiv
   const mounted = render(shell(false));
   expect(
     Array.from(document.querySelectorAll(".tab-bar > a")).map((link) => link.textContent),
-  ).toEqual(["Today", "History", "Receipts", "Reports"]);
+  ).toEqual(["Today", "History", "Reports", "Receipts"]);
   expect(
     screen
       .getAllByRole("link", { name: "Receipts" })
@@ -723,7 +723,7 @@ test("separate capture and upload buttons activate correctly constrained inputs"
   expect(camera.accept).toBe("image/jpeg,image/png,image/webp");
   const cameraClick = vi.spyOn(camera, "click");
   const uploadClick = vi.spyOn(upload, "click");
-  const captureButton = screen.getByRole("button", { name: "Capture receipt" });
+  const captureButton = screen.getByRole("button", { name: "Take a photo" });
   expect(captureButton.className).toContain("ui-button-capture");
   fireEvent.click(captureButton);
   fireEvent.click(screen.getByRole("button", { name: "Upload files" }));
@@ -733,15 +733,15 @@ test("separate capture and upload buttons activate correctly constrained inputs"
 
 test.each([
   ["uploaded", null, "Uploaded"],
-  ["queued", null, "Processing"],
-  ["preprocessing", null, "Processing"],
-  ["extracting", null, "Processing"],
-  ["interpreting", null, "Processing"],
+  ["queued", null, "In progress"],
+  ["preprocessing", null, "In progress"],
+  ["extracting", null, "In progress"],
+  ["interpreting", null, "In progress"],
   ["failed", null, "Failed"],
   ["ready", null, "Ready"],
   ["saved", null, "Saved"],
-  ["review_required", null, "Review unavailable"],
-  ["review_required", "00000000-0000-4000-8000-000000000021", "Needs review"],
+  ["review_required", null, "Can’t be checked"],
+  ["review_required", "00000000-0000-4000-8000-000000000021", "To check"],
 ])(
   "authoritative %s list and detail status, no fan-out",
   async (status, pending_proposal_id, label) => {
@@ -774,9 +774,9 @@ test.each([
         ([o]) => !o.responseType && !o.path.endsWith("/counts"),
       ),
     ).toHaveLength(1);
-    expect(
-      Boolean(screen.queryByRole("button", { name: "Needs review: Synthetic evidence" })),
-    ).toBe(!!pending_proposal_id);
+    expect(Boolean(screen.queryByRole("button", { name: "Check Synthetic evidence" }))).toBe(
+      !!pending_proposal_id,
+    );
     fireEvent.click(screen.getByRole("button", { name: "Open Synthetic evidence" }));
     await act(flush);
     expect(screen.getAllByText(label, { exact: true }).length).toBeGreaterThan(0);
@@ -798,15 +798,15 @@ test("pending proposal reprocessing requires explicit confirmation; cancel sends
   await mount();
   fireEvent.click(screen.getByRole("button", { name: "Open Synthetic evidence" }));
   await act(flush);
-  fireEvent.click(screen.getByRole("button", { name: "Retry processing" }));
-  const confirm = screen.getByRole("dialog", { name: "Reprocess receipt?" });
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  const confirm = screen.getByRole("dialog", { name: "Read this receipt again?" });
   fireEvent.click(within(confirm).getByRole("button", { name: "Cancel" }));
   expect(control.env.request.mock.calls.filter(([o]) => o.method === "POST")).toHaveLength(0);
-  fireEvent.click(screen.getByRole("button", { name: "Retry processing" }));
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
   control.env.request.mockResolvedValueOnce({ id: bundle.id, status: "queued" });
   fireEvent.click(
-    within(screen.getByRole("dialog", { name: "Reprocess receipt?" })).getByRole("button", {
-      name: "Retry processing",
+    within(screen.getByRole("dialog", { name: "Read this receipt again?" })).getByRole("button", {
+      name: "Try again",
     }),
   );
   await act(flush);
@@ -837,7 +837,9 @@ test.each(["extracting", "interpreting"])(
       });
       expect(screen.getByText("Failed", { exact: true })).toBeTruthy();
       expect(
-        screen.getByText("Receipt processing failed. You can retry or add a transaction manually."),
+        screen.getByText(
+          "We couldn’t read this receipt. Try again, or enter the transaction yourself.",
+        ),
       ).toBeTruthy();
       expect(screen.getByRole("button", { name: "Open file 1" })).toBeTruthy();
     } finally {

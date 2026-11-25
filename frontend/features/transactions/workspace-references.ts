@@ -103,7 +103,7 @@ export function createWorkspaceReferences(model: WorkspaceModel, session: Worksp
       if (!current(owner, "merchants") || resourceFailure(error, true)) return;
       model.data.historyMerchants = {
         tag: "failed",
-        error: "Merchants could not be loaded. Try another search.",
+        error: "Couldn’t load merchants. Try searching again.",
         retryAt: retryAt(error),
       };
     }

@@ -1,0 +1,234 @@
+/* App shell: phone top bar and tab bar; on desktop the top bar becomes a sidebar with the
+   ledger switcher, primary actions, grouped navigation and the account menu at the bottom. */
+
+.review-count-chip {
+  min-width: 20px;
+  min-height: 20px;
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  background: var(--leaf);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 20px;
+  text-align: center;
+}
+.tab-bar .review-count-chip {
+  bottom: auto;
+  top: 2px;
+  right: calc(50% - 22px);
+  max-width: none;
+}
+.account-menu-label {
+  display: none;
+}
+
+@media (min-width: 1024px) {
+  /* The sidebar carries every destination, so the phone tab bar and the menu's
+     duplicate destination links are hidden. */
+  .mobile-navigation,
+  .account-menu-content > .account-targets,
+  .account-menu-content > .account-learned {
+    display: none;
+  }
+
+  .shell-body {
+    display: grid;
+    grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+    min-height: 100dvh;
+  }
+
+  .top-bar {
+    position: sticky;
+    inset: auto;
+    top: 0;
+    align-self: start;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+    height: 100dvh;
+    max-width: none;
+    margin: 0;
+    padding: 20px 14px 16px;
+    overflow-y: auto;
+    border-right: 1px solid var(--line);
+    background: var(--canvas);
+  }
+  .top-bar .glass {
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .top-bar-actions {
+    display: contents;
+  }
+
+  /* Ledger switcher */
+  .top-bar-ledger {
+    order: 0;
+    flex: none;
+    max-width: none;
+    margin-bottom: 12px;
+    padding: 6px 8px;
+    border-radius: 12px;
+  }
+  .top-bar-ledger:hover {
+    background: var(--sunken);
+  }
+  .ledger-mark {
+    flex-basis: 28px;
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    font-size: 13px;
+  }
+  .top-bar-title {
+    font-size: 14px;
+  }
+  .top-bar > .ui-tag {
+    order: 0;
+    align-self: start;
+    margin: -8px 0 8px 8px;
+  }
+
+  /* Primary actions */
+  .top-bar-new,
+  .top-bar-capture.ui-button {
+    display: flex;
+    justify-content: flex-start;
+    gap: 10px;
+    width: auto;
+    height: 40px;
+    min-height: 40px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 12px;
+    font-size: 14px;
+    font-weight: 600;
+    text-decoration: none;
+  }
+  .top-bar .top-bar-new {
+    order: 1;
+    flex: none;
+    background: var(--ink);
+    color: var(--card);
+  }
+  .top-bar-new > span {
+    display: inline;
+  }
+  .top-bar .top-bar-new:hover {
+    background: #3a352e;
+  }
+  .top-bar-capture.ui-button {
+    order: 2;
+    margin-bottom: 20px;
+    background: var(--leaf);
+    color: var(--ink);
+  }
+
+  /* Grouped navigation */
+  .desktop-navigation {
+    order: 3;
+    display: grid;
+    gap: 18px;
+    margin: 0;
+    padding: 0;
+  }
+  .navigation-group {
+    display: grid;
+    gap: 2px;
+  }
+  .navigation-group-label {
+    padding: 0 10px 6px;
+    color: var(--ink-muted);
+  }
+  .desktop-navigation a {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 40px;
+    padding: 0 10px;
+    border-radius: 10px;
+    color: var(--ink-muted);
+    font-size: 14px;
+    font-weight: 500;
+    text-decoration: none;
+  }
+  .desktop-navigation a > :not(.navigation-lens) {
+    position: relative;
+  }
+  .desktop-navigation a > .icon {
+    display: block;
+    width: 18px;
+    height: 18px;
+  }
+  .desktop-navigation a:hover {
+    background: var(--sunken);
+    color: var(--ink);
+  }
+  .desktop-navigation a[aria-current] {
+    color: var(--ink);
+    font-weight: 600;
+  }
+  .desktop-navigation a[aria-current] > .icon {
+    color: var(--leaf-ink);
+  }
+  .desktop-navigation .navigation-lens {
+    background: var(--card);
+    box-shadow:
+      0 0 0 1px var(--line),
+      0 1px 2px rgba(30, 27, 22, 0.06);
+  }
+  .desktop-navigation .review-count-chip {
+    margin-left: auto;
+  }
+
+  /* Footer: page action and account */
+  .top-bar-action {
+    order: 4;
+    margin-top: auto;
+    align-self: start;
+  }
+  .account-menu {
+    order: 5;
+    margin-top: auto;
+  }
+  .top-bar-action + .account-menu {
+    margin-top: 4px;
+  }
+  .account-menu summary {
+    justify-content: flex-start;
+    gap: 10px;
+    width: 100%;
+    height: 40px;
+    padding: 0 10px;
+    border-radius: 10px;
+    color: var(--ink-muted);
+    font-size: 14px;
+    font-weight: 500;
+  }
+  .account-menu summary:hover {
+    background: var(--sunken);
+    color: var(--ink);
+  }
+  .account-menu-label {
+    display: inline;
+  }
+  .account-menu-content {
+    top: auto;
+    bottom: calc(100% + 6px);
+    left: 0;
+    right: auto;
+    width: 100%;
+  }
+
+  .app-content {
+    width: 100%;
+    max-width: 1160px;
+    padding: 36px 40px 64px;
+  }
+}

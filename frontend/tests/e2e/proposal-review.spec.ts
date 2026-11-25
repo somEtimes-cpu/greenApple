@@ -7,17 +7,19 @@ test("camera capture processes a receipt, corrections accept exact money once an
   context,
 }) => {
   const e = await reviewEnvironment(page, context, { capture: true });
-  await expect(page.getByText("No receipts yet", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText("No receipts yet. Take a photo or upload a file to start.", { exact: true }),
+  ).toBeVisible();
   const camera = page.getByLabel("Receipt photo", { exact: true });
   await expect(camera).toHaveAttribute("capture", "environment");
   const chooser = page.waitForEvent("filechooser");
-  await page.getByRole("button", { name: "Capture receipt", exact: true }).click();
+  await page.getByRole("button", { name: "Take a photo", exact: true }).click();
   await (
     await chooser
   ).setFiles({ name: "synthetic-camera.png", mimeType: "image/png", buffer: e.image });
-  await expect(page.getByText("Processing", { exact: true })).toBeVisible();
+  await expect(page.getByText("In progress", { exact: true })).toBeVisible();
   await expect(
-    page.getByRole("button", { name: "Needs review: Synthetic receipt", exact: true }),
+    page.getByRole("button", { name: "Check Synthetic receipt", exact: true }),
   ).toBeVisible();
   await e.open();
   const form = page.getByRole("form", { name: "Proposal review" });
@@ -75,11 +77,9 @@ test("Reject cancel, confirmation and uncertain replay retain receipt files", as
   const retry = page.getByRole("button", { name: "Retry rejection", exact: true });
   await expect(retry).toBeEnabled();
   await retry.click();
-  await expect(page.getByText("Proposal rejected.", { exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Needs review: Synthetic receipt" })).toHaveCount(
-    0,
-  );
-  await page.getByRole("button", { name: "View receipt files", exact: true }).click();
+  await expect(page.getByText("Draft rejected.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Check Synthetic receipt" })).toHaveCount(0);
+  await page.getByRole("button", { name: "View files", exact: true }).click();
   await expect(page.getByRole("list", { name: "Receipt files" })).toBeVisible();
   expect(e.controls.writes.map((w) => w.body)).toEqual([null, null]);
 });
@@ -149,7 +149,7 @@ test("missing fields and invalid allocations block acceptance without guessing f
   await page.getByLabel("Allocation amount 1", { exact: true }).fill("1");
   await page.getByRole("button", { name: "Accept", exact: true }).click();
   await expect(
-    page.getByText("Allocations must equal the total exactly. Zero amounts need no allocations.", {
+    page.getByText("The split must add up to the total exactly.", {
       exact: false,
     }),
   ).toBeVisible();
@@ -238,7 +238,7 @@ test("desktop comparison and phone detents preserve edits, focus, nested Escape 
   await discard.getByRole("button", { name: "Discard draft", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await expect(
-    page.getByRole("button", { name: "Needs review: Synthetic receipt", exact: true }),
+    page.getByRole("button", { name: "Check Synthetic receipt", exact: true }),
   ).toBeFocused();
 });
 

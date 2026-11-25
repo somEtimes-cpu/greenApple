@@ -65,8 +65,8 @@ export function ReceiptTrack({ bundleId, stage }: { bundleId: string; stage: num
     };
   }, [bundleId, stage]);
   return (
-    <div className="today-track-bar" aria-hidden="true">
-      <div className="today-track-fill" ref={fill} />
+    <div className="receipt-track-bar" aria-hidden="true">
+      <div className="receipt-track-fill" ref={fill} />
     </div>
   );
 }
@@ -92,7 +92,7 @@ export function ReceiptStages({
   bundle: Pick<EvidenceSummary, "id" | "status" | "pending_proposal_id">;
 }) {
   const stage = receiptStage(bundle);
-  const stages = ["Reading", "Understanding", "Ready"];
+  const stages = ["Reading", "Sorting", "Ready"];
   return (
     <div
       className="receipt-track"
@@ -102,12 +102,12 @@ export function ReceiptStages({
         stage === null
           ? "Processing stage unavailable"
           : stage === 3
-            ? "Ready to review"
+            ? "Ready to check"
             : `${stages[stage - 1]} the receipt`
       }
     >
       <ReceiptTrack bundleId={bundle.id} stage={stage ?? 0} />
-      <ol aria-hidden="true">
+      <ol className="mono-label" aria-hidden="true">
         {stages.map((label, index) => (
           <li key={label} data-complete={stage !== null && stage > index}>
             {label}

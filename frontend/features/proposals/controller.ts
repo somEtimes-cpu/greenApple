@@ -157,7 +157,7 @@ export function createProposalReviewController(
       publish({
         ...store.snapshot,
         tag: "failed",
-        error: "The proposal could not be loaded.",
+        error: "Couldn’t load the draft.",
         retryAt: cooldown(error),
       });
     } finally {

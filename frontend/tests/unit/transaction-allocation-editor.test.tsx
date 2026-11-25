@@ -84,7 +84,7 @@ test("fallback assignment is explicit, preserves ordinary rows and increases exi
   render(<Harness initial={initial} />);
   expect(screen.getAllByRole("status")).toHaveLength(1);
   expect(screen.getByRole("status").textContent).toBe("Allocated $0.30 of $1.00, $0.70 left");
-  fireEvent.click(screen.getByRole("button", { name: "Assign remainder to Unclassified" }));
+  fireEvent.click(screen.getByRole("button", { name: "Put the rest in Unclassified" }));
   expect(
     last.rows.length === 2 &&
       last.rows[0].amount === "0.1" &&
@@ -105,7 +105,7 @@ test("one live split balance updates exact amounts while typing, including sub-c
   fireEvent.change(amount, { target: { value: "54.7501" } });
   expect(status.textContent).toBe("Allocated $54.7501 of $54.75, $0.0001 over");
   fireEvent.change(amount, { target: { value: "." } });
-  expect(status.textContent).toBe("Complete the allocation amounts to calculate the balance.");
+  expect(status.textContent).toBe("Fill in each amount to see what’s left.");
   expect(screen.getAllByRole("status")).toHaveLength(1);
 });
 test("balance presentation preserves the maximum exact magnitude and tolerates an unfinished currency", () => {
@@ -127,12 +127,12 @@ test("split replacement and zero clearing require deliberate confirmation", asyn
     { key: "two", category_id: fallback, amount: "0.2" },
   ];
   render(<Harness initial={initial} />);
-  fireEvent.click(screen.getByRole("button", { name: "Clear allocations for zero amount" }));
+  fireEvent.click(screen.getByRole("button", { name: "Clear split" }));
   expect(screen.getByRole("dialog") !== null).toBe(true);
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   expect(screen.getAllByRole("combobox").length === 2).toBe(true);
   fireEvent.click(screen.getByRole("button", { name: "Remove split" }));
-  fireEvent.click(screen.getByRole("button", { name: "Discard allocations" }));
+  fireEvent.click(screen.getByRole("button", { name: "Yes, remove it" }));
   await vi.waitFor(() => expect(last.mode === "single" && last.rows.length === 0).toBe(true));
 });
 test("hundred-row limit prevents additions while preserving every row", () => {
@@ -170,6 +170,6 @@ test("proposal allocation hint is described without losing the existing error or
     .map((id) => document.getElementById(id)?.textContent)
     .join(" ");
   expect(described).toContain("Unmatched money was kept as Unclassified.");
-  expect(described).toContain("They must exactly equal the total.");
-  expect(screen.getByRole("button", { name: "Retry Categories" })).toBeTruthy();
+  expect(described).toContain("Check each split amount against the total.");
+  expect(screen.getByRole("button", { name: "Retry categories" })).toBeTruthy();
 });

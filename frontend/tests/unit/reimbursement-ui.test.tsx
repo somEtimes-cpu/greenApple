@@ -234,7 +234,7 @@ test("uncertain member write blocks retries until explicit readback", async () =
     true,
   );
   handler = () => stored;
-  fireEvent.click(screen.getByRole("button", { name: "Refresh claim" }));
+  fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
   await waitFor(() => expect(screen.queryByText(/save outcome is unknown/)).toBeNull());
   expect(harness.request.mock.calls.filter(([options]) => options.method === "PUT")).toHaveLength(
     1,
@@ -244,7 +244,7 @@ test("viewer sees figures but no write controls; cancelled and voided members re
   harness.scope = ready("viewer");
   stored = claim({ expenses: [expense()] });
   detail();
-  await screen.findByText("Read-only membership. You can view claims.");
+  await screen.findByText("You have view-only access to this ledger.");
   expect(screen.queryByRole("button", { name: "Edit claim" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Remove expense" })).toBeNull();
 });
@@ -255,7 +255,7 @@ test("expense picker sends direction/date filters and searches merchant only on 
   const sheet = screen.getByRole("dialog", { name: "Add expenses" });
   await within(sheet).findByRole("button", { name: /Synthetic hotel/ });
   fireEvent.change(within(sheet).getByLabelText("From date"), { target: { value: "2026-10-01" } });
-  fireEvent.click(within(sheet).getByRole("button", { name: "Filter dates" }));
+  fireEvent.click(within(sheet).getByRole("button", { name: "Apply dates" }));
   await waitFor(() =>
     expect(
       harness.request.mock.calls.some(
@@ -298,15 +298,13 @@ test.each(["outflow", "inflow"] as const)(
     fireEvent.click(
       within(
         screen.getByRole("form", {
-          name: direction === "outflow" ? "Expense amount" : "Payment amount",
+          name: direction === "outflow" ? "Expense amount" : "Reimbursement amount",
         }),
       ).getByRole("button", { name: "Add to claim" }),
     );
     await screen.findByText("Added to Chicago trip.");
     if (direction === "inflow")
-      expect(
-        screen.getByText("This payment is not recorded as reimbursement income."),
-      ).toBeTruthy();
+      expect(screen.getByText("This payment isn’t recorded as a reimbursement.")).toBeTruthy();
   },
 );
 test("session change aborts reads and removes private data even when the request resolves late", async () => {
@@ -331,7 +329,7 @@ test("same-ledger epoch change purges pending forms and viewer controls", async 
   fireEvent.click(screen.getByRole("button", { name: "Edit claim" }));
   fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: "Private unsaved name" } });
   changeScope(ready("viewer", 2));
-  await screen.findByText("Read-only membership. You can view claims.");
+  await screen.findByText("You have view-only access to this ledger.");
   expect(screen.queryByDisplayValue("Private unsaved name")).toBeNull();
 });
 test("new claim uses ledger currency, validates dates, and navigates on server success", async () => {
@@ -370,7 +368,7 @@ test("Claims navigation preserves four mobile tabs, order, transitions and CSP c
     within(nav)
       .getAllByRole("link")
       .map((link) => link.textContent),
-  ).toEqual(["Today", "History", "Receipts", "Reports", "Claims", "Targets"]);
+  ).toEqual(["Today", "History", "Reports", "Receipts", "Claims", "Targets", "Learned"]);
   expect(within(nav).getByRole("link", { name: "Claims" }).getAttribute("aria-current")).toBe(
     "page",
   );
@@ -395,7 +393,7 @@ test("closing an uncertain claim editor cannot re-enable writes without readback
     true,
   );
   handler = () => stored;
-  fireEvent.click(screen.getByRole("button", { name: "Refresh claim" }));
+  fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
   await waitFor(() =>
     expect((screen.getByRole("button", { name: "Edit claim" }) as HTMLButtonElement).disabled).toBe(
       false,
@@ -459,7 +457,7 @@ test("late create is aborted on page unmount and cannot navigate another claim a
   });
   await screen.findByRole("heading", { name: "Chicago trip" });
   expect(harness.push).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "Refresh claim" }));
+  fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
   await waitFor(() =>
     expect(
       harness.request.mock.calls.filter(([options]) => options.method !== "POST").length,
@@ -468,7 +466,7 @@ test("late create is aborted on page unmount and cannot navigate another claim a
   expect((screen.getByRole("button", { name: "Edit claim" }) as HTMLButtonElement).disabled).toBe(
     true,
   );
-  expect(screen.getByRole("link", { name: "Review the affected claim" }).getAttribute("href")).toBe(
+  expect(screen.getByRole("link", { name: "Check the claim" }).getAttribute("href")).toBe(
     "/reimbursements",
   );
 });
@@ -502,7 +500,7 @@ test("retained voided members block deletion and remain removable", async () => 
     ],
   });
   detail();
-  await screen.findByText("Voided transactions are excluded from claim totals.");
+  await screen.findByText("Voided transactions don’t count toward claim totals.");
   expect(screen.queryByRole("button", { name: "Delete empty claim" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Save amount" })).toBeNull();
   expect(screen.getByRole("button", { name: "Remove expense" })).toBeTruthy();
@@ -565,8 +563,8 @@ test("a lost delete response recovers on confirmed absence without replay", asyn
   handler = () => {
     throw new ApiFailure("http", 404, "not_found");
   };
-  fireEvent.click(screen.getByRole("button", { name: "Refresh claim" }));
-  await screen.findByText("Claim unavailable.");
+  fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+  await screen.findByText("This claim isn’t available.");
   expect(screen.queryByText("Chicago trip")).toBeNull();
   expect(
     harness.request.mock.calls.filter(([options]) => options.method === "DELETE"),

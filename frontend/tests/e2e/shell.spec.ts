@@ -22,7 +22,7 @@ test("mobile capture has an external keyboard focus ring and a touch target", as
   await login(page);
   await page.getByRole("link", { name: "History", exact: true }).filter({ visible: true }).click();
   await expect(page.getByRole("heading", { name: "History", exact: true })).toBeVisible();
-  const capture = page.getByRole("link", { name: "Capture receipt", exact: true });
+  const capture = page.getByRole("link", { name: "Add receipt", exact: true });
   await expect(capture).toBeVisible();
   // Reach the control with the keyboard so :focus-visible reflects real keyboard use.
   for (let step = 0; step < 40; step += 1) {
@@ -117,7 +117,7 @@ test("responsive shell exposes navigation and account actions in both themes", a
       await expect(navigation.getByRole("link", { name: "History", exact: true })).toBeVisible();
       await expect(
         page.locator(".top-bar").getByRole("link", {
-          name: "New transaction",
+          name: "Add payment",
           exact: true,
         }),
       ).toBeVisible();
@@ -154,13 +154,14 @@ test("responsive shell exposes navigation and account actions in both themes", a
         const gaps = slots.slice(1).map((center, index) => center - slots[index]);
         expect(Math.max(...gaps) - Math.min(...gaps)).toBeLessThan(1);
       } else {
+        // Desktop: the top bar is a full-height sticky sidebar.
         await expect(page.locator(".top-bar")).toHaveCSS("position", "sticky");
-        await expect(page.locator(".top-bar")).toHaveCSS("top", "12px");
+        await expect(page.locator(".top-bar")).toHaveCSS("top", "0px");
         expect(
           await page
-            .locator(".desktop-navigation")
-            .evaluate((element) => element.getBoundingClientRect().height),
-        ).toBeLessThan(80);
+            .locator(".top-bar")
+            .evaluate((element) => element.getBoundingClientRect().width),
+        ).toBeLessThan(260);
       }
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
@@ -241,10 +242,12 @@ test("Receipts review count is shared by nav surfaces, refreshes across routes, 
     await page.setViewportSize({ width, height: 800 });
     await expect(link).toBeVisible();
     const chip = link.locator(".review-count-chip");
-    await expect(chip).toHaveCSS("background-color", "rgb(220, 232, 200)");
+    await expect(chip).toHaveCSS("background-color", "rgb(127, 178, 74)");
     const box = (await link.boundingBox())!;
-    expect(box.width).toBeGreaterThanOrEqual(44);
-    expect(box.height).toBeGreaterThanOrEqual(44);
+    // Touch layouts keep 44px targets; the pointer sidebar uses 40px rows.
+    const target = width < 1024 ? 44 : 40;
+    expect(box.width).toBeGreaterThanOrEqual(target);
+    expect(box.height).toBeGreaterThanOrEqual(target);
     const chipBox = (await chip.boundingBox())!;
     expect(chipBox.x).toBeGreaterThanOrEqual(0);
     expect(chipBox.x + chipBox.width).toBeLessThanOrEqual(width);

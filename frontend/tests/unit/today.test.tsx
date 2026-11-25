@@ -173,23 +173,23 @@ test("Today uses ledger-local date, base-currency totals, bounded shared rows an
   const instrument = screen.getByRole("region", { name: "October summary" });
   for (const amount of ["$0.3001", "+$1.1002", "+$0.8001"])
     expect(within(instrument).getByRole("img", { name: amount })).toBeTruthy();
-  expect(screen.getByRole("link", { name: "+1 other currencies" }).getAttribute("href")).toBe(
-    "/reports",
-  );
+  expect(
+    screen.getByRole("link", { name: "1 more currency in Reports →" }).getAttribute("href"),
+  ).toBe("/reports");
   expect(
     screen
       .getByRole("region", { name: "Describe a payment" })
       .contains(screen.getByRole("form", { name: "Describe a transaction" })),
   ).toBe(true);
-  const latest = screen.getByRole("region", { name: "Latest" });
+  const latest = screen.getByRole("region", { name: "Recent payments" });
   expect(latest.querySelectorAll(".history-row")).toHaveLength(5);
   expect(within(latest).getByRole("link", { name: "Payment 0" }).getAttribute("href")).toBe(
     "/transactions/00000000-0000-4000-8000-000000000200",
   );
   expect(latest.textContent).toContain("Cash");
-  const waiting = screen.getByRole("region", { name: "Waiting for you" });
+  const waiting = screen.getByRole("region", { name: "Receipts in progress" });
   expect(within(waiting).getAllByRole("article")).toHaveLength(3);
-  expect(within(waiting).getByRole("link", { name: "Review" }).getAttribute("href")).toBe(
+  expect(within(waiting).getByRole("link", { name: "Check it" }).getAttribute("href")).toBe(
     "/evidence?review=00000000-0000-4000-8000-000000000102",
   );
   expect(
@@ -218,7 +218,7 @@ test("each read region has its own shaped loading state; the composer is availab
     "Loading monthly target…",
   ])
     expect(screen.getByText(label).closest(".today-skeleton")).toBeTruthy();
-  expect(screen.getByLabelText("Describe it")).toBeTruthy();
+  expect(screen.getByLabelText("Quick add")).toBeTruthy();
 });
 
 test.each([false, true])(
@@ -238,12 +238,12 @@ test.each([false, true])(
     });
     mount();
     await act(flush);
-    expect(screen.getByText(/Nothing is waiting/)).toBeTruthy();
-    expect(screen.getByText(/No transactions yet/)).toBeTruthy();
-    expect(screen.getByText("No target for October")).toBeTruthy();
-    expect(screen.getByText(/No USD transactions this month/)).toBeTruthy();
-    expect(!!screen.queryByLabelText("Describe it")).toBe(!viewer);
-    for (const action of ["Capture receipt", "New transaction", "Set target"])
+    expect(screen.getByText(/all caught up/)).toBeTruthy();
+    expect(screen.getByText(/No payments yet/)).toBeTruthy();
+    expect(screen.getByText("No target set for October.")).toBeTruthy();
+    expect(screen.getByText(/Nothing in USD yet this month/)).toBeTruthy();
+    expect(!!screen.queryByLabelText("Quick add")).toBe(!viewer);
+    for (const action of ["Add a receipt", "Add a payment", "Set a target"])
       expect(screen.queryAllByRole("link", { name: action }).length > 0).toBe(!viewer);
     expect(
       within(screen.getByRole("region", { name: "October target" }))
@@ -278,7 +278,7 @@ test.each(["ledger", "session"])(
   async (change) => {
     mount();
     await act(flush);
-    fireEvent.change(screen.getByLabelText("Describe it"), { target: { value: "private draft" } });
+    fireEvent.change(screen.getByLabelText("Quick add"), { target: { value: "private draft" } });
     const first = control.request.mock.calls.map(([o]) => o);
     control.request.mockImplementation(() => new Promise(() => {}));
     act(() => {
@@ -362,10 +362,10 @@ test("a failed receipt with a pending proposal remains reviewable without claimi
   );
   mount();
   await act(flush);
-  const waiting = screen.getByRole("region", { name: "Waiting for you" });
+  const waiting = screen.getByRole("region", { name: "Receipts in progress" });
   expect(within(waiting).getByText("Failed")).toBeTruthy();
-  expect(within(waiting).getByRole("link", { name: "Review" })).toBeTruthy();
-  expect(within(waiting).queryByRole("img", { name: "Ready to review" })).toBeNull();
+  expect(within(waiting).getByRole("link", { name: "Check it" })).toBeTruthy();
+  expect(within(waiting).queryByRole("img", { name: "Ready to check" })).toBeNull();
 });
 
 test("Today reads unfiltered latest without discarding retained History filters", async () => {
@@ -406,11 +406,11 @@ test("the existing composer keeps pending, failure, retry and review behavior", 
   await act(flush);
   const pending = deferred<unknown>();
   control.request.mockImplementationOnce(() => pending.promise);
-  fireEvent.change(screen.getByLabelText("Describe it"), {
+  fireEvent.change(screen.getByLabelText("Quick add"), {
     target: { value: "paid 18 for lunch" },
   });
-  fireEvent.click(screen.getByRole("button", { name: "Create draft" }));
-  expect(screen.getByRole("button", { name: "Creating draft…" }).hasAttribute("disabled")).toBe(
+  fireEvent.click(screen.getByRole("button", { name: "Make a draft" }));
+  expect(screen.getByRole("button", { name: "Making a draft…" }).hasAttribute("disabled")).toBe(
     true,
   );
   await act(async () => {
@@ -427,7 +427,7 @@ test("the existing composer keeps pending, failure, retry and review behavior", 
   await act(async () => {
     await vi.advanceTimersByTimeAsync(31_000);
   });
-  fireEvent.click(screen.getByRole("button", { name: "Create draft" }));
+  fireEvent.click(screen.getByRole("button", { name: "Make a draft" }));
   await act(flush);
   expect(screen.getByRole("dialog")).toBeTruthy();
 });
@@ -465,13 +465,13 @@ test("Today composer uses one heading label and an enabled secondary action; bla
   mount();
   await act(flush);
   const composer = screen.getByRole("region", { name: "Describe a payment" });
-  const heading = within(composer).getByRole("heading", { name: "Describe it" });
-  const input = within(composer).getByRole("textbox", { name: "Describe it" });
+  const heading = within(composer).getByRole("heading", { name: "Quick add" });
+  const input = within(composer).getByRole("textbox", { name: "Quick add" });
   expect(input.getAttribute("aria-labelledby")).toBe(heading.id);
   expect(composer.querySelector("label")).toBeNull();
   expect(input.getAttribute("aria-describedby")).toBeTruthy();
   expect(input.hasAttribute("required")).toBe(true);
-  const submit = within(composer).getByRole("button", { name: "Create draft" });
+  const submit = within(composer).getByRole("button", { name: "Make a draft" });
   expect(submit.hasAttribute("disabled")).toBe(false);
   expect(submit.classList.contains("ui-button-secondary")).toBe(true);
   const calls = control.request.mock.calls.length;

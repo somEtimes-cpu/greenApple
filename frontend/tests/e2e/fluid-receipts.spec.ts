@@ -73,7 +73,7 @@ async function watchMotion(page: Page) {
     };
     const animate = Element.prototype.animate;
     Element.prototype.animate = function (frames, options) {
-      if (this.classList.contains("today-track-fill"))
+      if (this.classList.contains("receipt-track-fill"))
         state.f4Tracks.push({
           frames: frames as Keyframe[],
           duration: typeof options === "number" ? options : options?.duration,
@@ -131,7 +131,7 @@ async function morph(page: Page, since: number, name: string, beforeTag: string,
 const olderId = "00000000-0000-4000-8000-000000000901";
 
 for (const reducedMotion of ["no-preference", "reduce"] as const) {
-  for (const source of ["Capture receipt", "Upload files"] as const) {
+  for (const source of ["Take a photo", "Upload files"] as const) {
     test(`${source} grows a card, advances stages, reviews and accepts: ${reducedMotion}`, async ({
       page,
       context,
@@ -194,7 +194,7 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
           },
         });
       });
-      await page.getByRole("button", { name: "Refresh receipts", exact: true }).click();
+      await page.getByRole("button", { name: "Refresh", exact: true }).click();
       await expect(page.getByRole("button", { name: "Open Older receipt" })).toBeVisible();
       await finish(page);
       let before = await count(page);
@@ -219,7 +219,7 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
         ).toBeGreaterThan(capture.before.find((node) => node.name === `receipt-${olderId}`)!.top);
       }
       stage = "interpreting";
-      await expect(card.getByRole("img", { name: "Understanding the receipt" })).toBeVisible();
+      await expect(card.getByRole("img", { name: "Sorting the receipt" })).toBeVisible();
       await expect
         .poll(() =>
           card
@@ -231,7 +231,7 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
         .toBe(true);
       stage = "review_required";
       e.controls.processing = false;
-      await expect(card.getByRole("img", { name: "Ready to review" })).toBeVisible();
+      await expect(card.getByRole("img", { name: "Ready to check" })).toBeVisible();
       if (reducedMotion === "no-preference") {
         const tracks = await page.evaluate(() => (window as unknown as MotionWindow).f4Tracks);
         expect(
@@ -257,9 +257,7 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
       before = await count(page);
       await review.getByRole("button", { name: "Close dialog" }).click();
       await expect(review).toHaveCount(0);
-      await expect(
-        card.getByRole("button", { name: "Needs review: Synthetic receipt" }),
-      ).toBeFocused();
+      await expect(card.getByRole("button", { name: "Check Synthetic receipt" })).toBeFocused();
       if (reducedMotion === "no-preference")
         await morph(page, before, `receipt-${receiptId}`, "DIALOG", "DIV");
       await e.open();
@@ -323,7 +321,7 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
         },
       }),
     );
-    await page.getByRole("button", { name: "Refresh receipts", exact: true }).click();
+    await page.getByRole("button", { name: "Refresh", exact: true }).click();
     await expect(page.getByRole("button", { name: "Open Older receipt" })).toBeVisible();
     await finish(page);
     await e.open();
@@ -335,7 +333,7 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
       .getByRole("dialog", { name: "Reject proposal?" })
       .getByRole("button", { name: "Reject", exact: true })
       .click();
-    await expect(page.getByText("Proposal rejected.", { exact: true })).toBeVisible();
+    await expect(page.getByText("Draft rejected.", { exact: true })).toBeVisible();
     await expect(page.locator(`[data-receipt-id="${receiptId}"]`)).toHaveCount(0);
     await finish(page);
     if (reducedMotion === "no-preference") {
@@ -364,7 +362,7 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
       ).toBe(true);
     } else expect(await count(page)).toBe(0);
     await expect.poll(() => e.controls.reviewCountReads).toBeGreaterThan(countReads);
-    await page.getByRole("button", { name: "View receipt files" }).click();
+    await page.getByRole("button", { name: "View files" }).click();
     await expect(page.getByRole("list", { name: "Receipt files" })).toBeVisible();
     expect(e.controls.writes.map((write) => write.body)).toEqual([null]);
     expect(e.errors).toEqual({ page: 0, csp: 0, sensitive: false });
@@ -403,11 +401,11 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
       else await newTransactionLink(page).click();
       const composer = page.getByRole("form", { name: "Describe a transaction" });
       await composer
-        .getByLabel("Describe it", { exact: true })
+        .getByLabel("Quick add", { exact: true })
         .fill("paid 54.7525 for synthetic groceries");
       await finish(page);
       let before = await count(page);
-      await composer.getByRole("button", { name: "Create draft", exact: true }).click();
+      await composer.getByRole("button", { name: "Make a draft", exact: true }).click();
       const review = page.getByRole("dialog", { name: "Review transaction", exact: true });
       await expect(review.getByRole("button", { name: "Accept", exact: true })).toBeVisible();
       if (reducedMotion === "no-preference")
@@ -415,7 +413,7 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
       before = await count(page);
       await review.getByRole("button", { name: "Close dialog" }).click();
       await expect(review).toHaveCount(0);
-      await expect(composer.getByLabel("Describe it", { exact: true })).toHaveValue(
+      await expect(composer.getByLabel("Quick add", { exact: true })).toHaveValue(
         "paid 54.7525 for synthetic groceries",
       );
       if (reducedMotion === "no-preference")

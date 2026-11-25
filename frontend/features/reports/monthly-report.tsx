@@ -66,8 +66,8 @@ function CurrencySection({
         />
         {currency.categories.length === 0 ? (
           <>
-            <p className="field-help">No category allocations in this currency.</p>
-            <p className="field-help">No money in this month.</p>
+            <p className="field-help">Nothing categorized in this currency.</p>
+            <p className="field-help">No money came in this month.</p>
           </>
         ) : (
           <div className="report-breakdown">
@@ -106,7 +106,7 @@ function CurrencySection({
             <Card className="report-category-group">
               <h3>Money in</h3>
               {moneyIn.length === 0 ? (
-                <p className="field-help">No money in this month.</p>
+                <p className="field-help">No money came in this month.</p>
               ) : (
                 <ul className="report-money-in" aria-label={`${currency.currency} money in`}>
                   {moneyIn.map((category) => (
@@ -209,8 +209,7 @@ export function MonthlyReportView({
     observer.observe(row);
     return () => observer.disconnect();
   }, [state.tag]);
-  if (state.tag !== "ready")
-    return <p role="status">Select an available ledger to see its monthly report.</p>;
+  if (state.tag !== "ready") return <p role="status">Choose a ledger to see its report.</p>;
   const resource = state.resource;
   const empty =
     resource.tag === "ready" &&
@@ -221,11 +220,11 @@ export function MonthlyReportView({
       ? "Loading report…"
       : resource.tag === "ready"
         ? empty
-          ? "No contributing transactions."
+          ? "No transactions."
           : "Report ready."
         : resource.tag === "failed"
-          ? "Report could not be loaded."
-          : "Apply a valid month to load its report.";
+          ? "Couldn’t load the report."
+          : "Pick a valid month to see its report.";
   return (
     <section className="monthly-report" aria-label="Cash flow report">
       <div className="page-title">
@@ -273,7 +272,7 @@ export function MonthlyReportView({
         </Button>
       </form>
       {resource.tag === "ready" && resource.data.currencies.length > 1 && (
-        <p className="field-help">Currencies are shown separately.</p>
+        <p className="field-help">Each currency is shown on its own.</p>
       )}
       <p className="report-status sr-only" role="status" aria-atomic="true">
         {state.appliedMonth ? `Applied month: ${state.appliedMonth}. ` : "No applied month. "}
@@ -287,7 +286,7 @@ export function MonthlyReportView({
       {resource.tag === "failed" && (
         <div role="alert">
           <p>{resource.error}</p>
-          {cooling && <p>Wait briefly before retrying this read.</p>}
+          {cooling && <p>Give it a moment, then try again.</p>}
           <button
             type="button"
             aria-disabled={cooling}
@@ -301,7 +300,7 @@ export function MonthlyReportView({
       )}
       {resource.tag === "ready" &&
         (empty ? (
-          <p className="empty-state">No contributing transactions in this month.</p>
+          <p className="empty-state">No transactions this month.</p>
         ) : (
           <div className="report-currencies">
             {resource.data.currencies.map((currency) => (

@@ -43,7 +43,7 @@ export function ClaimsList() {
       </div>
       <Field label="Status">
         <Select value={filter} onChange={(event) => setFilter(event.target.value as typeof filter)}>
-          <option value="active">Active claims</option>
+          <option value="active">All active</option>
           {GroupStatusSchema.options.map((status) => (
             <option key={status} value={status}>
               {statusLabel(status)}
@@ -62,7 +62,7 @@ export function ClaimsList() {
             setReviewing(true);
           }}
         >
-          Review saved claims
+          Check saved claims
         </Button>
       )}
       {write.uncertainTarget && write.uncertainTarget !== "create" && (
@@ -70,7 +70,7 @@ export function ClaimsList() {
           activePath="/reimbursements"
           href={`/reimbursements/${write.uncertainTarget}`}
         >
-          Review the affected claim
+          Check the claim
         </NavigationLink>
       )}
       {(filter === "active" ? activeStatuses : [filter]).map((status) => (

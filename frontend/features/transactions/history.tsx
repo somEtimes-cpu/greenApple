@@ -14,7 +14,7 @@ import { HistoryGroups } from "./history-groups";
 import { Sheet } from "../../components/ui/dialog";
 import { TransactionDetailView } from "./detail";
 import { InstrumentPanel } from "../../components/ui/instrument-panel";
-import { useMonthSummary } from "../reports/use-month-summary";
+import { otherCurrenciesLabel, useMonthSummary } from "../reports/use-month-summary";
 import { useNavigationTransition, withViewTransition } from "../../lib/navigation-transition";
 import { historyCapture } from "./history-motion";
 import { TransactionForm } from "./transaction-form";
@@ -87,10 +87,10 @@ export function TransactionHistory() {
     if (field === "direction") return value === "inflow" ? "Money in" : "Money out";
     if (field === "date_from" || field === "date_to")
       return `${field === "date_from" ? "From" : "To"} ${value}`;
-    if (field === "has_evidence") return value === "true" ? "Has evidence" : "No evidence";
-    if (field === "refund_linked") return value === "true" ? "Has refund link" : "No refund link";
+    if (field === "has_evidence") return value === "true" ? "Has a receipt" : "No receipt";
+    if (field === "refund_linked") return value === "true" ? "Refund linked" : "No refund linked";
     const labels: Partial<Record<HistoryFilterField, string>> = {
-      merchant_q: "Merchant text",
+      merchant_q: "Name contains",
       amount_min: "Minimum amount",
       amount_max: "Maximum amount",
       reimbursement: "Reimbursement",
@@ -196,7 +196,7 @@ export function TransactionHistory() {
           {history.tag === "ready"
             ? `${history.data.transactions.length} ${filtered ? "matching " : ""}transaction${history.data.transactions.length === 1 ? "" : "s"}${state.historyMore.tag === "loading" ? " Loading more…" : ""}`
             : history.tag === "failed"
-              ? "History could not be loaded."
+              ? "Couldn’t load history."
               : "Loading transactions…"}
         </p>
       )}
@@ -206,14 +206,14 @@ export function TransactionHistory() {
       {history.tag === "failed" && (
         <div role="alert">
           <p>{history.error}</p>
-          {cooling && <p>Wait briefly before retrying this read.</p>}
+          {cooling && <p>Give it a moment, then try again.</p>}
           <Button
             disabled={cooling}
             onClick={() => {
               void loadHistory();
             }}
           >
-            Start over at newest
+            Reload from newest
           </Button>
         </div>
       )}
@@ -273,18 +273,20 @@ export function TransactionHistory() {
                   </Button>
                 ) : !state.readOnly ? (
                   <Link className="ui-button ui-button-primary" href="/transactions/new">
-                    New transaction
+                    Add a payment
                   </Link>
                 ) : null
               }
             >
-              {filtered ? "No transactions match these filters." : "No transactions yet"}
+              {filtered
+                ? "Nothing matches these filters."
+                : "No transactions yet. Add one, or add a receipt and we’ll draft it."}
             </EmptyState>
           )}
           {state.historyMore.tag === "failed" && (
             <div role="alert">
               <p>{state.historyMore.error}</p>
-              {cooling && <p>Wait briefly before loading more.</p>}
+              {cooling && <p>Give it a moment before loading more.</p>}
             </div>
           )}
           {(history.data.next_cursor || state.historyPage > 0) && (
@@ -306,7 +308,7 @@ export function TransactionHistory() {
       )}
       {state.refs.methods.tag === "failed" && (
         <p className="field-help">
-          Payment methods could not be loaded.{" "}
+          Couldn’t load payment methods.{" "}
           <button
             className="text-button"
             type="button"
@@ -409,13 +411,15 @@ function HistoryMonthSummary({ currency }: { currency: string }) {
           />
           {summary.otherCurrencies > 0 && (
             <Link className="summary-caption" href="/reports">
-              +{summary.otherCurrencies} other currencies
+              {otherCurrenciesLabel(summary.otherCurrencies)}
             </Link>
           )}
         </>
       ) : (
         <p className="summary-caption">
-          {summary.tag === "unavailable" ? "Summary unavailable" : "Loading summary…"}
+          {summary.tag === "unavailable"
+            ? "Couldn’t load this month’s totals"
+            : "Loading this month’s totals…"}
         </p>
       )}
     </>

@@ -236,9 +236,8 @@ export function createMonthlyTargetController(auth: TargetAuth, scope: Workspace
     }
     const currency = TargetCurrencySchema.safeParse(active.ledger.base_currency);
     const errors: TargetState["selectionErrors"] = {};
-    if (!month) errors.month = "The ledger timezone is unavailable. Enter a month.";
-    if (!currency.success)
-      errors.currency = "The ledger currency is unavailable. Enter a currency.";
+    if (!month) errors.month = "We couldn’t work out the current month. Pick one.";
+    if (!currency.success) errors.currency = "We couldn’t find the ledger’s currency. Enter one.";
     publish({
       ...closedTargetState,
       tag: "ready",
@@ -262,8 +261,7 @@ export function createMonthlyTargetController(auth: TargetAuth, scope: Workspace
     const currency = TargetCurrencySchema.safeParse(store.snapshot.selectionDraft.currency);
     const errors: TargetState["selectionErrors"] = {};
     if (!month.success) errors.month = "Enter a valid month using YYYY-MM (0001–9999).";
-    if (!currency.success)
-      errors.currency = "Enter a three-letter uppercase currency code (excluding XTS and XXX).";
+    if (!currency.success) errors.currency = "Enter a three-letter currency code, like USD.";
     if (!month.success || !currency.success) {
       publish({ ...store.snapshot, selectionErrors: errors });
       return "invalid";
@@ -315,7 +313,7 @@ export function createMonthlyTargetController(auth: TargetAuth, scope: Workspace
       publish({
         ...store.snapshot,
         submitted: null,
-        mutation: { tag: "rejected", intent, error: "Review the amount and note before saving." },
+        mutation: { tag: "rejected", intent, error: "Check the amount and note before saving." },
       });
       return;
     }
@@ -390,7 +388,7 @@ export function createMonthlyTargetController(auth: TargetAuth, scope: Workspace
           intent,
           error: definite
             ? targetError(error)
-            : "The save or clear outcome is unknown. Check the saved reference before deciding on another action.",
+            : "We couldn’t confirm that change. Check the saved target before doing anything else.",
         },
       });
     } finally {
@@ -408,7 +406,7 @@ export function createMonthlyTargetController(auth: TargetAuth, scope: Workspace
               ...store.snapshot.mutation,
               tag: "uncertain",
               error:
-                "The request may still finish. Check the saved reference before another action.",
+                "That change may still go through. Check the saved target before doing anything else.",
             }
           : store.snapshot.mutation;
       cancel();

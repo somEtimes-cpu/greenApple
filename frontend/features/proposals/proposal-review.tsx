@@ -304,13 +304,13 @@ function ReviewBody({
                   <InlineNotice>
                     {workspace.state.refs.categories.tag === "failed" ? (
                       <>
-                        Categories could not be loaded.{" "}
+                        Couldn’t load categories.{" "}
                         <Button disabled={categoriesCooling} onClick={workspace.refreshCategories}>
-                          Retry Categories
+                          Retry categories
                         </Button>
                       </>
                     ) : (
-                      "Loading Categories…"
+                      "Loading categories…"
                     )}
                   </InlineNotice>
                 ) : (

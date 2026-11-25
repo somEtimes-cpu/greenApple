@@ -58,7 +58,7 @@ function PossibleMatches({ transaction, onChanged }: Props) {
       })
       .catch((failure: unknown) => {
         if (current && !(failure instanceof ApiFailure && failure.kind === "cancelled"))
-          setError("Possible matches could not be loaded.");
+          setError("Couldn’t load possible matches.");
       });
     return () => {
       current = false;
@@ -76,7 +76,7 @@ function PossibleMatches({ transaction, onChanged }: Props) {
       summary.current?.focus();
     } catch (failure) {
       if (failure instanceof ApiFailure && failure.kind === "cancelled") return;
-      setError("The change could not be confirmed. Review the latest matches before trying again.");
+      setError("We couldn’t confirm that change. Check the latest matches before trying again.");
       if (!definiteRejection(failure)) setUncertain(true);
     } finally {
       lock.current = false;
@@ -160,7 +160,7 @@ function PossibleMatches({ transaction, onChanged }: Props) {
         )}
       </details>
       <p role="status" aria-live="polite">
-        {busy ? "Saving match…" : ""}
+        {busy ? "Saving…" : ""}
       </p>
       {error && <p role="alert">{error}</p>}
       {error && (
@@ -172,7 +172,7 @@ function PossibleMatches({ transaction, onChanged }: Props) {
             setRevision((value) => value + 1);
           }}
         >
-          Review latest matches
+          Check latest matches
         </Button>
       )}
     </section>
@@ -262,9 +262,7 @@ function LinkAmount({
     >
       <Field
         label="Amount to link"
-        error={
-          invalid ? "Enter an amount greater than zero, with up to four decimal places." : undefined
-        }
+        error={invalid ? "Enter an amount above zero (up to four decimal places)." : undefined}
       >
         <MoneyInput
           currency={currency}
@@ -312,7 +310,7 @@ function ForgottenExpenses({
       setError("");
     } catch (failure) {
       if (!(failure instanceof ApiFailure && failure.kind === "cancelled"))
-        setError("Claims could not be loaded. Try again.");
+        setError("Couldn’t load claims. Try again.");
     } finally {
       claimRead.current = false;
       setLoadingClaims(false);
@@ -353,7 +351,7 @@ function ForgottenExpenses({
     <article className="suggestion-row" aria-label="Possible forgotten expenses">
       <h3>Possible forgotten expenses</h3>
       <p className="field-help">
-        These expenses together match this payment. Review them before adding to a claim.
+        Together these expenses match this payment. Check them before adding them to a claim.
       </p>
       {!readOnly && (
         <>
@@ -401,7 +399,7 @@ function ForgottenExpenses({
             activePath="/transactions"
             href={attempted ? `/reimbursements/${selected}` : "/reimbursements"}
           >
-            {attempted ? "Review saved claim" : "Create or review claims"}
+            {attempted ? "Check saved claim" : "Go to claims"}
           </NavigationLink>
         </>
       )}

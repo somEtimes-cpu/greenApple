@@ -271,8 +271,8 @@ export async function reviewEnvironment(
   await page.getByRole("link", { name: /^Receipts(?:, 1 to review)?$/ }).click();
   await expect(
     options.capture
-      ? page.getByText("No receipts yet", { exact: true })
-      : page.getByRole("button", { name: "Needs review: Synthetic receipt", exact: true }),
+      ? page.getByText("No receipts yet. Take a photo or upload a file to start.", { exact: true })
+      : page.getByRole("button", { name: "Check Synthetic receipt", exact: true }),
   ).toBeVisible();
   return {
     controls,
@@ -280,9 +280,7 @@ export async function reviewEnvironment(
     errors,
     image,
     open: async () => {
-      await page
-        .getByRole("button", { name: "Needs review: Synthetic receipt", exact: true })
-        .click();
+      await page.getByRole("button", { name: "Check Synthetic receipt", exact: true }).click();
       await expect(page.getByRole("dialog", { name: "Review receipt", exact: true })).toBeVisible();
     },
   };

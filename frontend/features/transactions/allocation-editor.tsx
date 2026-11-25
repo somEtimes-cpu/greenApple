@@ -18,8 +18,7 @@ export function describeBalance(draft: Draft): string {
     draft.fields.amount,
     draft.rows.map((row) => row.amount),
   );
-  if (balance.tag === "incomplete")
-    return "Complete the allocation amounts to calculate the balance.";
+  if (balance.tag === "incomplete") return "Fill in each amount to see what’s left.";
   if (balance.tag === "balanced") return "Balanced";
   const money = (amount: string) =>
     /^[A-Z]{3}$/.test(draft.fields.currency) ? formatMoney(amount, draft.fields.currency) : amount;
@@ -129,7 +128,7 @@ export function AllocationEditor({
     >
       <legend className="sr-only">Allocations</legend>
       <p className="field-error" id={`${id}-help`}>
-        {error && "Review all allocations. They must exactly equal the total."}
+        {error && "Check each split amount against the total."}
       </p>
       {hint && (
         <p className="proposal-hint" id={`${id}-hint`}>
@@ -138,14 +137,14 @@ export function AllocationEditor({
       )}
       {categories.tag === "failed" && (
         <p>
-          Categories could not be loaded. Your draft is kept. Positive amounts cannot be saved until
-          Categories recover.{" "}
+          Couldn’t load categories. Your draft is safe, but you can’t save an amount until they
+          load.{" "}
           <button type="button" disabled={disabled || cooling} onClick={onRetry}>
-            Retry Categories
+            Retry categories
           </button>
         </p>
       )}
-      {categories.tag === "loading" && <p>Loading Categories…</p>}
+      {categories.tag === "loading" && <p>Loading categories…</p>}
       {draft.mode === "single" ? (
         <>
           <div className="category-control">
@@ -284,8 +283,8 @@ export function AllocationEditor({
                 </Button>
                 {retained && (
                   <p className="allocation-retained">
-                    Inactive, retained amount is locked. Replace or remove this Category to change
-                    it.
+                    This category is no longer active, so its amount is locked. Replace or remove it
+                    to change the amount.
                   </p>
                 )}
               </div>
@@ -339,7 +338,7 @@ export function AllocationEditor({
         )}
       </p>
       {categories.tag === "ready" && !fallback && (
-        <p>Unclassified is unavailable; this ledger needs attention.</p>
+        <p>Unclassified is missing from this ledger. Ask the ledger owner to check it.</p>
       )}
       {fallback &&
         total.tag === "valid" &&
@@ -347,7 +346,7 @@ export function AllocationEditor({
         draft.mode === "split" &&
         draft.rows.length === 0 && (
           <button type="button" disabled={disabled} onClick={() => assignFallback(true)}>
-            Assign full amount to Unclassified
+            Put it all in Unclassified
           </button>
         )}
       {fallback &&
@@ -363,7 +362,7 @@ export function AllocationEditor({
             }
             onClick={() => assignFallback(false)}
           >
-            Assign remainder to Unclassified
+            Put the rest in Unclassified
           </button>
         )}
       {total.tag === "valid" && total.units === BigInt("0") && draft.rows.length > 0 && (
@@ -372,7 +371,7 @@ export function AllocationEditor({
           disabled={disabled}
           onClick={(event) => confirmDiscard("zero", event.currentTarget)}
         >
-          Clear allocations for zero amount
+          Clear split
         </button>
       )}
       <ConfirmDialog

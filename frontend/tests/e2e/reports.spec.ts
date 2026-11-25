@@ -51,7 +51,7 @@ test("two currencies retain exact split/Unclassified totals and accessible respo
   await expect(usdNet).toBeVisible();
   await expect(eurNet).toHaveText("-€2.00");
   await expect(eurNet).toBeVisible();
-  await expect(view.getByText("Currencies are shown separately.", { exact: true })).toBeVisible();
+  await expect(view.getByText("Each currency is shown on its own.", { exact: true })).toBeVisible();
   const categories = usd.getByRole("list", { name: "USD category cash flow" });
   await expect(categories).toBeVisible();
   const fallback = categories.getByRole("listitem").filter({ hasText: "Unclassified" });
@@ -105,14 +105,12 @@ test("empty, genuine zero and 409 are distinct, sanitized and explicitly recover
   const { reports, form, view } = await startReport(page, context);
   reports.queue.push({ body: { month: "2026-09", transaction_count: "0", currencies: [] } });
   await form.getByRole("button", { name: "Refresh" }).click();
-  await expect(
-    view.getByText("No contributing transactions in this month.", { exact: true }),
-  ).toBeVisible();
+  await expect(view.getByText("No transactions this month.", { exact: true })).toBeVisible();
   reports.queue.push({ body: reportZero("2026-09") });
   await form.getByRole("button", { name: "Refresh" }).click();
   await expect(instrumentNet(view, "USD")).toHaveText("$0.00");
   await expect(
-    view.getByText("No category allocations in this currency.", { exact: true }),
+    view.getByText("Nothing categorized in this currency.", { exact: true }),
   ).toBeVisible();
   reports.queue.push({ status: 409, code: "report_state_conflict" });
   await form.getByRole("button", { name: "Refresh" }).click();
@@ -517,7 +515,7 @@ test("money in hides zero rows and shows one quiet empty line for a currency wit
     view.getByRole("list", { name: "USD category cash flow", exact: true }).getByRole("listitem"),
   ).toHaveCount(4);
   const eur = view.getByRole("region", { name: "EUR cash flow", exact: true });
-  await expect(eur.getByText("No money in this month.", { exact: true })).toHaveCount(1);
+  await expect(eur.getByText("No money came in this month.", { exact: true })).toHaveCount(1);
   await expect(eur.getByRole("list", { name: "EUR money in", exact: true })).toHaveCount(0);
 });
 

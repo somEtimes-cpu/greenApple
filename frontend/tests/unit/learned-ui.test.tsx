@@ -202,13 +202,13 @@ test.each(["rule", "mapping"] as const)(
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     await screen.findByText(
       kind === "rule"
-        ? "No rules yet. Add a concept and its category."
-        : "No item mappings yet. Confirm receipt items to teach their categories.",
+        ? "No rules yet. Add something you buy and the category it belongs in."
+        : "Nothing yet. Items you confirm on a receipt show up here.",
     );
     expect(writes()).toHaveLength(1);
     expect(document.activeElement).toBe(
       screen.getByRole("heading", {
-        name: kind === "rule" ? "Rules" : "Item mappings",
+        name: kind === "rule" ? "Rules" : "Receipt items",
       }),
     );
   },
@@ -330,6 +330,6 @@ test("late writes after leaving a scope cannot repopulate the next ledger", asyn
   changeScope({ tag: "closed" });
   expect(pending.signal.aborted).toBe(true);
   await act(async () => finish(undefined));
-  expect(screen.queryByText("Rule deleted. Past transactions are not changed.")).toBeNull();
+  expect(screen.queryByText("Rule deleted. Past transactions stay as they are.")).toBeNull();
   expect(screen.queryByText("skincare")).toBeNull();
 });

@@ -83,20 +83,18 @@ export function GroupPayments({ groupId }: { groupId: string }) {
         onClick={() => setOpen((value) => !value)}
       >
         <span aria-hidden="true">{open ? "▾" : "▸"}</span>
-        Payment transactions for reimbursement group
+        Payments for this claim
       </Button>
       <div id={panelId} hidden={!open}>
         {open && (
           <>
             <p>
-              <Link href={`/reimbursements/${groupId}`}>
-                {result?.name ?? "Reimbursement group"}
-              </Link>
-              . Payments are pooled across its expenses.
+              <Link href={`/reimbursements/${groupId}`}>{result?.name ?? "Claim"}</Link>. Payments
+              are pooled across its expenses.
             </p>
             {failed ? (
               <div role="alert">
-                Payments could not be loaded.{" "}
+                Couldn’t load payments.{" "}
                 <button
                   type="button"
                   aria-disabled={cooling}
@@ -107,7 +105,7 @@ export function GroupPayments({ groupId }: { groupId: string }) {
                     }
                   }}
                 >
-                  Retry payments
+                  Retry
                 </button>
               </div>
             ) : !result ? (
@@ -133,7 +131,7 @@ export function GroupPayments({ groupId }: { groupId: string }) {
                       setResult(undefined);
                     }}
                   >
-                    Next payments
+                    More payments
                   </button>
                 )}
               </>

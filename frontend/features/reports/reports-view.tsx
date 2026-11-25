@@ -52,7 +52,7 @@ function ReportSelectors({
     <div className="report-selectors" ref={root}>
       <SegmentedControl<ReportView>
         disabled={disabled}
-        label="Report view"
+        label="View"
         value={selection.view}
         options={[
           { value: "cash-flow", label: "Cash flow" },
@@ -120,7 +120,7 @@ function AnalysisView({
               <MonthSwitcher
                 id="analysis-month"
                 value={draft}
-                error={valid ? null : "Enter a valid month using YYYY-MM (0001–9999)."}
+                error={valid ? null : "Enter a month like 2026-11."}
                 blocked={cooling}
                 onChange={(month) => {
                   setDraft(month);
@@ -134,7 +134,7 @@ function AnalysisView({
                   if (!cooling) setRetry((n) => n + 1);
                 }}
               >
-                Refresh analysis
+                Refresh
               </button>
             </div>
             <p className="field-help">
@@ -152,8 +152,7 @@ export function ReportsView() {
   const source = useWorkspaceScope();
   const scope = useSyncExternalStore(source.subscribe, source.getSnapshot, source.getSnapshot);
   const monthly = useMonthlyReport();
-  if (scope.tag !== "ready")
-    return <p role="status">Select an available ledger to see its reports.</p>;
+  if (scope.tag !== "ready") return <p role="status">Choose a ledger to see its reports.</p>;
   let fallback = monthly.state.appliedMonth ?? "";
   if (!fallback) {
     try {

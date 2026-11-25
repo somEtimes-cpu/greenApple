@@ -193,8 +193,8 @@ test("create, partial expenses, submit, payment and close keep server figures on
   const submit = page.getByRole("dialog", { name: "Submit claim", exact: true });
   await submit.getByRole("button", { name: "Submit claim", exact: true }).click();
   await expect(figure(detail, "Submitted")).toHaveText("$100.0001");
-  await detail.getByRole("button", { name: "Add payment", exact: true }).click();
-  const picker = page.getByRole("dialog", { name: "Add payment", exact: true });
+  await detail.getByRole("button", { name: "Add reimbursement", exact: true }).click();
+  const picker = page.getByRole("dialog", { name: "Add reimbursement", exact: true });
   await picker.getByRole("button", { name: /Synthetic employer/ }).click();
   await picker.getByRole("textbox", { name: "Applied amount", exact: true }).fill("50.0000");
   await picker.getByRole("button", { name: "Add to claim", exact: true }).click();

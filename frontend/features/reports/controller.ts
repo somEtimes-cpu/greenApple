@@ -165,7 +165,7 @@ export function createMonthlyReportController(auth: ReportAuth, scope: Workspace
       draftMonth: month ?? "",
       appliedMonth: month,
       monthError:
-        month === null ? "The ledger timezone could not be used. Enter a month to continue." : null,
+        month === null ? "We couldn’t work out the current month. Pick one to continue." : null,
       retryAt: 0,
       resource: { tag: "idle" },
     });
@@ -179,7 +179,7 @@ export function createMonthlyReportController(auth: ReportAuth, scope: Workspace
     if (!active) return false;
     const parsed = MonthStringSchema.safeParse(store.snapshot.draftMonth);
     if (!parsed.success) {
-      publish({ ...store.snapshot, monthError: "Enter a valid month using YYYY-MM (0001–9999)." });
+      publish({ ...store.snapshot, monthError: "Enter a month like 2026-11." });
       return false;
     }
     store.snapshot = { ...store.snapshot, monthError: null };

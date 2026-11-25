@@ -49,26 +49,26 @@ async function startTargets(page: Page, context: BrowserContext, viewer = false)
   await expect(page.getByRole("heading", { name: "Today", level: 1 })).toBeVisible();
   await page.getByRole("link", { name: "History", exact: true }).filter({ visible: true }).click();
   await openTargets(page);
-  const view = page.getByRole("region", { name: "Monthly reference targets", exact: true });
+  const view = page.getByRole("region", { name: "Monthly targets", exact: true });
   const selection = view.getByRole("form", { name: "Target selection" });
-  await expect(view.getByRole("region", { name: "Saved reference", exact: true })).toBeVisible();
+  await expect(view.getByRole("region", { name: "Saved target", exact: true })).toBeVisible();
   await selection.getByLabel("Month", { exact: true }).fill("2026-09");
   await selection.getByLabel("Currency", { exact: true }).fill("USD");
   await expect(view.getByRole("status")).toContainText("Selected: 2026-09, USD.");
-  await expect(view.getByRole("region", { name: "Saved reference", exact: true })).toBeVisible();
+  await expect(view.getByRole("region", { name: "Saved target", exact: true })).toBeVisible();
   return { auth, targets, view, selection };
 }
 
 test("reference set edit clear keeps zero and absence distinct", async ({ page, context }) => {
   const { auth, targets, view } = await startTargets(page, context);
   const errors = observeErrors(page, () => [...auth.issuedTokens]);
-  const saved = view.getByRole("region", { name: "Saved reference", exact: true });
+  const saved = view.getByRole("region", { name: "Saved target", exact: true });
   await expect(saved.getByText("No target for September", { exact: true })).toBeVisible();
   await view.getByRole("button", { name: "Set target", exact: true }).click();
   await view.getByLabel("Amount", { exact: true }).fill("0");
   await view.getByRole("button", { name: "Set target", exact: true }).click();
   await expect(saved.getByText("$0.00", { exact: true })).toBeVisible();
-  await expect(saved.getByText("No reference set", { exact: true })).toHaveCount(0);
+  await expect(saved.getByText("No target set", { exact: true })).toHaveCount(0);
   await view.getByRole("button", { name: "Edit target", exact: true }).click();
   await view.getByLabel("Amount", { exact: true }).fill("400.1250");
   await view.getByLabel("Notes", { exact: true }).fill("<b>Fictional reference note</b>");
@@ -77,19 +77,19 @@ test("reference set edit clear keeps zero and absence distinct", async ({ page, 
   await expect(saved.getByText("<b>Fictional reference note</b>", { exact: true })).toBeVisible();
   expect(await saved.locator("b").count()).toBe(0);
   await view.getByRole("button", { name: "Edit target", exact: true }).click();
-  const clear = view.getByRole("button", { name: "Clear reference", exact: true });
+  const clear = view.getByRole("button", { name: "Clear target", exact: true });
   await clear.click();
-  const dialog = page.getByRole("dialog", { name: "Clear this reference?", exact: true });
+  const dialog = page.getByRole("dialog", { name: "Clear this target?", exact: true });
   await expect(dialog.getByRole("button", { name: "Cancel", exact: true })).toBeFocused();
-  await expect(dialog).toContainText("Your transactions stay unchanged.");
+  await expect(dialog).toContainText("Your transactions aren’t affected.");
   await page.keyboard.press("Escape");
   await expect(clear).toBeFocused();
   expect(targets.writes).toEqual(["POST", "PATCH"]);
   await clear.click();
-  await dialog.getByRole("button", { name: "Clear reference", exact: true }).click();
+  await dialog.getByRole("button", { name: "Clear target", exact: true }).click();
   await expect(saved.getByText("No target for September", { exact: true })).toBeVisible();
   await expect(view.getByRole("heading", { level: 1 })).toBeFocused();
-  await expect(view.getByRole("form", { name: "Reference editor" })).toHaveCount(0);
+  await expect(view.getByRole("form", { name: "Target editor" })).toHaveCount(0);
   await view.getByRole("button", { name: "Set target", exact: true }).click();
   await expect(view.getByLabel("Amount", { exact: true })).toHaveValue("");
   await expect(view.getByLabel("Amount", { exact: true })).toBeFocused();
@@ -113,20 +113,18 @@ test("dirty selection and navigation retain only same-scope draft", async ({ pag
     .click();
   await openTargets(page);
   await view.getByRole("button", { name: "Set target", exact: true }).click();
-  await expect(view.getByRole("form", { name: "Reference editor" })).toBeVisible();
+  await expect(view.getByRole("form", { name: "Target editor" })).toBeVisible();
   await view.getByLabel("Amount", { exact: true }).fill("12");
   await view.getByLabel("Notes", { exact: true }).fill("Fictional retained target");
   await page.getByRole("link", { name: "Reports", exact: true }).click();
   await openTargets(page);
-  await view.getByRole("button", { name: "Resume target draft", exact: true }).click();
+  await view.getByRole("button", { name: "Resume draft", exact: true }).click();
   await expect(view.getByLabel("Amount", { exact: true })).toHaveValue("12.00");
   await selection.getByLabel("Month", { exact: true }).fill("2026-10");
   await page.getByRole("button", { name: "Keep editing", exact: true }).click();
   await expect(view.getByLabel("Amount", { exact: true })).toHaveValue("12.00");
   await selection.getByLabel("Month", { exact: true }).press("Enter");
-  await page
-    .getByRole("button", { name: "Discard target draft and change selection", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Discard and switch", exact: true }).click();
   await expect(view.getByRole("status")).toContainText("Selected: 2026-10, USD.");
   await view.getByRole("button", { name: "Set target", exact: true }).click();
   await expect(view.getByLabel("Amount", { exact: true })).toHaveValue("");
@@ -143,22 +141,22 @@ test("uncertain writes require explicit readback and reviewed new action", async
   await view.getByRole("button", { name: "Set target", exact: true }).click();
   await view.getByLabel("Amount", { exact: true }).fill("1");
   await view.getByRole("button", { name: "Set target", exact: true }).click();
-  await expect(view.getByRole("alert")).toContainText("outcome is unknown");
+  await expect(view.getByRole("alert")).toContainText("couldn’t confirm that change");
   await expect(view.getByLabel("Amount", { exact: true })).toBeDisabled();
   await expect(
-    view.getByRole("button", { name: "Review and resume target draft", exact: true }),
+    view.getByRole("button", { name: "Check and resume your draft", exact: true }),
   ).toBeDisabled();
-  await view.getByRole("button", { name: "Check saved reference", exact: true }).click();
-  await expect(view.getByRole("region", { name: "Saved reference", exact: true })).toContainText(
+  await view.getByRole("button", { name: "Check saved target", exact: true }).click();
+  await expect(view.getByRole("region", { name: "Saved target", exact: true })).toContainText(
     "$1.00",
   );
   expect(targets.writes).toEqual(["POST"]);
-  await view.getByRole("button", { name: "Review and resume target draft", exact: true }).click();
-  await page.getByRole("button", { name: "Use reviewed reference", exact: true }).click();
+  await view.getByRole("button", { name: "Check and resume your draft", exact: true }).click();
+  await page.getByRole("button", { name: "Use latest target", exact: true }).click();
   expect(targets.writes).toEqual(["POST"]);
   await view.getByLabel("Amount", { exact: true }).fill("2");
   await view.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(view.getByRole("region", { name: "Saved reference", exact: true })).toContainText(
+  await expect(view.getByRole("region", { name: "Saved target", exact: true })).toContainText(
     "$2.00",
   );
   expect(targets.writes).toEqual(["POST", "PATCH"]);
@@ -169,12 +167,12 @@ test("logout and late denial hide target data; viewer has no mutations", async (
 }) => {
   const { targets, view } = await startTargets(page, context, true);
   await expect(view.getByText(/Read-only membership/)).toBeVisible();
-  await expect(view.getByRole("form", { name: "Reference editor" })).toHaveCount(0);
+  await expect(view.getByRole("form", { name: "Target editor" })).toHaveCount(0);
   const pending = gate();
   targets.queue.push({ status: 403, code: "insufficient_ledger_role", wait: pending.waiting });
   const reads = targets.reads;
   try {
-    await view.getByRole("button", { name: "Refresh reference", exact: true }).click();
+    await view.getByRole("button", { name: "Refresh", exact: true }).click();
     await expect.poll(() => targets.reads).toBe(reads + 1);
     await signOutFromAccount(page);
     await expect(page.getByLabel("Email", { exact: true })).toBeVisible();
@@ -192,11 +190,8 @@ test("targets remain responsive and keyboard operable with fresh route nonces", 
   const { view } = await startTargets(page, context);
   await view.getByRole("button", { name: "Set target", exact: true }).click();
   await view.getByRole("button", { name: "Set target", exact: true }).click();
-  await expect(view.getByRole("alert", { name: "Review reference", exact: true })).toBeFocused();
-  await view
-    .getByRole("alert", { name: "Review reference", exact: true })
-    .getByRole("link")
-    .click();
+  await expect(view.getByRole("alert", { name: "Check target", exact: true })).toBeFocused();
+  await view.getByRole("alert", { name: "Check target", exact: true }).getByRole("link").click();
   await expect(view.getByLabel("Amount", { exact: true })).toBeFocused();
   await view.getByLabel("Amount", { exact: true }).fill("999999999999999.9999");
   for (const width of [320, 390, 768, 1000, 1440]) {
@@ -229,7 +224,7 @@ test("quiet target opener keeps editing inline with keyboard focus and no report
   await expect(opener).toHaveClass(/ui-button-quiet/);
   await opener.focus();
   await opener.press("Enter");
-  const editor = view.getByRole("form", { name: "Reference editor", exact: true });
+  const editor = view.getByRole("form", { name: "Target editor", exact: true });
   await expect(editor).toBeVisible();
   await expect(view.getByLabel("Amount", { exact: true })).toBeFocused();
   await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -243,13 +238,13 @@ test("quiet target opener keeps editing inline with keyboard focus and no report
   ).toBe(true);
   await view.getByLabel("Amount", { exact: true }).fill("999999999999999.9999");
   await editor.getByRole("button", { name: "Set target", exact: true }).click();
-  await expect(view.getByRole("region", { name: "Saved reference", exact: true })).toContainText(
+  await expect(view.getByRole("region", { name: "Saved target", exact: true })).toContainText(
     "$999,999,999,999,999.9999",
   );
   await view.getByRole("button", { name: "Edit target", exact: true }).click();
   for (const width of [320, 1440]) {
     await page.setViewportSize({ width, height: 900 });
-    for (const name of ["Refresh reference", "Save", "Clear reference", "Discard target draft"]) {
+    for (const name of ["Refresh", "Save", "Clear target", "Discard target draft"]) {
       const button = view.getByRole("button", { name, exact: true });
       const box = await button.boundingBox();
       expect(box !== null && box.width >= 44 && box.height >= 44).toBe(true);
@@ -258,11 +253,11 @@ test("quiet target opener keeps editing inline with keyboard focus and no report
       true,
     );
   }
-  await view.getByRole("button", { name: "Clear reference", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "Clear this reference?", exact: true });
+  await view.getByRole("button", { name: "Clear target", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Clear this target?", exact: true });
   await expect(dialog).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(view.getByRole("button", { name: "Clear reference", exact: true })).toBeFocused();
+  await expect(view.getByRole("button", { name: "Clear target", exact: true })).toBeFocused();
   await expect(view.getByRole("progressbar")).toHaveCount(0);
   await expect(view.locator("meter, .instrument")).toHaveCount(0);
   await expect(view.getByText(/actual spending|difference|remaining|over budget/i)).toHaveCount(0);
@@ -324,7 +319,7 @@ test("empty target is a compact phone stack and a single desktop row with the sa
   context,
 }) => {
   const { view } = await startTargets(page, context);
-  const saved = view.getByRole("region", { name: "Saved reference", exact: true });
+  const saved = view.getByRole("region", { name: "Saved target", exact: true });
   const label = saved.getByText("No target for September", { exact: true });
   const action = saved.getByRole("button", { name: "Set target", exact: true });
   for (const width of [320, 430, 1440]) {
@@ -348,7 +343,7 @@ test("empty target is a compact phone stack and a single desktop row with the sa
   await page.keyboard.press("Enter");
   await expect(
     view
-      .getByRole("form", { name: "Reference editor", exact: true })
+      .getByRole("form", { name: "Target editor", exact: true })
       .getByLabel("Amount", { exact: true }),
   ).toBeFocused();
 });

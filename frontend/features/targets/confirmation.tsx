@@ -5,19 +5,19 @@ import { useEffect, useId, useRef, useState } from "react";
 type Intent = "clear" | "discard_selection" | "resume_reviewed";
 const copy = {
   clear: {
-    title: "Clear this reference?",
-    body: "This removes only the selected reference target. Your transactions stay unchanged.",
-    action: "Clear reference",
+    title: "Clear this target?",
+    body: "This removes the target for this month. Your transactions aren’t affected.",
+    action: "Clear target",
   },
   discard_selection: {
     title: "Change selection and discard target draft?",
-    body: "The local target draft will be lost. An earlier request may still finish. Your transaction draft stays unchanged.",
-    action: "Discard target draft and change selection",
+    body: "Your unsaved target will be lost. An earlier save may still finish.",
+    action: "Discard and switch",
   },
   resume_reviewed: {
-    title: "Use the reviewed saved reference?",
-    body: "The earlier request may have succeeded, and another tab may have changed this reference. Keep your desired values with the latest saved identity. A separate Save or Clear is a new action.",
-    action: "Use reviewed reference",
+    title: "Use the latest saved target?",
+    body: "Your earlier save may have gone through, or another tab may have changed this target. Your values will be kept on top of the latest saved version. Saving or clearing is a separate step.",
+    action: "Use latest target",
   },
 };
 export function TargetConfirmation({
@@ -90,9 +90,7 @@ export function TargetConfirmation({
     >
       <h2 id={`${id}-title`}>{text.title}</h2>
       <p id={`${id}-body`}>{text.body}</p>
-      {failed && (
-        <p role="alert">The confirmation could not be completed. Review the current reference.</p>
-      )}
+      {failed && <p role="alert">Couldn’t finish that. Check the current target.</p>}
       <div className="target-actions">
         <button ref={cancel} type="button" disabled={busy} onClick={onCancel}>
           {intent === "discard_selection" ? "Keep editing" : "Cancel"}

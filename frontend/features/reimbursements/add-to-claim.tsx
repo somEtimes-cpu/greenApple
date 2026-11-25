@@ -112,7 +112,7 @@ function ChooseClaim({
           <p role="status">Added to {saved.name}.</p>
           <ClaimFigures group={saved} detailed />
           {"kind_warning" in saved && saved.kind_warning === true && (
-            <p className="field-help">This payment is not recorded as reimbursement income.</p>
+            <p className="field-help">This payment isn’t recorded as a reimbursement.</p>
           )}
           <NavigationLink
             activePath={`/transactions/${transaction.id}`}
@@ -219,7 +219,7 @@ function ChooseClaim({
                 setReviewing(true);
               }}
             >
-              Review saved claims
+              Check saved claims
             </Button>
           )}
           {write.uncertainTarget && write.uncertainTarget !== "create" && (
@@ -228,7 +228,7 @@ function ChooseClaim({
               href={`/reimbursements/${write.uncertainTarget}`}
               onClick={onClose}
             >
-              Review saved claim
+              Check saved claim
             </NavigationLink>
           )}
           {creating && (

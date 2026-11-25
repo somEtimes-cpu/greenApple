@@ -134,13 +134,13 @@ test("manual transaction attaches, views and detaches generated evidence", async
     await expect(
       page.getByRole("dialog", { name: "Transaction detail", exact: true }),
     ).toBeVisible();
-  const section = page.getByRole("region", { name: "Transaction evidence" });
-  await section.getByRole("button", { name: "Attach evidence", exact: true }).click();
-  const picker = page.getByRole("dialog", { name: "Attach evidence", exact: true });
+  const section = page.getByRole("region", { name: "Receipts" });
+  await section.getByRole("button", { name: "Attach a receipt", exact: true }).click();
+  const picker = page.getByRole("dialog", { name: "Attach a receipt", exact: true });
   await expect(picker).toBeVisible();
-  await picker.getByRole("button", { name: /Evidence bundle.*1 file/ }).click();
+  await picker.getByRole("button", { name: /Untitled receipt.*1 file/ }).click();
   await expect(picker).toHaveCount(0);
-  const thumbnail = section.getByRole("button", { name: "View evidence bundle", exact: true });
+  const thumbnail = section.getByRole("button", { name: "View untitled receipt", exact: true });
   // The detail scrolls inside its panel; lazy previews load once scrolled into view.
   await thumbnail.scrollIntoViewIfNeeded();
   await expect
@@ -166,16 +166,16 @@ test("manual transaction attaches, views and detaches generated evidence", async
   // Exercise direct routing on desktop too, after the panel path above.
   await page.goto(`/transactions/${resources.records[0].id}`);
   await expect(
-    page.getByRole("button", { name: "View evidence bundle", exact: true }),
+    page.getByRole("button", { name: "View untitled receipt", exact: true }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Detach evidence bundle", exact: true }).click();
-  const confirm = page.getByRole("dialog", { name: "Detach evidence?", exact: true });
+  await page.getByRole("button", { name: "Detach untitled receipt", exact: true }).click();
+  const confirm = page.getByRole("dialog", { name: "Detach this receipt?", exact: true });
   await confirm.getByRole("button", { name: "Detach", exact: true }).click();
   await expect(confirm).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "View evidence bundle", exact: true })).toHaveCount(
-    0,
-  );
-  await expect(page.getByRole("button", { name: "Attach evidence", exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "View untitled receipt", exact: true }),
+  ).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Attach a receipt", exact: true })).toBeVisible();
   expect(resources.records[0].amount).toBe("12.3400");
   expect(controls.attaches).toBe(1);
   expect(controls.detaches).toBe(1);

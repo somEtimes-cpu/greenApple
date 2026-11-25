@@ -178,7 +178,8 @@ export function PersonalSpendingDetails({
   return (
     <>
       <p className="field-help">
-        Linked refunds and reimbursements adjust the original expense period, even when paid later.
+        Refunds and reimbursements count toward the month of the original expense, even if they
+        arrived later.
       </p>
       {report.currencies.map((c) => (
         <section
@@ -191,10 +192,10 @@ export function PersonalSpendingDetails({
             memoryKey="range-personal"
             label={`${c.currency} personal spending totals`}
             readouts={[
-              { label: "Gross spending", amount: c.gross, currency: c.currency },
+              { label: "Spent before refunds", amount: c.gross, currency: c.currency },
               { label: "Refunds", amount: c.refunds, currency: c.currency },
               { label: "Reimbursements", amount: c.reimbursements, currency: c.currency },
-              { label: "Personal spending net", amount: c.net, currency: c.currency },
+              { label: "Spent after refunds", amount: c.net, currency: c.currency },
             ]}
           />
           {c.over_adjusted && (
@@ -228,7 +229,7 @@ export function PersonalSpendingDetails({
                   </span>
                 ),
                 amount: row.net,
-                detail: row.net.startsWith("-") ? "Credit exceeds spending" : undefined,
+                detail: row.net.startsWith("-") ? "Refunds exceed spending" : undefined,
               }))}
             />
             <TableRegion label={`${c.currency} personal spending table`}>
@@ -296,13 +297,11 @@ export function PersonalSpendingDetails({
           Adjustments
         </Button>
         <div id={adjustmentsId} hidden={!adjustmentsOpen}>
-          {report.truncated && (
-            <p>Showing the first 200 adjustments. Totals include all adjustments.</p>
-          )}
+          {report.truncated && <p>Showing the first 200. Totals include all of them.</p>}
           {report.adjustments.length === 0 ? (
-            <p>No linked adjustments in this range.</p>
+            <p>No refunds or reimbursements in this range.</p>
           ) : (
-            <ul className="report-adjustment-list" aria-label="Linked adjustments">
+            <ul className="report-adjustment-list" aria-label="Refunds and reimbursements">
               {report.adjustments.map((a) => (
                 <li key={`${a.original_transaction_id}:${a.relation_id ?? a.group_id}`}>
                   <h3>
@@ -357,7 +356,7 @@ export function PersonalSpendingDetails({
               id: `merchant:${m.merchant_id ?? m.name}`,
               label: m.name,
               amount: m.net,
-              detail: m.over_adjusted ? "Credit exceeds spending" : undefined,
+              detail: m.over_adjusted ? "Refunds exceed spending" : undefined,
             }))}
           />
           {c.truncated && <p>Showing the top 20 merchants for this currency.</p>}
@@ -391,7 +390,7 @@ export function RangeReport({
     <>
       {controls?.(cooling)}
       <div className="report-analysis">
-        {state.tag === "loading" && <p aria-live="polite">Loading analysis…</p>}
+        {state.tag === "loading" && <p aria-live="polite">Loading report…</p>}
         {state.tag === "failed" && (
           <div role="alert">
             <p>{state.error}</p>
@@ -402,14 +401,14 @@ export function RangeReport({
                 if (!cooling) setAttempt((n) => n + 1);
               }}
             >
-              Retry analysis
+              Retry
             </button>
           </div>
         )}
         {state.tag === "ready" && (
           <>
             {currencies.length > 1 && summary && <p>Currencies are shown separately.</p>}
-            {currencies.length === 0 && <p>No contributing transactions in this range.</p>}
+            {currencies.length === 0 && <p>No transactions in this range.</p>}
             {state.data.view === "cash-flow" ? (
               <CashFlowDetails report={state.data.cash} summary={summary} bars={bars} />
             ) : (

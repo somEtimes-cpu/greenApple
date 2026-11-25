@@ -87,9 +87,7 @@ test("mark all preserves corrections; detail edits save optimistically and roll 
   });
   e.resources.failure = { status: 422, code: "validation_error" };
   await second.selectOption(categoryId);
-  await expect(
-    page.getByRole("alert").filter({ hasText: "The item could not be saved" }),
-  ).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "Couldn’t save the item" })).toBeVisible();
   await expect(second).toHaveValue(fallbackId);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   expect(e.errors).toEqual({ page: 0, csp: 0, sensitive: false });
