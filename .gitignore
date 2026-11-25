@@ -42,15 +42,6 @@ local-evidence/
 !/frontend/features/evidence/
 !/frontend/app/evidence/
 
-# Private AI/evaluation fixtures
-evals/private/
-evals/local/
-evals/receipts/
-evals/raw/
-
-# Keep synthetic/public test fixtures tracked
-!evals/fixtures/
-!evals/expected/
 
 
 # ------------------------------------------------------------

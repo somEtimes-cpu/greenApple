@@ -18,9 +18,7 @@
 !deploy/
 !deploy/docker-compose.prod.yml
 !deploy/docker-compose.restore-drill.yml
-!docs/
-!docs/operations/
-!docs/operations/backup-restore.md
+!docs/OPERATIONS.md
 !frontend/
 !frontend/**
 # Keep these exclusions last, after the source allowlist.
@@ -33,7 +31,6 @@
 **/*.pem
 **/*.key
 **/credentials.json
-codex-orchestrator/
 **/node_modules/
 **/.venv/
 **/.next/
