@@ -695,7 +695,6 @@ def test_probes_are_absent_from_production_routes_and_openapi(
             "/api/v1/ledgers/{ledger_id}/reimbursements/"
             "{group_id}/payments/{transaction_id}"
         ),
-        "/api/v1/ledgers/{ledger_id}/merchants",
         "/api/v1/ledgers/{ledger_id}/transactions",
         "/api/v1/ledgers/{ledger_id}/transactions/{transaction_id}",
         "/api/v1/ledgers/{ledger_id}/transactions/{transaction_id}/void",
@@ -750,3 +749,36 @@ def test_probes_are_absent_from_production_routes_and_openapi(
     with pytest.raises(ValueError) as error:
         require_ledger_role(cast(Role, "role-sentinel"))
     assert "role-sentinel" not in str(error.value)
+
+
+def test_every_ledger_route_hides_a_foreign_ledger(
+    ledger_client: tuple[TestClient, dict[str, str], UUID, UUID],
+    provisioning_engine: Engine,
+    owned_rows: tuple[list[str], list[UUID]],
+) -> None:
+    """An authenticated user who is not a member gets the private 404 on every route."""
+    client, headers, _, _ = ledger_client
+    foreign = uuid4()
+    owned_rows[1].append(foreign)
+    with provisioning_engine.begin() as connection:
+        connection.execute(
+            insert(Ledger).values(id=foreign, name="Private", timezone="UTC")
+        )
+    paths = cast(FastAPI, client.app).openapi()["paths"]
+    requests = [
+        (method, path)
+        for path, operations in paths.items()
+        if path.startswith("/api/v1/ledgers/{ledger_id}")
+        for method in operations
+    ]
+    assert len(requests) > 50
+    exposed = []
+    for method, path in requests:
+        url = path.replace("{ledger_id}", str(foreign))
+        while "{" in url:
+            start = url.index("{")
+            url = url[:start] + str(uuid4()) + url[url.index("}") + 1 :]
+        response = client.request(method.upper(), url, headers=headers)
+        if response.status_code != 404 or response.json() != NOT_FOUND:
+            exposed.append(f"{method.upper()} {path} -> {response.status_code}")
+    assert exposed == []

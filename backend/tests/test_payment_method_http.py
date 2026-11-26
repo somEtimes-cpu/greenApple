@@ -3,14 +3,18 @@ import importlib
 import importlib.util
 import json
 import threading
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from types import ModuleType
 from typing import Any
 from uuid import UUID
 
+import httpx
 import psycopg
 import pytest
+from conftest import SigningKey
 from fastapi import FastAPI, Request
+from fastapi.testclient import TestClient
 from payment_method_support import (
     ensure,
     methods,
@@ -19,25 +23,63 @@ from payment_method_support import (
     snapshot,
     unchanged,
 )
-from sqlalchemy import event, select
+from pydantic import SecretStr
+from sqlalchemy import Engine, event, select
 from sqlalchemy.exc import DBAPIError
 from starlette.requests import ClientDisconnect
+from tenant_support import TenantScenario
 from test_category_http import HTTPSetup, direct_request, headers
 from test_category_http import category_http_setup as _setup
-from test_payment_method_support import ambiguity_setup as _ambiguity
+from test_payment_method_schema_postgres import owned_database
 
+from app.auth.settings import AuthSettings
 from app.http import responses as http_responses
 from app.http import session as http_session
 from app.http.errors import ApiError
+from app.main import create_app
 from app.models import PaymentMethod
 from app.payment_methods.contracts import (
     PaymentMethodListResponse,
     PaymentMethodResponse,
 )
-
-ambiguity_setup = _ambiguity
+from app.provisioning.settings import ProvisioningSettings
 
 category_http_setup = _setup
+
+
+@pytest.fixture
+def ambiguity_setup(
+    postgres_engine: Engine,
+    auth_settings: AuthSettings,
+    signing_keys: list[SigningKey],
+    token_for: Callable[..., str],
+) -> Iterator[HTTPSetup]:
+    # Own this database. Ambiguous candidates stay intact, independently verified,
+    # until this fixture removes exactly the database it actually created.
+    with owned_database(postgres_engine) as engine:
+        from conftest import migration_config
+
+        from alembic import command
+
+        command.upgrade(migration_config(engine), "head")
+        scenario = TenantScenario(engine)
+        app = create_app(
+            auth_settings=auth_settings,
+            provisioning_settings=ProvisioningSettings(
+                database_url=SecretStr(
+                    engine.url.render_as_string(hide_password=False)
+                ),
+                default_ledger_timezone="UTC",
+            ),
+            auth_transport=httpx.MockTransport(
+                lambda _: httpx.Response(200, json={"keys": [signing_keys[0].jwk()]})
+            ),
+        )
+        try:
+            with TestClient(app) as client:
+                yield scenario, scenario.commit_pair(), client, token_for
+        finally:
+            scenario._close()
 
 
 def payment_path(ledger: UUID, key: UUID | str | None = None) -> str:

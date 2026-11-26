@@ -16,8 +16,8 @@ from payment_method_support import (
 from sqlalchemy import Connection, event, select, text
 from sqlalchemy.exc import DBAPIError
 from test_category_http import HTTPSetup, headers
+from test_payment_method_http import ambiguity_setup as _setup
 from test_payment_method_http import payment_path
-from test_payment_method_support import ambiguity_setup as _setup
 
 from app.models import PaymentMethod
 
