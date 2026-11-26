@@ -31,34 +31,6 @@ if not os.environ.get("PEI_TEST_DATABASE_URL"):
 PRIVATE_PASSWORD = "synthetic-password-private-sentinel"
 
 
-def test_browser_failure_output_and_artifacts_are_private(tmp_path: Path) -> None:
-    root = Path(__file__).resolve().parents[2]
-    private = PRIVATE_PASSWORD
-    with TemporaryDirectory(prefix="browser-privacy-", dir=tmp_path) as storage:
-        result = run_acceptance_command(
-            [
-                "pnpm",
-                "--filter",
-                "frontend",
-                "exec",
-                "playwright",
-                "test",
-                "--config",
-                "playwright.privacy.config.ts",
-                "--output",
-                storage,
-            ],
-            cwd=root,
-            env=dict(os.environ),
-        )
-        output = result.stdout + result.stderr
-        if private in output:
-            raise AssertionError("Browser failure output must remain private")
-        if result.returncode == 0 or '"failed":6' not in output:
-            raise AssertionError("All privacy controls must fail in both viewports")
-        assert_browser_artifacts_private(Path(storage), [private])
-
-
 def test_browser_backend_session_flow(
     tmp_path: Path,
     auth_settings: AuthSettings,

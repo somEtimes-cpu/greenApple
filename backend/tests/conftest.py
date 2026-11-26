@@ -103,6 +103,10 @@ def postgres_engine() -> Iterator[Engine]:
             yield engine
         finally:
             command.downgrade(config, "base")
+            # Downgrading keeps Alembic's own table; drop it so the next run sees
+            # the empty schema it requires.
+            with engine.begin() as connection:
+                connection.execute(text("DROP TABLE IF EXISTS alembic_version"))
     finally:
         engine.dispose()
 

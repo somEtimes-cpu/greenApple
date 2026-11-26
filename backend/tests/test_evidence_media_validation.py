@@ -9,6 +9,7 @@ from typing import Any, BinaryIO, cast
 import pytest
 from PIL import Image
 from pypdf import PdfWriter
+from pypdf.actions import JavaScript
 from pypdf.generic import (
     DecodedStreamObject,
     DictionaryObject,
@@ -62,7 +63,7 @@ def pdf(*, pages: int = 1, active: str | None = None) -> bytes:
     if active == "encrypted":
         writer.encrypt("synthetic-test-password")
     elif active == "javascript":
-        writer.add_js("app.alert('synthetic');")
+        writer.add_open_action(JavaScript("app.alert('synthetic');"))
     elif active == "embedded":
         writer.add_attachment("synthetic.txt", b"synthetic")
     elif active == "launch":

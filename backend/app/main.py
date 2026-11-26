@@ -137,7 +137,6 @@ def create_app(
     application.include_router(merchant_router)
     application.include_router(payment_method_router)
     application.include_router(transaction_router)
-    application.include_router(merchant_router)
     application.include_router(reimbursement_router)
     application.include_router(evidence_router)
     application.include_router(export_router)
