@@ -21,11 +21,11 @@ test("capture button uses the leaf variant and keeps its name", () => {
   );
 });
 
-test("icon button is a named glass circle", () => {
+test("icon button is a named flat circle", () => {
   render(<Button size="icon" aria-label="Refresh" />);
   const button = screen.getByRole("button", { name: "Refresh" });
   expect(button.className).toContain("ui-button-icon");
-  expect(button.className).toContain("glass");
+  expect(button.className).not.toContain("glass");
 });
 
 test("chip defaults to the leaf tone", () => {
@@ -33,7 +33,7 @@ test("chip defaults to the leaf tone", () => {
   expect(screen.getByText("Balanced").className).toContain("ui-chip-leaf");
 });
 
-test("desktop capsule orders destinations and the top bar offers New then capture", () => {
+test("desktop sidebar orders destinations and offers Add payment then Add receipt", () => {
   render(
     <AppShell
       ledgerName="Synthetic ledger"
@@ -56,8 +56,8 @@ test("desktop capsule orders destinations and the top bar offers New then captur
   const links = within(side)
     .getAllByRole("link")
     .map((link) => link.textContent?.trim());
-  expect(links.indexOf("New")).toBeLessThan(links.indexOf("Capture receipt"));
-  expect(screen.getAllByRole("link", { name: "Capture receipt" })).toHaveLength(2);
+  expect(links.indexOf("Add payment")).toBeLessThan(links.indexOf("Add receipt"));
+  expect(screen.getAllByRole("link", { name: "Add receipt" })).toHaveLength(2);
 });
 
 test("read-only shell hides capture and creation", () => {
@@ -71,8 +71,8 @@ test("read-only shell hides capture and creation", () => {
       <h1>T</h1>
     </AppShell>,
   );
-  expect(screen.queryByRole("link", { name: "Capture receipt" })).toBeNull();
-  expect(screen.queryByRole("link", { name: "New transaction" })).toBeNull();
+  expect(screen.queryByRole("link", { name: "Add receipt" })).toBeNull();
+  expect(screen.queryByRole("link", { name: "Add payment" })).toBeNull();
 });
 
 test("phone capture is outside the four tabs and omitted in entry focus mode", () => {
@@ -88,7 +88,7 @@ test("phone capture is outside the four tabs and omitted in entry focus mode", (
   expect(capture.getAttribute("href")).toBe("/evidence");
   const top = document.querySelector(".top-bar") as HTMLElement;
   expect(top.querySelector(".top-bar-ledger")?.getAttribute("title")).toBe("L".repeat(80));
-  expect(within(top).getByRole("link", { name: "New transaction" }).getAttribute("href")).toBe(
+  expect(within(top).getByRole("link", { name: "Add payment" }).getAttribute("href")).toBe(
     "/transactions/new",
   );
   for (const activePath of [
@@ -218,7 +218,7 @@ test("shell owns navigation, ledger title, account actions and a single content 
     "#main-content",
   );
   expect(screen.getAllByRole("link", { name: "History" })).toHaveLength(2);
-  expect(screen.getAllByRole("link", { name: "New transaction" })).toHaveLength(1);
+  expect(screen.getAllByRole("link", { name: "Add payment" })).toHaveLength(1);
   expect(
     screen
       .getAllByRole("link", { name: "Reports" })
@@ -266,7 +266,7 @@ test("read-only shell removes both creation entry points", () => {
       <h1>Targets</h1>
     </AppShell>,
   );
-  expect(screen.queryByRole("link", { name: "New transaction" })).toBeNull();
+  expect(screen.queryByRole("link", { name: "Add payment" })).toBeNull();
   expect(screen.getByText("Read-only")).toBeTruthy();
 });
 
@@ -393,8 +393,11 @@ test("Receipts compact title preserves names in the fluid tab order", () => {
   );
   expect(document.querySelector(".top-bar-compact-title")?.textContent).toBe("Receipts");
   for (const [selector, expected] of [
-    [".tab-bar", ["Today", "History", "Receipts", "Reports"]],
-    [".desktop-navigation", ["Today", "History", "Receipts", "Reports", "Claims", "Targets"]],
+    [".tab-bar", ["Today", "History", "Reports", "Receipts"]],
+    [
+      ".desktop-navigation",
+      ["Today", "History", "Reports", "Receipts", "Claims", "Targets", "Learned"],
+    ],
   ] as const) {
     const links = Array.from(document.querySelectorAll(`${selector} a`));
     expect(links.map((a) => a.textContent?.trim())).toEqual(expected);

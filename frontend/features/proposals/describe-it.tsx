@@ -46,11 +46,11 @@ export function DescribeIt({ labelledBy }: { labelledBy?: string }) {
         }}
       >
         <Field
-          label={labelledBy ? undefined : "Describe it"}
-          hint="Review the draft before saving."
+          label={labelledBy ? undefined : "Quick add"}
+          hint="Write it the way you’d say it. You’ll check the draft before anything is saved."
         >
           <Textarea
-            aria-label={labelledBy ? undefined : "Describe it"}
+            aria-label={labelledBy ? undefined : "Quick add"}
             aria-labelledby={labelledBy}
             rows={2}
             maxLength={4000}
@@ -64,10 +64,10 @@ export function DescribeIt({ labelledBy }: { labelledBy?: string }) {
         {state.error && <InlineNotice tone="warn">{state.error}</InlineNotice>}
         <Button type="submit" disabled={state.busy || cooling || !!state.proposal}>
           {state.busy
-            ? "Creating draft…"
+            ? "Making a draft…"
             : cooling
               ? "Please wait before retrying"
-              : "Create draft"}
+              : "Make a draft"}
         </Button>
         <span role="status" className="sr-only">
           {state.busy ? "Creating a draft for review." : ""}

@@ -63,7 +63,7 @@ export function MemberRow({
         </p>
       )}
       {!member.active && (
-        <p className="field-help">Voided transactions are excluded from claim totals.</p>
+        <p className="field-help">Voided transactions don’t count toward claim totals.</p>
       )}
       {editable && member.active && (
         <MemberAmountForm
@@ -109,7 +109,7 @@ export function MemberAmountForm({
   return (
     <form
       className="claim-form"
-      aria-label={kind === "expenses" ? "Expense amount" : "Payment amount"}
+      aria-label={kind === "expenses" ? "Expense amount" : "Reimbursement amount"}
       onSubmit={(event) => {
         event.preventDefault();
         const input =

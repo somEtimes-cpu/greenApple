@@ -87,22 +87,20 @@ test("cash flow and personal spending retain exact server values across views an
   await expect(
     page.getByRole("link", { name: "Original expense, 2026-09-15", exact: true }).first(),
   ).toHaveAttribute("href", `/transactions/${reportIds.original}`);
-  await expect(page.getByRole("list", { name: "Linked adjustments" })).toContainText(
+  await expect(page.getByRole("list", { name: "Refunds and reimbursements" })).toContainText(
     "Latest payment: 2026-10-03",
   );
   await expect(
     page.getByRole("region", { name: "USD personal spending", exact: true }),
   ).toContainText("Over-payment, not attributed to spending: $3.00");
-  await page
-    .getByRole("button", { name: "Payment transactions for reimbursement group", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Payments for this claim", exact: true }).click();
   await expect(
     page.getByRole("link", { name: "Payment transaction, 2026-10-03", exact: true }),
   ).toHaveAttribute("href", `/transactions/${paymentId}`);
   await adjustments.focus();
   await page.keyboard.press("Space");
   await expect(adjustments).toHaveAttribute("aria-expanded", "false");
-  await expect(page.getByRole("list", { name: "Linked adjustments" })).toBeHidden();
+  await expect(page.getByRole("list", { name: "Refunds and reimbursements" })).toBeHidden();
   await page.getByRole("combobox", { name: "Period", exact: true }).selectOption("3");
   await expect(page.getByRole("combobox", { name: "Period", exact: true })).toHaveValue("3");
   await expect(page).toHaveURL(/period=3/);

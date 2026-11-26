@@ -155,8 +155,8 @@ export function createWorkspaceDetail(model: WorkspaceModel, session: WorkspaceS
       model.data.itemAttempt = {
         tag: definite && error.status !== 409 ? "rejected" : "uncertain",
         error: definite
-          ? "The item could not be saved. Review its category and the latest saved version."
-          : "The item save could not be confirmed. Review the latest saved version before editing again.",
+          ? "Couldn’t save the item. Check its category and the latest saved version."
+          : "We couldn’t confirm the item was saved. Check the latest saved version before editing again.",
       };
       if (resourceFailure(error)) return;
       if (error instanceof ApiFailure && error.status === 404)

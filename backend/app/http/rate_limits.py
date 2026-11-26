@@ -20,7 +20,7 @@ from app.http.errors import ApiError
 
 logger = logging.getLogger(__name__)
 KEY_PREFIX = "pei:rate:v1"
-# (admissions, seconds); see docs/specs/2026-11-01-pei-100-rate-limiting-design.md.
+# (admissions, seconds).
 COST_WINDOWS = ((60, 3600), (300, 86400))
 WRITE_WINDOWS = ((600, 60),)
 AUTH_WINDOWS = ((60, 60),)

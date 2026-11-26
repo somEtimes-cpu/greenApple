@@ -35,5 +35,5 @@ export function reportError(error: unknown): string {
     if (error.status === 422 && error.code === "validation_error")
       return "Invalid monthly report request.";
   }
-  return "Monthly report could not be loaded.";
+  return "Couldn’t load the monthly report.";
 }

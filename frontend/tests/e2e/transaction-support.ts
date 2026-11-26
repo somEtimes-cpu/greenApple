@@ -10,7 +10,7 @@ const timestamp = "2026-10-08T12:00:00.123456Z";
 export function newTransactionLink(page: Page) {
   return page
     .locator(".top-bar")
-    .getByRole("link", { name: "New transaction", exact: true })
+    .getByRole("link", { name: "Add payment", exact: true })
     .filter({ visible: true });
 }
 

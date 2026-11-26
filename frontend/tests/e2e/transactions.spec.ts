@@ -155,9 +155,7 @@ test("history filters keep inclusive dates, whole split amounts and applied pagi
   await openHistoryFilters(page);
   await page.getByLabel("From date", { exact: true }).fill("2099-01-01");
   await apply.click();
-  await expect(
-    page.getByText("No transactions match these filters.", { exact: true }),
-  ).toBeVisible();
+  await expect(page.getByText("Nothing matches these filters.", { exact: true })).toBeVisible();
   await financialValuesAbsentFromPersistence(page, [
     "2024-02-29",
     categoryId,
@@ -311,7 +309,7 @@ test("history retains a selected category through a reference failure and explic
   await newTransactionLink(page).click();
   resources.categoriesStatus = 503;
   await page.getByRole("button", { name: "Refresh categories", exact: true }).click();
-  await expect(page.getByText(/Categories could not be loaded/)).toBeVisible();
+  await expect(page.getByText(/Couldn’t load categories/)).toBeVisible();
   await historyLink.click();
   await openHistoryFilters(page);
   await expect(filters).toBeVisible();
@@ -464,7 +462,7 @@ test("purchase create, metadata and split edits, void and retained history work 
   await page.getByRole("link", { name: "Edit transaction", exact: true }).click();
   await page.getByRole("button", { name: "Split", exact: true }).click();
   await page.getByLabel("Allocation amount 1", { exact: true }).fill("0.1");
-  await page.getByRole("button", { name: "Assign remainder to Unclassified", exact: true }).click();
+  await page.getByRole("button", { name: "Put the rest in Unclassified", exact: true }).click();
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Transaction", exact: true })).toBeVisible();
   expect(
@@ -598,20 +596,20 @@ test("Category initial/refresh failures and optional method failure recover with
   expect(resources.writes.length === 0).toBe(true);
   resources.categoriesStatus = 200;
   resources.methods = [];
-  await expect(page.getByRole("button", { name: "Retry Categories", exact: true })).toBeEnabled();
-  await page.getByRole("button", { name: "Retry Categories", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Retry categories", exact: true })).toBeEnabled();
+  await page.getByRole("button", { name: "Retry categories", exact: true }).click();
   await page.getByLabel("Category", { exact: true }).selectOption(categoryId);
   resources.categoriesStatus = 503;
   await page.getByRole("button", { name: "Refresh categories", exact: true }).click();
-  await expect(page.getByText(/Categories could not be loaded/)).toBeVisible();
+  await expect(page.getByText(/Couldn’t load categories/)).toBeVisible();
   await expect(page.getByLabel("Notes", { exact: true })).toHaveValue(privateNote);
   resources.categoriesStatus = 200;
   resources.methodsStatus = 200;
-  await expect(page.getByRole("button", { name: "Retry Categories", exact: true })).toBeEnabled();
-  await page.getByRole("button", { name: "Retry Categories", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Retry categories", exact: true })).toBeEnabled();
+  await page.getByRole("button", { name: "Retry categories", exact: true }).click();
   await page.getByRole("button", { name: "Retry payment methods", exact: true }).click();
   await expect(
-    page.getByText("No saved payment methods. You can save without one.", { exact: true }),
+    page.getByText("No saved payment methods. That’s fine, it’s optional.", { exact: true }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Transaction", exact: true })).toBeVisible();
@@ -641,7 +639,7 @@ for (const failure of ["abort", "malformed", "500", "503"])
               code: failure === "503" ? "transaction_unavailable" : "internal_error",
             };
     await page.getByRole("button", { name: "Save", exact: true }).click();
-    await expect(page.getByText(/Saving may have succeeded/)).toBeVisible();
+    await expect(page.getByText(/The save may have gone through/)).toBeVisible();
     await expect(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
     const submittedSummary = page
       .locator("summary")
@@ -926,7 +924,9 @@ test("inactive references preserve history and an ordinary complete set works wi
   await newTransactionLink(page).click();
   await page.getByRole("button", { name: "Refresh categories", exact: true }).click();
   await expect(
-    page.getByText("Unclassified is unavailable; this ledger needs attention.", { exact: true }),
+    page.getByText("Unclassified is missing from this ledger. Ask the ledger owner to check it.", {
+      exact: true,
+    }),
   ).toBeVisible();
   await enterPurchase(page);
   await page.getByRole("button", { name: "Save", exact: true }).click();
@@ -1019,7 +1019,7 @@ test("expired refresh outage hides financial values then restores the same draft
   await expect.poll(() => auth.calls.refresh > 0).toBe(true);
   await page.clock.runFor(100_000);
   await expect(page.getByRole("main").getByRole("alert")).toContainText(
-    "Sign-in is temporarily unavailable",
+    "Sign-in isn’t available right now",
   );
   await assertPrivateValuesAbsent(page, [privateNote]);
   auth.refreshStatus = 200;
@@ -1105,7 +1105,7 @@ test("403 preserves a disabled draft, while malicious error text never becomes e
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(
     page.getByText(
-      "This ledger is read-only. Your same-ledger draft is kept for review or deliberate discard.",
+      "This ledger is read-only. Your draft is kept so you can review or discard it.",
       { exact: true },
     ),
   ).toBeVisible();
@@ -1136,9 +1136,7 @@ for (const outcome of ["resource401", "scope404"])
     await page.getByLabel("From date", { exact: true }).fill("2024-02-29");
     await page.getByLabel("Category", { exact: true }).selectOption(fallbackId);
     await page.getByRole("button", { name: "Apply filters", exact: true }).click();
-    await expect(
-      page.getByText("No transactions match these filters.", { exact: true }),
-    ).toBeVisible();
+    await expect(page.getByText("Nothing matches these filters.", { exact: true })).toBeVisible();
     expect(new URL(page.url()).searchParams.get("date_from")).toBe("2024-02-29");
     expect(new URL(page.url()).searchParams.getAll("category_id")).toEqual([fallbackId]);
     await page.getByRole("link", { name: "Resume draft", exact: true }).click();
@@ -1152,7 +1150,7 @@ for (const outcome of ["resource401", "scope404"])
         .getByRole("link", { name: "History", exact: true })
         .click();
     }
-    await expect(page.getByText(/Protected results are hidden/)).toBeVisible();
+    await expect(page.getByText(/Your data stays hidden until then/)).toBeVisible();
     await assertPrivateValuesAbsent(page, [
       privateNote,
       actor.ledgerName,
@@ -1280,7 +1278,7 @@ test("restyled entry keeps exact split balance, accessible errors and responsive
   await expect(balance).toHaveText("Allocated $40.00 of $54.75, $14.75 left");
   await form.getByRole("button", { name: "Save", exact: true }).click();
   expect(resources.writes).toHaveLength(0);
-  await form.getByRole("button", { name: "Assign remainder to Unclassified", exact: true }).click();
+  await form.getByRole("button", { name: "Put the rest in Unclassified", exact: true }).click();
   await expect(balance).toHaveText("Balanced");
   await expect(form.getByLabel("Allocation amount 2", { exact: true })).toHaveValue("14.75");
   for (const width of [320, 390, 768, 1000, 1440]) {
@@ -1333,7 +1331,7 @@ test("History survives an unavailable summary", async ({ page, context }) => {
   resources.reportStatus = 500;
   resources.records.push(saved());
   await page.getByRole("button", { name: "Discard", exact: true }).click();
-  await expect(page.getByText("Summary unavailable", { exact: true })).toBeVisible();
+  await expect(page.getByText("Couldn’t load this month’s totals", { exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Synthetic merchant", exact: true })).toBeVisible();
 });
 

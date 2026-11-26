@@ -182,7 +182,7 @@ test.each(failures)(
     change("Notes", "Submitted private text");
     control.request.mockRejectedValueOnce(failure);
     submit();
-    await screen.findByText(/Saving may have succeeded/);
+    await screen.findByText(/The save may have gone through/);
     await act(async () => {});
     const original = workspace.state.draft;
     const submitted = workspace.state.save.submitted;
@@ -234,8 +234,8 @@ test("uncertain PATCH reviews latest separately and requires a new deliberate sa
   change("Notes", "Changed");
   control.request.mockRejectedValueOnce(new ApiFailure("unavailable"));
   submit();
-  await screen.findByText(/save outcome is unknown/i);
-  fireEvent.click(screen.getByRole("button", { name: "Review latest saved version" }));
+  await screen.findByText(/couldn’t confirm the save/i);
+  fireEvent.click(screen.getByRole("button", { name: "Check latest saved version" }));
   await act(async () => {});
   expect(
     workspace.state.draft?.fields.notes === "Changed" &&
@@ -253,7 +253,7 @@ test("GET503 cooldown prevents early retries and releases without a mutation", a
   await act(async () => {
     fireEvent.click(screen.getByRole("button", { name: "history" }));
   });
-  const retry = screen.getByRole("button", { name: "Start over at newest" });
+  const retry = screen.getByRole("button", { name: "Reload from newest" });
   expect((retry as HTMLButtonElement).disabled).toBe(true);
   const before = control.request.mock.calls.length;
   await act(async () => {

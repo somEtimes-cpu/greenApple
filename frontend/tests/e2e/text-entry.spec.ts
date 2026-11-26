@@ -85,8 +85,8 @@ async function textEnvironment(page: Page, context: BrowserContext) {
     return route.fulfill({ headers, json: proposal });
   });
   async function describe(text: string) {
-    await page.getByLabel("Describe it", { exact: true }).fill(text);
-    await page.getByRole("button", { name: "Create draft", exact: true }).click();
+    await page.getByLabel("Quick add", { exact: true }).fill(text);
+    await page.getByRole("button", { name: "Make a draft", exact: true }).click();
   }
   return { ...e, controls, errors, describe };
 }
@@ -197,7 +197,7 @@ test("ambiguous description remains editable, requires its missing date and pres
   await confirmation.getByRole("button", { name: "Reject", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await expect(manual.getByLabel("Merchant", { exact: true })).toHaveValue("Manual draft stays");
-  await expect(page.getByLabel("Describe it", { exact: true })).toHaveValue("");
+  await expect(page.getByLabel("Quick add", { exact: true })).toHaveValue("");
   expect(e.resources.writes).toEqual([]);
 });
 
@@ -218,16 +218,16 @@ for (const failure of ["503", "offline", "422", "429"] as const) {
             ? "Check the description"
             : "Check your connection",
     );
-    await expect(page.getByLabel("Describe it", { exact: true })).toHaveValue(
+    await expect(page.getByLabel("Quick add", { exact: true })).toHaveValue(
       "paid 18 cash yesterday",
     );
     if (failure === "503" || failure === "429")
       await expect(
         page.getByRole("button", { name: "Please wait before retrying", exact: true }),
       ).toBeDisabled();
-    await expect(page.getByRole("button", { name: "Create draft", exact: true })).toBeEnabled();
+    await expect(page.getByRole("button", { name: "Make a draft", exact: true })).toBeEnabled();
     expect(e.controls.writes).toHaveLength(1);
-    await page.getByRole("button", { name: "Create draft", exact: true }).click();
+    await page.getByRole("button", { name: "Make a draft", exact: true }).click();
     await expect(
       page.getByRole("dialog", { name: "Review transaction", exact: true }),
     ).toBeVisible();
@@ -259,8 +259,8 @@ test("viewer deep link hides Describe it and makes no proposal writes", async ({
   await expect(page).toHaveURL("/");
   await page.goto("/transactions/new");
   await expect(page.getByText("This ledger is read-only.", { exact: true })).toBeVisible();
-  await expect(page.getByLabel("Describe it", { exact: true })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Create draft", exact: true })).toHaveCount(0);
+  await expect(page.getByLabel("Quick add", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Make a draft", exact: true })).toHaveCount(0);
   expect(proposalRequests).toEqual([]);
   expect(resources.writes).toEqual([]);
 });

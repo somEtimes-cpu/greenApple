@@ -151,7 +151,7 @@ test("a rejected HTTP verification clears the code and allows a second entry", a
   fireEvent.click(screen.getByRole("button", { name: "Verify and continue" }));
   const alert = await screen.findByRole("alert");
   expect(alert.textContent).toBe(
-    "Unable to verify this code. Enter a new code from your authenticator.",
+    "That code didn’t work. Enter a fresh one from your authenticator app.",
   );
   expect(verifyCalls).toBe(1);
   expect(code.disabled || code.readOnly).toBe(false);

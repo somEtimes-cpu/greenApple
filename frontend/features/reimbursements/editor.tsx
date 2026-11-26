@@ -104,13 +104,11 @@ export function ClaimEditor({
         </fieldset>
         {invalid && (
           <InlineNotice tone="error">
-            Enter a name, a valid currency and an end date on or after the start date.
+            Add a name, a currency, and an end date that isn’t before the start date.
           </InlineNotice>
         )}
         {write.error && <InlineNotice tone="error">{write.error}</InlineNotice>}
-        {write.uncertain && (
-          <p>Close this form and review saved claims before creating or editing again.</p>
-        )}
+        {write.uncertain && <p>Close this form and check your saved claims before trying again.</p>}
         {write.busy && <p role="status">Saving claim…</p>}
       </form>
     </Sheet>

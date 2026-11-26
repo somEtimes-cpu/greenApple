@@ -83,7 +83,7 @@ test("segmented report control uses native named radios", () => {
   render(
     <SegmentedControl
       value="cash-flow"
-      label="Report view"
+      label="View"
       options={[
         { value: "cash-flow", label: "Cash flow" },
         { value: "personal-spending", label: "Personal spending" },
@@ -116,7 +116,7 @@ test("personal table, Unclassified, adjustments, group dates and ranked merchant
   expect(disclosure.getAttribute("aria-expanded")).toBe("false");
   const panel = document.getElementById(disclosure.getAttribute("aria-controls")!)!;
   expect(panel.hidden).toBe(true);
-  expect(screen.queryByRole("list", { name: "Linked adjustments" })).toBeNull();
+  expect(screen.queryByRole("list", { name: "Refunds and reimbursements" })).toBeNull();
   fireEvent.click(disclosure);
   expect(disclosure.getAttribute("aria-expanded")).toBe("true");
   expect(panel.hidden).toBe(false);

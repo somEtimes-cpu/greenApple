@@ -135,7 +135,7 @@ test("capture header owns the single Upload files button and both native pickers
   expect(buttons).toHaveLength(1);
   expect(buttons[0].closest(".receipt-capture-actions")).not.toBeNull();
   for (const [label, button] of [
-    ["Receipt photo", "Capture receipt"],
+    ["Receipt photo", "Take a photo"],
     ["Upload files", "Upload files"],
   ]) {
     const picker = screen.getByLabelText(label) as HTMLInputElement;
@@ -186,7 +186,7 @@ test.each(["Receipt photo", "Upload files"])(
     await act(flush);
     expect(start).toHaveBeenCalledOnce();
     const origin = screen.getByRole("button", {
-      name: label === "Receipt photo" ? "Capture receipt" : "Upload files",
+      name: label === "Receipt photo" ? "Take a photo" : "Upload files",
     });
     expect(origin.style.viewTransitionName).toBe(`receipt-${bundle.id}`);
     expect(document.querySelector("[data-receipt-id]")).toBeNull();
@@ -198,7 +198,7 @@ test.each(["Receipt photo", "Upload files"])(
       await vi.advanceTimersByTimeAsync(2000);
       await flush();
     });
-    expect(screen.getByRole("img", { name: "Understanding the receipt" })).toBeTruthy();
+    expect(screen.getByRole("img", { name: "Sorting the receipt" })).toBeTruthy();
     expect(animate).toHaveBeenLastCalledWith(
       [{ transform: `scaleX(${1 / 3})` }, { transform: `scaleX(${2 / 3})` }],
       { duration: springSettle(springs.gentle) * 1000, easing: springLinear(springs.gentle) },
@@ -209,8 +209,8 @@ test.each(["Receipt photo", "Upload files"])(
       await vi.advanceTimersByTimeAsync(2000);
       await flush();
     });
-    expect(screen.getByRole("img", { name: "Ready to review" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Needs review: Synthetic evidence" })).toBeTruthy();
+    expect(screen.getByRole("img", { name: "Ready to check" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Check Synthetic evidence" })).toBeTruthy();
     expect(
       control.env.request.mock.calls.filter(
         ([options]) => !options.responseType && !options.path.endsWith("/counts"),
@@ -227,8 +227,8 @@ test.each(["Receipt photo", "Upload files"])(
     fireEvent.click(screen.getByRole("button", { name: "Open Synthetic evidence" }));
     fireEvent.click(screen.getByRole("button", { name: "Back to receipts" }));
     await act(flush);
-    expect(screen.getByRole("img", { name: "Ready to review" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Needs review: Synthetic evidence" })).toBeTruthy();
+    expect(screen.getByRole("img", { name: "Ready to check" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Check Synthetic evidence" })).toBeTruthy();
     expect(document.querySelector(".receipt-card img")?.getAttribute("src")).toBe("blob:synthetic");
     expect(
       control.env.request.mock.calls.filter(
@@ -258,7 +258,7 @@ test("card review closes to its existing trigger and reject removes only the pre
     });
   });
   await mount();
-  const button = screen.getByRole("button", { name: "Needs review: Synthetic evidence" });
+  const button = screen.getByRole("button", { name: "Check Synthetic evidence" });
   button.focus();
   fireEvent.click(button);
   expect(calls[0].before).toContain(`receipt-${bundle.id}`);
@@ -277,7 +277,7 @@ test("card review closes to its existing trigger and reject removes only the pre
   await act(flush);
   await commit();
   expect(document.querySelector("[data-receipt-id]")).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "View receipt files" }));
+  fireEvent.click(screen.getByRole("button", { name: "View files" }));
   expect(screen.getByRole("list", { name: "Receipt files" })).toBeTruthy();
   expect(
     control.env.request.mock.calls.filter(([options]) => options.path.includes("after_file_order")),
@@ -339,7 +339,7 @@ test.each([
         .length;
     expect(countReads()).toBe(1);
     expect(count.result.current).toBe(1);
-    fireEvent.click(screen.getByRole("button", { name: "Needs review: Synthetic evidence" }));
+    fireEvent.click(screen.getByRole("button", { name: "Check Synthetic evidence" }));
     if (!reduced) await commit();
     else await act(flush);
     fireEvent.click(screen.getByRole("button", { name: "Reject" }));
@@ -370,9 +370,9 @@ test.each([
     expect(count.result.current).toBe(0);
     expect(document.querySelector("[data-receipt-id]")).toBeNull();
     expect(screen.queryByRole("dialog")).toBeNull();
-    const notice = screen.getByText("Proposal rejected.", { exact: true });
+    const notice = screen.getByText("Draft rejected.", { exact: true });
     // Browser exact-text locators include descendant text, unlike Testing Library's direct-text matcher.
-    expect(notice.textContent).toBe("Proposal rejected.");
+    expect(notice.textContent).toBe("Draft rejected.");
     expect(notice.closest('[role="status"]')).not.toBeNull();
     expect(notice.closest(".evidence-workspace")).toBe(workspace);
     expect(notice.closest("[hidden], dialog")).toBeNull();
@@ -383,9 +383,9 @@ test.each([
       ),
     ).toHaveLength(2);
     if (reduced) expect(start).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "View receipt files" }));
+    fireEvent.click(screen.getByRole("button", { name: "View files" }));
     expect(screen.getByRole("list", { name: "Receipt files" })).toBeTruthy();
-    expect(screen.getByText("Proposal rejected.", { exact: true })).toBe(notice);
+    expect(screen.getByText("Draft rejected.", { exact: true })).toBe(notice);
     expect(countReads()).toBe(2);
   },
 );
@@ -399,7 +399,7 @@ test("text proposal waits for the composer snapshot and scope loss cancels it wi
       <DescribeIt />
     </>,
   );
-  fireEvent.change(screen.getByLabelText("Describe it"), { target: { value: "Synthetic lunch" } });
+  fireEvent.change(screen.getByLabelText("Quick add"), { target: { value: "Synthetic lunch" } });
   fireEvent.submit(screen.getByRole("form", { name: "Describe a transaction" }));
   await act(flush);
   expect(calls[0].before).toContain("receipt-draft");
@@ -440,16 +440,16 @@ test.each(["all", "failed"] as const)(
     await commit();
     expect((screen.getByRole("radio", { name: /^All/ }) as HTMLInputElement).checked).toBe(true);
     if (filter === "failed") expect(window.location.search).toBe("");
-    expect(screen.getByText("Evidence could not be loaded.")).toBeTruthy();
+    expect(screen.getByText("Couldn’t load receipts.")).toBeTruthy();
     expect(screen.getByText("Failed", { exact: true })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Open Synthetic evidence" }));
-    expect(screen.getByRole("button", { name: "Retry processing" })).toBeTruthy();
-    expect(screen.getByText("No files in this bundle.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+    expect(screen.getByText("No files in this receipt.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Back to receipts" }));
     await act(flush);
     expect(screen.getByRole("button", { name: "Open Synthetic evidence" })).toBeTruthy();
     expect(screen.getByText("Failed", { exact: true })).toBeTruthy();
-    expect(screen.getByText("Evidence could not be loaded.")).toBeTruthy();
+    expect(screen.getByText("Couldn’t load receipts.")).toBeTruthy();
     expect(
       control.env.request.mock.calls.filter(([options]) => !options.path.endsWith("/counts")),
     ).toHaveLength(filter === "all" ? 4 : 6);
@@ -493,7 +493,7 @@ test.each([false, true])(
         <DescribeIt />
       </>,
     );
-    fireEvent.change(screen.getByLabelText("Describe it"), {
+    fireEvent.change(screen.getByLabelText("Quick add"), {
       target: { value: "Synthetic lunch" },
     });
     fireEvent.submit(screen.getByRole("form", { name: "Describe a transaction" }));

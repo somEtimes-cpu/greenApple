@@ -6,6 +6,6 @@ export default async function ClaimPage({ params }: { params: Promise<{ id: stri
   return UUIDSchema.safeParse(id).success ? (
     <ClaimDetail key={id} id={id} />
   ) : (
-    <p>Claim unavailable.</p>
+    <p>This claim isn’t available.</p>
   );
 }

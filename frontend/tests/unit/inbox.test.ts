@@ -101,7 +101,7 @@ test("first 429 stops retry immediately, with progress and no automatic replay",
   expect(writes).toBe(2);
   expect(e.controller.getSnapshot().retryAll).toMatchObject({ pending: false, completed: 1 });
   expect(e.controller.getSnapshot().retryAll.message).toContain(
-    "Processing limit reached. Retry stopped",
+    "Too many receipts are being read right now",
   );
 });
 

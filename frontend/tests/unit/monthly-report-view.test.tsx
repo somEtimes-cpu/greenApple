@@ -102,7 +102,7 @@ test("report renders separate currencies, exact split totals and current inactiv
   mount();
   await act(async () => {});
   expect(screen.getByRole("heading", { name: "Monthly cash flow" })).toBeTruthy();
-  expect(screen.getByText("Currencies are shown separately.")).toBeTruthy();
+  expect(screen.getByText("Each currency is shown on its own.")).toBeTruthy();
   const usd = screen.getByRole("region", { name: "USD cash flow" });
   const eur = screen.getByRole("region", { name: "EUR cash flow" });
   expect(within(usd).getByRole("list", { name: "USD category cash flow" })).toBeTruthy();
@@ -183,18 +183,18 @@ test("empty month differs from zero transactions and fixed state conflict allows
   );
   mount();
   await act(async () => {});
-  expect(screen.getByText("No contributing transactions in this month.")).toBeTruthy();
+  expect(screen.getByText("No transactions this month.")).toBeTruthy();
   control.request.mockImplementationOnce(async (options: ApiRequest<unknown>) =>
     options.schema.parse(reportZero("2026-09")),
   );
   fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
   await act(async () => {});
-  expect(screen.queryByText("No contributing transactions in this month.")).toBeNull();
+  expect(screen.queryByText("No transactions this month.")).toBeNull();
   expect(
     within(screen.getByRole("region", { name: "September 2026 USD summary" })).getByText("Net")
       .nextElementSibling?.textContent,
   ).toBe("$0.00");
-  expect(screen.getByText("No category allocations in this currency.")).toBeTruthy();
+  expect(screen.getByText("Nothing categorized in this currency.")).toBeTruthy();
   control.request.mockRejectedValueOnce(
     Object.assign(new ApiFailure("http", 409, "report_state_conflict"), {
       message: "Private backend copy",
@@ -370,7 +370,7 @@ test("money in omits exact zero categories while money out keeps every category 
   ]);
   expect(
     within(screen.getByRole("region", { name: "EUR cash flow" })).getByText(
-      "No money in this month.",
+      "No money came in this month.",
     ),
   ).toBeTruthy();
   expect(screen.queryByRole("list", { name: "EUR money in" })).toBeNull();
@@ -397,8 +397,8 @@ test("genuine zero has no glow and empty categories have quiet messages and no l
       .getByRole("region", { name: "September 2026 USD summary" })
       .querySelector(".instrument-glow"),
   ).toBeNull();
-  expect(screen.getAllByText("No category allocations in this currency.")).toHaveLength(1);
-  expect(screen.getAllByText("No money in this month.")).toHaveLength(1);
+  expect(screen.getAllByText("Nothing categorized in this currency.")).toHaveLength(1);
+  expect(screen.getAllByText("No money came in this month.")).toHaveLength(1);
   expect(screen.queryByRole("list")).toBeNull();
 });
 

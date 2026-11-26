@@ -1,10 +1,13 @@
 .learned-view {
+  display: grid;
+  gap: 16px;
   max-width: 960px;
-  margin-inline: auto;
 }
 .learned-section {
-  padding-block: 24px;
-  border-top: 1px solid var(--line);
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--card);
 }
 .learned-heading,
 .learned-list > li,
@@ -27,6 +30,10 @@
 .learned-merchant-group h3 {
   margin: 0;
 }
+.learned-merchant-group h3 {
+  padding-top: 8px;
+  color: var(--ink-muted);
+}
 .learned-list,
 .learned-summaries {
   list-style: none;
@@ -35,8 +42,11 @@
 }
 .learned-list > li,
 .learned-summaries > li {
-  padding-block: 16px;
-  border-bottom: 1px solid var(--line);
+  padding-block: 12px;
+}
+.learned-list > li + li,
+.learned-summaries > li + li {
+  border-top: 1px dashed var(--line);
 }
 .learned-row-text {
   flex: 1;
@@ -97,7 +107,8 @@
 }
 .learned-profile {
   padding: 16px;
-  background: var(--surface-sunken);
+  border-radius: 14px;
+  background: var(--sunken);
 }
 @media (max-width: 600px) {
   .learned-heading,

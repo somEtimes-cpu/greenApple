@@ -11,14 +11,17 @@ type NavigationProps = {
   readOnly?: boolean;
   reviewCount?: number | null;
 };
+// Ordered as the sidebar reads; phone tabs show the first four.
 const destinations = [
-  { href: "/", label: "Today", icon: "today" },
-  { href: "/transactions", label: "History", icon: "list" },
-  { href: "/evidence", label: "Receipts", icon: "receipt" },
-  { href: "/reports", label: "Reports", icon: "chart" },
-  { href: "/reimbursements", label: "Claims", icon: "receipt" },
-  { href: "/targets", label: "Targets", icon: "target" },
+  { href: "/", label: "Today", icon: "today", group: "Money" },
+  { href: "/transactions", label: "History", icon: "list", group: "Money" },
+  { href: "/reports", label: "Reports", icon: "chart", group: "Money" },
+  { href: "/evidence", label: "Receipts", icon: "receipt", group: "Paperwork" },
+  { href: "/reimbursements", label: "Claims", icon: "claim", group: "Paperwork" },
+  { href: "/targets", label: "Targets", icon: "target", group: "Planning" },
+  { href: "/learned", label: "Learned", icon: "learned", group: "Planning" },
 ] as const;
+const groups = ["Money", "Paperwork", "Planning"] as const;
 
 function tabIndex(path: string) {
   return destinations.findIndex(
@@ -99,7 +102,7 @@ function Destination({
       <span>{destination.label}</span>
       {count && (
         <Chip className="review-count-chip" aria-hidden="true">
-          {count} to review
+          {count}
         </Chip>
       )}
     </NavigationLink>
@@ -108,14 +111,23 @@ function Destination({
 
 export function DesktopNavigation({ activePath, reviewCount }: NavigationProps) {
   return (
-    <nav className="desktop-navigation glass" aria-label="Transactions">
-      {destinations.map((destination) => (
-        <Destination
-          key={destination.href}
-          destination={destination}
-          activePath={activePath}
-          reviewCount={reviewCount}
-        />
+    <nav className="desktop-navigation" aria-label="Transactions">
+      {groups.map((group) => (
+        <div className="navigation-group" role="group" aria-label={group} key={group}>
+          <span className="navigation-group-label" aria-hidden="true">
+            {group}
+          </span>
+          {destinations
+            .filter((destination) => destination.group === group)
+            .map((destination) => (
+              <Destination
+                key={destination.href}
+                destination={destination}
+                activePath={activePath}
+                reviewCount={reviewCount}
+              />
+            ))}
+        </div>
       ))}
     </nav>
   );
@@ -141,7 +153,7 @@ export function TabBar({ activePath, readOnly, reviewCount }: NavigationProps) {
           activePath={activePath}
           className="tab-capture glass"
           href="/evidence"
-          aria-label="Capture receipt"
+          aria-label="Add receipt"
         >
           <span>
             <Icon name="camera" />

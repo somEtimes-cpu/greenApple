@@ -60,23 +60,23 @@ test("receipt state URLs, counts and sequential failed retry", async ({ page, co
     .filter({ visible: true })
     .getByRole("link", { name: /^Receipts/ })
     .click();
-  const filters = page.getByRole("group", { name: "Receipt state" });
+  const filters = page.getByRole("group", { name: "Show" });
   await expect(filters.getByRole("radio", { name: "All (5)", exact: true })).toBeChecked();
-  await filters.getByRole("radio", { name: "Needs review (1)", exact: true }).check();
+  await filters.getByRole("radio", { name: "To check (1)", exact: true }).check();
   await expect(page).toHaveURL(/state=review$/);
   await expect(page.getByRole("button", { name: "Open Synthetic 0", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Open Synthetic 1", exact: true })).toHaveCount(0);
   await filters.getByRole("radio", { name: "Failed (2)", exact: true }).check();
   await expect(page).toHaveURL(/state=failed$/);
-  await page.getByRole("button", { name: "Retry all failed", exact: true }).click();
+  await page.getByRole("button", { name: "Retry failed receipts", exact: true }).click();
   await expect(
     page.getByRole("status").filter({ hasText: "2 receipts queued for retry." }),
   ).toBeVisible();
   await expect(page.getByText("No failed receipts.", { exact: true })).toBeVisible();
   expect(writes).toEqual([rows[1].id, rows[2].id]);
-  await filters.getByRole("radio", { name: "Processing (3)", exact: true }).check();
+  await filters.getByRole("radio", { name: "In progress (3)", exact: true }).check();
   await page.reload();
-  await expect(page.getByRole("radio", { name: "Processing (3)", exact: true })).toBeChecked();
+  await expect(page.getByRole("radio", { name: "In progress (3)", exact: true })).toBeChecked();
   await expect(page.getByRole("button", { name: "Open Synthetic 1", exact: true })).toBeVisible();
   expect(errors).toEqual({ page: 0, csp: 0, sensitive: false });
 });

@@ -74,7 +74,11 @@ export function TransactionPicker({
           .includes(merchant.trim().toLowerCase()),
     ) ?? [];
   return (
-    <Sheet open title={kind === "expenses" ? "Add expenses" : "Add payment"} onClose={onClose}>
+    <Sheet
+      open
+      title={kind === "expenses" ? "Add expenses" : "Add reimbursement"}
+      onClose={onClose}
+    >
       <form
         className="claim-form"
         aria-label="Find transactions"
@@ -106,11 +110,11 @@ export function TransactionPicker({
             ))}
           </div>
           <Button variant="secondary" type="submit">
-            Filter dates
+            Apply dates
           </Button>
         </fieldset>
       </form>
-      <Field label="Merchant" hint="Search this page. Use Next transactions for more matches.">
+      <Field label="Merchant" hint="Searches this page only. Use Next transactions to see more.">
         <Input
           type="search"
           value={merchant}

@@ -21,10 +21,10 @@ export function securityError(error: unknown) {
     return "Your authenticator was verified, but account protection could not be saved. Verify a new code to retry.";
   }
   return error instanceof ProviderFailure && error.kind === "invalid_credentials"
-    ? "Unable to verify your password. Check your details."
+    ? "That password didn’t work. Try again."
     : error instanceof ProviderFailure && error.kind === "invalid_code"
-      ? "Unable to verify this code. Enter a new code from your authenticator."
-      : "Security verification is unavailable. Please retry.";
+      ? "That code didn’t work. Enter a fresh one from your authenticator app."
+      : "We can’t verify that right now. Try again in a moment.";
 }
 
 export function AuthenticatorCode({
@@ -126,7 +126,9 @@ export function MfaChallenge({ factors }: { factors: MfaFactor[] }) {
           </Button>
         </>
       ) : (
-        <p role="alert">No supported authenticator is available. Contact your account operator.</p>
+        <p role="alert">
+          No supported authenticator is set up. Ask the person who runs this app for help.
+        </p>
       )}
       <Button type="button" variant="quiet" onClick={() => void signOut()}>
         Sign out
@@ -199,7 +201,7 @@ export function SecuritySettings() {
   }
   return (
     <div className="space-y-4">
-      <p>Add an authenticator app to protect sign-in with a second factor.</p>
+      <p>Add an authenticator app so signing in also needs a code from your phone.</p>
       {error && <p role="alert">{error}</p>}
       {notice && <p role="status">{notice}</p>}
       {!status && !error && <p role="status">Loading security settings…</p>}

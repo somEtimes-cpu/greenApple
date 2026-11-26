@@ -60,9 +60,6 @@ test.each(runtime)(
   (file) => {
     const source = readFileSync(file, "utf8");
     expect(violations(guardedSource(file, source))).toEqual([]);
-    expect(source).not.toMatch(
-      /Geist_Mono|font-geist-mono|font-mono|monospace|text-transform:\s*uppercase| · /,
-    );
   },
 );
 

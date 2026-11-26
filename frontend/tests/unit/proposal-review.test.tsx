@@ -173,7 +173,7 @@ test("reference failure offers retry without fabricating a draft; accepted read 
   control.categories = { tag: "failed" };
   const root = await mount();
   expect(screen.queryByRole("form", { name: "Proposal review" })).toBeNull();
-  expect(screen.getByRole("button", { name: "Retry Categories" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Retry categories" })).toBeTruthy();
   root.unmount();
   control.categories = { tag: "ready", data: [fallback] };
   control.env.request.mockResolvedValue({ ...proposalFixture(), status: "accepted" });

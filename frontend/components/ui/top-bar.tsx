@@ -61,10 +61,10 @@ export function TopBar({
             activePath={activePath}
             className="top-bar-new glass"
             href="/transactions/new"
-            aria-label="New transaction"
+            aria-label="Add payment"
           >
             <Icon name="plus" />
-            <span>New</span>
+            <span>Add payment</span>
           </NavigationLink>
         )}
         {!readOnly && (
@@ -74,7 +74,7 @@ export function TopBar({
             href="/evidence"
           >
             <Icon name="camera" />
-            <span>Capture receipt</span>
+            <span>Add receipt</span>
           </NavigationLink>
         )}
         {action && <div className="top-bar-action glass">{action}</div>}
@@ -96,6 +96,7 @@ export function TopBar({
         >
           <summary className="glass" role="button" aria-label="Account">
             <Icon name="account" />
+            <span className="account-menu-label">Account</span>
           </summary>
           <div className="account-menu-content">
             <NavigationLink
@@ -138,7 +139,7 @@ export function TopBar({
                 menu.current!.open = false;
               }}
             >
-              Learned from you
+              Learned
             </NavigationLink>
             {accountAction}
           </div>

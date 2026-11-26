@@ -338,7 +338,7 @@ test("report error fallback never publishes arbitrary exception fields", async (
     new ApiFailure("contract"),
     new ApiFailure("http", 500, "internal_error"),
   ]) {
-    expect(reportError(error)).toBe("Monthly report could not be loaded.");
+    expect(reportError(error)).toBe("Couldn’t load the monthly report.");
   }
 });
 
@@ -575,7 +575,7 @@ test("a retry is explicit and clears previous failure before publishing the full
     current.initial.reject(new Error("synthetic private failure"));
   });
   const failed = current.controller.getSnapshot();
-  expect(failed.resource).toEqual({ tag: "failed", error: "Monthly report could not be loaded." });
+  expect(failed.resource).toEqual({ tag: "failed", error: "Couldn’t load the monthly report." });
   expect(failed.retryAt).toBe(0);
   const retry = current.queue();
   const pending = current.controller.refresh();

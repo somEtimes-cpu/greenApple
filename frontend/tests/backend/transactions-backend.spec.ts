@@ -185,12 +185,12 @@ test("real purchase, minimal and split PATCH, provenance and deliberate void per
   await page.getByRole("link", { name: "Edit transaction", exact: true }).click();
   await page.getByRole("button", { name: "Split", exact: true }).click();
   await page.getByLabel("Allocation amount 1", { exact: true }).fill("0.1000");
-  await page.getByRole("button", { name: "Assign remainder to Unclassified", exact: true }).click();
+  await page.getByRole("button", { name: "Put the rest in Unclassified", exact: true }).click();
   await save(page);
   await control(request, data, info, "annotate");
   await page.getByRole("link", { name: "Edit transaction", exact: true }).click();
   await page.getByLabel("Amount", { exact: true }).fill("0.4000");
-  await page.getByRole("button", { name: "Assign remainder to Unclassified", exact: true }).click();
+  await page.getByRole("button", { name: "Put the rest in Unclassified", exact: true }).click();
   await save(page);
   expect((await control(request, data, info, "retained-pair")).preserved).toBe(true);
   await page.getByRole("button", { name: "Void transaction", exact: true }).click();
@@ -440,7 +440,7 @@ test("inactive pairs, deficient history and more than one hundred allocations re
   await page
     .locator(`.history-day .ui-list-leading a[href='/transactions/${p.records.deficient}']`)
     .click();
-  await expect(page.getByText("No recorded allocations.", { exact: true })).toBeVisible();
+  await expect(page.getByText("No categories recorded.", { exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Edit transaction", exact: true }).click();
   await page.getByRole("button", { name: "Use Unclassified", exact: true }).click();
   await save(page);
@@ -472,7 +472,7 @@ test("inactive pairs, deficient history and more than one hundred allocations re
     .click();
   await moreDetails(page);
   await expect(
-    page.getByText("No saved payment methods. You can save without one.", { exact: true }),
+    page.getByText("No saved payment methods. That’s fine, it’s optional.", { exact: true }),
   ).toBeVisible();
   await purchase(page, p, "1.0000", p.categories.b.ordinary);
   await save(page);
@@ -539,7 +539,7 @@ test("an acknowledged create with a lost response remains uncertain through insp
   await moreDetails(page);
   await page.getByLabel("Notes", { exact: true }).fill("Uncertain private note");
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByText(/Saving may have succeeded/)).toBeVisible();
+  await expect(page.getByText(/The save may have gone through/)).toBeVisible();
   await page.getByRole("link", { name: "View history", exact: true }).click();
   await historyReady(page);
   await page.getByRole("button", { name: "Load more", exact: true }).click();
@@ -752,7 +752,7 @@ test("a concurrent real void rejects stale financial PATCH without deleting allo
   await expect(page.getByLabel("Amount", { exact: true })).toHaveValue("0.50");
   await expect(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
   expect((await control(request, data, info, "unchanged")).unchanged).toBe(true);
-  await page.getByRole("link", { name: "View current read-only detail", exact: true }).click();
+  await page.getByRole("link", { name: "View it", exact: true }).click();
   await expect(
     page.locator(".transaction-detail").getByText("Voided", { exact: true }),
   ).toBeVisible();
@@ -787,7 +787,7 @@ test("tampered displayed role cannot override the actual viewer or revoked membe
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(
     page.getByText(
-      "This ledger is read-only. Your same-ledger draft is kept for review or deliberate discard.",
+      "This ledger is read-only. Your draft is kept so you can review or discard it.",
       { exact: true },
     ),
   ).toBeVisible();
@@ -818,7 +818,7 @@ test("tampered displayed role cannot override the actual viewer or revoked membe
     .locator(".transaction-breadcrumb")
     .getByRole("link", { name: "History", exact: true })
     .click();
-  await expect(page.getByText(/Protected results are hidden/)).toBeVisible();
+  await expect(page.getByText(/Your data stays hidden until then/)).toBeVisible();
   await assertPrivateValuesAbsent(page, ["Revoked private draft", "Team ledger"]);
   await denied(request, data, info, p.actors[0], "GET", path(p.shared), 404);
 });

@@ -144,7 +144,7 @@ test("malformed native logout barrier fails closed across a persisted SDK reload
   );
   await page.reload();
   await expect(page.getByRole("main").getByRole("alert")).toContainText(
-    "Sign-in requires available browser storage",
+    "Sign-in needs browser storage",
   );
   expect(await page.locator(".top-bar-ledger").count()).toBe(0);
   expect(backend.calls).toBe(1);
@@ -184,7 +184,7 @@ test("native barrier write failure hides the shell and cannot restore it", async
   await expect(page.locator(".top-bar-ledger")).toHaveCount(0);
   await page.reload();
   await expect(page.getByRole("main").getByRole("alert")).toContainText(
-    "Sign-in requires available browser storage",
+    "Sign-in needs browser storage",
   );
   expect(backend.calls).toBe(1);
   await assertPrivateValuesAbsent(page, [PASSWORD, auth.token, "storage-private-error-sentinel"]);
@@ -381,7 +381,7 @@ for (const cleanup of ["success", "failure"])
     auth.loginStatus = 503;
     await login(page);
     await expect(page.getByRole("main").getByRole("alert")).toHaveText(
-      "Sign-in is temporarily unavailable. Please retry.",
+      "Sign-in isn’t available right now. Try again in a moment.",
     );
     expect(await page.locator(".top-bar-ledger").count()).toBe(0);
     expect(await page.getByLabel("Password").count()).toBe(0);
@@ -416,7 +416,7 @@ test("invalid credentials are fixed text and clear the password", async ({ page,
   await page.goto("/login");
   await login(page);
   await expect(page.getByRole("main").getByRole("alert")).toHaveText(
-    "Unable to sign in. Check your details.",
+    "That email and password don’t match. Try again.",
   );
   expect((await page.getByLabel("Password").inputValue()).length).toBe(0);
   expect(auth.calls.login).toBe(1);
@@ -435,7 +435,7 @@ for (const status of [503, 409])
     await login(page);
     await expect(page.getByRole("main").getByRole("alert")).toHaveText(
       status === 503
-        ? "Sign-in verification is temporarily unavailable."
+        ? "We can’t verify sign-ins right now. Try again in a moment."
         : "Your account setup needs attention.",
     );
     expect(new URL(page.url()).pathname).toBe("/login");
@@ -667,7 +667,7 @@ for (const outcome of ["usable", "expired", "lost"])
     if (outcome === "expired") {
       await page.clock.runFor(100_000);
       await expect(page.getByRole("main").getByRole("alert")).toHaveText(
-        "Sign-in is temporarily unavailable. Please retry.",
+        "Sign-in isn’t available right now. Try again in a moment.",
       );
       expect(await page.locator(".top-bar-ledger").count()).toBe(0);
       auth.refreshStatus = 200;

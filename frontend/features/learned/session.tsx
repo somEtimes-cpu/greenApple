@@ -31,7 +31,7 @@ export function LearnedScope({ children }: { children: ReactNode }) {
       {children}
     </Session>
   ) : (
-    <p role="status">Select an available ledger to see learned rules.</p>
+    <p role="status">Choose a ledger to see what it’s learned.</p>
   );
 }
 function Session({ owner, children }: { owner: Ready; children: ReactNode }) {

@@ -49,7 +49,7 @@ export function Rules() {
           <h2 id="rules-title" ref={setHeading} tabIndex={-1}>
             Rules
           </h2>
-          <p>Categories you choose for familiar concepts.</p>
+          <p>Categories you’ve picked for things you buy often, like skincare.</p>
         </div>
         {!readOnly && (
           <Button
@@ -66,7 +66,7 @@ export function Rules() {
         <InlineNotice tone="error">{write.error}</InlineNotice>
       )}
       {write.needsReview && (
-        <InlineNotice>Close the dialog and refresh rules to review the saved entries.</InlineNotice>
+        <InlineNotice>Close this and refresh the rules to see what was saved.</InlineNotice>
       )}
       {page.error ? (
         <InlineNotice tone="error">{page.error}</InlineNotice>
@@ -75,7 +75,9 @@ export function Rules() {
       ) : (
         <>
           {!page.data.preferences.length ? (
-            <EmptyState action={null}>No rules yet. Add a concept and its category.</EmptyState>
+            <EmptyState action={null}>
+              No rules yet. Add something you buy and the category it belongs in.
+            </EmptyState>
           ) : (
             <ul className="learned-list">
               {page.data.preferences.map((rule) => (
@@ -157,7 +159,7 @@ export function Rules() {
           onConfirm={() =>
             void write.run(
               () => deleteLearned(request, ledger.id, "rule", removing.id),
-              () => saved("Rule deleted. Past transactions are not changed."),
+              () => saved("Rule deleted. Past transactions stay as they are."),
             )
           }
         />
@@ -228,7 +230,7 @@ function RuleEditor({
           hint="For example, skincare."
           error={
             invalid && !RuleInputSchema.shape.concept_key.safeParse(concept).success
-              ? "Enter a concept of up to 64 characters."
+              ? "Enter up to 64 characters."
               : undefined
           }
         >

@@ -17,21 +17,20 @@ import { SegmentedControl } from "../../components/ui/segmented-control";
 import { InlineNotice } from "../../components/ui/inline-notice";
 const messages: Record<string, string> = {
   required: "Enter an amount.",
-  money: "Use a non-negative decimal with at most four decimal places and fifteen whole digits.",
-  direction_kind: "Choose a transaction kind compatible with the direction.",
-  currency: "Use a three-letter currency code.",
-  date: "Enter a valid business date.",
-  instant:
-    "Use a valid date and time with seconds and an explicit UTC offset or Z, up to six fractional digits.",
-  text: "Review this text for length and unsupported characters.",
+  money: "Enter an amount like 12.50 (up to four decimal places).",
+  direction_kind: "This type doesn’t fit the direction. Choose another.",
+  currency: "Use a three-letter currency code, like USD.",
+  date: "Enter a valid date.",
+  instant: "Enter a date and time with seconds and a UTC offset, like 2026-10-08T12:30:00-05:00.",
+  text: "This text is too long or has characters we can’t save.",
   method: "Choose an available payment method or leave it blank.",
-  rows: "Each allocation needs a unique Category and a positive exact amount.",
-  balance: "Allocations must equal the total exactly. Zero amounts need no allocations.",
-  category: "Review unavailable or incompatible Categories.",
-  categories_unavailable: "Reload Categories before saving a positive amount.",
-  row_limit: "Use at most 100 allocations for a replacement.",
-  body_size: "Reduce the transaction text before saving.",
-  voided: "A voided transaction cannot be edited.",
+  rows: "Each split needs its own category and an amount above zero.",
+  balance: "The split must add up to the total exactly.",
+  category: "Some categories are unavailable or don’t fit this transaction.",
+  categories_unavailable: "Reload categories before saving an amount.",
+  row_limit: "Use at most 100 splits.",
+  body_size: "Shorten the text before saving.",
+  voided: "A voided transaction can’t be edited.",
 };
 export const labels: Record<keyof DraftErrors, string> = {
   amount: "Amount",
@@ -188,7 +187,7 @@ export function TransactionDraftForm({
     <>
       {Object.keys(errors).length > 0 && (
         <div role="alert" aria-label="Review transaction" tabIndex={-1} ref={summary}>
-          <p>Review the transaction before saving.</p>
+          <p>Check the highlighted fields before saving.</p>
           <ul>
             {(Object.entries(errors) as [keyof DraftErrors, string][]).map(([key, code]) => (
               <li key={key}>
@@ -238,7 +237,7 @@ export function TransactionDraftForm({
       {text("occurred_on", "Date", "date")}
       {draft.dateUnavailable && (
         <InlineNotice tone="warn">
-          Automatic ledger date is unavailable. Enter the date.
+          We couldn’t fill in today’s date. Enter it yourself.
         </InlineNotice>
       )}
       {text("merchant_display_name", "Merchant")}
@@ -272,7 +271,7 @@ export function TransactionDraftForm({
               change("transaction_kind", event.target.value as DraftFields["transaction_kind"])
             }
           >
-            {draft.fields.transaction_kind === "" && <option value="">Choose a kind</option>}
+            {draft.fields.transaction_kind === "" && <option value="">Choose a type</option>}
             {["purchase", "income", "refund", "reimbursement", "transfer", "adjustment"].map(
               (kind) => (
                 <option key={kind} value={kind}>

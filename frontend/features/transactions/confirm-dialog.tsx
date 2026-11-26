@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 const copy = {
   void: {
     title: "Void this transaction?",
-    body: "This keeps the transaction in your history and marks it voided. You cannot restore it through this app.",
+    body: "It stays in your history, marked as voided. You can’t undo this.",
     action: "Void transaction",
   },
   discard: {
@@ -14,12 +14,12 @@ const copy = {
   },
   resend: {
     title: "Save as another transaction?",
-    body: "This may create a duplicate. Save this draft as another transaction?",
+    body: "This could create a duplicate. Save it as a separate transaction?",
     action: "Save as another transaction",
   },
   patch: {
     title: "Save these changes again?",
-    body: "The earlier save may have succeeded. Review the latest saved version. Saving again may overwrite changes from another tab.",
+    body: "Your earlier save may have gone through. Saving again could overwrite changes made in another tab.",
     action: "Save reviewed changes",
   },
 };
@@ -50,9 +50,9 @@ export function ConfirmDialog({
   const text =
     intent === "discard" && discardTarget === "allocations"
       ? {
-          title: "Discard these allocations?",
-          body: "This removes the current allocation rows. The transaction total stays unchanged.",
-          action: "Discard allocations",
+          title: "Remove the split?",
+          body: "This removes the category rows. The total stays the same.",
+          action: "Yes, remove it",
         }
       : copy[intent];
   useEffect(() => {

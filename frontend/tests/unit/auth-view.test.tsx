@@ -163,7 +163,9 @@ test("password form is labeled, masked, disabled during one owned submit, and cl
   emit({ tag: "unauthenticated", reason: "invalid_credentials", pending: false });
   expect(controlled.signIn).toHaveBeenCalledTimes(1);
   expect(password.value.length).toBe(0);
-  expect(screen.getByRole("alert").textContent).toContain("Unable to sign in. Check your details.");
+  expect(screen.getByRole("alert").textContent).toContain(
+    "That email and password don’t match. Try again.",
+  );
 });
 
 test("outage has bounded cooldown and no previous private shell; logout stays usable", async () => {
@@ -176,7 +178,7 @@ test("outage has bounded cooldown and no previous private shell; logout stays us
   };
   render(view());
   expect(screen.getByRole("alert").textContent).toContain(
-    "Sign-in verification is temporarily unavailable.",
+    "We can’t verify sign-ins right now. Try again in a moment.",
   );
   expect(screen.queryByRole("list", { name: "Ledgers" })).toBeNull();
   expect((screen.getByRole("button", { name: "Retry" }) as HTMLButtonElement).disabled).toBe(true);
@@ -206,7 +208,7 @@ test("provider unavailable removes ledger children and offers no entry bypass", 
     </AuthProvider>,
   );
   emit({ tag: "temporarily_unavailable", reason: "provider", retryAt: 0, pending: false });
-  expect(screen.getByRole("alert").textContent).toContain("Sign-in is temporarily unavailable");
+  expect(screen.getByRole("alert").textContent).toContain("Sign-in isn’t available right now");
   expect(screen.queryByText("Private ledger data")).toBeNull();
   expect(screen.queryByRole("list", { name: "Ledgers" })).toBeNull();
   expect(screen.getAllByRole("button").map((button) => button.textContent)).toEqual([

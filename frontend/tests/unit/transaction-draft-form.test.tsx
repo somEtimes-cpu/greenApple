@@ -57,7 +57,7 @@ test("controlled proposal prefill uses AllocationEditor and associated hints inc
   const method = screen.getByLabelText("Payment method");
   const help = document.getElementById(method.getAttribute("aria-describedby")!.split(" ")[0])!;
   expect(help.textContent).toContain("Synthetic card");
-  expect(help.textContent).toContain("Payment methods could not be loaded");
+  expect(help.textContent).toContain("Couldn’t load payment methods");
   expect((screen.getByText("More").closest("details") as HTMLDetailsElement).open).toBe(true);
   const allocations = screen.getByRole("group", { name: "Allocations" });
   expect(

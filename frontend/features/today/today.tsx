@@ -8,7 +8,7 @@ import { RollingMoney } from "../../components/ui/rolling-money";
 import type { MeResponse } from "../../lib/me";
 import { DescribeIt } from "../proposals/describe-it";
 import { monthForLedger } from "../reports/contracts";
-import { useMonthSummary } from "../reports/use-month-summary";
+import { otherCurrenciesLabel, useMonthSummary } from "../reports/use-month-summary";
 import { HistoryGroups } from "../transactions/history-groups";
 import { paymentLabel } from "../transactions/references";
 import { useReadCooldown, useTransactionWorkspace } from "../transactions/workspace";
@@ -95,7 +95,7 @@ function TodayInstrument({
         <Loading shape="instrument" label="Loading monthly summary…" />
       ) : summary.tag === "unavailable" ? (
         <Failure retry={() => setRetry((value) => value + 1)}>
-          Monthly summary could not be loaded.
+          Couldn’t load this month’s totals.
         </Failure>
       ) : (
         <>
@@ -104,7 +104,7 @@ function TodayInstrument({
             label={`${monthName} summary`}
             readouts={[
               {
-                label: `Spent in ${monthName} so far`,
+                label: `Spent in ${monthName}`,
                 amount: summary.currency?.outflows ?? "0.0000",
                 currency: ledger.base_currency,
               },
@@ -131,15 +131,15 @@ function TodayInstrument({
           {!summary.currency && (
             <Empty
               href={readOnly ? "/transactions" : "/transactions/new"}
-              action={readOnly ? "View history" : "New transaction"}
+              action={readOnly ? "Open history" : "Add a payment"}
             >
-              No {ledger.base_currency} transactions this month. Your monthly money out, money in
-              and net appear here.
+              Nothing in {ledger.base_currency} yet this month. Once you add payments, your totals
+              show up here.
             </Empty>
           )}
           {summary.otherCurrencies > 0 && (
             <NavigationLink activePath="/" className="summary-caption" href="/reports">
-              +{summary.otherCurrencies} other currencies
+              {otherCurrenciesLabel(summary.otherCurrencies)}
             </NavigationLink>
           )}
         </>
@@ -159,13 +159,13 @@ function Waiting({ readOnly }: { readOnly: boolean }) {
   return (
     <section className="today-panel today-waiting" aria-labelledby="today-waiting-heading">
       <header>
-        <h2 id="today-waiting-heading">Waiting for you</h2>
-        <TodayLink href="/evidence">Receipts</TodayLink>
+        <h2 id="today-waiting-heading">Receipts in progress</h2>
+        <TodayLink href="/evidence">All receipts</TodayLink>
       </header>
       {resource.tag === "idle" || resource.tag === "loading" ? (
         <Loading shape="receipts" label="Loading waiting receipts…" />
       ) : resource.tag === "failed" ? (
-        <Failure retry={retry}>Waiting receipts could not be loaded.</Failure>
+        <Failure retry={retry}>Couldn’t load your receipts.</Failure>
       ) : waiting.length ? (
         <div className="today-receipts">
           {waiting.map((bundle) => (
@@ -173,8 +173,8 @@ function Waiting({ readOnly }: { readOnly: boolean }) {
           ))}
         </div>
       ) : (
-        <Empty href={readOnly ? undefined : "/evidence"} action="Capture receipt">
-          Nothing is waiting. Receipts being read and drafts needing review appear here.
+        <Empty href={readOnly ? undefined : "/evidence"} action="Add a receipt">
+          You’re all caught up. Receipts show up here while they’re read and when they need a look.
         </Empty>
       )}
     </section>
@@ -192,14 +192,14 @@ function Latest({ ledger, readOnly }: { ledger: Ledger; readOnly: boolean }) {
   return (
     <section className="today-panel today-latest" aria-labelledby="today-latest-heading">
       <header>
-        <h2 id="today-latest-heading">Latest</h2>
-        <TodayLink href="/transactions">All history</TodayLink>
+        <h2 id="today-latest-heading">Recent payments</h2>
+        <TodayLink href="/transactions">See all</TodayLink>
       </header>
       {history.tag === "idle" || history.tag === "loading" ? (
         <Loading shape="latest" label="Loading latest transactions…" />
       ) : history.tag === "failed" ? (
         <Failure retry={loadHistory} cooling={cooling}>
-          Latest transactions could not be loaded.
+          Couldn’t load recent payments.
         </Failure>
       ) : history.tag === "ready" && history.data.transactions.length ? (
         <HistoryGroups
@@ -221,8 +221,8 @@ function Latest({ ledger, readOnly }: { ledger: Ledger; readOnly: boolean }) {
           }}
         />
       ) : (
-        <Empty href={readOnly ? undefined : "/transactions/new"} action="New transaction">
-          No transactions yet. Your latest saved payments appear here.
+        <Empty href={readOnly ? undefined : "/transactions/new"} action="Add a payment">
+          No payments yet. The last few you save show up here.
         </Empty>
       )}
     </section>
@@ -242,7 +242,7 @@ function Target({ monthName, readOnly }: { monthName: string; readOnly: boolean 
         <Loading shape="target" label="Loading monthly target…" />
       ) : resource.tag === "failed" ? (
         <Failure retry={retry} cooling={cooling}>
-          Monthly target could not be loaded.
+          Couldn’t load this month’s target.
         </Failure>
       ) : resource.tag === "ready" && resource.data.target ? (
         <>
@@ -254,12 +254,12 @@ function Target({ monthName, readOnly }: { monthName: string; readOnly: boolean 
             />
           </p>
           <p className="field-help">
-            A reference amount for the month. It does not track spending.
+            A number to keep in mind for the month. It isn’t compared against your spending.
           </p>
         </>
       ) : (
-        <Empty href={readOnly ? undefined : "/targets"} action="Set target">
-          No target for {monthName}
+        <Empty href={readOnly ? undefined : "/targets"} action="Set a target">
+          No target set for {monthName}.
         </Empty>
       )}
     </section>
@@ -284,6 +284,7 @@ export function Today({ ledger, readOnly }: { ledger: Ledger; readOnly: boolean 
       <div className="page-title today-heading">
         <h1>Today</h1>
         <time
+          className="mono-label"
           dateTime={new Intl.DateTimeFormat("en-CA", {
             timeZone: ledger.timezone,
             year: "numeric",
@@ -298,7 +299,7 @@ export function Today({ ledger, readOnly }: { ledger: Ledger; readOnly: boolean 
         <TodayInstrument ledger={ledger} monthName={monthName} readOnly={readOnly} />
         {!readOnly && (
           <section className="today-panel today-composer" aria-label="Describe a payment">
-            <h2 id="today-describe-heading">Describe it</h2>
+            <h2 id="today-describe-heading">Quick add</h2>
             <DescribeIt labelledBy="today-describe-heading" />
           </section>
         )}

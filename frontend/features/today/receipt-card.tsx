@@ -1,53 +1,31 @@
 import type { EvidenceSummary } from "../evidence/contracts";
 import { NavigationLink } from "../../components/ui/navigation";
-import { ReceiptTrack, receiptStage } from "../evidence/receipt-track";
+import { ReceiptStages, receiptStage } from "../evidence/receipt-track";
 export { receiptStage } from "../evidence/receipt-track";
-
-const stages = ["Reading", "Understanding", "Ready"] as const;
 
 export function ReceiptCard({ bundle }: { bundle: EvidenceSummary }) {
   const stage = receiptStage(bundle);
   if (stage === null && !bundle.pending_proposal_id) return null;
   return (
-    <article className="today-receipt" aria-label={bundle.title || "Receipt bundle"}>
+    <article className="today-receipt" aria-label={bundle.title || "Untitled receipt"}>
       <div className="today-receipt-heading">
-        <h3>{bundle.title || "Receipt bundle"}</h3>
-        <span>
+        <h3>{bundle.title || "Untitled receipt"}</h3>
+        <span className="mono-label">
           {bundle.status === "failed"
             ? "Failed"
             : stage === 3 || stage === null
-              ? "Needs review"
-              : "Processing"}
+              ? "To check"
+              : "In progress"}
         </span>
       </div>
-      <div
-        className="today-track"
-        data-stage={stage ?? 0}
-        role="img"
-        aria-label={
-          stage === null
-            ? "Processing stage unavailable"
-            : stage === 3
-              ? "Ready to review"
-              : `${stages[stage - 1]} the receipt`
-        }
-      >
-        <ReceiptTrack bundleId={bundle.id} stage={stage ?? 0} />
-        <ol aria-hidden="true">
-          {stages.map((name, index) => (
-            <li key={name} data-complete={stage !== null && stage > index}>
-              {name}
-            </li>
-          ))}
-        </ol>
-      </div>
+      <ReceiptStages bundle={bundle} />
       {bundle.pending_proposal_id && (
         <NavigationLink
           activePath="/"
           className="ui-button ui-button-primary"
           href={`/evidence?review=${bundle.id}`}
         >
-          Review
+          Check it
         </NavigationLink>
       )}
     </article>

@@ -136,7 +136,7 @@ async function openTargets(page: Page) {
       .locator(".desktop-navigation")
       .getByRole("link", { name: "Targets", exact: true })
       .click();
-  await expect(page.getByRole("region", { name: "Saved reference", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Saved target", exact: true })).toBeVisible();
 }
 
 for (const reducedMotion of ["no-preference", "reduce"] as const) {
@@ -304,10 +304,10 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
         "translateY(-50%)",
       ]);
     await page.getByRole("button", { name: "Edit target", exact: true }).click();
-    await page.getByRole("button", { name: "Clear reference", exact: true }).click();
+    await page.getByRole("button", { name: "Clear target", exact: true }).click();
     await page
       .getByRole("dialog")
-      .getByRole("button", { name: "Clear reference", exact: true })
+      .getByRole("button", { name: "Clear target", exact: true })
       .click();
     await expect(page.locator(".target-unset")).toBeVisible();
     await expect(page.getByRole("heading", { name: "Monthly targets", exact: true })).toBeFocused();
@@ -340,7 +340,7 @@ for (const width of [1440, 390, 320]) {
     await expect(page.getByRole("status")).toContainText("Report ready");
     await settle(page);
     const eur = page.getByRole("region", { name: "EUR cash flow", exact: true });
-    const empty = eur.getByText("No money in this month.", { exact: true });
+    const empty = eur.getByText("No money came in this month.", { exact: true });
     await expect(empty).toBeVisible();
     const padding = await empty.evaluate((element) => {
       const style = getComputedStyle(element);
@@ -348,7 +348,9 @@ for (const width of [1440, 390, 320]) {
       const range = document.createRange();
       range.selectNodeContents(element);
       return {
-        inset: range.getBoundingClientRect().left - card.getBoundingClientRect().left,
+        // Measured from the card's padding edge so the hairline border is not counted.
+        inset:
+          range.getBoundingClientRect().left - card.getBoundingClientRect().left - card.clientLeft,
         bottom: style.paddingBottom,
         shadow: getComputedStyle(card).boxShadow,
       };

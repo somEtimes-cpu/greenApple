@@ -38,8 +38,7 @@ test("named native modal starts on Cancel, Escape/backdrop never confirm and clo
   ).toBe(true);
   const dialog = screen.getByRole("dialog", { name: "Void this transaction?" });
   expect(
-    dialog.getAttribute("aria-describedby") !== null &&
-      dialog.textContent?.includes("cannot restore"),
+    dialog.getAttribute("aria-describedby") !== null && dialog.textContent?.includes("can’t undo"),
   ).toBe(true);
   fireEvent.click(dialog);
   expect(confirm.mock.calls.length === 0).toBe(true);

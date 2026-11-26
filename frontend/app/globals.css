@@ -25,6 +25,9 @@
   --warn: #9a6b12;
   --warn-soft: #f5ecd9;
   --font-sans: -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  --sidebar-width: 248px;
+  --radius-card: 20px;
   --radius-list: 22px;
   --radius-panel: 28px;
   --radius-inner: 18px;
@@ -111,7 +114,7 @@ body {
   background: var(--canvas);
   color: var(--ink);
   font-family: var(--font-sans);
-  font-size: 17px;
+  font-size: 16px;
   line-height: 1.5;
   font-variant-numeric: tabular-nums;
 }
@@ -156,10 +159,11 @@ main button,
   gap: 8px;
   min-height: 44px;
   padding: 8px 16px;
-  border: 1px solid #b8bcc2;
+  border: 1px solid var(--line);
   border-radius: var(--radius-pill);
-  background: transparent;
+  background: var(--surface);
   color: var(--ink);
+  font-size: 15px;
   font-weight: 600;
   text-decoration: none;
   transition:
@@ -170,7 +174,7 @@ main button:hover:not(:disabled),
 .button:hover,
 .ui-button:hover:not(:disabled) {
   background: var(--sunken);
-  border-color: #b8bcc2;
+  border-color: var(--line);
 }
 main button:disabled,
 main input:disabled,
@@ -238,8 +242,17 @@ main button[aria-disabled="true"] {
 }
 .page-title h1 {
   font-size: 34px;
-  font-weight: 700;
   line-height: 1.15;
+}
+.section-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+.section-heading > :is(h1, h2) {
+  margin: 0;
 }
 .page-toolbar {
   display: flex;
@@ -247,17 +260,6 @@ main button[aria-disabled="true"] {
   justify-content: space-between;
   gap: 24px;
   margin-bottom: 12px;
-}
-.page-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  padding-top: 4px;
-}
-.page-actions .button {
-  min-height: 54px;
-  padding-inline: 24px;
-  font-size: 16px;
 }
 .transaction-breadcrumb {
   display: flex;
@@ -285,9 +287,10 @@ main button[aria-disabled="true"] {
 .history-filters {
   display: grid;
   gap: 12px;
-  padding: 16px;
-  border-radius: var(--radius-list);
-  background: var(--surface);
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--card);
 }
 .history-filters fieldset {
   min-width: 0;
@@ -311,9 +314,9 @@ main button[aria-disabled="true"] {
   overflow-wrap: anywhere;
 }
 .empty-state {
-  padding: 48px 24px;
-  border-radius: var(--radius-list);
-  background: var(--card);
+  padding: 40px 24px;
+  border: 1.5px dashed var(--line);
+  border-radius: var(--radius-card);
   color: var(--ink-muted);
   text-align: center;
 }
@@ -326,28 +329,14 @@ main button[aria-disabled="true"] {
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.report-ledger {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-  color: var(--ink-muted);
-}
 .report-workspace .draft-notice {
   margin-bottom: 0;
-}
-.report-introduction {
-  margin-top: 12px;
-  color: var(--ink-muted);
 }
 .report-controls {
   display: flex;
   flex-wrap: wrap;
-  align-items: end;
-  gap: 16px;
-  padding: 16px;
-  border-radius: var(--radius-list);
-  background: var(--surface);
+  align-items: center;
+  gap: 12px;
 }
 .report-controls label {
   color: var(--ink-muted);
@@ -366,16 +355,7 @@ main button[aria-disabled="true"] {
   font-size: 16px;
 }
 .report-controls .form-field {
-  flex: 1 1 240px;
-}
-.report-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  align-self: center;
-}
-.report-currency-notice {
-  color: var(--ink);
+  flex: 0 1 200px;
 }
 .report-status {
   color: var(--ink-muted);
@@ -387,19 +367,6 @@ main button[aria-disabled="true"] {
   padding: 24px;
   border-radius: var(--radius-list);
   background: var(--surface);
-}
-.report-currency-heading {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 8px 24px;
-}
-.report-currency-heading h2 {
-  font-size: 20px;
-  font-weight: 600;
-}
-.report-currency-heading p {
-  color: var(--ink-muted);
 }
 .report-summary {
   display: grid;
@@ -428,19 +395,12 @@ main button[aria-disabled="true"] {
   overflow-wrap: anywhere;
 }
 @media (max-width: 639px) {
-  .report-controls,
   .report-currency {
     padding: 16px;
   }
   .report-summary {
     grid-template-columns: minmax(0, 1fr);
     gap: 12px;
-  }
-  .report-actions {
-    width: 100%;
-  }
-  .report-actions button {
-    flex: 1 1 auto;
   }
 }
 
@@ -511,11 +471,6 @@ main button[aria-disabled="true"] {
   min-width: 0;
   padding: 0;
   border: 0;
-}
-.allocation-split {
-  padding: 16px;
-  border-radius: var(--radius-list);
-  background: var(--sunken);
 }
 .allocation-row {
   display: grid;
@@ -676,9 +631,6 @@ main .text-button:hover:not(:disabled) {
   max-width: 780px;
   margin-inline: auto;
 }
-.transaction-detail > .status-badge {
-  justify-self: start;
-}
 .transaction-detail dl {
   display: grid;
   grid-template-columns: minmax(130px, 1fr) minmax(0, 2fr);
@@ -739,14 +691,6 @@ main dialog button + button {
   .page-toolbar {
     align-items: stretch;
   }
-  .page-actions {
-    align-items: flex-start;
-  }
-  .page-actions .button {
-    min-height: 48px;
-    padding-inline: 12px;
-    font-size: 16px;
-  }
 }
 @media (max-width: 639px) {
   .history-filter-fields {
@@ -765,20 +709,11 @@ main dialog button + button {
     font-size: 28px;
     letter-spacing: -0.01em;
   }
-  .page-actions {
-    padding: 0;
-  }
-  .page-actions .button-primary {
-    flex: 1;
-  }
   .history-footer nav {
     gap: 8px;
   }
   .history-footer nav button {
     padding-inline: 12px;
-  }
-  .page-number {
-    margin-left: 0;
   }
   .transaction-breadcrumb {
     margin-top: -8px;
@@ -789,13 +724,6 @@ main dialog button + button {
   }
   .transaction-form {
     gap: 16px;
-  }
-  .direction-choices {
-    gap: 8px;
-  }
-  .direction-choices .direction-choice {
-    padding-inline: 12px;
-    font-size: 14px;
   }
   .transaction-detail dl {
     grid-template-columns: minmax(100px, 1fr) minmax(0, 1.5fr);
@@ -814,6 +742,26 @@ main dialog button + button {
 }
 
 /* Shared foundation. */
+/* Small uppercase mono labels: dates, readouts, statuses and navigation groups. */
+.mono-label,
+.ui-tag,
+.ui-chip,
+.instrument-readout dt,
+.history-day h2,
+.navigation-group-label,
+.monthly-report .report-currency > h2,
+.report-category-group > h3,
+.transaction-detail h2,
+.claim-figures dt,
+.claim-status-list > h2,
+.claim-members h2,
+.learned-merchant-group h3 {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
 h1,
 h2,
 h3 {
@@ -822,9 +770,11 @@ h3 {
 }
 h1 {
   font-size: 28px;
+  font-weight: 650;
+  letter-spacing: -0.025em;
 }
 h2 {
-  font-size: 20px;
+  font-size: 18px;
 }
 button,
 input,
@@ -859,9 +809,8 @@ main .button-primary {
 .ui-button-primary:hover:not(:disabled),
 main .ui-button-primary:hover:not(:disabled),
 main .button-primary:hover:not(:disabled) {
-  background: var(--ink);
-  border-color: var(--ink);
-  text-decoration: underline;
+  background: #3a352e;
+  border-color: #3a352e;
 }
 .ui-button-quiet,
 main .ui-button-quiet {
@@ -886,7 +835,6 @@ main .ui-button-danger:hover:not(:disabled) {
   background: var(--danger-soft);
   border-color: transparent;
   color: var(--danger);
-  text-decoration: underline;
 }
 .ui-button-capture,
 main .ui-button-capture,
@@ -898,12 +846,13 @@ main .ui-button-capture:hover:not(:disabled) {
 }
 .ui-button-secondary,
 main .ui-button-secondary {
-  border-color: #b8bcc2;
+  border-color: var(--line);
 }
 .ui-button-icon {
-  flex: 0 0 44px;
-  width: 44px;
-  height: 44px;
+  flex: 0 0 40px;
+  width: 40px;
+  height: 40px;
+  min-height: 40px;
   padding: 0;
   border-radius: 50%;
 }
@@ -914,10 +863,10 @@ main .ui-button-secondary {
   display: block;
   width: 100%;
   min-width: 0;
-  min-height: 48px;
+  min-height: 44px;
   padding: 8px 12px;
   border: 1px solid var(--control-line);
-  border-radius: 14px;
+  border-radius: 12px;
   background: var(--surface);
   color: var(--ink);
   font-size: 16px;
@@ -948,7 +897,9 @@ main .ui-button-secondary {
   padding: 0;
 }
 .ui-segmented legend {
-  margin-bottom: 8px;
+  margin-bottom: 6px;
+  color: var(--ink-muted);
+  font-size: 13px;
   font-weight: 600;
 }
 .ui-segmented > div {
@@ -973,12 +924,18 @@ main .ui-button-secondary {
   display: flex;
   justify-content: center;
   align-items: center;
-  min-height: 44px;
+  min-height: 40px;
+  padding-inline: 14px;
   border-radius: var(--radius-pill);
+  color: var(--ink-muted);
+  font-size: 14px;
+  font-weight: 500;
 }
 .ui-segmented input:checked + span {
   color: var(--ink);
-  background: var(--card);
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgba(30, 27, 22, 0.08);
+  font-weight: 600;
 }
 .ui-segmented input:focus-visible + span {
   outline: 2px solid var(--ink);
@@ -986,18 +943,18 @@ main .ui-button-secondary {
 }
 .ui-card {
   padding: 24px;
-  border-radius: var(--radius-list);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
   background: var(--card);
 }
 .ui-tag {
   white-space: nowrap;
   display: inline-flex;
-  padding: 4px 8px;
+  align-items: center;
+  padding: 3px 8px;
   border-radius: var(--radius-pill);
   background: var(--sunken);
   color: var(--ink-muted);
-  font-size: 12px;
-  font-weight: 600;
 }
 .ui-chip {
   display: inline-flex;
@@ -1005,8 +962,6 @@ main .ui-button-secondary {
   height: 22px;
   padding: 0 8px;
   border-radius: var(--radius-pill);
-  font-size: 12px;
-  font-weight: 600;
   line-height: 1;
 }
 .ui-chip-leaf {
@@ -1305,89 +1260,7 @@ main dialog::backdrop {
   min-width: 0;
   overflow-x: auto;
 }
-@media (min-width: 1024px) {
-  .mobile-navigation,
-  .account-menu-content > .account-targets {
-    display: none;
-  }
-  .top-bar {
-    position: sticky;
-    inset: auto;
-    top: max(12px, env(safe-area-inset-top));
-    max-width: 1180px;
-    margin: 12px auto 0;
-    padding-inline: 16px;
-    gap: 12px;
-  }
-  .top-bar-ledger {
-    flex: 0 1 240px;
-  }
-  .desktop-navigation {
-    display: flex;
-    gap: 4px;
-    padding: 4px;
-    margin-inline: auto;
-    border-radius: var(--radius-pill);
-  }
-  .desktop-navigation > a {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 4px;
-    min-height: 44px;
-    padding: 8px 10px;
-    border-radius: var(--radius-pill);
-    text-decoration: none;
-    font-size: 15px;
-    font-weight: 600;
-  }
-  .desktop-navigation > a > .icon {
-    display: none;
-  }
-  .desktop-navigation > a[aria-current] {
-    color: var(--leaf-ink);
-  }
-  .desktop-navigation .review-count-chip {
-    position: relative;
-    width: max-content;
-  }
-  .top-bar-new {
-    width: auto;
-    flex-basis: auto;
-    gap: 8px;
-    padding-inline: 12px;
-    border-radius: var(--radius-pill);
-    text-decoration: none;
-    font-size: 15px;
-    font-weight: 600;
-  }
-  .top-bar-new > span,
-  .top-bar-capture.ui-button {
-    display: inline-flex;
-  }
-  .top-bar-capture.ui-button {
-    font-size: 15px;
-    padding-inline: 12px;
-    white-space: nowrap;
-  }
-  .app-content {
-    max-width: 1180px;
-    padding: 24px 24px 48px;
-  }
-  .ui-sheet {
-    width: min(620px, calc(100vw - 48px));
-    max-height: 100dvh;
-    height: 100dvh;
-    margin: 0 0 0 auto;
-    border-radius: var(--radius-panel) 0 0 var(--radius-panel);
-  }
-}
-
 /* History, detail and report presentation share the foundation above. */
-.history-filters {
-  padding: 12px;
-}
 .history-filters legend {
   position: absolute;
   width: 1px;
@@ -1404,23 +1277,24 @@ main dialog::backdrop {
 .history-filter-actions {
   gap: 8px;
 }
-.mobile-filter-trigger {
-  display: none;
-}
 .filter-chips {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
 }
 .filter-chips .ui-button {
+  min-height: 36px;
+  padding: 4px 12px;
   border: 1px solid var(--line);
-  border-radius: var(--radius-inner);
+  border-radius: var(--radius-pill);
   background: var(--surface);
-  color: var(--ink-muted);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 500;
 }
 .history-days {
   display: grid;
-  gap: 32px;
+  gap: 20px;
 }
 .transaction-history,
 .history-days,
@@ -1431,14 +1305,9 @@ main dialog::backdrop {
 .transaction-workspace .history-day {
   gap: 8px;
 }
-.history-day h2 {
-  font-size: 15px;
-  color: var(--walnut);
-  font-weight: 600;
-}
 .history-day > ul {
-  padding-inline: 16px;
-  border-radius: var(--radius-list);
+  border: 1px solid var(--line);
+  border-radius: 16px;
   background: var(--card);
 }
 .history-day li:last-child .ui-list-row,
@@ -1500,78 +1369,17 @@ main dialog::backdrop {
   max-width: 65%;
   overflow-x: auto;
 }
-main .danger-quiet {
-  color: var(--danger);
-}
-.category-bars {
-  display: grid;
-  gap: 24px;
-}
-.category-bars h3 {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 8px;
-  font-size: 16px;
-}
-.category-bars dl {
-  display: grid;
-  gap: 8px;
-}
-.category-bar,
 .category-net {
   display: grid;
   grid-template-columns: 32px minmax(0, 1fr);
   gap: 12px;
   align-items: center;
 }
-.category-bars dt {
-  color: var(--ink-muted);
-  font-size: 12px;
-}
-.category-bar dd {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  min-width: 0;
-}
-.category-bars .money {
-  overflow-x: auto;
-  max-width: 100%;
-}
-.category-bar meter {
-  appearance: none;
-  flex: 1 1 auto;
-  min-width: 32px;
-  height: 8px;
-  border: 0;
-  border-radius: var(--radius-inner);
-  background: var(--sunken);
-}
-.category-bar meter::-webkit-meter-bar {
-  border: 0;
-  background: var(--sunken);
-}
-.category-bar meter::-webkit-meter-optimum-value {
-  background: var(--ink);
-}
-.category-bar meter::-moz-meter-bar {
-  background: var(--ink);
-}
 .category-net dd {
   text-align: right;
   min-width: 0;
   overflow-x: auto;
   font-size: 14px;
-}
-.report-controls {
-  border: 0;
-  background: transparent;
-  padding: 0;
-}
-.report-controls .form-field {
-  flex: 0 1 200px;
 }
 .report-summary > div {
   background: var(--canvas);
@@ -1768,9 +1576,6 @@ main .danger-quiet {
   }
 }
 @media (max-width: 1023px) {
-  .mobile-filter-trigger {
-    display: inline-flex;
-  }
   .history-filter-bar {
     display: none;
   }
@@ -1783,9 +1588,6 @@ main .danger-quiet {
   }
   .report-summary dd {
     font-size: 20px;
-  }
-  .category-bar dd {
-    gap: 8px;
   }
 }
 
@@ -1934,10 +1736,13 @@ main .danger-quiet {
   display: grid;
   gap: 24px;
 }
+/* The upload card reads as a drop zone: dashed outline, actions in a row. */
 .evidence-upload {
   display: grid;
-  gap: 16px;
-  padding: 24px;
+  gap: 12px;
+  padding: 20px;
+  border: 1.5px dashed var(--line);
+  background: transparent;
 }
 .evidence-upload input[type="file"] {
   max-width: 100%;
@@ -2023,7 +1828,7 @@ main .danger-quiet {
   padding: 16px;
   overflow-wrap: anywhere;
 }
-.evidence-tile-meta > span,
+.evidence-tile-meta > span:not(.ui-chip),
 .evidence-section time {
   color: var(--ink-muted);
   font-size: 14px;
@@ -2171,7 +1976,6 @@ main .danger-quiet {
 }
 .instrument-readout dt {
   color: var(--instrument-label);
-  font-size: 13px;
 }
 .instrument-readout dd {
   margin: 6px 0 0;
@@ -2186,6 +1990,26 @@ main .danger-quiet {
 .summary-caption {
   color: var(--ink-muted);
   font-size: 13px;
+  text-decoration: none;
+}
+.summary-caption:hover {
+  color: var(--ink);
+}
+/* History's summary is a light strip; the dark instrument stays on Today and Reports. */
+.transaction-history .instrument {
+  padding: 16px 20px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+}
+.transaction-history .instrument-readout dt {
+  color: var(--ink-muted);
+}
+.transaction-history .instrument-readout dd {
+  font-size: 22px;
+}
+.transaction-history .instrument-glow dd {
+  color: var(--in);
 }
 @media (max-width: 1023px) {
   .instrument {
@@ -2203,10 +2027,6 @@ main .danger-quiet {
   }
 }
 
-.history-filters {
-  background: var(--card);
-  border-radius: var(--radius-list);
-}
 .history-days {
   gap: 22px;
 }
@@ -2217,6 +2037,7 @@ main .danger-quiet {
   margin: 0;
   padding: 8px 4px;
   background: var(--canvas);
+  color: var(--ink-muted);
 }
 .history-day > ul {
   padding: 0;
@@ -2225,10 +2046,10 @@ main .danger-quiet {
   display: flex;
   align-items: center;
   gap: 12px;
-  min-height: 62px;
-  padding: 12px 16px;
+  min-height: 58px;
+  padding: 10px 16px;
   color: var(--ink);
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px dashed var(--line);
   border-radius: inherit;
 }
 .history-day li:first-child {
@@ -2252,13 +2073,13 @@ main .danger-quiet {
 .merchant-mark {
   display: grid;
   place-items: center;
-  flex: 0 0 36px;
-  width: 36px;
-  height: 36px;
+  flex: 0 0 32px;
+  width: 32px;
+  height: 32px;
   border-radius: 50%;
   background: var(--sunken);
   color: var(--walnut);
-  font-size: 15px;
+  font-size: 13px;
   font-weight: 600;
 }
 .history-row-text {
@@ -2272,7 +2093,7 @@ main .danger-quiet {
 }
 .history-day .ui-list-trailing {
   flex-shrink: 1;
-  font-size: 17px;
+  font-size: 16px;
 }
 .top-bar-title {
   position: relative;
@@ -2285,7 +2106,7 @@ main .danger-quiet {
 }
 @media (min-width: 1024px) {
   .history-day h2 {
-    top: 76px;
+    top: 0;
   }
   .history-row {
     min-height: 60px;
@@ -2365,9 +2186,7 @@ main .danger-quiet {
   border-radius: var(--radius-inner);
 }
 .transaction-detail h2 {
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--walnut);
+  color: var(--ink-muted);
 }
 .transaction-detail .detail-actions {
   display: grid;
@@ -2408,20 +2227,21 @@ main .danger-quiet {
 .transaction-form > div:has(> .allocation-editor),
 .transaction-form > .more-details {
   padding: 16px;
-  border-radius: var(--radius-list);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
   background: var(--card);
 }
 .transaction-form {
   gap: 12px;
 }
+.allocation-split {
+  padding: 0;
+  border: 0;
+  background: var(--card);
+}
 .transaction-form > .ui-field .ui-money-input {
   font-size: 34px;
   font-weight: 700;
-}
-.allocation-split {
-  background: var(--card);
-  border: 0;
-  padding: 0;
 }
 .allocation-balance .ui-chip {
   display: inline-flex;
@@ -2502,23 +2322,30 @@ main .danger-quiet {
   display: flex;
   align-items: center;
   gap: 4px;
-  padding: 4px;
-  border-radius: var(--radius-pill);
   min-width: 0;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
 }
 .monthly-report .month-switcher .form-field {
   flex: 1 1 auto;
   min-width: 0;
 }
 .month-switcher label {
-  padding-inline: 8px;
-  font-size: 13px;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 .monthly-report .month-switcher input {
+  min-height: 36px;
   padding: 4px 8px;
-  min-height: 44px;
-  background: transparent;
   border: 0;
+  background: transparent;
+  font-weight: 600;
 }
 .month-switcher-next svg {
   transform: rotate(180deg);
@@ -2530,8 +2357,7 @@ main .danger-quiet {
   margin: 0;
   padding-block: 12px;
   background: var(--canvas);
-  color: var(--walnut);
-  font-size: 15px;
+  color: var(--ink-muted);
 }
 .monthly-report .report-currency {
   padding: 0;
@@ -2570,7 +2396,7 @@ main .danger-quiet {
 .bar-list meter {
   display: block;
   width: 100%;
-  height: 8px;
+  height: 6px;
   margin-top: 12px;
   border: 0;
   border-radius: var(--radius-pill);
@@ -2606,10 +2432,8 @@ main .danger-quiet {
   padding: 16px;
 }
 .report-category-group > h3 {
-  padding: 16px;
-  color: var(--walnut);
-  font-size: 15px;
-  font-weight: 600;
+  padding: 16px 16px 4px;
+  color: var(--ink-muted);
 }
 .report-category-group h4 {
   display: flex;
@@ -2691,7 +2515,7 @@ main .danger-quiet {
 }
 .monthly-targets .target-group label {
   font-size: 13px;
-  color: var(--walnut);
+  color: var(--ink-muted);
 }
 .monthly-targets .target-group .form-field,
 .monthly-targets .target-saved > div,
@@ -2752,38 +2576,67 @@ main .danger-quiet {
 .receipt-capture-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: 8px;
 }
+/* One card holding receipt rows split by dashed rules. */
 .receipt-list {
   list-style: none;
   padding: 0;
   margin: 0;
-  border-radius: 22px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
   overflow: hidden;
   background: var(--card);
 }
 .receipt-list > li + li {
-  margin-top: 8px;
+  border-top: 1px dashed var(--line);
 }
 .receipt-list .ui-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 16px;
+  padding: 14px 16px;
   border: 0;
   border-radius: 0;
-  background: var(--card);
+  background: transparent;
 }
 .receipt-list .evidence-tile {
   display: flex;
   align-items: center;
-  gap: 16px;
+  justify-content: flex-start;
+  gap: 14px;
+  min-height: 0;
+  border-radius: 12px;
+  background: transparent;
+  font-weight: 400;
   text-align: left;
 }
 .receipt-list .evidence-image {
-  width: 72px;
-  height: 72px;
   flex-shrink: 0;
+  width: 56px;
+  height: 56px;
+  padding: 4px;
+  border-radius: 10px;
+  font-size: 11px;
 }
 .receipt-list .evidence-tile-meta {
   min-width: 0;
+  padding: 0;
   overflow-wrap: anywhere;
+}
+.receipt-list .evidence-tile-meta .ui-chip {
+  justify-self: start;
+}
+.receipt-list .receipt-track {
+  grid-column: 1;
+  margin: 10px 0 0 70px;
+}
+.receipt-list .ui-card > .ui-button {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  min-height: 36px;
+  font-size: 14px;
 }
 .receipt-status-failed {
   color: var(--warn);
@@ -2976,8 +2829,9 @@ main .danger-quiet {
   gap: 12px;
   margin-bottom: 24px;
   padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
   background: var(--card);
-  border-radius: 18px;
 }
 .describe-entry .ui-button {
   justify-self: start;
@@ -3203,7 +3057,6 @@ html[data-navigation-transition]::view-transition-new(page) {
 }
 .claim-figures dt {
   color: var(--ink-muted);
-  font-size: 14px;
 }
 .claim-figures dd {
   margin: 4px 0 0;
@@ -3217,12 +3070,39 @@ html[data-navigation-transition]::view-transition-new(page) {
   padding: 0;
   margin: 0;
 }
-.claim-list > li {
-  padding: 24px 0;
-  border-bottom: 1px solid var(--line);
+/* Claim rows sit in one card, split by dashed rules. */
+.claim-list {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--card);
 }
-.claim-list > li:first-child {
-  border-top: 1px solid var(--line);
+.claim-list:empty {
+  display: none;
+}
+.claim-list > li {
+  padding: 16px 20px;
+}
+.claim-list > li + li {
+  border-top: 1px dashed var(--line);
+}
+.claim-list .claim-figures {
+  margin-bottom: 0;
+}
+.claim-status-list {
+  display: grid;
+  gap: 8px;
+}
+.claim-status-list > h2,
+.claim-members h2 {
+  margin: 0;
+  color: var(--ink-muted);
+}
+.claim-status-list .empty-state {
+  padding: 16px 20px;
+  text-align: left;
+}
+.claims-view > .ui-field {
+  max-width: 280px;
 }
 .claim-form,
 .claim-form fieldset,

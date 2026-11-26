@@ -12,7 +12,7 @@ COPY --from=postgres /pg /opt/pg
 COPY --from=restic /usr/bin/restic /usr/local/bin/restic
 COPY scripts/backup/*.py /opt/backup/
 COPY deploy/docker-compose.prod.yml deploy/docker-compose.restore-drill.yml /opt/backup/recovery/
-COPY docs/operations/backup-restore.md /opt/backup/recovery/
+COPY docs/OPERATIONS.md /opt/backup/recovery/
 RUN mkdir /work /status /repository && chown 1000:1000 /work /status /repository
 ENV PATH="/opt/pg/bin:$PATH" LD_LIBRARY_PATH="/opt/pg/lib" HOME=/tmp
 USER 1000:1000

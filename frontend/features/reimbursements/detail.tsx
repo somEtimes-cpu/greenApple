@@ -34,6 +34,8 @@ const actionLabels = {
   cancel: "Cancel claim",
   delete: "Delete empty claim",
 };
+const memberLabels = { expenses: "Expenses", payments: "Reimbursements" } as const;
+
 export function ClaimDetail({ id }: { id: string }) {
   const { request, ledger, readOnly } = useClaims();
   const write = useClaimWrite(id);
@@ -129,9 +131,9 @@ export function ClaimDetail({ id }: { id: string }) {
         <>
           <p role="status">
             {missing
-              ? "Claim unavailable."
+              ? "This claim isn’t available."
               : readError
-                ? "The claim could not be loaded."
+                ? "Couldn’t load this claim."
                 : "Loading claim…"}
           </p>
           {!missing && (
@@ -166,7 +168,7 @@ export function ClaimDetail({ id }: { id: string }) {
           <ClaimFigures group={shown} detailed />
           <div className="claim-actions">
             <Button variant="quiet" disabled={write.busy || loading} onClick={() => void refresh()}>
-              Refresh claim
+              Refresh
             </Button>
             {!readOnly && (
               <Button variant="secondary" disabled={disabled} onClick={() => setEditing(true)}>
@@ -174,16 +176,16 @@ export function ClaimDetail({ id }: { id: string }) {
               </Button>
             )}
           </div>
-          {readOnly && <p>Read-only membership. You can view claims.</p>}
+          {readOnly && <p>You have view-only access to this ledger.</p>}
           {paymentWarning && (
-            <p className="field-help">The added payment is not recorded as reimbursement income.</p>
+            <p className="field-help">This payment wasn’t recorded as a reimbursement.</p>
           )}
           {write.error && <InlineNotice tone="error">{write.error}</InlineNotice>}
           {write.uncertain && (
             <p role="alert">
               The save outcome is unknown.{" "}
               {write.uncertainTarget === id ? (
-                "Refresh the claim before another action."
+                "Refresh the claim before doing anything else."
               ) : (
                 <NavigationLink
                   activePath={`/reimbursements/${id}`}
@@ -193,23 +195,31 @@ export function ClaimDetail({ id }: { id: string }) {
                       : `/reimbursements/${write.uncertainTarget}`
                   }
                 >
-                  Review the affected claim
+                  Check the claim
                 </NavigationLink>
               )}
             </p>
           )}
           {write.busy && <p role="status">Saving claim…</p>}
           {(["expenses", "payments"] as const).map((kind) => (
-            <section className="claim-members" key={kind} aria-label={statusLabel(kind)}>
+            <section className="claim-members" key={kind} aria-label={memberLabels[kind]}>
               <div className="claim-heading">
-                <h2>{statusLabel(kind)}</h2>
+                <h2>{memberLabels[kind]}</h2>
                 {!readOnly && lifecycle(shown.status).putMember && (
                   <Button variant="secondary" disabled={disabled} onClick={() => setPicker(kind)}>
-                    {kind === "expenses" ? "Add expenses" : "Add payment"}
+                    {kind === "expenses" ? "Add expenses" : "Add reimbursement"}
                   </Button>
                 )}
               </div>
-              {!shown[kind].length && <p>No {kind} on this page.</p>}
+              {!shown[kind].length && (
+                <p className="field-help">
+                  {cursors[`${kind === "expenses" ? "expense" : "payment"}_cursor`]
+                    ? "Nothing on this page."
+                    : kind === "expenses"
+                      ? "No expenses added yet."
+                      : "No reimbursements recorded yet."}
+                </p>
+              )}
               <ul className="claim-list">
                 {shown[kind].map((member) => (
                   <MemberRow
@@ -385,7 +395,7 @@ function LifecycleSheet({
               hint={
                 action === "submit"
                   ? group.status === "open"
-                    ? "Leave blank to use eligible expenses."
+                    ? "Leave blank to use the expense total."
                     : "Leave blank to keep the submitted amount."
                   : "Leave blank to use the submitted amount."
               }
@@ -398,7 +408,7 @@ function LifecycleSheet({
             </Field>
           )}
           {(action === "close" || action === "cancel") && (
-            <p>This claim cannot be reopened. Its transactions remain in history.</p>
+            <p>A closed claim can’t be reopened. Its transactions stay in your history.</p>
           )}
           {action === "delete" && <p>Delete this empty claim?</p>}
           <Button
@@ -410,7 +420,7 @@ function LifecycleSheet({
         </fieldset>
         {invalid && (
           <InlineNotice tone="error">
-            Enter a non-negative amount with up to four decimal places.
+            Enter an amount like 120.50 (up to four decimal places).
           </InlineNotice>
         )}
         {error && <InlineNotice tone="error">{error}</InlineNotice>}

@@ -69,15 +69,15 @@ async function mount(editable = true) {
 
 test("empty section is quiet; sheet attaches and closes, thumbnail opens reused viewer, confirm detaches", async () => {
   await mount();
-  const section = screen.getByRole("region", { name: "Transaction evidence" });
+  const section = screen.getByRole("region", { name: "Receipts" });
   expect(within(section).getByRole("heading", { name: "Receipts" })).toBeTruthy();
   expect(screen.queryByText(/No evidence/)).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Attach evidence" }));
+  fireEvent.click(screen.getByRole("button", { name: "Attach a receipt" }));
   await act(flush);
-  const sheet = screen.getByRole("dialog", { name: "Attach evidence" });
+  const sheet = screen.getByRole("dialog", { name: "Attach a receipt" });
   fireEvent.click(within(sheet).getByRole("button", { name: /Synthetic evidence/ }));
   await act(flush);
-  expect(screen.queryByRole("dialog", { name: "Attach evidence" })).toBeNull();
+  expect(screen.queryByRole("dialog", { name: "Attach a receipt" })).toBeNull();
   const row = screen.getByRole("button", { name: "View Synthetic evidence" });
   expect(row.querySelector("img")?.getAttribute("src")).toBe("blob:synthetic");
   row.focus();
@@ -90,19 +90,19 @@ test("empty section is quiet; sheet attaches and closes, thumbnail opens reused 
   expect(document.activeElement).toBe(row);
   expect(row.querySelector("img")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Detach Synthetic evidence" }));
-  const confirm = screen.getByRole("dialog", { name: "Detach evidence?" });
+  const confirm = screen.getByRole("dialog", { name: "Detach this receipt?" });
   fireEvent.click(within(confirm).getByRole("button", { name: "Detach" }));
   await act(flush);
   expect(screen.queryByRole("button", { name: "View Synthetic evidence" })).toBeNull();
-  expect(screen.getByRole("button", { name: "Attach evidence" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Attach a receipt" })).toBeTruthy();
 });
 
 test("existing attachments are marked and cannot be selected", async () => {
   control.linked = true;
   await mount();
-  fireEvent.click(screen.getByRole("button", { name: "Attach evidence" }));
+  fireEvent.click(screen.getByRole("button", { name: "Attach a receipt" }));
   await act(flush);
-  const sheet = screen.getByRole("dialog", { name: "Attach evidence" });
+  const sheet = screen.getByRole("dialog", { name: "Attach a receipt" });
   expect(
     (
       within(sheet).getByRole("button", {
@@ -118,7 +118,7 @@ test.each([false, true])(
     control.linked = attached;
     await mount(false);
     expect(screen.getByRole("heading", { name: "Receipts" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Attach evidence" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Attach a receipt" })).toBeNull();
     expect(screen.queryByRole("button", { name: /^Detach/ })).toBeNull();
     expect(!!screen.queryByRole("button", { name: "View Synthetic evidence" })).toBe(attached);
   },
@@ -132,16 +132,16 @@ test("safe read and mutation errors use notices, preserve attachments and never 
     Object.assign(new ApiFailure("unavailable"), { message: "private-payload" }),
   );
   fireEvent.click(
-    within(screen.getByRole("dialog", { name: "Detach evidence?" })).getByRole("button", {
+    within(screen.getByRole("dialog", { name: "Detach this receipt?" })).getByRole("button", {
       name: "Detach",
     }),
   );
   await act(flush);
-  expect(screen.getByRole("alert").textContent).toContain("could not be saved");
+  expect(screen.getByRole("alert").textContent).toContain("Couldn’t save the link");
   expect(screen.getByRole("button", { name: "View Synthetic evidence" })).toBeTruthy();
   control.env.request.mockRejectedValueOnce(new ApiFailure("http", 503));
-  fireEvent.click(screen.getByRole("button", { name: "Refresh attached evidence" }));
+  fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
   await act(flush);
-  expect(screen.getByRole("alert").textContent).toContain("could not be loaded");
+  expect(screen.getByRole("alert").textContent).toContain("Couldn’t load attached receipts");
   expect(document.body.textContent).not.toContain("private-payload");
 });

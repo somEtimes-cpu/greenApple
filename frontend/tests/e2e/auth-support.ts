@@ -11,15 +11,15 @@ test.afterEach(async ({ page }, info) => {
       presentation = await page.evaluate(() => {
         const text = document.body.textContent ?? "";
         return [
-          "Unable to sign in. Check your details.",
-          "Sign-in verification is temporarily unavailable.",
+          "That email and password don’t match. Try again.",
+          "We can’t verify sign-ins right now. Try again in a moment.",
           "Your account setup needs attention.",
           "Provider cleanup could not be confirmed.",
-          "Sign-in is temporarily unavailable. Please retry.",
+          "Sign-in isn’t available right now. Try again in a moment.",
           "Something went wrong loading your account.",
-          "Sign-in is not configured correctly.",
-          "Sign-in requires available browser storage",
-          "Your session could not be verified.",
+          "Sign-in isn’t set up correctly.",
+          "Sign-in needs browser storage",
+          "We couldn’t verify your session.",
           "Connecting securely…",
           "Sign in",
           "Sign out",

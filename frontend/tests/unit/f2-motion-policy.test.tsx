@@ -46,15 +46,17 @@ test.each<[EvidenceSummary["status"], string | null, number | null]>([
   if (stage === null && !pending_proposal_id) expect(html).toBe("");
   else {
     expect(html).toContain(`data-stage="${stage ?? 0}"`);
-    expect(html.includes(">Review</a>")).toBe(!!pending_proposal_id);
-    for (const label of ["Reading", "Understanding", "Ready"]) expect(html).toContain(label);
+    expect(html.includes(">Check it</a>")).toBe(!!pending_proposal_id);
+    for (const label of ["Reading", "Sorting", "Ready"]) expect(html).toContain(label);
   }
 });
 
 test("regions have no entrance animation; tracks transition only scaleX on gentle and resolve reduced motion", () => {
   const css = readFileSync("app/fluid-today.css", "utf8");
   expect(css).not.toMatch(/animation\s*:|@keyframes|@starting-style/);
+  // Today reuses the receipts stage track, so its fill steps live with the receipts styles.
+  const track = readFileSync("app/fluid-receipts.css", "utf8");
   for (const value of ["0.333333", "0.666667", "1"])
-    expect(css).toContain(`transform: scaleX(${value})`);
+    expect(track).toContain(`transform: scaleX(${value})`);
   expect(css).toMatch(/\.today-instrument \.instrument-readout:last-child\s*\{\s*display: block;/);
 });

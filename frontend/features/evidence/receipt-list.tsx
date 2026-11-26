@@ -72,7 +72,7 @@ export class ReceiptList extends Component<Props, { rows: EvidenceSummary[] }> {
     return (
       <ul
         className="receipt-list"
-        aria-label="Receipt bundles"
+        aria-label="Receipts"
         ref={this.list}
         hidden={!this.state.rows.length}
       >

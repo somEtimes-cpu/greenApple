@@ -63,8 +63,8 @@ export function useRangeReport(selection: ReportSelection, retry: number) {
           retryAt,
           error:
             error instanceof ApiFailure && error.code === "report_state_conflict"
-              ? "Stored transaction state requires correction."
-              : "Report could not be loaded.",
+              ? "Some saved transactions need fixing before this report can load."
+              : "Couldn’t load the report.",
         });
       },
     );

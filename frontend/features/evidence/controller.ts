@@ -217,8 +217,8 @@ export function createEvidenceController(
         ...store.snapshot,
         more: false,
         ...(append
-          ? { error: "More evidence could not be loaded." }
-          : { list: { tag: "failed", error: "Evidence could not be loaded." } as const }),
+          ? { error: "Couldn’t load more receipts." }
+          : { list: { tag: "failed", error: "Couldn’t load receipts." } as const }),
       });
     } finally {
       operations.finish("list", operation);
@@ -305,8 +305,8 @@ export function createEvidenceController(
           message:
             `${completed} receipts queued. ` +
             (error instanceof ApiFailure && error.status === 429
-              ? "Processing limit reached. Retry stopped; please try again later."
-              : "Retry stopped. Refresh receipts before trying again."),
+              ? "Too many receipts are being read right now. Try again later."
+              : "Retry stopped. Refresh before trying again."),
         },
       });
     } finally {
@@ -394,11 +394,11 @@ export function createEvidenceController(
         ...store.snapshot,
         more: false,
         ...(previous
-          ? { error: "More files could not be loaded." }
+          ? { error: "Couldn’t load more files." }
           : {
               bundle: {
                 tag: "failed",
-                error: "This evidence bundle could not be loaded.",
+                error: "Couldn’t load this receipt.",
               } as const,
             }),
       });
@@ -560,8 +560,8 @@ export function createEvidenceController(
         processing: { ...store.snapshot.processing, pending: false },
         error:
           error instanceof ApiFailure && error.status === 429
-            ? "Processing limit reached. Please try again later."
-            : "Processing could not be started. Try again.",
+            ? "Too many receipts are being read right now. Try again later."
+            : "Couldn’t start reading this receipt. Try again.",
       });
     } finally {
       operations.finish("process", operation);
@@ -648,8 +648,8 @@ export function createEvidenceController(
         ...store.snapshot,
         reorder: { pending: false, announcement: "" },
         error: stopped
-          ? "This bundle can no longer be reordered. Refresh evidence."
-          : "The file order could not be saved. Refresh evidence before trying again.",
+          ? "This receipt can’t be reordered anymore. Refresh the page."
+          : "Couldn’t save the file order. Refresh before trying again.",
       });
     } finally {
       operations.finish("reorder", operation);
@@ -697,7 +697,7 @@ export function createEvidenceController(
           tag: definite ? "rejected" : "uncertain",
           error: definite
             ? evidenceUploadError(error)
-            : "Upload outcome is unknown. Refresh evidence before selecting these files again.",
+            : "We couldn’t confirm the upload. Refresh before choosing these files again.",
         },
       });
     } finally {
@@ -751,11 +751,11 @@ export function createEvidenceController(
         ...store.snapshot,
         attachmentMore: false,
         ...(append
-          ? { error: "More attached evidence could not be loaded." }
+          ? { error: "Couldn’t load more attached receipts." }
           : {
               attachments: {
                 tag: "failed",
-                error: "Attached evidence could not be loaded.",
+                error: "Couldn’t load attached receipts.",
               } as const,
             }),
       });
@@ -822,8 +822,8 @@ export function createEvidenceController(
         ...store.snapshot,
         linkPending: false,
         error: voided
-          ? "Voided transaction cannot be changed."
-          : "The evidence link could not be saved. Refresh attached evidence before trying again.",
+          ? "A voided transaction can’t be changed."
+          : "Couldn’t save the link. Refresh attached receipts before trying again.",
       });
       return false;
     } finally {

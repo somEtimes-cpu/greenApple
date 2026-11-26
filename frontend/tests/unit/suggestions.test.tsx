@@ -148,7 +148,7 @@ test("invalid money never leaves the browser", async () => {
     fireEvent.change(screen.getByLabelText("Amount to link"), { target: { value } });
     fireEvent.click(screen.getByRole("button", { name: "Link as refund" }));
   }
-  expect(screen.getByText(/Enter an amount greater/)).toBeTruthy();
+  expect(screen.getByText(/Enter an amount above zero/)).toBeTruthy();
   expect(harness.request.mock.calls.some(([options]) => options.method)).toBe(false);
 });
 test("claim payment accepts through existing member API", async () => {
@@ -175,7 +175,7 @@ test("uncertain write blocks replay until refreshed", async () => {
   expect(
     (screen.getByRole("button", { name: "Link as refund" }) as HTMLButtonElement).disabled,
   ).toBe(true);
-  fireEvent.click(screen.getByRole("button", { name: "Review latest matches" }));
+  fireEvent.click(screen.getByRole("button", { name: "Check latest matches" }));
   await waitFor(() =>
     expect(
       (screen.getByRole("button", { name: "Link as refund" }) as HTMLButtonElement).disabled,
@@ -285,7 +285,7 @@ test("partially added expense sets report progress and retry only unconfirmed ro
     "1 of 2 expenses confirmed added. Review the saved claim before continuing.",
   );
   expect(changed).not.toHaveBeenCalled();
-  expect(screen.getByRole("link", { name: "Review saved claim" }).getAttribute("href")).toBe(
+  expect(screen.getByRole("link", { name: "Check saved claim" }).getAttribute("href")).toBe(
     `/reimbursements/${claimId}`,
   );
   fireEvent.click(screen.getByRole("button", { name: "Add remaining expenses to claim" }));

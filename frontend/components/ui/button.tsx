@@ -14,7 +14,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       {...props}
       ref={ref}
       type={type}
-      className={`ui-button ui-button-${variant} ui-button-${size}${size === "icon" ? " glass" : ""} ${className}`}
+      className={`ui-button ui-button-${variant} ui-button-${size} ${className}`}
     />
   );
 });

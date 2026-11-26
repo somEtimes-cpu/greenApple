@@ -172,18 +172,18 @@ test("Today loads every region once, shares rows and opens the existing receipt 
 }) => {
   const errors = observeErrors(page);
   const controls = await startToday(page, context);
-  const latest = page.getByRole("region", { name: "Latest", exact: true });
-  const waiting = page.getByRole("region", { name: "Waiting for you", exact: true });
+  const latest = page.getByRole("region", { name: "Recent payments", exact: true });
+  const waiting = page.getByRole("region", { name: "Receipts in progress", exact: true });
   await expect(latest.locator(".history-row")).toHaveCount(5);
   await expect(waiting.getByRole("article")).toHaveCount(3);
   await expect(
     page
       .getByRole("region", { name: "Describe a payment" })
-      .getByLabel("Describe it", { exact: true }),
+      .getByLabel("Quick add", { exact: true }),
   ).toBeVisible();
   await expect(page.locator(".today-instrument").getByText("Net", { exact: true })).toBeVisible();
   await expect(page.locator(".today-target").getByRole("img", { name: "$3,600.00" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "+1 other currencies" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "1 more currency in Reports →" })).toBeVisible();
   for (const resource of regionReads) expect(controls.calls[resource]).toBe(1);
   expect(controls.calls["evidence/review-count"] ?? 0).toBe(0);
   expect(controls.unexpected).toEqual([]);
@@ -191,7 +191,7 @@ test("Today loads every region once, shares rows and opens the existing receipt 
   await page.clock.install();
   await page.clock.fastForward(120_000);
   for (const resource of regionReads) expect(controls.calls[resource]).toBe(1);
-  await waiting.getByRole("link", { name: "Review", exact: true }).click();
+  await waiting.getByRole("link", { name: "Check it", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Review receipt" })).toBeVisible();
   expect(errors.page + errors.csp).toBe(0);
 });
@@ -202,15 +202,13 @@ test("Latest opens its existing detail route and the target card reaches Targets
 }) => {
   await startToday(page, context);
   await page
-    .getByRole("region", { name: "Latest", exact: true })
+    .getByRole("region", { name: "Recent payments", exact: true })
     .getByRole("link", { name: "Today payment 0", exact: true })
     .click();
   await expect(page.getByRole("heading", { name: "Transaction", exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Today", exact: true }).filter({ visible: true }).click();
   await page.locator(".today-target").getByRole("link", { name: "Targets", exact: true }).click();
-  await expect(
-    page.getByRole("region", { name: "Monthly reference targets", exact: true }),
-  ).toBeVisible();
+  await expect(page.getByRole("region", { name: "Monthly targets", exact: true })).toBeVisible();
 });
 
 test("loading regions keep their own shapes and then reveal content without entrance animation", async ({
@@ -221,7 +219,7 @@ test("loading regions keep their own shapes and then reveal content without entr
   try {
     await startToday(page, context, { loading });
     await expect(page.locator(".today-skeleton")).toHaveCount(4);
-    await expect(page.getByLabel("Describe it", { exact: true })).toBeVisible();
+    await expect(page.getByLabel("Quick add", { exact: true })).toBeVisible();
     loading.open();
     await expect(page.locator(".today-skeleton")).toHaveCount(0);
     expect(
@@ -240,15 +238,15 @@ test("loading regions keep their own shapes and then reveal content without entr
 
 test("empty ledger explains each region with the existing action", async ({ page, context }) => {
   await startToday(page, context, { empty: true });
-  await expect(page.getByText(/No USD transactions this month/)).toBeVisible();
-  await expect(page.getByText(/Nothing is waiting/)).toBeVisible();
-  await expect(page.getByText(/No transactions yet/)).toBeVisible();
-  await expect(page.getByText(/^No target for /)).toBeVisible();
+  await expect(page.getByText(/Nothing in USD yet this month/)).toBeVisible();
+  await expect(page.getByText(/all caught up/)).toBeVisible();
+  await expect(page.getByText(/No payments yet/)).toBeVisible();
+  await expect(page.getByText(/^No target set for /)).toBeVisible();
   await expect(
-    page.locator(".today-waiting").getByRole("link", { name: "Capture receipt" }),
+    page.locator(".today-waiting").getByRole("link", { name: "Add a receipt" }),
   ).toBeVisible();
   await expect(
-    page.locator(".today-target").getByRole("link", { name: "Set target" }),
+    page.locator(".today-target").getByRole("link", { name: "Set a target" }),
   ).toBeVisible();
 });
 
@@ -257,10 +255,10 @@ test("viewer has read-only Today without capture, describe, create or set-target
   context,
 }) => {
   await startToday(page, context, { viewer: true, empty: true });
-  await expect(page.getByText(/^No target for /)).toBeVisible();
-  for (const name of ["Capture receipt", "New transaction", "Set target"])
+  await expect(page.getByText(/^No target set for /)).toBeVisible();
+  for (const name of ["Add a receipt", "Add a payment", "Set a target"])
     await expect(page.getByRole("link", { name, exact: true })).toHaveCount(0);
-  await expect(page.getByLabel("Describe it", { exact: true })).toHaveCount(0);
+  await expect(page.getByLabel("Quick add", { exact: true })).toHaveCount(0);
   await expect(page.locator(".today-instrument").getByText("Net", { exact: true })).toBeVisible();
 });
 
@@ -285,13 +283,13 @@ test("Describe a payment retains its error retry and review flow on Today", asyn
 }) => {
   const controls = await startToday(page, context);
   controls.proposalFailure = true;
-  await page.getByLabel("Describe it", { exact: true }).fill("paid 18 cash for lunch");
-  await page.getByRole("button", { name: "Create draft", exact: true }).click();
+  await page.getByLabel("Quick add", { exact: true }).fill("paid 18 cash for lunch");
+  await page.getByRole("button", { name: "Make a draft", exact: true }).click();
   await expect(
     page.getByText("Draft creation is temporarily unavailable. Try again after the pause."),
   ).toBeVisible();
   controls.proposalFailure = false;
-  await page.getByRole("button", { name: "Create draft", exact: true }).click();
+  await page.getByRole("button", { name: "Make a draft", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Review transaction" })).toBeVisible();
 });
 
@@ -306,7 +304,7 @@ for (const reducedMotion of ["reduce", "no-preference"] as const)
       const tracks: { from: string; to: string; duration: number }[] = [];
       Object.assign(window, { f2Tracks: tracks });
       Element.prototype.animate = function (frames, options) {
-        if (this.classList.contains("today-track-fill") && Array.isArray(frames))
+        if (this.classList.contains("receipt-track-fill") && Array.isArray(frames))
           tracks.push({
             from: String(frames[0].transform),
             to: String(frames[1].transform),
@@ -342,10 +340,10 @@ for (const reducedMotion of ["reduce", "no-preference"] as const)
         ),
     ).toBe(true);
     controls.interpreting = true;
-    await page.getByRole("link", { name: "All history", exact: true }).click();
+    await page.getByRole("link", { name: "See all", exact: true }).click();
     await expect(page.getByRole("heading", { name: "History", exact: true })).toBeVisible();
     await page.getByRole("link", { name: "Today", exact: true }).filter({ visible: true }).click();
-    await expect(page.locator('.today-track[data-stage="2"]')).toHaveCount(2);
+    await expect(page.locator('.today-receipt .receipt-track[data-stage="2"]')).toHaveCount(2);
     const tracks = await page.evaluate(
       () =>
         (window as unknown as { f2Tracks: { from: string; to: string; duration: number }[] })
@@ -391,27 +389,33 @@ for (const width of [1440, 390, 320]) {
         .poll(() =>
           page.evaluate(() => {
             const topBar = document.querySelector(".top-bar")!.getBoundingClientRect();
-            const heading = document.querySelector(".today-heading")!.getBoundingClientRect();
-            const title = document.querySelector(".today-heading h1")!.getBoundingClientRect();
-            const date = document.querySelector(".today-heading time")!.getBoundingClientRect();
-            return Math.min(heading.top, title.top, date.top) - topBar.bottom;
+            const boxes = [".today-heading", ".today-heading h1", ".today-heading time"].map(
+              (selector) => document.querySelector(selector)!.getBoundingClientRect(),
+            );
+            // Desktop places the bar as a full-height sidebar; phones keep it on top.
+            return topBar.height > window.innerHeight / 2
+              ? Math.min(...boxes.map((box) => box.left)) - topBar.right
+              : Math.min(...boxes.map((box) => box.top)) - topBar.bottom;
           }),
         )
         .toBeGreaterThanOrEqual(0);
-      await expect(page.getByRole("textbox", { name: "Describe it", exact: true })).toHaveAttribute(
+      await expect(page.getByRole("textbox", { name: "Quick add", exact: true })).toHaveAttribute(
         "aria-labelledby",
         "today-describe-heading",
       );
-      await expect(page.getByRole("button", { name: "Create draft", exact: true })).toBeEnabled();
+      await expect(page.getByRole("button", { name: "Make a draft", exact: true })).toBeEnabled();
+      // Flat surfaces: no shadows; panels carry a single hairline.
       const surfaces = await page
         .locator(".instrument, .today-panel, .today-latest .history-day > ul")
         .evaluateAll((elements) =>
           elements.map((element) => ({
             shadow: getComputedStyle(element).boxShadow,
             border: getComputedStyle(element).borderTopWidth,
+            panel: element.classList.contains("today-panel"),
           })),
         );
-      for (const surface of surfaces) expect(surface).toEqual({ shadow: "none", border: "0px" });
+      for (const { panel, ...surface } of surfaces)
+        expect(surface).toEqual({ shadow: "none", border: panel ? "1px" : "0px" });
       const textarea = await page.locator(".today-composer textarea").evaluate((element) => ({
         fill: getComputedStyle(element).backgroundColor,
         card: getComputedStyle(element.closest(".today-panel")!).backgroundColor,
@@ -447,15 +451,17 @@ for (const width of [1440, 390, 320]) {
       .filter({ visible: true })
       .click();
     await expect(page.getByRole("heading", { name: "Receipts", exact: true })).toBeVisible();
-    const refresh = page.getByRole("button", { name: "Refresh receipts", exact: true });
-    const offset = await refresh.evaluate((button) => {
-      const range = document.createRange();
-      range.selectNodeContents(button);
-      return (
-        range.getBoundingClientRect().left -
-        document.getElementById("receipts-heading")!.getBoundingClientRect().left
-      );
+    // Refresh shares the heading's row, at its trailing edge.
+    const refresh = page.getByRole("button", { name: "Refresh", exact: true });
+    const placement = await refresh.evaluate((button) => {
+      const action = button.getBoundingClientRect();
+      const heading = document.getElementById("receipts-heading")!.getBoundingClientRect();
+      const middle = action.top + action.height / 2;
+      return {
+        sameRow: middle > heading.top && middle < heading.bottom,
+        after: action.left > heading.right,
+      };
     });
-    expect(Math.abs(offset)).toBeLessThanOrEqual(1);
+    expect(placement).toEqual({ sameRow: true, after: true });
   });
 }

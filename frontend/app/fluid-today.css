@@ -4,13 +4,18 @@
   min-width: 0;
 }
 
+/* Date eyebrow above the title. */
 .today-heading {
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px 24px;
-  margin-bottom: 24px;
+  flex-direction: column-reverse;
+  align-items: flex-start;
+  gap: 6px;
+  margin-bottom: 28px;
+}
+
+.today-heading h1 {
+  margin: 0;
+  font-size: 34px;
 }
 
 .today-heading time {
@@ -20,7 +25,7 @@
 .today-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 20px;
+  gap: 16px;
 }
 
 .today-grid > *,
@@ -31,7 +36,8 @@
 
 .today-panel {
   padding: 20px;
-  border-radius: 24px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
   background: var(--card);
   overflow-wrap: anywhere;
 }
@@ -45,28 +51,57 @@
   flex-wrap: wrap;
 }
 
-.today-panel h2 {
-  font-size: 18px;
-  font-weight: 600;
-  margin: 0;
+.today-panel > header {
+  margin-bottom: 8px;
 }
 
-.today-panel > header {
-  margin-bottom: 12px;
+.today-panel h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.today-panel > header .ui-button-quiet {
+  min-height: 32px;
+  padding: 0 10px;
+  color: var(--ink-muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.today-panel > header .ui-button-quiet:hover {
+  background: var(--sunken);
+  color: var(--ink);
+}
+
+/* Month summary: one large figure with two supporting figures. */
+.today-instrument .instrument {
+  padding: 24px;
+  border-radius: var(--radius-card);
 }
 
 .today-instrument .instrument-readouts {
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 24px;
 }
 
 .today-instrument .instrument-readout:first-child {
   grid-column: 1 / -1;
-  margin-bottom: 12px;
+}
+
+.today-instrument .instrument-readout:not(:first-child) {
+  padding-top: 16px;
+  border-top: 1px dashed rgba(168, 176, 160, 0.35);
+}
+
+.today-instrument .instrument-readout dd {
+  font-size: 24px;
 }
 
 .today-instrument .instrument-readout:first-child dd {
-  font-size: clamp(40px, 5vw, 60px);
+  font-size: clamp(40px, 5vw, 56px);
   line-height: 1.1;
+  letter-spacing: -0.02em;
 }
 
 .today-instrument .instrument-readout:last-child {
@@ -76,9 +111,10 @@
 
 .today-instrument .summary-caption {
   display: inline-block;
-  padding-block: 12px;
+  padding-top: 10px;
 }
 
+/* Quick add */
 .today-composer .describe-entry {
   margin: 16px 0 0;
   padding: 0;
@@ -90,94 +126,101 @@
   background: var(--card);
 }
 
+.today-composer .field-help {
+  font-size: 13px;
+}
+
+/* Receipts in progress: rows split by dashed rules, no nested boxes. */
 .today-receipts {
   display: grid;
-  gap: 16px;
 }
 
 .today-receipt {
   display: grid;
-  gap: 12px;
-  padding: 16px;
-  background: var(--sunken);
-  border-radius: 16px;
+  gap: 10px;
+  padding: 14px 0;
+  border-top: 1px dashed var(--line);
+}
+
+.today-receipt:first-child {
+  padding-top: 6px;
+  border-top: 0;
 }
 
 .today-receipt h3 {
+  margin: 0;
   font-size: 15px;
   font-weight: 600;
-  margin: 0;
 }
 
 .today-receipt-heading > span {
-  font-size: 12px;
+  padding: 3px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--sunken);
   color: var(--ink-muted);
 }
 
-.today-receipt > a {
-  justify-self: end;
-}
-
-.today-track-bar {
-  overflow: hidden;
-  height: 4px;
-  border-radius: 4px;
-  background: var(--line);
-}
-
-.today-track-fill {
-  height: 100%;
-  background: var(--leaf-ink);
-  transform-origin: left;
-}
-
-.today-track[data-stage="0"] .today-track-fill {
-  transform: scaleX(0);
-}
-
-.today-track[data-stage="1"] .today-track-fill {
-  transform: scaleX(0.333333);
-}
-
-.today-track[data-stage="2"] .today-track-fill {
-  transform: scaleX(0.666667);
-}
-
-.today-track[data-stage="3"] .today-track-fill {
-  transform: scaleX(1);
-}
-
-.today-track ol {
-  display: flex;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 4px 8px;
-  list-style: none;
-  padding: 0;
-  margin: 8px 0 0;
-  color: var(--ink-muted);
-  font-size: 12px;
-}
-
-.today-track li[data-complete="true"] {
+.today-receipt:has(> a) .today-receipt-heading > span {
+  background: var(--leaf-soft);
   color: var(--leaf-ink);
+}
+
+.today-receipt .receipt-track {
+  margin: 0;
+}
+
+.today-receipt > a.ui-button {
+  justify-self: end;
+  min-height: 34px;
+  padding: 0 14px;
+  font-size: 13px;
+}
+
+/* Recent payments: the date sits in a left column instead of a header above every row. */
+.today-latest .history-days {
+  gap: 0;
+}
+
+.today-latest .history-day {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  border-top: 1px dashed var(--line);
+}
+
+.today-latest .history-day:first-child {
+  border-top: 0;
 }
 
 .today-latest .history-day h2 {
   position: static;
+  padding: 12px 0 0;
   background: transparent;
-  font-size: 13px;
-  color: var(--ink-muted);
+  font-size: 11px;
+  font-weight: 500;
 }
 
 .today-latest .history-day > ul,
 .today-latest .history-row {
-  background: transparent;
+  border: 0;
   border-radius: 0;
+  background: transparent;
 }
 
 .today-latest .history-row {
+  min-height: 56px;
   padding-inline: 0;
+}
+
+.today-latest .history-day li + li .history-row {
+  border-top: 1px dashed var(--line);
+}
+
+.today-latest .merchant-mark {
+  flex-basis: 28px;
+  width: 28px;
+  height: 28px;
+  font-size: 12px;
 }
 
 .today-latest .money {
@@ -188,26 +231,37 @@
 .today-latest .ui-list-trailing {
   min-width: 0;
   overflow: visible;
+  font-size: 15px;
 }
 
 .today-target-amount {
-  margin: 12px 0;
-  font-size: clamp(32px, 4vw, 42px);
+  margin: 8px 0;
+  font-size: 32px;
   font-weight: 600;
   line-height: 1.2;
   overflow-wrap: anywhere;
 }
 
+/* Empty states use the dotted outline. */
 .today-empty {
-  padding: 16px 0;
   display: grid;
   justify-items: start;
   gap: 12px;
+  margin-top: 4px;
+  padding: 16px;
+  border: 1.5px dashed var(--line);
+  border-radius: 14px;
 }
 
 .today-empty p {
-  color: var(--ink-muted);
   margin: 0;
+  color: var(--ink-muted);
+  font-size: 14px;
+}
+
+.today-empty .ui-button-quiet {
+  min-height: 34px;
+  font-size: 13px;
 }
 
 .today-skeleton {
@@ -226,7 +280,7 @@
 
 .today-skeleton-instrument {
   background: var(--instrument);
-  border-radius: 24px;
+  border-radius: var(--radius-card);
   padding: 24px;
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
@@ -243,11 +297,11 @@
 }
 
 .today-skeleton-receipts > span[aria-hidden] {
-  height: 92px;
+  height: 64px;
 }
 
 .today-skeleton-latest > span[aria-hidden] {
-  height: 58px;
+  height: 48px;
 }
 
 .today-skeleton-target > span[aria-hidden]:nth-child(2) {
@@ -266,10 +320,21 @@
   overflow-wrap: anywhere;
 }
 
+@media (min-width: 640px) {
+  .today-latest .history-day {
+    grid-template-columns: 92px minmax(0, 1fr);
+  }
+
+  .today-latest .history-day h2 {
+    padding-top: 20px;
+  }
+}
+
 @media (min-width: 1024px) {
   .today-grid {
-    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
     align-items: start;
+    gap: 20px;
   }
 
   .today-instrument {
@@ -295,5 +360,26 @@
   .today-target {
     grid-column: 2;
     grid-row: 3;
+  }
+
+  .today-instrument .instrument-readouts {
+    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+    grid-template-rows: auto auto;
+  }
+
+  .today-instrument .instrument-readout:first-child {
+    grid-column: 1;
+    grid-row: 1 / 3;
+    align-self: center;
+  }
+
+  .today-instrument .instrument-readout:not(:first-child) {
+    padding-left: 24px;
+    border-left: 1px dashed rgba(168, 176, 160, 0.35);
+  }
+
+  .today-instrument .instrument-readout:nth-child(2) {
+    padding-top: 0;
+    border-top: 0;
   }
 }

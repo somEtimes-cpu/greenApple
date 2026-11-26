@@ -89,7 +89,7 @@ export function MonthSwitcher({
   }
   return (
     <div className="month-switcher">
-      <div className="month-switcher-capsule glass">
+      <div className="month-switcher-capsule">
         <Button
           variant="quiet"
           size="icon"

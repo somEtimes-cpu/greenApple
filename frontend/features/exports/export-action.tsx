@@ -141,7 +141,7 @@ function ExportDialog({
         <Field label="To date" required>
           <Input name="date_to" type="date" disabled={pending} />
         </Field>
-        <p className="field-hint">
+        <p className="field-help">
           CSV has one row per allocation. Sum allocation amounts; transaction amounts repeat. JSON
           includes allocations, items, relations and reimbursement memberships.
         </p>

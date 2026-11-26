@@ -131,15 +131,24 @@
   display: flex;
   flex-wrap: wrap;
   align-items: end;
-  gap: 24px;
-  margin-bottom: 24px;
+  gap: 16px 24px;
 }
 .report-selectors .ui-segmented {
   flex: 1 1 280px;
   max-width: 420px;
 }
+.report-selectors label {
+  color: var(--ink-muted);
+  font-size: 13px;
+  font-weight: 600;
+}
 .report-selectors select {
   min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--control-line);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--ink);
 }
 .report-analysis-section,
 .report-adjustments {

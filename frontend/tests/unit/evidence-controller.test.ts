@@ -50,7 +50,9 @@ test("429 processing keeps the bundle and explains the pause", async () => {
   await controller.openBundle(bundle.id);
   request.mockRejectedValueOnce(new ApiFailure("http", 429, "rate_limited", 3600));
   await controller.retryProcessing();
-  expect(controller.getSnapshot().error).toBe("Processing limit reached. Please try again later.");
+  expect(controller.getSnapshot().error).toBe(
+    "Too many receipts are being read right now. Try again later.",
+  );
   expect(controller.getSnapshot().bundle).toEqual({ tag: "ready", data: bundle });
   expect(controller.getSnapshot().processing.pending).toBe(false);
 });
@@ -221,7 +223,7 @@ test("upload is role-gated, rejects known errors and never replays an uncertain 
   request.mockRejectedValueOnce(new ApiFailure("unavailable", 503, "evidence_upload_unavailable"));
   await controller.upload([file]);
   expect(controller.getSnapshot().upload.tag).toBe("uncertain");
-  expect(controller.getSnapshot().upload.error).toContain("outcome is unknown");
+  expect(controller.getSnapshot().upload.error).toContain("couldn’t confirm the upload");
   await flush();
   expect(request.mock.calls.filter(([options]) => options.method === "POST")).toHaveLength(2);
   await controller.upload([file]);
@@ -329,7 +331,7 @@ test("move failure retains previous order with safe error copy; read-only and la
   await controller.moveFile(bundle.files[1].id, -1);
   expect(controller.getSnapshot().bundle).toEqual({ tag: "ready", data: bundle });
   expect(controller.getSnapshot().reorder.pending).toBe(false);
-  expect(controller.getSnapshot().error).toContain("could not be saved");
+  expect(controller.getSnapshot().error).toContain("Couldn’t save the file order");
   expect(JSON.stringify(controller.getSnapshot())).not.toContain("private sentinel");
   const delayed = deferred<unknown>();
   request.mockImplementationOnce(() => delayed.promise);

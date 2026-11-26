@@ -137,7 +137,7 @@ test("analysis cooldown guards refresh, selectors, month and retry until an expl
   render(<ReportsView />);
   await flush();
   const calls = control.request.mock.calls.length;
-  for (const name of ["Refresh analysis", "Previous month", "Retry analysis"]) {
+  for (const name of ["Refresh", "Previous month", "Retry"]) {
     const button = screen.getByRole("button", { name });
     expect(button.getAttribute("aria-disabled")).toBe("true");
     fireEvent.click(button);
@@ -154,13 +154,13 @@ test("analysis cooldown guards refresh, selectors, month and retry until an expl
     await vi.advanceTimersByTimeAsync(2100);
   });
   expect(control.request.mock.calls).toHaveLength(calls);
-  fireEvent.click(screen.getByRole("button", { name: "Retry analysis" }));
+  fireEvent.click(screen.getByRole("button", { name: "Retry" }));
   await flush();
   expect(control.request.mock.calls.length).toBeGreaterThan(calls);
 });
 function openPayments() {
   const disclosure = screen.getByRole("button", {
-    name: "Payment transactions for reimbursement group",
+    name: "Payments for this claim",
   });
   expect(disclosure.tagName).toBe("BUTTON");
   expect(disclosure.getAttribute("aria-expanded")).toBe("false");
@@ -173,7 +173,7 @@ test("missing reimbursement group stays local and leaves ledger access intact", 
   render(<GroupPayments groupId={reportIds.group} />);
   openPayments();
   await flush();
-  expect(screen.getByRole("alert").textContent).toContain("Payments could not be loaded");
+  expect(screen.getByRole("alert").textContent).toContain("Couldn’t load payments");
   expect(control.scope.reject).not.toHaveBeenCalled();
 });
 test("closing the payment disclosure hides its panel and aborts its pending read", async () => {
@@ -184,7 +184,7 @@ test("closing the payment disclosure hides its panel and aborts its pending read
   await flush();
   const signal = control.request.mock.calls.at(-1)![0].signal as AbortSignal;
   const disclosure = screen.getByRole("button", {
-    name: "Payment transactions for reimbursement group",
+    name: "Payments for this claim",
   });
   fireEvent.click(disclosure);
   expect(disclosure.getAttribute("aria-expanded")).toBe("false");
@@ -216,7 +216,7 @@ test("reimbursement payment links paginate on demand and late pages are purged",
   ).toBe(`/transactions/${paymentId}`);
   const delayed = deferred<unknown>();
   control.request.mockImplementationOnce(() => delayed.promise);
-  fireEvent.click(screen.getByRole("button", { name: "Next payments" }));
+  fireEvent.click(screen.getByRole("button", { name: "More payments" }));
   await flush();
   expect(control.request.mock.calls.at(-1)![0].path).toContain(`payment_cursor=${next}`);
   const signal = control.request.mock.calls.at(-1)![0].signal as AbortSignal;

@@ -18,8 +18,8 @@ export function Merchants() {
     <section className="learned-section" aria-labelledby="merchants-title">
       <div className="learned-heading">
         <div>
-          <h2 id="merchants-title">Merchant summaries</h2>
-          <p>Your most frequent categories, with recent transactions carrying more weight.</p>
+          <h2 id="merchants-title">Merchants</h2>
+          <p>The categories you use most at each merchant, weighted toward recent transactions.</p>
         </div>
       </div>
       <form
@@ -109,7 +109,7 @@ function MerchantProfile({ id }: { id: string }) {
         <InlineNotice tone="error">
           {profile.error}{" "}
           <Button variant="quiet" onClick={() => profile.read()}>
-            Retry summary
+            Retry
           </Button>
         </InlineNotice>
       ) : !profile.data ? (

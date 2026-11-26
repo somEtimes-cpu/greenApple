@@ -66,7 +66,7 @@ test("MFA challenge gates all ledger bootstrap and supports invalid-code recover
   await page.getByRole("textbox", { name: "Authenticator code", exact: true }).fill("123456");
   await page.getByRole("button", { name: "Verify and continue" }).click();
   await expect(page.getByRole("alert").filter({ hasText: /\S/ })).toHaveText(
-    "Unable to verify this code. Enter a new code from your authenticator.",
+    "That code didn’t work. Enter a fresh one from your authenticator app.",
   );
   expect(auth.mfa.verify).toBe(1);
   await expect(

@@ -20,21 +20,21 @@ export function accountError(error: unknown) {
   if (!(error instanceof ApiFailure)) return securityError(error);
   switch (error.code) {
     case "confirmation_mismatch":
-      return "The confirmation did not match. Check the exact text and try again.";
+      return "That doesn’t match. Type it exactly as shown.";
     case "recent_auth_required":
       return "Your verification expired. Enter your password again to continue.";
     case "mfa_required":
       return "Verify your authenticator before continuing.";
     case "last_owner":
-      return "You are the last owner. Delete this ledger or arrange another owner before leaving.";
+      return "You’re the last owner. Delete this ledger or make someone else an owner before leaving.";
     case "account_deleted":
       return "Your local account has already been deleted. Sign out to finish.";
     case "forbidden":
     case "insufficient_ledger_role":
     case "not_found":
-      return "You no longer have permission to perform this action. Sign out and sign in to refresh your access.";
+      return "You no longer have permission to do this. Sign out and back in to refresh your access.";
     default:
-      return "The deletion could not be confirmed. Check your account before trying again.";
+      return "We couldn’t confirm the deletion. Check your account before trying again.";
   }
 }
 

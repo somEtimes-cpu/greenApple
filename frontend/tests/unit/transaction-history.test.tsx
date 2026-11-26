@@ -156,14 +156,14 @@ test("read failure shows fixed copy and explicit start-over; empty and viewer st
     return options.path.includes("categories?") ? { categories: [] } : { payment_methods: [] };
   });
   mount();
-  await screen.findByRole("button", { name: "Start over at newest" });
+  await screen.findByRole("button", { name: "Reload from newest" });
   expect(
     document.body.textContent?.includes("private-sentinel") === false &&
       screen.queryByRole("link", { name: "New transaction" }) === null,
   ).toBe(true);
   control.request.mockResolvedValueOnce({ transactions: [], next_cursor: null });
-  fireEvent.click(screen.getByRole("button", { name: "Start over at newest" }));
-  await screen.findByText("No transactions yet");
+  fireEvent.click(screen.getByRole("button", { name: "Reload from newest" }));
+  await screen.findByText("No transactions yet. Add one, or add a receipt and we’ll draft it.");
 });
 
 test.each([true, false])(
@@ -228,7 +228,7 @@ test("invalid dates focus an associated error and preserve the current history w
   expect(document.activeElement).toBe(end);
   expect(end.getAttribute("aria-invalid")).toBe("true");
   expect(end.getAttribute("aria-describedby")).toContain("history-date_to-error");
-  expect(screen.getByRole("alert").textContent).toContain("have not changed");
+  expect(screen.getByRole("alert").textContent).toContain("haven’t changed");
   expect(screen.getByLabelText("From date").getAttribute("type")).toBe("date");
   // Native date controls reject impossible text; exercise the retained application guard too.
   act(() =>
@@ -666,7 +666,7 @@ test("deferred Load more preserves rows, scroll surface and focus through failur
     });
     expect(first.isConnected).toBe(true);
     expect(document.activeElement).toBe(more);
-    expect(screen.getByRole("alert").textContent).toContain("Wait briefly");
+    expect(screen.getByRole("alert").textContent).toContain("Give it a moment");
     expect(more.getAttribute("aria-disabled")).toBe("true");
     for (const name of ["Apply filters", "Clear filters"]) {
       expect(screen.getByRole("button", { name }).getAttribute("aria-disabled")).toBe("true");
