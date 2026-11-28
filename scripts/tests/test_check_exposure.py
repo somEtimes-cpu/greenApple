@@ -26,6 +26,13 @@ class ExposureTests(unittest.TestCase):
             self.assertIn(("127.0.0.1", 8080), sockets)
             self.assertEqual(exposure.check(sockets, publication(), TAILNET), [])
 
+    def test_scoped_ipv6_listener_from_ss(self):
+        # Tailscale's own listener: ss puts the zone after the closing bracket.
+        row = "LISTEN 0 4096 [fd7a:115c:a1e0::1]%tailscale0:53624 [::]:*"
+        self.assertEqual(
+            exposure.listeners(row, "ss"), {("fd7a:115c:a1e0::1", 53624)}
+        )
+
     def test_ipv4_ipv6_wildcards_and_lan_data_are_rejected(self):
         for source in ("ss", "lsof"):
             for host in (
