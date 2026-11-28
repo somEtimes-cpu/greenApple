@@ -34,6 +34,9 @@ Turn off access without touching data: `sudo tailscale serve --https=443 off`.
   allowlist should hold exactly that origin and `/login`, with no wildcards.
 - Disable "Allow new users to sign up" and anonymous sign-ins. The backend
   enforces `SIGNUP_POLICY=invite_only` independently.
+- Email allowlist entries need a top-level `email_verified` claim, which Supabase
+  does not issue by default. Run `deploy/supabase/custom_access_token_hook.sql` in the
+  SQL editor and select it under Authentication → Hooks → Custom Access Token.
 - To add a person, create the account in Supabase. Then add `sub:<subject>` (or an
   email, but only if the token carries a top-level `email_verified: true`) to
   `SIGNUP_ALLOWLIST` and **recreate** the backend container. The user then signs in
