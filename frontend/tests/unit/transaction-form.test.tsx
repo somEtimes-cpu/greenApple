@@ -93,8 +93,14 @@ async function mount(transactionId?: string) {
   await screen.findByRole("form", { name: "Manual transaction" });
   await act(async () => {});
 }
+// Label queries over the whole form are slow once it holds many split rows, so
+// find the field first and resolve the label-to-control link inside it.
 function change(label: string, value: string) {
-  fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  const field = screen
+    .getAllByText(label, { selector: "label" })
+    .map((element) => element.closest<HTMLElement>(".form-field"))
+    .find(Boolean);
+  fireEvent.change(within(field ?? document.body).getByLabelText(label), { target: { value } });
 }
 function mutations() {
   return control.request.mock.calls.filter(
