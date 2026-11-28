@@ -13,11 +13,12 @@ DATA_PORTS = {5432, 6379, 9000, 9001}
 
 def endpoint(value):
     host, port = value.rsplit(":", 1)
-    host = host.strip("[]")
+    # ss prints scoped IPv6 as [addr]%iface (the zone sits outside the brackets).
+    host = host.split("%", 1)[0].strip("[]")
     if not port.isdecimal() or not 0 < int(port) < 65536:
         raise ValueError("invalid port")
     if host != "*":
-        ipaddress.ip_address(host.split("%", 1)[0])
+        ipaddress.ip_address(host)
     return host, int(port)
 
 
