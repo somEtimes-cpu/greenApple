@@ -2,10 +2,9 @@
 
 import hashlib
 from datetime import UTC, datetime
-from uuid import UUID, uuid5
+from uuid import UUID
 
 from sqlalchemy import delete, select, update
-from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.accounts.identity import lock_account
@@ -13,17 +12,15 @@ from app.auth.identity import ExternalIdentity, require_aal2
 from app.auth.ledger import InsufficientLedgerRole, LedgerAccess, LedgerNotFound
 from app.db.base import Base
 from app.db.transaction import db_transaction
+from app.evidence.cleanup import queue_evidence_objects
 from app.models import (
     AuditEvent,
     DeletionTombstone,
-    EvidenceDeletion,
-    EvidenceFile,
     Ledger,
     LedgerMembership,
     TransactionItem,
     User,
 )
-from app.storage import evidence_key
 
 
 class AccountUnavailable(Exception):
@@ -118,72 +115,8 @@ def _check_member(
         raise InsufficientLedgerRole
 
 
-def _queue_evidence(session: Session, access: LedgerAccess) -> None:
-    after: UUID | None = None
-    while True:
-        query = select(EvidenceFile).where(EvidenceFile.ledger_id == access.ledger_id)
-        if after is not None:
-            query = query.where(EvidenceFile.id > after)
-        files = session.scalars(query.order_by(EvidenceFile.id).limit(100)).all()
-        if not files:
-            return
-        # PDF pages after page one are recorded in the preprocessing manifest.
-        manifests = dict(
-            session.execute(
-                select(AuditEvent.resource_id, AuditEvent.metadata_json).where(
-                    AuditEvent.ledger_id == access.ledger_id,
-                    AuditEvent.event_type == "evidence.preprocessed",
-                    AuditEvent.id.in_(
-                        [uuid5(file.id, "evidence.preprocessed") for file in files]
-                    ),
-                )
-            )
-            .tuples()
-            .all()
-        )
-        keys: set[str] = set()
-        for file in files:
-            keys.update(
-                key
-                for key in (
-                    file.original_storage_key,
-                    file.archival_storage_key,
-                    file.processing_storage_key,
-                    file.thumbnail_storage_key,
-                )
-                if key is not None
-            )
-            pages = (manifests.get(file.id) or {}).get("additional_pages", [])
-            if not isinstance(pages, list) or len(pages) > 19:
-                raise AccountUnavailable
-            keys.update(
-                evidence_key(
-                    access=access,
-                    bundle_id=file.evidence_bundle_id,
-                    file_id=file.id,
-                    variant="processing",
-                    page_number=number,
-                )
-                for number in range(2, len(pages) + 2)
-            )
-        if keys:
-            session.execute(
-                insert(EvidenceDeletion)
-                .values(
-                    [
-                        {"key": key, "ledger_id": access.ledger_id}
-                        for key in sorted(keys)
-                    ]
-                )
-                .on_conflict_do_nothing(index_elements=[EvidenceDeletion.key])
-            )
-        after = files[-1].id
-        for file in files:
-            session.expunge(file)
-
-
 def _erase_ledger(session: Session, access: LedgerAccess) -> None:
-    _queue_evidence(session, access)
+    queue_evidence_objects(session, access, unavailable=AccountUnavailable)
     counts: dict[str, int] = {}
     sources = Base.metadata.tables["transaction_item_sources"]
     result = session.execute(

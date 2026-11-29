@@ -2,14 +2,11 @@
 
 import logging
 from typing import Annotated, cast
-from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import Engine
 
-from app.accounts.cleanup import purge_pending
 from app.accounts.service import (
     AccountUnavailable,
     ConfirmationMismatch,
@@ -25,6 +22,7 @@ from app.auth.http import get_external_identity
 from app.auth.identity import AuthenticationError, ExternalIdentity, require_aal2
 from app.auth.ledger import InsufficientLedgerRole, LedgerAccess, LedgerNotFound
 from app.auth.ledger_http import require_ledger_role
+from app.evidence.cleanup import purge_after_commit
 from app.http.errors import NOT_FOUND, ErrorMap, GuardedRoute
 from app.http.inputs import (
     no_query,
@@ -36,7 +34,6 @@ from app.http.inputs import (
 from app.http.rate_limits import limit_writes
 from app.http.schemas import request_schema
 from app.http.session import run_in_session
-from app.storage import EvidenceStorage
 
 logger = logging.getLogger(__name__)
 INVALID = (422, "validation_error", "Invalid account request.")
@@ -120,18 +117,6 @@ async def _confirmation(request: Request, identity: ExternalIdentity) -> str:
     return parse_model_json(raw, Confirmation, invalid=INVALID).confirmation
 
 
-async def _cleanup(request: Request, ledger_ids: list[UUID]) -> None:
-    # DB deletion is already committed: never tell clients it rolled back on IO failure.
-    try:
-        await purge_pending(
-            engine=cast(Engine, request.app.state.provisioning_engine),
-            storage=cast(EvidenceStorage | None, request.app.state.evidence_storage),
-            ledger_ids=ledger_ids,
-        )
-    except Exception:
-        logger.warning('{"event":"evidence_deletion_retry_unavailable"}')
-
-
 @router.delete(
     "/api/v1/ledgers/{ledger_id}",
     status_code=204,
@@ -153,7 +138,7 @@ async def delete_ledger_route(
         ),
         ERRORS,
     )
-    await _cleanup(request, deleted)
+    await purge_after_commit(request, deleted)
     return Response(status_code=204, headers={"Cache-Control": "no-store"})
 
 
@@ -179,7 +164,7 @@ async def delete_me_route(
         ),
         ERRORS,
     )
-    await _cleanup(request, deleted)
+    await purge_after_commit(request, deleted)
     return Response(status_code=204, headers={"Cache-Control": "no-store"})
 
 
