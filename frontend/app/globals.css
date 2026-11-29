@@ -432,7 +432,6 @@ main button[aria-disabled="true"] {
   font-weight: 600;
 }
 .transaction-workspace input,
-.transaction-workspace select,
 .transaction-workspace textarea {
   display: block;
   width: 100%;
@@ -452,9 +451,6 @@ main button[aria-disabled="true"] {
 .transaction-workspace textarea {
   resize: vertical;
   min-height: 100px;
-}
-.transaction-workspace select {
-  padding-right: 32px;
 }
 .transaction-form p:empty,
 .form-field p:empty {
@@ -856,10 +852,13 @@ main .ui-button-secondary {
   padding: 0;
   border-radius: 50%;
 }
+/* One look for every field: text inputs, selects and date pickers. */
 .ui-input,
 .ui-field input,
 .ui-field select,
-.ui-field textarea {
+.ui-field textarea,
+select,
+input:is([type="date"], [type="month"], [type="datetime-local"]) {
   display: block;
   width: 100%;
   min-width: 0;
@@ -867,9 +866,173 @@ main .ui-button-secondary {
   padding: 8px 12px;
   border: 1px solid var(--control-line);
   border-radius: 12px;
-  background: var(--surface);
+  background-color: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+}
+:is(.ui-input, select, textarea, input):focus-visible {
+  outline: 2px solid var(--leaf-ink);
+  outline-offset: 1px;
+  border-color: var(--leaf-ink);
+}
+/* Selects draw their own chevron so every browser shows the same control. */
+select:not([multiple]) {
+  appearance: none;
+  padding-right: 40px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%236a6257' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 14px center;
+  background-size: 12px 8px;
+  cursor: pointer;
+}
+input:is(
+    [type="date"],
+    [type="month"],
+    [type="datetime-local"]
+  )::-webkit-calendar-picker-indicator {
+  width: 18px;
+  height: 18px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236a6257' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='4' y='5' width='16' height='15' rx='2.5'/%3E%3Cpath d='M4 10h16M8.5 3v4M15.5 3v4'/%3E%3C/svg%3E")
+    center / 18px no-repeat;
+  color: transparent;
+  cursor: pointer;
+  opacity: 0.85;
+}
+/* Multi-select: a select-looking button that opens a checklist panel. */
+.ui-multiselect {
+  position: relative;
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.ui-multiselect-label {
+  color: var(--ink-muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+.ui-multiselect summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 8px 40px 8px 12px;
+  border: 1px solid var(--control-line);
+  border-radius: 12px;
+  background: var(--surface)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%236a6257' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+    no-repeat right 14px center / 12px 8px;
   color: var(--ink);
   font-size: 16px;
+  list-style: none;
+  cursor: pointer;
+}
+.ui-multiselect summary::-webkit-details-marker {
+  display: none;
+}
+.ui-multiselect summary > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ui-multiselect summary[data-invalid] {
+  border-color: var(--danger);
+}
+.ui-multiselect summary[aria-disabled="true"] {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.ui-multiselect fieldset {
+  position: absolute;
+  z-index: 25;
+  top: calc(100% + 6px);
+  left: 0;
+  display: grid;
+  gap: 2px;
+  width: max(100%, 220px);
+  max-height: min(320px, 60dvh);
+  margin: 0;
+  padding: 6px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card);
+  box-shadow: 0 12px 32px rgba(30, 27, 22, 0.14);
+}
+.ui-multiselect fieldset label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 400;
+  cursor: pointer;
+}
+.ui-multiselect fieldset label:hover,
+.ui-multiselect fieldset label:has(:focus-visible) {
+  background: var(--sunken);
+}
+.ui-multiselect input[type="checkbox"] {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+  border: 1.5px solid var(--control-line);
+  border-radius: 5px;
+  background: var(--surface);
+  appearance: none;
+  cursor: pointer;
+}
+.ui-multiselect input[type="checkbox"]:checked {
+  border-color: var(--leaf-ink);
+  background: var(--leaf-ink)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 10'%3E%3Cpath d='M1 5l3.5 3.5L11 1' fill='none' stroke='%23fbf8f2' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+    center / 11px 9px no-repeat;
+}
+.ui-multiselect input[type="checkbox"]:focus-visible {
+  outline: 2px solid var(--leaf-ink);
+  outline-offset: 2px;
+}
+/* Where the browser supports it, the open menu matches the cards too. Elsewhere,
+   and on phones, the native picker stays. */
+@supports (appearance: base-select) {
+  select:not([multiple]),
+  select:not([multiple])::picker(select) {
+    appearance: base-select;
+  }
+  select:not([multiple])::picker-icon {
+    display: none;
+  }
+  select:not([multiple])::picker(select) {
+    max-height: min(320px, 60dvh);
+    margin-top: 6px;
+    padding: 6px;
+    overflow-y: auto;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--card);
+    box-shadow: 0 12px 32px rgba(30, 27, 22, 0.14);
+  }
+  select:not([multiple]) option {
+    padding: 8px 10px;
+    border-radius: 8px;
+    color: var(--ink);
+  }
+  select:not([multiple]) option:is(:hover, :focus-visible) {
+    background: var(--sunken);
+    outline: none;
+  }
+  select:not([multiple]) option:checked {
+    font-weight: 600;
+  }
+  select:not([multiple]) option::checkmark {
+    color: var(--leaf-ink);
+  }
 }
 .ui-field textarea {
   min-height: 96px;
@@ -1271,7 +1434,8 @@ main dialog::backdrop {
 .history-filter-fields {
   gap: 12px;
 }
-.history-filter-fields label {
+.history-filter-fields label,
+.history-filter-fields .ui-multiselect-label {
   font-size: 14px;
 }
 .history-filter-actions {
@@ -2687,9 +2851,6 @@ main dialog::backdrop {
   align-items: center;
   gap: 8px;
   margin: 0;
-}
-.review-sizing select {
-  min-height: 44px;
 }
 .review-grip {
   touch-action: none;

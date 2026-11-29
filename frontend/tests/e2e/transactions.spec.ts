@@ -18,6 +18,9 @@ import {
   cardId,
   cashId,
   categoryId,
+  checklistOption,
+  checklistValue,
+  chooseInChecklist,
   fallbackId,
   enterPurchase,
   financialResources,
@@ -64,16 +67,14 @@ test("history filters keep inclusive dates, whole split amounts and applied pagi
     .click();
   await expect(page.getByRole("button", { name: "Load more", exact: true })).toBeEnabled();
   await openHistoryFilters(page);
-  await expect(page.getByRole("option", { name: "Ordinary, Inactive", exact: true })).toHaveCount(
-    1,
-  );
+  await expect(checklistOption(page, "Category", "Ordinary, Inactive")).toHaveCount(1);
   const before = resources.reads.history;
   await openHistoryFilters(page);
   await page.getByLabel("From date", { exact: true }).fill("2024-02-29");
   await page.getByLabel("To date", { exact: true }).fill("2024-02-29");
   await openHistoryFilters(page);
   await page.getByLabel("Direction", { exact: true }).selectOption("outflow");
-  await page.getByLabel("Category", { exact: true }).selectOption(categoryId);
+  await chooseInChecklist(page, "Category", [categoryId]);
   expect(resources.reads.history === before).toBe(true);
   const apply = page.getByRole("button", { name: "Apply filters", exact: true });
   await apply.focus();
@@ -115,7 +116,7 @@ test("history filters keep inclusive dates, whole split amounts and applied pagi
   ).toBe(true);
   await openHistoryFilters(page);
   await page.getByLabel("Direction", { exact: true }).selectOption("outflow");
-  await page.getByLabel("Category", { exact: true }).selectOption(fallbackId);
+  await chooseInChecklist(page, "Category", [fallbackId]);
   await apply.click();
   await expect(page.locator(".filter-chips")).toContainText("Unclassified");
   await expect(page.locator(".history-result-status")).toContainText("50 matching transactions");
@@ -295,14 +296,13 @@ test("history retains a selected category through a reference failure and explic
     .locator(".transaction-breadcrumb")
     .getByRole("link", { name: "History", exact: true });
   const filters = page.getByRole("form", { name: "Filter transaction history", exact: true });
-  const category = filters.getByLabel("Category", { exact: true });
   await historyLink.click();
   await openHistoryFilters(page);
   await expect(filters).toBeVisible();
   await expect(page.locator(".history-result-status")).toHaveCount(0);
   await expect(page.locator(".history-day li")).toHaveCount(1);
-  await category.selectOption(categoryId);
-  await expect(category).toHaveValues([categoryId]);
+  await chooseInChecklist(filters, "Category", [categoryId]);
+  await expect(checklistValue(filters, "Category", categoryId)).toBeChecked();
   await filters.getByRole("button", { name: "Apply filters", exact: true }).click();
   await expect(page.locator(".history-result-status")).toContainText("1 matching transaction");
   await closeHistoryFilters(page);
@@ -313,8 +313,9 @@ test("history retains a selected category through a reference failure and explic
   await historyLink.click();
   await openHistoryFilters(page);
   await expect(filters).toBeVisible();
-  await expect(category).toBeDisabled();
-  await expect(category).toHaveValues([categoryId]);
+  const categoryButton = filters.getByRole("button", { name: /^Category / });
+  await expect(categoryButton).toHaveAttribute("aria-disabled", "true");
+  await expect(checklistValue(filters, "Category", categoryId)).toBeChecked();
   await expect(page.locator(".filter-chips")).toContainText("Ordinary");
   await openHistoryFilters(page);
   await page.getByLabel("From date", { exact: true }).fill("2026-10-08");
@@ -330,8 +331,8 @@ test("history retains a selected category through a reference failure and explic
   const retry = page.getByRole("button", { name: "Retry categories", exact: true });
   await expect(retry).toBeEnabled();
   await retry.click();
-  await expect(category).toBeEnabled();
-  await expect(category).toHaveValues([categoryId]);
+  await expect(categoryButton).not.toHaveAttribute("aria-disabled");
+  await expect(checklistValue(filters, "Category", categoryId)).toBeChecked();
   expect(resources.writes.length === 0).toBe(true);
 });
 
@@ -1134,7 +1135,7 @@ for (const outcome of ["resource401", "scope404"])
       .click();
     await openHistoryFilters(page);
     await page.getByLabel("From date", { exact: true }).fill("2024-02-29");
-    await page.getByLabel("Category", { exact: true }).selectOption(fallbackId);
+    await chooseInChecklist(page, "Category", [fallbackId]);
     await page.getByRole("button", { name: "Apply filters", exact: true }).click();
     await expect(page.getByText("Nothing matches these filters.", { exact: true })).toBeVisible();
     expect(new URL(page.url()).searchParams.get("date_from")).toBe("2024-02-29");
@@ -1299,14 +1300,14 @@ test("restyled entry keeps exact split balance, accessible errors and responsive
     }
   }
   await moreDetails(page);
-  await form.getByLabel("Currency", { exact: true }).fill("US");
+  await form.getByLabel("Currency", { exact: true }).selectOption("");
   await more.locator("summary").click();
   await form.getByRole("button", { name: "Save", exact: true }).click();
   await expect(more).toHaveAttribute("open", "");
   await summary.getByRole("link", { name: /^Currency:/ }).click();
   await expect(form.getByLabel("Currency", { exact: true })).toBeFocused();
   expect(resources.writes).toHaveLength(0);
-  await form.getByLabel("Currency", { exact: true }).fill("USD");
+  await form.getByLabel("Currency", { exact: true }).selectOption("USD");
   await form.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Transaction", exact: true })).toBeVisible();
   expect(resources.writes).toHaveLength(1);

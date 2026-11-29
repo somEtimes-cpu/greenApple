@@ -213,12 +213,9 @@ test("Sheet applies multiple categories, exact amount and evidence; URL navigati
   const trigger = screen.getByRole("button", { name: "Filter" });
   fireEvent.click(trigger);
   const panel = screen.getByRole("dialog", { name: "Filter history" });
-  const categorySelect = within(panel).getByRole("listbox", {
-    name: "Category",
-  }) as HTMLSelectElement;
-  for (const option of categorySelect.options)
-    option.selected = option.value === id || option.value === other;
-  fireEvent.change(categorySelect);
+  const categories = within(panel).getByRole("group", { name: "Category" });
+  fireEvent.click(within(categories).getByRole("checkbox", { name: "Meals" }));
+  fireEvent.click(within(categories).getByRole("checkbox", { name: "Travel" }));
   fireEvent.change(within(panel).getByRole("textbox", { name: "Minimum amount" }), {
     target: { value: "19.0001" },
   });
@@ -286,7 +283,14 @@ test.each([false, true])(
       if (expanded) fireEvent.click(screen.getByRole("button", { name: "Filter" }));
     }
     function change(label: string, value: string) {
-      fireEvent.change(screen.getByLabelText(label, { exact: true }), { target: { value } });
+      if (label !== "Category") {
+        fireEvent.change(screen.getByLabelText(label, { exact: true }), { target: { value } });
+        return;
+      }
+      // The category filter is a checklist: leave exactly `value` checked.
+      const group = screen.getByRole("group", { name: "Category" });
+      for (const box of within(group).getAllByRole("checkbox") as HTMLInputElement[])
+        if (box.value !== "on" && box.checked !== (box.value === value)) fireEvent.click(box);
     }
     async function apply() {
       fireEvent.click(screen.getByRole("button", { name: "Apply filters" }));

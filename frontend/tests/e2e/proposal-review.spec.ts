@@ -143,7 +143,7 @@ test("missing fields and invalid allocations block acceptance without guessing f
   expect(e.controls.writes).toEqual([]);
   await page.getByRole("radio", { name: "Out", exact: true }).check();
   await page.getByLabel("Kind", { exact: true }).selectOption("purchase");
-  await page.getByLabel("Currency", { exact: true }).fill("USD");
+  await page.getByLabel("Currency", { exact: true }).selectOption("USD");
   await page.getByLabel("Date", { exact: true }).fill("2026-10-18");
   await page.getByRole("button", { name: "Split", exact: true }).click();
   await page.getByLabel("Allocation amount 1", { exact: true }).fill("1");

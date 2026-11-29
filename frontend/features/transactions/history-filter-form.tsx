@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { MoneyInput } from "../../components/ui/money-input";
+import { MultiSelect } from "../../components/ui/multi-select";
 import { useReadCooldown, useTransactionWorkspace } from "./workspace";
 import {
   historyFilterFields,
@@ -110,31 +111,26 @@ export function HistoryFilterForm({
             ? (state.historyCategoryLabels[value] ?? "Selected category unavailable")
             : "Selected payment method unavailable",
         );
-    return field(
-      name,
-      label,
-      <select
-        {...attributes(name)}
-        multiple
-        value={values.length ? [...values] : [""]}
-        disabled={!ready}
-        onChange={(event) => {
-          const next = Array.from(
-            event.currentTarget.selectedOptions,
-            (option) => option.value,
-          ).filter(Boolean);
-          update(name, next.length === 1 ? next[0] : next.length ? next : "");
-        }}
-      >
-        <option value="">
-          {name === "category_id" ? "All categories" : "All payment methods"}
-        </option>
-        {[...choices].map(([value, text]) => (
-          <option key={value} value={value}>
-            {text}
-          </option>
-        ))}
-      </select>,
+    return (
+      <div className="form-field" key={name}>
+        <MultiSelect
+          id={`history-${name}`}
+          label={label}
+          allLabel={name === "category_id" ? "All categories" : "All payment methods"}
+          options={[...choices]}
+          values={values}
+          disabled={!ready}
+          invalid={!!errors[name]}
+          describedBy={errors[name] ? `history-${name}-error` : undefined}
+          onChange={(next) => update(name, next.length === 1 ? next[0] : next.length ? next : "")}
+        >
+          {errors[name] && (
+            <p className="field-help" id={`history-${name}-error`}>
+              {errors[name]}
+            </p>
+          )}
+        </MultiSelect>
+      </div>
     );
   }
   return (
@@ -394,34 +390,29 @@ function HistoryMerchantPicker() {
       <p id="history-merchant-help" className="field-help">
         Pick up to 20 merchants. To match part of a name, use Name contains instead.
       </p>
-      <label htmlFor="history-merchant_id">Merchants</label>
-      <select
+      <MultiSelect
         id="history-merchant_id"
-        multiple
-        value={[...selected]}
-        aria-invalid={!!state.historyFilterErrors.merchant_id}
-        aria-describedby={
+        label="Merchants"
+        allLabel="Any merchant"
+        options={[...options]}
+        values={[...selected]}
+        invalid={!!state.historyFilterErrors.merchant_id}
+        describedBy={
           state.historyFilterErrors.merchant_id ? "history-merchant_id-error" : undefined
         }
-        onChange={(event) => {
-          const next = Array.from(event.currentTarget.selectedOptions, (option) => option.value);
+        onChange={(next) =>
           updateHistoryFilterDraft({
             ...state.historyFilterDraft,
             merchant_id: next.length === 1 ? next[0] : next,
-          });
-        }}
+          })
+        }
       >
-        {[...options].map(([id, name]) => (
-          <option key={id} value={id}>
-            {name}
-          </option>
-        ))}
-      </select>
-      {state.historyFilterErrors.merchant_id && (
-        <p id="history-merchant_id-error" className="field-help">
-          {state.historyFilterErrors.merchant_id}
-        </p>
-      )}
+        {state.historyFilterErrors.merchant_id && (
+          <p id="history-merchant_id-error" className="field-help">
+            {state.historyFilterErrors.merchant_id}
+          </p>
+        )}
+      </MultiSelect>
       <p role="status" className="field-help">
         {resource.tag === "loading"
           ? "Loading merchants…"

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Button } from "../../components/ui/button";
 import { Sheet } from "../../components/ui/dialog";
+import { CurrencySelect } from "../../components/ui/currency-select";
 import { Field, Input, Textarea } from "../../components/ui/field";
 import { InlineNotice } from "../../components/ui/inline-notice";
 import { saveClaim } from "./api";
@@ -89,13 +90,11 @@ export function ClaimEditor({
               currencyEditable ? undefined : "Currency can only change on an open, empty claim."
             }
           >
-            <Input
+            <CurrencySelect
               value={draft.currency}
-              readOnly={!currencyEditable}
-              maxLength={3}
-              onChange={(event) =>
-                setDraft({ ...draft, currency: event.target.value.toUpperCase() })
-              }
+              preferred={ledger.base_currency}
+              disabled={!currencyEditable}
+              onChange={(event) => setDraft({ ...draft, currency: event.target.value })}
             />
           </Field>
           <Button type="submit" variant="primary">

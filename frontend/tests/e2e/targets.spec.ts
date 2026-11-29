@@ -53,7 +53,7 @@ async function startTargets(page: Page, context: BrowserContext, viewer = false)
   const selection = view.getByRole("form", { name: "Target selection" });
   await expect(view.getByRole("region", { name: "Saved target", exact: true })).toBeVisible();
   await selection.getByLabel("Month", { exact: true }).fill("2026-09");
-  await selection.getByLabel("Currency", { exact: true }).fill("USD");
+  await selection.getByLabel("Currency", { exact: true }).selectOption("USD");
   await expect(view.getByRole("status")).toContainText("Selected: 2026-09, USD.");
   await expect(view.getByRole("region", { name: "Saved target", exact: true })).toBeVisible();
   return { auth, targets, view, selection };
