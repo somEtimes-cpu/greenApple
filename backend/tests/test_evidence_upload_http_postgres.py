@@ -497,3 +497,29 @@ def test_unexpected_upload_failure_logs_where_not_what(
     assert ours.endswith(":prepare_evidence_form")
     assert innermost.startswith("test_evidence_upload_http_postgres.py:")
     assert "Synthetic" not in caplog.text
+
+
+def photo_sized_png(side: int = 760) -> bytes:
+    """An uncompressed PNG larger than Starlette's 1 MiB in-memory spool."""
+    row = b"\x00" + bytes(range(256)) * (side * 3 // 256) + b"\x00" * (side * 3 % 256)
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + png_chunk(b"IHDR", struct.pack(">IIBBBBB", side, side, 8, 2, 0, 0, 0))
+        + png_chunk(b"IDAT", zlib.compress(row * side, 0))
+        + png_chunk(b"IEND", b"")
+    )
+
+
+def test_photo_sized_upload_stores_exact_bytes(upload_setup: UploadSetup) -> None:
+    # Larger files roll over to a disk spool; validation must not disturb its reads.
+    photo = photo_sized_png()
+    assert len(photo) > 1024 * 1024
+    response = upload_setup.post([photo, PNG])
+    assert response.status_code == 201, response.text
+    files = response.json()["files"]
+    assert [f["sha256"] for f in files] == [
+        sha256(photo).hexdigest(),
+        sha256(PNG).hexdigest(),
+    ]
+    stored = sorted(data for data, *_ in upload_setup.storage._objects.values())
+    assert stored == sorted([PNG, photo])
