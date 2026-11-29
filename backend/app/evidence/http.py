@@ -35,10 +35,12 @@ from app.evidence.reads import (
     EvidenceBundleView,
     EvidenceInboxCounts,
     EvidenceInboxState,
+    EvidenceItemsView,
     EvidenceReviewCount,
     get_evidence_bundle_view_for_ledger,
     get_evidence_content_for_ledger,
     get_evidence_inbox_counts_for_ledger,
+    get_evidence_items_for_ledger,
     get_evidence_review_count_for_ledger,
     list_evidence_bundles_for_ledger,
 )
@@ -353,6 +355,25 @@ async def get_bundle(
             access=access,
             bundle_id=path_uuid(bundle_id, canonical=False),
             after_file_order=after,
+        ),
+        _ERROR_MAP,
+    )
+    return json_response(result)
+
+
+@router.get("/bundles/{bundle_id}/items", response_model=EvidenceItemsView)
+async def get_bundle_items(
+    request: Request,
+    bundle_id: str,
+    access: Annotated[LedgerAccess, Depends(require_ledger_role("viewer"))],
+) -> Response:
+    query_values(request, set(), invalid=_INVALID)
+    result = await run_in_session(
+        request,
+        lambda session: get_evidence_items_for_ledger(
+            session=session,
+            access=access,
+            bundle_id=path_uuid(bundle_id, canonical=False),
         ),
         _ERROR_MAP,
     )

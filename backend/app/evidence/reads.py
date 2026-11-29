@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from datetime import datetime
+from decimal import Decimal
 from enum import StrEnum
 from typing import Literal
 from uuid import UUID
@@ -13,11 +14,17 @@ from sqlalchemy.sql.elements import ColumnElement
 
 from app.auth.ledger import LedgerAccess, require_minimum_role
 from app.evidence.service import EvidenceNotFound, get_evidence_bundle_for_ledger
+from app.extraction.contracts import DocumentExtraction
 from app.models import (
+    Category,
+    DocumentExtractionRecord,
     EvidenceBundle,
     EvidenceBundleStatus,
     EvidenceFile,
+    Transaction,
+    TransactionItem,
     TransactionProposal,
+    TransactionStatus,
 )
 from app.storage import EvidenceVariant, evidence_key
 
@@ -307,6 +314,114 @@ def get_evidence_bundle_view_for_ledger(
         created_at=bundle.created_at,
         files=[file_view(row) for row in rows[:100]],
         next_file_order=rows[99].file_order if len(rows) > 100 else None,
+    )
+
+
+class EvidenceItemView(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    description: str
+    quantity: str | None
+    unit_price: str | None
+    total_amount: str | None
+    category_name: str | None
+
+
+class EvidenceItemsView(BaseModel):
+    """Items on a receipt: the saved transaction's once saved, else as read."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    source: Literal["saved", "read", "none"]
+    transaction_id: UUID | None
+    currency: str | None
+    items: list[EvidenceItemView]
+
+
+def _decimal_text(value: Decimal | None) -> str | None:
+    return None if value is None else format(value, "f")
+
+
+def get_evidence_items_for_ledger(
+    *, session: Session, access: LedgerAccess, bundle_id: UUID
+) -> EvidenceItemsView:
+    bundle = get_evidence_bundle_for_ledger(
+        session=session, access=access, bundle_id=bundle_id
+    )
+    saved = session.execute(
+        select(Transaction.id, Transaction.currency)
+        .join(
+            TransactionProposal,
+            (TransactionProposal.ledger_id == Transaction.ledger_id)
+            & (TransactionProposal.id == Transaction.created_from_proposal_id),
+        )
+        .where(
+            Transaction.ledger_id == access.ledger_id,
+            Transaction.status == TransactionStatus.CONFIRMED,
+            TransactionProposal.evidence_bundle_id == bundle_id,
+        )
+        .order_by(Transaction.created_at.desc(), Transaction.id.desc())
+        .limit(1)
+    ).first()
+    if saved is not None:
+        rows = session.execute(
+            select(TransactionItem, Category.name)
+            .outerjoin(
+                Category,
+                (Category.ledger_id == TransactionItem.ledger_id)
+                & (Category.id == TransactionItem.category_id),
+            )
+            .where(
+                TransactionItem.ledger_id == access.ledger_id,
+                TransactionItem.transaction_id == saved.id,
+            )
+            .order_by(TransactionItem.item_order)
+        ).tuples()
+        return EvidenceItemsView(
+            source="saved",
+            transaction_id=saved.id,
+            currency=saved.currency,
+            items=[
+                EvidenceItemView(
+                    description=item.raw_description,
+                    quantity=_decimal_text(item.quantity),
+                    unit_price=_decimal_text(item.unit_price),
+                    total_amount=_decimal_text(item.total_amount),
+                    category_name=category_name,
+                )
+                for item, category_name in rows
+            ],
+        )
+    payload = (
+        session.scalar(
+            select(DocumentExtractionRecord.normalized_output).where(
+                DocumentExtractionRecord.ledger_id == access.ledger_id,
+                DocumentExtractionRecord.evidence_bundle_id == bundle_id,
+                DocumentExtractionRecord.processing_run_id == bundle.processing_run_id,
+            )
+        )
+        if bundle.processing_run_id is not None
+        else None
+    )
+    if payload is None:
+        return EvidenceItemsView(
+            source="none", transaction_id=None, currency=None, items=[]
+        )
+    extraction = DocumentExtraction.model_validate(payload)
+    return EvidenceItemsView(
+        source="read",
+        transaction_id=None,
+        currency=extraction.total.value.currency if extraction.total else None,
+        items=[
+            EvidenceItemView(
+                description=item.raw_description,
+                quantity=_decimal_text(item.quantity),
+                unit_price=_decimal_text(item.unit_price),
+                total_amount=_decimal_text(item.total_amount),
+                category_name=None,
+            )
+            for item in extraction.items
+        ],
     )
 
 

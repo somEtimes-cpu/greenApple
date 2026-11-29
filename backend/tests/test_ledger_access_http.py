@@ -713,6 +713,7 @@ def test_probes_are_absent_from_production_routes_and_openapi(
         "/api/v1/ledgers/{ledger_id}/exports/transactions",
         "/api/v1/ledgers/{ledger_id}/evidence/bundles",
         "/api/v1/ledgers/{ledger_id}/evidence/bundles/{bundle_id}",
+        "/api/v1/ledgers/{ledger_id}/evidence/bundles/{bundle_id}/items",
         "/api/v1/ledgers/{ledger_id}/evidence/bundles/{bundle_id}/order",
         "/api/v1/ledgers/{ledger_id}/evidence/bundles/{bundle_id}/process",
         "/api/v1/ledgers/{ledger_id}/evidence/files/{file_id}/download",

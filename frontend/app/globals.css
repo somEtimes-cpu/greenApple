@@ -581,6 +581,16 @@ main .text-button:hover:not(:disabled) {
   flex: 1;
   min-width: 0;
 }
+.receipt-items {
+  margin-top: 24px;
+}
+.receipt-item-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 4px;
+  font-size: 14px;
+}
 .item-confirmed {
   color: var(--leaf-ink);
 }

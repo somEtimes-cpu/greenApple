@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { EvidenceView } from "../../features/evidence/evidence-view";
 import { EvidenceProvider } from "../../features/evidence/provider";
 import { AppShell } from "../../components/app-shell";
-import { bundle, deferred, evidenceEnvironment, flush } from "./evidence-support";
+import { bundle, deferred, evidenceEnvironment, flush, ledger } from "./evidence-support";
 import { ApiFailure } from "../../lib/api";
 
 const control = vi.hoisted(() => ({
@@ -848,3 +848,108 @@ test.each(["extracting", "interpreting"])(
     }
   },
 );
+
+test.each([
+  [
+    "saved",
+    {
+      source: "saved",
+      transaction_id: "00000000-0000-4000-8000-0000000000aa",
+      currency: "USD",
+      items: [
+        {
+          description: "Synthetic apples",
+          quantity: "2.5000",
+          unit_price: null,
+          total_amount: "3.5000",
+          category_name: "Groceries",
+        },
+        {
+          description: "Synthetic unknown line",
+          quantity: null,
+          unit_price: null,
+          total_amount: null,
+          category_name: null,
+        },
+      ],
+    },
+  ],
+  [
+    "read",
+    {
+      source: "read",
+      transaction_id: null,
+      currency: null,
+      items: [
+        {
+          description: "Synthetic discount",
+          quantity: null,
+          unit_price: null,
+          total_amount: "-0.25",
+          category_name: null,
+        },
+      ],
+    },
+  ],
+] as const)("an opened receipt lists its %s items under the files", async (source, view) => {
+  const original = control.env.request.getMockImplementation()!;
+  control.env.request.mockImplementation(async (options) =>
+    options.path.endsWith("/items") ? options.schema.parse(view) : original(options),
+  );
+  await mount();
+  fireEvent.click(screen.getByRole("button", { name: "Open Synthetic evidence" }));
+  await act(flush);
+  expect(
+    control.env.request.mock.calls.filter(([options]) => options.path.endsWith("/items")),
+  ).toEqual([
+    [
+      expect.objectContaining({
+        path: `/api/v1/ledgers/${ledger.id}/evidence/bundles/${bundle.id}/items`,
+        cache: "no-store",
+      }),
+    ],
+  ]);
+  const items = within(screen.getByRole("list", { name: "Receipt items" })).getAllByRole(
+    "listitem",
+  );
+  if (source === "saved") {
+    expect(items.map((item) => item.textContent)).toEqual([
+      "Synthetic apples$3.50Qty 2.5Groceries",
+      "Synthetic unknown lineAmount unknownUnclassified",
+    ]);
+    expect(screen.getByRole("link", { name: "View transaction" }).getAttribute("href")).toBe(
+      `/transactions/${view.transaction_id}`,
+    );
+    expect(screen.queryByText("Read from the receipt. Not saved yet.")).toBeNull();
+  } else {
+    expect(items.map((item) => item.textContent)).toEqual(["Synthetic discount-0.25"]);
+    expect(screen.getByText("Read from the receipt. Not saved yet.")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "View transaction" })).toBeNull();
+  }
+});
+
+test("a receipt with nothing read yet shows no items, and a failed read says so", async () => {
+  const original = control.env.request.getMockImplementation()!;
+  let fail = false;
+  control.env.request.mockImplementation(async (options) => {
+    if (!options.path.endsWith("/items")) return original(options);
+    if (fail) throw new ApiFailure("unavailable", 503);
+    return options.schema.parse({
+      source: "none",
+      transaction_id: null,
+      currency: null,
+      items: [],
+    });
+  });
+  await mount();
+  fireEvent.click(screen.getByRole("button", { name: "Open Synthetic evidence" }));
+  await act(flush);
+  expect(screen.queryByRole("heading", { name: "Items" })).toBeNull();
+  expect(screen.queryByText("Loading items…")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Back to receipts" }));
+  await act(flush);
+  fail = true;
+  fireEvent.click(screen.getByRole("button", { name: "Open Synthetic evidence" }));
+  await act(flush);
+  expect(screen.getByText("Couldn’t load the items.")).toBeTruthy();
+});

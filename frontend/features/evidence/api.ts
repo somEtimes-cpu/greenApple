@@ -4,6 +4,7 @@ import {
   EvidenceBundleSchema,
   EvidenceCountsSchema,
   EvidenceImageSchema,
+  EvidenceItemsSchema,
   EvidenceListSchema,
   EvidenceProcessingSchema,
   EvidenceReorderSchema,
@@ -57,6 +58,19 @@ export function listEvidence(
   return request({
     path: `${root(ledgerId)}/bundles?limit=20${cursor ? `&cursor=${id(cursor)}` : ""}${state === "all" ? "" : `&state=${state}`}`,
     schema: EvidenceListSchema,
+    signal,
+    cache: "no-store",
+  });
+}
+export function getEvidenceItems(
+  request: EvidenceRequest,
+  ledgerId: string,
+  bundleId: string,
+  signal: AbortSignal,
+) {
+  return request({
+    path: `${root(ledgerId)}/bundles/${id(bundleId)}/items`,
+    schema: EvidenceItemsSchema,
     signal,
     cache: "no-store",
   });
