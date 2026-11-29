@@ -84,7 +84,9 @@ export function HistoryFilterForm({
       label,
       <select
         {...attributes(name)}
-        value={name === "status" && draft.status === "all" ? "" : ((draft[name] as string) ?? "")}
+        value={
+          name === "status" && draft.status === "confirmed" ? "" : ((draft[name] as string) ?? "")
+        }
         onChange={(event) => update(name, event.target.value)}
       >
         <option value="">{all}</option>
@@ -234,10 +236,10 @@ export function HistoryFilterForm({
                 "status",
                 "Status",
                 [
-                  ["confirmed", "Confirmed"],
-                  ["voided", "Voided"],
+                  ["voided", "Voided only"],
+                  ["all", "All, including voided"],
                 ],
-                "All statuses",
+                "Active",
               )}
               {select(
                 "has_evidence",

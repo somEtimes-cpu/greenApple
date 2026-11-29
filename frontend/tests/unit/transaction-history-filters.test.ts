@@ -131,7 +131,7 @@ test("editing filters makes no request; Apply takes one snapshot and starts at t
     read = workspace.applyHistoryFilters();
   });
   expect(historyRequests()).toHaveLength(before + 1);
-  expect(lastQuery()).toEqual({ status: "all", limit: "50", ...applied });
+  expect(lastQuery()).toEqual({ status: "confirmed", limit: "50", ...applied });
   expect(workspace.state.historyFilters).toEqual(applied);
   expect(workspace.state.historyPage).toBe(0);
   expect(workspace.state.historyFilterErrors).toEqual({});
@@ -180,17 +180,22 @@ test("Next and Previous use the applied snapshot while Refresh preserves unappli
   await act(async () => {
     await workspace.nextHistory();
   });
-  expect(lastQuery()).toEqual({ status: "all", limit: "50", ...applied, cursor: "first_next" });
+  expect(lastQuery()).toEqual({
+    status: "confirmed",
+    limit: "50",
+    ...applied,
+    cursor: "first_next",
+  });
   expect(workspace.state.historyPage).toBe(1);
   await act(async () => {
     await workspace.previousHistory();
   });
-  expect(lastQuery()).toEqual({ status: "all", limit: "50", ...applied });
+  expect(lastQuery()).toEqual({ status: "confirmed", limit: "50", ...applied });
   await act(async () => {
     await workspace.nextHistory();
     await workspace.loadHistory();
   });
-  expect(lastQuery()).toEqual({ status: "all", limit: "50", ...applied });
+  expect(lastQuery()).toEqual({ status: "confirmed", limit: "50", ...applied });
   expect(workspace.state.historyPage).toBe(0);
   expect(workspace.state.historyFilters).toBe(filters);
   expect(workspace.state.historyFilterDraft).toEqual(draft);
@@ -210,7 +215,7 @@ test("Clear resets draft, errors, applied filters and cursor history", async () 
   await act(async () => {
     await workspace.clearHistoryFilters();
   });
-  expect(lastQuery()).toEqual({ status: "all", limit: "50" });
+  expect(lastQuery()).toEqual({ status: "confirmed", limit: "50" });
   expect(workspace.state.historyFilterDraft).toEqual(blank);
   expect(workspace.state.historyFilters).toEqual({});
   expect(workspace.state.historyFilterErrors).toEqual({});
@@ -257,7 +262,12 @@ test.each(["Apply", "Clear"] as const)(
     expect(workspace.state.history).toBe(failed);
     expect(workspace.state.historyFilters).toBe(filters);
     expect(workspace.state.historyPage).toBe(1);
-    expect(lastQuery()).toEqual({ status: "all", limit: "50", ...applied, cursor: "second_next" });
+    expect(lastQuery()).toEqual({
+      status: "confirmed",
+      limit: "50",
+      ...applied,
+      cursor: "second_next",
+    });
 
     editFilters({ date_from: "2025-01-01" });
     expect(workspace.state.historyFilterDraft.date_from).toBe("2025-01-01");
@@ -281,7 +291,7 @@ test.each(["Apply", "Clear"] as const)(
     });
     const expected = action === "Apply" ? { ...applied, date_from: "2025-01-01" } : {};
     expect(historyRequests()).toHaveLength(before + 1);
-    expect(lastQuery()).toEqual({ status: "all", limit: "50", ...expected });
+    expect(lastQuery()).toEqual({ status: "confirmed", limit: "50", ...expected });
     expect(workspace.state.historyFilters).toEqual(expected);
     expect(workspace.state.historyPage).toBe(0);
     await act(async () => {
@@ -338,7 +348,7 @@ test.each(["success", "error"] as const)(
       await workspace.nextHistory();
     });
     expect(lastQuery()).toEqual({
-      status: "all",
+      status: "confirmed",
       limit: "50",
       ...applied,
       direction: "inflow",

@@ -108,9 +108,10 @@
 .history-merchant-picker {
   min-width: 0;
 }
+/* Pinned to the bottom in the sheet's own color, so it reads as part of the sheet. */
 .history-filter-sheet .history-filter-actions {
   position: sticky;
   bottom: 0;
   padding-block: 12px;
-  background: var(--surface);
+  background: var(--card);
 }

@@ -36,7 +36,8 @@ export async function listTransactions(
     throw new ApiFailure("contract");
   const parsed = HistoryFiltersSchema.safeParse(filters);
   if (!parsed.success) throw new ApiFailure("contract");
-  const query = new URLSearchParams({ status: "all", limit: "50" });
+  // Voided transactions stay on record but leave History unless a filter asks for them.
+  const query = new URLSearchParams({ status: "confirmed", limit: "50" });
   for (const [key, value] of historyFilterParams(parsed.data)) {
     if (key === "status") query.delete("status");
     query.append(key, value);

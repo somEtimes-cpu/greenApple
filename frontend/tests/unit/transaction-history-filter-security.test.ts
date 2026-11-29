@@ -198,7 +198,10 @@ test.each(["unauthenticated", "authenticating", "auth_error", "provisioning_conf
     await act(async () => {
       await workspace.loadHistory();
     });
-    expect(Object.fromEntries(lastQuery().searchParams)).toEqual({ status: "all", limit: "50" });
+    expect(Object.fromEntries(lastQuery().searchParams)).toEqual({
+      status: "confirmed",
+      limit: "50",
+    });
   },
 );
 
@@ -279,7 +282,10 @@ test.each([
     expect(lastQuery().pathname).toBe(
       `/api/v1/ledgers/${scope === "user" ? id : other}/transactions`,
     );
-    expect(Object.fromEntries(lastQuery().searchParams)).toEqual({ status: "all", limit: "50" });
+    expect(Object.fromEntries(lastQuery().searchParams)).toEqual({
+      status: "confirmed",
+      limit: "50",
+    });
   },
 );
 
@@ -323,7 +329,10 @@ test.each(["verification", "resource401"] as const)(
     await act(async () => {
       await workspace.loadHistory();
     });
-    expect(Object.fromEntries(lastQuery().searchParams)).toEqual({ status: "all", limit: "50" });
+    expect(Object.fromEntries(lastQuery().searchParams)).toEqual({
+      status: "confirmed",
+      limit: "50",
+    });
   },
 );
 
@@ -434,7 +443,7 @@ test("a foreign-looking category UUID cannot replace the selected authorized led
   });
   expect(lastQuery().pathname).toBe(`/api/v1/ledgers/${id}/transactions`);
   expect(Object.fromEntries(lastQuery().searchParams)).toEqual({
-    status: "all",
+    status: "confirmed",
     limit: "50",
     category_id: other,
   });
