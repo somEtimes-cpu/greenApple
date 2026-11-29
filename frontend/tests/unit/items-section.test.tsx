@@ -123,6 +123,25 @@ test("empty items render nothing and read-only items cannot change", () => {
   fireEvent.click(screen.getByText("Items (1)"));
   expect((within(view.container).getByRole("combobox") as HTMLSelectElement).disabled).toBe(true);
 });
+test("without onChange the items are listed read-only with their categories", () => {
+  render(
+    <ItemsSection
+      items={[
+        ...items,
+        { ...items[0], item_order: 1, raw_description: "Synthetic bread", category_id: null },
+      ]}
+      currency="USD"
+      categories={{ tag: "ready", data: categories }}
+      disabled
+      note="Change item categories on the transaction page."
+    />,
+  );
+  const list = screen.getByRole("list", { name: "Transaction items" });
+  expect(within(list).queryAllByRole("combobox")).toHaveLength(0);
+  expect(within(list).getByText("Ordinary")).toBeTruthy();
+  expect(within(list).getByText("No category")).toBeTruthy();
+  expect(screen.getByText("Change item categories on the transaction page.")).toBeTruthy();
+});
 test("items show the readable name when there is one, else the receipt text", () => {
   render(
     <ItemsSection

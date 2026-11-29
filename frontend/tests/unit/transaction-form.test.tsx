@@ -494,3 +494,30 @@ test("entry retains primary Save in a glass action bar", async () => {
   expect(save.classList.contains("ui-button-primary")).toBe(true);
   expect(save.closest(".transaction-form-actions")?.classList.contains("glass")).toBe(true);
 });
+test("edit keeps the saved items visible, read-only, and out of the PATCH", async () => {
+  const item = {
+    id: "00000000-0000-4000-8000-000000000021",
+    item_order: 0,
+    raw_description: "Synthetic eggs",
+    quantity: null,
+    unit_price: null,
+    total_amount: "1.0000",
+    category_id: id,
+    user_confirmed: false,
+  };
+  control.request.mockImplementation(async (options: ApiRequest<unknown>) =>
+    options.path.includes("categories?")
+      ? { categories: [category] }
+      : options.path.includes("payment-methods?")
+        ? { payment_methods: [] }
+        : { ...detail, items: [item] },
+  );
+  await mount(id);
+  const list = screen.getByRole("list", { name: "Transaction items" });
+  expect(within(list).getByText("Synthetic eggs")).toBeTruthy();
+  expect(within(list).queryAllByRole("combobox")).toHaveLength(0);
+  change("Notes", "Changed");
+  fireEvent.submit(screen.getByRole("form", { name: "Manual transaction" }));
+  await vi.waitFor(() => expect(mutations().length === 1).toBe(true));
+  expect(JSON.stringify(mutations()[0][0].json)).toBe('{"notes":"Changed"}');
+});

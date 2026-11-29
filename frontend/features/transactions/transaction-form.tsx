@@ -13,6 +13,7 @@ import { useNavigationTransition } from "../../lib/navigation-transition";
 import { historyCapture } from "./history-motion";
 import { markSavedTransaction } from "./saved-wash";
 import { InlineNotice } from "../../components/ui/inline-notice";
+import { ItemsSection } from "./items-section";
 
 type FormActions = {
   onSaved?: (id: string) => void;
@@ -150,6 +151,19 @@ function ManualForm({ draft, onSaved, onDiscard, onHistory }: { draft: Draft } &
       onSubmit={(reviewed) => submit(false, { ...workspace.getSnapshot(), draft: reviewed })}
       onRetryCategories={workspace.refreshCategories}
       onRetryMethods={workspace.refreshMethods}
+      afterAllocations={
+        draft.baseline && (
+          // Item categories save on their own and can re-split categories, so they
+          // stay on the transaction page instead of joining this draft.
+          <ItemsSection
+            items={draft.baseline.items ?? []}
+            currency={draft.baseline.currency}
+            categories={state.refs.categories}
+            disabled
+            note="To change an item’s category, save or discard this edit, then open the transaction."
+          />
+        )
+      }
     >
       {draft.baseline &&
         (state.save.tag === "uncertain" ||

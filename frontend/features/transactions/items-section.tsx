@@ -22,13 +22,16 @@ export function ItemsSection({
   disabled,
   onChange,
   onConfirmAll,
+  note,
 }: {
   items: ItemRow[];
   currency: string;
   categories: ReferenceState["categories"];
   disabled: boolean;
-  onChange: (order: number, categoryId: string | null) => void;
+  /** Omitted: the items are shown with their categories but can't be changed here. */
+  onChange?: (order: number, categoryId: string | null) => void;
   onConfirmAll?: () => void;
+  note?: string;
 }) {
   if (!items.length) return null;
   const available = categories.tag === "ready" ? categories.data : [];
@@ -40,6 +43,7 @@ export function ItemsSection({
   return (
     <details className="more-details transaction-items">
       <summary>Items ({items.length})</summary>
+      {note && <p className="text-ink-muted">{note}</p>}
       {onConfirmAll && (
         <Button
           variant="quiet"
@@ -73,38 +77,48 @@ export function ItemsSection({
                   <span className="muted">Amount unknown</span>
                 )}
               </div>
-              <Field
-                label={
-                  <>
-                    <span className="sr-only">
-                      Item {item.item_order + 1}: {itemName(item)}.{" "}
-                    </span>
-                    Category
-                  </>
-                }
-              >
-                <Select
-                  value={item.category_id ?? ""}
-                  disabled={disabled || categories.tag !== "ready"}
-                  onChange={(event) => onChange(item.item_order, event.target.value || null)}
+              {!onChange ? (
+                <p className="receipt-item-meta text-ink-muted">
+                  {item.category_id === null
+                    ? "No category"
+                    : selected
+                      ? `${selected.name}${selected.is_active ? "" : ", Inactive"}`
+                      : "Category unavailable"}
+                </p>
+              ) : (
+                <Field
+                  label={
+                    <>
+                      <span className="sr-only">
+                        Item {item.item_order + 1}: {itemName(item)}.{" "}
+                      </span>
+                      Category
+                    </>
+                  }
                 >
-                  {/* Distinct from the Unclassified category: items split a
-                      transaction by category only when every item has one. */}
-                  <option value="">No category</option>
-                  {item.category_id && !selected?.is_active && (
-                    <option value={item.category_id} disabled>
-                      {selected ? `${selected.name}, Inactive` : "Category unavailable"}
-                    </option>
-                  )}
-                  {available
-                    .filter((category) => category.is_active)
-                    .map((category) => (
-                      <option key={category.id} value={category.id}>
-                        {category.name}
+                  <Select
+                    value={item.category_id ?? ""}
+                    disabled={disabled || categories.tag !== "ready"}
+                    onChange={(event) => onChange(item.item_order, event.target.value || null)}
+                  >
+                    {/* Distinct from the Unclassified category: items split a
+                        transaction by category only when every item has one. */}
+                    <option value="">No category</option>
+                    {item.category_id && !selected?.is_active && (
+                      <option value={item.category_id} disabled>
+                        {selected ? `${selected.name}, Inactive` : "Category unavailable"}
                       </option>
-                    ))}
-                </Select>
-              </Field>
+                    )}
+                    {available
+                      .filter((category) => category.is_active)
+                      .map((category) => (
+                        <option key={category.id} value={category.id}>
+                          {category.name}
+                        </option>
+                      ))}
+                  </Select>
+                </Field>
+              )}
             </li>
           );
         })}
