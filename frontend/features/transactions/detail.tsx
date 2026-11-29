@@ -184,13 +184,14 @@ function DetailContent({
               </dd>
             </>
           )}
-          {detail.merchant_display_name && (
+          {/* The hero already names the counterparty; list only the other party, if any. */}
+          {detail.merchant_display_name && detail.direction !== "outflow" && (
             <>
               <dt>Merchant</dt>
               <dd>{detail.merchant_display_name}</dd>
             </>
           )}
-          {detail.source_name && (
+          {detail.source_name && detail.direction === "outflow" && (
             <>
               <dt>Source</dt>
               <dd>{detail.source_name}</dd>
@@ -260,6 +261,7 @@ function DetailContent({
             const item = detail.items.find((row) => row.item_order === order);
             if (item) void updateItem(detail.id, item.id, categoryId);
           }}
+          editMode
           onRemove={(order) => {
             const item = detail.items.find((row) => row.item_order === order);
             if (item) void removeItem(detail.id, item.id);

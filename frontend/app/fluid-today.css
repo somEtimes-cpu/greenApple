@@ -15,7 +15,7 @@
 
 .today-heading h1 {
   margin: 0;
-  font-size: 34px;
+  font-size: 2.125rem;
 }
 
 .today-heading time {
@@ -57,7 +57,7 @@
 
 .today-panel h2 {
   margin: 0;
-  font-size: 15px;
+  font-size: 0.9375rem;
   font-weight: 600;
 }
 
@@ -65,7 +65,7 @@
   min-height: 32px;
   padding: 0 10px;
   color: var(--ink-muted);
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 500;
 }
 
@@ -95,11 +95,11 @@
 }
 
 .today-instrument .instrument-readout dd {
-  font-size: 24px;
+  font-size: 1.5rem;
 }
 
 .today-instrument .instrument-readout:first-child dd {
-  font-size: clamp(40px, 5vw, 56px);
+  font-size: clamp(2.5rem, 5vw, 3.5rem);
   line-height: 1.1;
   letter-spacing: -0.02em;
 }
@@ -127,7 +127,7 @@
 }
 
 .today-composer .field-help {
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 /* Receipts in progress: rows split by dashed rules, no nested boxes. */
@@ -149,7 +149,7 @@
 
 .today-receipt h3 {
   margin: 0;
-  font-size: 15px;
+  font-size: 0.9375rem;
   font-weight: 600;
 }
 
@@ -173,7 +173,7 @@
   justify-self: end;
   min-height: 34px;
   padding: 0 14px;
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 /* Recent payments: the date sits in a left column instead of a header above every row. */
@@ -196,7 +196,7 @@
   position: static;
   padding: 12px 0 0;
   background: transparent;
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 500;
 }
 
@@ -220,7 +220,7 @@
   flex-basis: 28px;
   width: 28px;
   height: 28px;
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .today-latest .money {
@@ -231,12 +231,12 @@
 .today-latest .ui-list-trailing {
   min-width: 0;
   overflow: visible;
-  font-size: 15px;
+  font-size: 0.9375rem;
 }
 
 .today-target-amount {
   margin: 8px 0;
-  font-size: 32px;
+  font-size: 2rem;
   font-weight: 600;
   line-height: 1.2;
   overflow-wrap: anywhere;
@@ -256,12 +256,12 @@
 .today-empty p {
   margin: 0;
   color: var(--ink-muted);
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 
 .today-empty .ui-button-quiet {
   min-height: 34px;
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 .today-skeleton {

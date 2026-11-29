@@ -25,6 +25,7 @@ export function ItemsSection({
   onChange,
   onConfirmAll,
   onRemove,
+  editMode = false,
   note,
 }: {
   items: ItemRow[];
@@ -36,12 +37,16 @@ export function ItemsSection({
   onConfirmAll?: () => void;
   /** Given: each editable item can be removed, after the person confirms. */
   onRemove?: (order: number) => void;
+  /** Saved items read as a list; categories and removal show only after "Edit items". */
+  editMode?: boolean;
   note?: string;
 }) {
+  const [editing, setEditing] = useState(false);
   const [removing, setRemoving] = useState<ItemRow | null>(null);
   // Where focus lands once the removed item's own button is gone.
   const [summary, setSummary] = useState<HTMLElement | null>(null);
   if (!items.length) return null;
+  const editable = !!onChange && (!editMode || editing);
   const available = categories.tag === "ready" ? categories.data : [];
   const canConfirmAll = items.every(
     (item) =>
@@ -52,6 +57,16 @@ export function ItemsSection({
     <details className="more-details transaction-items">
       <summary ref={setSummary}>Items ({items.length})</summary>
       {note && <p className="text-ink-muted">{note}</p>}
+      {editMode && onChange && (
+        <Button
+          variant="quiet"
+          className="items-edit"
+          disabled={disabled && !editing}
+          onClick={() => setEditing(!editing)}
+        >
+          {editing ? "Done" : "Edit items"}
+        </Button>
+      )}
       {onConfirmAll && (
         <Button
           variant="quiet"
@@ -85,7 +100,7 @@ export function ItemsSection({
                   <span className="muted">Amount unknown</span>
                 )}
               </div>
-              {!onChange ? (
+              {!editable ? (
                 <p className="receipt-item-meta text-ink-muted">
                   {item.category_id === null
                     ? "No category"
@@ -127,7 +142,7 @@ export function ItemsSection({
                   </Select>
                 </Field>
               )}
-              {onChange && onRemove && (
+              {editable && onRemove && (
                 <Button
                   variant="quiet"
                   className="item-remove"

@@ -359,7 +359,10 @@ for (const reducedMotion of ["reduce", "no-preference"] as const)
 
 test("ledger picker remains reachable and signing out purges Today", async ({ page, context }) => {
   await startToday(page, context);
-  await page.locator(".top-bar-ledger").click();
+  // Top left goes home once a ledger is open; switching lives in the Account menu.
+  await expect(page.locator(".top-bar-ledger")).toHaveAttribute("href", "/");
+  await page.getByRole("button", { name: "Account", exact: true }).click();
+  await page.getByRole("link", { name: "Choose ledger", exact: true }).click();
   await expect(page.getByRole("list", { name: "Ledgers" })).toBeVisible();
   await expect(
     page.getByRole("button", { name: `Open ledger: ${actor.ledgerName}`, exact: true }),

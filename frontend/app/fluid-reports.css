@@ -139,7 +139,7 @@
 }
 .report-selectors label {
   color: var(--ink-muted);
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 600;
 }
 .report-analysis-section,
@@ -164,7 +164,7 @@
   width: 100%;
   border-collapse: collapse;
   font-variant-numeric: tabular-nums;
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 .report-table caption {
   text-align: left;
@@ -201,7 +201,7 @@
   grid-template-columns: 64px minmax(0, 1fr);
   gap: 12px;
   align-items: center;
-  font-size: 14px;
+  font-size: 0.875rem;
   margin-top: 8px;
 }
 .cash-bar .bar-list-track {
@@ -244,12 +244,12 @@
   }
   .report-selectors .ui-segmented {
     min-width: 0;
-    font-size: 14px;
+    font-size: 0.875rem;
   }
   .report-selectors select {
     width: 100%;
     min-width: 0;
-    font-size: 14px;
+    font-size: 0.875rem;
   }
   .report-selectors legend,
   .report-selectors label[for="report-period"] {

@@ -33,7 +33,7 @@
   margin: 6px 0 0;
   list-style: none;
   color: var(--ink-muted);
-  font-size: 10px;
+  font-size: 0.6875rem;
 }
 .receipt-track li[data-complete="true"] {
   color: var(--leaf-ink);
@@ -58,9 +58,18 @@
     transition: none;
   }
 }
+/* One row on phones: the five filters scroll sideways instead of wrapping into a grid.
+   A fieldset is as wide as its content unless told otherwise. */
+.inbox-filters .ui-segmented {
+  min-inline-size: 0;
+}
 .inbox-filters .ui-segmented > div {
-  flex-wrap: wrap;
-  border-radius: var(--radius-list);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+.inbox-filters .ui-segmented > div::-webkit-scrollbar {
+  display: none;
 }
 @media (min-width: 768px) {
   .inbox-filters .ui-segmented > div {
