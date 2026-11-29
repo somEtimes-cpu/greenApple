@@ -473,3 +473,27 @@ def test_upload_serialization_failure_retains_committed_originals(
     assert "Synthetic" not in response.text
     assert upload_setup.rows() == (1, 1, 1)
     assert len(upload_setup.storage._objects) == 1
+
+
+def test_unexpected_upload_failure_logs_where_not_what(
+    upload_setup: UploadSetup,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    from app.evidence import multipart
+
+    async def fail(upload: Any) -> str:
+        raise RuntimeError("Synthetic private media failure")
+
+    monkeypatch.setattr(multipart, "validate_evidence_media", fail)
+    response = upload_setup.post([PNG])
+    code(response, 500, "internal_error")
+    assert upload_setup.rows() == (0, 0, 0)
+    assert '"event":"request_failed"' in caplog.text
+    assert '"status":500,"error":"RuntimeError"' in caplog.text
+    site = caplog.text.split('"at":"', 1)[1].split('"', 1)[0]
+    ours, innermost = site.split(" > ")
+    assert ours.startswith("app/evidence/multipart.py:")
+    assert ours.endswith(":prepare_evidence_form")
+    assert innermost.startswith("test_evidence_upload_http_postgres.py:")
+    assert "Synthetic" not in caplog.text

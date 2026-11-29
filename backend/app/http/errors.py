@@ -1,6 +1,9 @@
 """Fixed public errors keep private exception payloads out of HTTP responses."""
 
+import logging
+import traceback
 from collections.abc import Callable, Coroutine, Mapping
+from pathlib import Path
 from typing import Any, cast
 
 from fastapi import HTTPException, Request
@@ -12,6 +15,32 @@ type ErrorSpec = tuple[int, str, str]
 type ErrorMap = Mapping[type[Exception], ErrorSpec | Callable[[Any], ErrorSpec] | None]
 INTERNAL_ERROR: ErrorSpec = (500, "internal_error", "Internal error.")
 NOT_FOUND: ErrorSpec = (404, "not_found", "Not found.")
+
+logger = logging.getLogger(__name__)
+
+
+_PACKAGE_ROOT = Path(__file__).resolve().parents[1]
+
+
+def _frame_text(frame: traceback.FrameSummary) -> str:
+    path = Path(frame.filename)
+    if path.is_relative_to(_PACKAGE_ROOT):
+        name = f"app/{path.relative_to(_PACKAGE_ROOT)}"
+    else:
+        name = path.name
+    return f"{name}:{frame.lineno}:{frame.name}"
+
+
+def failure_site(error: BaseException) -> str:
+    """Where it failed, never what it held: the last app frame, then the innermost."""
+    frames = traceback.extract_tb(error.__traceback__)
+    if not frames:
+        return "unknown"
+    ours = [f for f in frames if Path(f.filename).is_relative_to(_PACKAGE_ROOT)]
+    sites = [_frame_text(ours[-1])] if ours else []
+    if not ours or ours[-1] is not frames[-1]:
+        sites.append(_frame_text(frames[-1]))
+    return " > ".join(sites)
 
 
 class ApiError(HTTPException):
@@ -60,6 +89,16 @@ class GuardedRoute(APIRoute):
                 raise
             except Exception as error:
                 failure = mapped_error(error, self.error_map)
+                if failure.status_code >= 500:
+                    # Type and code location only: messages can carry private values.
+                    logger.warning(
+                        '{"event":"request_failed","route":"%s","status":%d,'
+                        '"error":"%s","at":"%s"}',
+                        self.path,
+                        failure.status_code,
+                        type(error).__qualname__,
+                        failure_site(error),
+                    )
             raise failure from None
 
         return guarded
