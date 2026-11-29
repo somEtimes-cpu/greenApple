@@ -250,7 +250,7 @@ test.each(["Kind", "Currency", "Notes", "Source"])(
     await mount();
     change("Amount", "0");
     if (label === "Kind") fireEvent.click(screen.getByLabelText("In"));
-    else change(label, label === "Currency" ? "US" : "\u0000");
+    else change(label, label === "Currency" ? "" : "\u0000");
     fireEvent.submit(screen.getByRole("form", { name: "Manual transaction" }));
     const summary = await screen.findByRole("alert", { name: "Review transaction" });
     expect(document.activeElement).toBe(summary);

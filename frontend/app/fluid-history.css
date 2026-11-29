@@ -105,17 +105,6 @@
 .history-filter-sheet .history-filter-fields {
   grid-template-columns: 1fr;
 }
-.history-filter-fields select[multiple] {
-  min-height: 88px;
-  padding: 6px 8px;
-  border: 1px solid var(--control-line);
-  border-radius: 12px;
-  background: var(--surface);
-}
-.history-filter-bar .history-filter-fields select[multiple] {
-  min-height: 44px;
-  height: 44px;
-}
 .history-merchant-picker {
   min-width: 0;
 }

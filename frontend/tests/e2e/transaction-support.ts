@@ -1,4 +1,4 @@
-import type { BrowserContext, Page } from "@playwright/test";
+import type { BrowserContext, Locator, Page } from "@playwright/test";
 import { actor, expect, gate, login, mockMe, provider } from "./auth-support";
 import type {
   CategoryList,
@@ -408,4 +408,34 @@ export async function closeDetailPanel(page: Page) {
   const panel = page.getByRole("dialog", { name: "Transaction detail", exact: true });
   if (await panel.isVisible())
     await panel.getByRole("button", { name: "Close dialog", exact: true }).click();
+}
+
+// History's multi-value filters are checklists behind a button. Located through markup, not
+// roles, because a closed panel hides its checkboxes from the accessibility tree.
+function checklist(scope: Page | Locator, label: string) {
+  // `has` is matched inside each candidate, so it must start from the page, not from `scope`.
+  const page = "page" in scope && typeof scope.page === "function" ? scope.page() : scope;
+  return scope.locator(".ui-multiselect").filter({
+    has: page.locator(".ui-multiselect-label", { hasText: new RegExp(`^${label}$`) }),
+  });
+}
+// Leave exactly `values` checked.
+export async function chooseInChecklist(
+  scope: Page | Locator,
+  label: string,
+  values: readonly string[],
+) {
+  const list = checklist(scope, label);
+  const toggle = list.locator("summary");
+  if (!(await list.locator("details").evaluate((element) => (element as HTMLDetailsElement).open)))
+    await toggle.click();
+  for (const box of await list.locator('input[type="checkbox"][value]').all())
+    await box.setChecked(values.includes((await box.getAttribute("value"))!));
+  await toggle.click();
+}
+export function checklistValue(scope: Page | Locator, label: string, value: string) {
+  return checklist(scope, label).locator(`input[type="checkbox"][value="${value}"]`);
+}
+export function checklistOption(scope: Page | Locator, label: string, text: string) {
+  return checklist(scope, label).locator("label", { hasText: new RegExp(`^${text}$`) });
 }

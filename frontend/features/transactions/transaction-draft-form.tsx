@@ -12,6 +12,7 @@ import {
   type ReferenceState,
 } from "./draft";
 import { Field, Input, Select, Textarea } from "../../components/ui/field";
+import { CurrencySelect } from "../../components/ui/currency-select";
 import { MoneyInput } from "../../components/ui/money-input";
 import { SegmentedControl } from "../../components/ui/segmented-control";
 import { InlineNotice } from "../../components/ui/inline-notice";
@@ -138,7 +139,7 @@ export function TransactionDraftForm({
   }
   const fieldId = (key: keyof DraftErrors) => `${id}-${key}`;
   function text(key: keyof DraftFields, label: string, type = "text", help?: string) {
-    const Control = key === "amount" ? MoneyInput : Input;
+    const Control = key === "amount" ? MoneyInput : key === "currency" ? CurrencySelect : Input;
     return (
       <Field
         label={label}
@@ -161,7 +162,9 @@ export function TransactionDraftForm({
           {...register(key, { onChange: (event) => change(key, event.target.value) })}
           {...(key === "amount"
             ? { currency: draft.fields.currency, currencyPrefix: true, placeholder: "0.00" }
-            : {})}
+            : key === "currency"
+              ? { placeholder: "Choose a currency" }
+              : {})}
           id={fieldId(key)}
           aria-label={label}
           type={type}

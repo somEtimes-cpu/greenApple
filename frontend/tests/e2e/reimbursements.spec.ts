@@ -177,7 +177,7 @@ test("create, partial expenses, submit, payment and close keep server figures on
   const editor = page.getByRole("dialog", { name: "New claim", exact: true });
   await expect(editor.getByRole("button", { name: "Close dialog" })).toBeFocused();
   await editor.getByRole("textbox", { name: "Name", exact: true }).fill("Chicago trip");
-  await expect(editor.getByRole("textbox", { name: "Currency", exact: true })).toHaveValue("USD");
+  await expect(editor.getByRole("combobox", { name: "Currency", exact: true })).toHaveValue("USD");
   await editor.getByRole("button", { name: "Create claim" }).click();
   const detail = page.getByRole("region", { name: "Claim detail", exact: true });
   await expect(detail.getByRole("heading", { name: "Chicago trip", exact: true })).toBeVisible();

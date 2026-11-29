@@ -2,6 +2,7 @@
 
 import { Card } from "../../components/ui/card";
 import { Button } from "../../components/ui/button";
+import { CurrencySelect } from "../../components/ui/currency-select";
 import { MoneyInput } from "../../components/ui/money-input";
 import { Icon } from "../../components/icon";
 import { formatMoney } from "../../components/ui/money";
@@ -72,6 +73,20 @@ export function MonthlyTargetsView(): ReactNode {
         new Date(`${state.applied.month}-01T12:00:00Z`),
       )
     : "this month";
+  function selectionControl(field: "month" | "currency") {
+    return {
+      id: `target-${field}`,
+      value: state.selectionDraft[field],
+      disabled: submitting,
+      "aria-invalid": !!state.selectionErrors[field],
+      "aria-describedby": state.selectionErrors[field] ? `target-${field}-help` : undefined,
+      onChange: (event: { currentTarget: HTMLInputElement | HTMLSelectElement }) => {
+        const trigger = event.currentTarget;
+        target.updateSelectionDraft(field, trigger.value);
+        void applySelection(trigger);
+      },
+    };
+  }
   async function applySelection(trigger: HTMLElement) {
     const result = await target.applySelection();
     if (result === "confirm_discard") confirm("discard_selection", trigger);
@@ -110,27 +125,22 @@ export function MonthlyTargetsView(): ReactNode {
           {(["month", "currency"] as const).map((field) => (
             <div className="form-field" key={field}>
               <label htmlFor={`target-${field}`}>{field === "month" ? "Month" : "Currency"}</label>
-              <input
-                id={`target-${field}`}
-                type={field === "month" ? "month" : "text"}
-                min={field === "month" ? "0001-01" : undefined}
-                max={field === "month" ? "9999-12" : undefined}
-                value={state.selectionDraft[field]}
-                disabled={submitting}
-                aria-invalid={!!state.selectionErrors[field]}
-                aria-describedby={state.selectionErrors[field] ? `target-${field}-help` : undefined}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") {
-                    event.preventDefault();
-                    void applySelection(event.currentTarget);
-                  }
-                }}
-                onChange={(event) => {
-                  const trigger = event.currentTarget;
-                  target.updateSelectionDraft(field, trigger.value);
-                  void applySelection(trigger);
-                }}
-              />
+              {field === "month" ? (
+                <input
+                  {...selectionControl(field)}
+                  type="month"
+                  min="0001-01"
+                  max="9999-12"
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") {
+                      event.preventDefault();
+                      void applySelection(event.currentTarget);
+                    }
+                  }}
+                />
+              ) : (
+                <CurrencySelect {...selectionControl(field)} />
+              )}
               {state.selectionErrors[field] && (
                 <p id={`target-${field}-help`} className="field-help">
                   {state.selectionErrors[field]}

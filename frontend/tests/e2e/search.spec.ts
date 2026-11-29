@@ -1,5 +1,13 @@
 import { expect, observeErrors, test } from "./auth-support";
-import { categoryId, fallbackId, saved, startCapture } from "./transaction-support";
+import {
+  categoryId,
+  checklistOption,
+  checklistValue,
+  chooseInChecklist,
+  fallbackId,
+  saved,
+  startCapture,
+} from "./transaction-support";
 
 const merchantId = "00000000-0000-4000-8000-000000000099";
 
@@ -55,13 +63,9 @@ test("structured filters apply, roundtrip through URL and browser navigation, an
   await page.getByRole("button", { name: "Filter", exact: true }).click();
   const panel = page.getByRole("dialog", { name: "Filter history", exact: true });
   await panel.getByRole("textbox", { name: "Find merchant", exact: true }).fill("Synthetic");
-  await expect(
-    panel.getByRole("option", { name: "Synthetic merchant", exact: true }),
-  ).toBeAttached();
-  await panel.getByRole("listbox", { name: "Merchants", exact: true }).selectOption(merchantId);
-  await panel
-    .getByRole("listbox", { name: "Category", exact: true })
-    .selectOption([categoryId, fallbackId]);
+  await expect(checklistOption(panel, "Merchants", "Synthetic merchant")).toBeAttached();
+  await chooseInChecklist(panel, "Merchants", [merchantId]);
+  await chooseInChecklist(panel, "Category", [categoryId, fallbackId]);
   await panel.getByRole("textbox", { name: "Minimum amount", exact: true }).fill("19.0001");
   await panel.getByRole("button", { name: "Apply filters", exact: true }).click();
   await expect(panel).toHaveCount(0);
@@ -84,10 +88,8 @@ test("structured filters apply, roundtrip through URL and browser navigation, an
   await expect(panel.getByRole("textbox", { name: "Minimum amount", exact: true })).toHaveValue(
     "19.0001",
   );
-  await expect(panel.getByRole("listbox", { name: "Category", exact: true })).toHaveValues([
-    categoryId,
-    fallbackId,
-  ]);
+  for (const value of [categoryId, fallbackId])
+    await expect(checklistValue(panel, "Category", value)).toBeChecked();
   await panel.getByRole("button", { name: "Close dialog", exact: true }).click();
   await page
     .getByRole("button", { name: "Remove Minimum amount: 19.0001 filter", exact: true })

@@ -263,16 +263,16 @@ test("category reference failure retains its applied UUID and label while date a
         : { transactions: [row], next_cursor: null },
   );
   mount();
-  await screen.findByRole("option", { name: "Historical, Inactive" });
-  fireEvent.change(screen.getByLabelText("Category"), { target: { value: id } });
+  fireEvent.click(await screen.findByRole("checkbox", { name: "Historical, Inactive" }));
   fireEvent.click(screen.getByRole("button", { name: "Apply filters" }));
   await act(async () => {});
   control.request.mockRejectedValueOnce(new Error("private category failure"));
   await act(async () => {
     await workspace.refreshCategories();
   });
-  expect((screen.getByLabelText("Category") as HTMLSelectElement).disabled).toBe(true);
-  expect(screen.getByRole("option", { name: "Historical, Inactive" })).toBeTruthy();
+  const categoryButton = () => screen.getByRole("button", { name: /^Category / });
+  expect(categoryButton().getAttribute("aria-disabled")).toBe("true");
+  expect(screen.getByRole("checkbox", { name: "Historical, Inactive" })).toBeTruthy();
   fireEvent.change(screen.getByLabelText("From date"), { target: { value: "2026-01-01" } });
   fireEvent.change(screen.getByLabelText("Direction"), { target: { value: "outflow" } });
   fireEvent.click(screen.getByRole("button", { name: "Apply filters" }));
@@ -287,7 +287,7 @@ test("category reference failure retains its applied UUID and label while date a
   expect(document.body.textContent).not.toContain("private category failure");
   fireEvent.click(screen.getByRole("button", { name: "Retry categories" }));
   await act(async () => {});
-  expect((screen.getByLabelText("Category") as HTMLSelectElement).disabled).toBe(false);
+  expect(categoryButton().getAttribute("aria-disabled")).toBeNull();
 });
 
 test("a new query hides previous rows through failure and Apply and Clear retain focus", async () => {
