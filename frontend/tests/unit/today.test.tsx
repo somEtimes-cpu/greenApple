@@ -432,7 +432,7 @@ test("the existing composer keeps pending, failure, retry and review behavior", 
   expect(screen.getByRole("dialog")).toBeTruthy();
 });
 
-test("no selected ledger keeps the same picker, and the switcher can reopen it", async () => {
+test("no selected ledger keeps the same picker; once open, top left goes home", async () => {
   control.state = {
     tag: "authenticated",
     pending: false,
@@ -444,7 +444,11 @@ test("no selected ledger keeps the same picker, and the switcher can reopen it",
   expect(control.request).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: `Open ledger: ${ledger.name}` }));
   expect(control.push).toHaveBeenCalledWith("/transactions");
-  expect(document.querySelector(".top-bar-ledger")?.getAttribute("href")).toBe("/?ledgers");
+  expect(document.querySelector(".top-bar-ledger")?.getAttribute("href")).toBe("/");
+  // Switching ledgers stays one step away in the Account menu.
+  expect(document.querySelector(".account-menu-content a[href='/?ledgers']")?.textContent).toBe(
+    "Choose ledger",
+  );
 });
 
 test("Today shares the page heading and preserves container focus without scrolling under the bar", () => {

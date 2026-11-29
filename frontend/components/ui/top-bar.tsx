@@ -33,11 +33,12 @@ export function TopBar({
   }, []);
   return (
     <header className="top-bar">
+      {/* Top left goes home once a ledger is open; switching lives in the Account menu. */}
       <NavigationLink
         activePath={activePath}
         className="top-bar-ledger glass"
-        href="/?ledgers"
-        aria-label="Choose ledger"
+        href={ledgerName ? "/" : "/?ledgers"}
+        aria-label={ledgerName ? `Home, ${ledgerName}` : "Choose ledger"}
         title={ledgerName ?? "Choose ledger"}
       >
         <span className="ledger-mark" aria-hidden="true">
@@ -51,7 +52,7 @@ export function TopBar({
             </span>
           )}
         </span>
-        <span aria-hidden="true">⌄</span>
+        {!ledgerName && <span aria-hidden="true">⌄</span>}
       </NavigationLink>
       {readOnly && ledgerName && <Tag>Read-only</Tag>}
       <DesktopNavigation activePath={activePath} reviewCount={reviewCount} />
