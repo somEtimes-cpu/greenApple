@@ -82,12 +82,21 @@ def subject_digest(issuer: str, user: UUID) -> str:
 
 
 def ledger_rows(engine: Engine, ledger_id: UUID) -> dict[str, list[dict[str, Any]]]:
+    # Only columns that exist now, so a downgraded schema compares too.
+    inspector = inspect(engine)
     with engine.connect() as connection:
         rows = {
             table.name: [
                 dict(row)
                 for row in connection.execute(
-                    select(table)
+                    select(
+                        *(
+                            column
+                            for column in table.c
+                            if column.name
+                            in {c["name"] for c in inspector.get_columns(table.name)}
+                        )
+                    )
                     .where(table.c.ledger_id == ledger_id)
                     .order_by(*table.primary_key)
                 ).mappings()
@@ -949,7 +958,14 @@ def test_migration_round_trip_preserves_existing_ledgers(
         assert "mfa_required" not in {
             column["name"] for column in inspect(setup.engine).get_columns("users")
         }
-        assert ledger_rows(setup.engine, setup.ledger) == before
+        downgraded = ledger_rows(setup.engine, setup.ledger)
+        assert downgraded == {
+            table: [
+                {key: row[key] for key in row if not rows or key in rows[0]}
+                for row in before[table]
+            ]
+            for table, rows in downgraded.items()
+        }
     finally:
         command.upgrade(config, "head")
     assert ledger_rows(setup.engine, setup.ledger) == before

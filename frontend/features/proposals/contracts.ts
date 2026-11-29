@@ -107,6 +107,7 @@ const candidate = z
       .array(
         z.strictObject({
           description: z.string().min(1).max(1024),
+          display_name: z.string().min(1).max(120).nullable().optional(),
           quantity: money.nullable().optional(),
           unit_price: money.nullable().optional(),
           total_amount: money.nullable().optional(),

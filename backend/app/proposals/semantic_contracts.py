@@ -32,6 +32,17 @@ def _amount(value: Decimal) -> Decimal:
     return value
 
 
+def _plain_name(value: str) -> str:
+    name = " ".join(value.split())
+    if not name or not name.isprintable():
+        raise ValueError("invalid item name")
+    return name
+
+
+# A readable item name from the model; the receipt's own text stays in description.
+ItemName = Annotated[
+    str, Field(min_length=1, max_length=120), AfterValidator(_plain_name)
+]
 Amount = Annotated[
     ExtractionDecimal,
     AfterValidator(_amount),
@@ -95,6 +106,7 @@ class AllocationCandidate(_ExtractionModel):
 
 class ProposedItem(_ExtractionModel):
     description: str = Field(min_length=1, max_length=1024)
+    display_name: ItemName | None = None
     concept_key: ConceptKey | None = None
     rationale_code: Literal["category_preference"] | None = None
     quantity: Amount | None = None

@@ -280,3 +280,33 @@ test("Receipts review count is shared by nav surfaces, refreshes across routes, 
   await signOutFromAccount(page);
   await expect(page.locator(".review-count-chip")).toHaveCount(0);
 });
+
+test("top left goes home from any page and is sized to the ledger name", async ({
+  page,
+  context,
+}) => {
+  const auth = await provider(context);
+  await mockMe(context, auth);
+  await financialResources(context, auth);
+  const errors = observeErrors(page);
+  await page.goto("/login");
+  await login(page);
+  await page.getByRole("link", { name: "History", exact: true }).filter({ visible: true }).click();
+  await expect(page.getByRole("heading", { name: "History", exact: true })).toBeVisible();
+  const home = page.locator(".top-bar-ledger");
+  await expect(home).toHaveAccessibleName(/^Home, /);
+  // On phones it fits the name instead of stretching across the bar; on desktop it is
+  // a row of the sidebar.
+  if (page.viewportSize()!.width < 1024) {
+    const { pill, bar } = await home.evaluate((element) => ({
+      pill: element.getBoundingClientRect().width,
+      bar: element.closest(".top-bar")!.getBoundingClientRect().width,
+    }));
+    expect(pill).toBeLessThan(Math.min(240, bar * 0.6));
+  }
+  await home.click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole("heading", { name: "Choose ledger" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  expect(errors.page + errors.csp).toBe(0);
+});

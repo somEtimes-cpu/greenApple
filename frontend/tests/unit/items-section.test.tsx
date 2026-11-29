@@ -142,3 +142,22 @@ test("without onChange the items are listed read-only with their categories", ()
   expect(within(list).getByText("No category")).toBeTruthy();
   expect(screen.getByText("Change item categories on the transaction page.")).toBeTruthy();
 });
+test("items show the readable name when there is one, else the receipt text", () => {
+  render(
+    <ItemsSection
+      items={[
+        { ...items[0], raw_description: "WT RED ONIONS", display_name: "Red onions" },
+        { ...items[0], item_order: 1, raw_description: "MISC 0042", display_name: null },
+      ]}
+      currency="USD"
+      categories={{ tag: "ready", data: categories }}
+      disabled={false}
+      onChange={vi.fn()}
+    />,
+  );
+  const list = screen.getByRole("list", { name: "Transaction items" });
+  expect(within(list).getByText("Red onions")).toBeTruthy();
+  expect(within(list).queryByText("WT RED ONIONS")).toBeNull();
+  expect(within(list).getByText("MISC 0042")).toBeTruthy();
+  expect(screen.getByLabelText("Item 1: Red onions. Category")).toBeTruthy();
+});

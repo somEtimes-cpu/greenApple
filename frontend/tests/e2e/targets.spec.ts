@@ -309,7 +309,7 @@ for (const preference of ["default", "reduced", "unsupported"] as const) {
     );
     await expect(page.locator(".top-bar-compact-title")).toHaveAttribute("aria-hidden", "true");
     await expect(
-      page.getByRole("link", { name: "Choose ledger", exact: true }).filter({ visible: true }),
+      page.getByRole("link", { name: /^Home, / }).filter({ visible: true }),
     ).toBeVisible();
   });
 }
