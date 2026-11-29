@@ -46,6 +46,13 @@ Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) before changing behavior, and
 - Frontend: strict TypeScript, Next.js App Router, zod at API boundaries. Don't
   duplicate backend financial logic. Accessibility is required: labels, keyboard
   use and focus states.
+- Style consistency: every screen and control uses the shared look. That means
+  the color tokens in `app/globals.css`, the primitives in `components/ui/`
+  (Field, Select, MultiSelect, Button, Card, Chip and so on) and plain-language
+  copy, with statuses shown through labels such as `statusLabel` and never as raw
+  enum values. No browser-default chrome: selects open the styled list
+  (`SelectPickerScope`), and date, file and checkbox inputs are restyled. Before
+  adding a new control, check it on desktop and mobile against an existing one.
 - Keep changes small and coherent. Prefer extending existing modules over adding layers.
 
 ## Tests

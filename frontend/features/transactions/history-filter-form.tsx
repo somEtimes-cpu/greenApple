@@ -11,6 +11,7 @@ import {
   type HistoryFilterField,
 } from "./history-filters";
 import { paymentLabel } from "./references";
+import { statusLabel } from "../reimbursements/contracts";
 
 export function HistoryFilterForm({
   cooling,
@@ -265,7 +266,7 @@ export function HistoryFilterForm({
                   <option value="none">Not in a claim</option>
                   {reimbursementStatuses.map((status) => (
                     <option key={status} value={`status:${status}`}>
-                      {status.replaceAll("_", " ")}
+                      {statusLabel(status)}
                     </option>
                   ))}
                   <option value="group:">A specific claim</option>
