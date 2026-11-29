@@ -77,7 +77,7 @@ def test_v4_preserves_objective_facts_and_handles_loose_extraction() -> None:
     }
     client = FakeClient(json.dumps(payload))
     result = run(client, extraction=extracted)
-    assert result.prompt_version == PROMPT_VERSION == "gemini-semantic-v5"
+    assert result.prompt_version == PROMPT_VERSION == "gemini-semantic-v6"
     assert len(result.proposal.items) == 2
     first, discount = result.proposal.items
     assert first.description == "Synthetic cream" and first.concept_key == "skincare"

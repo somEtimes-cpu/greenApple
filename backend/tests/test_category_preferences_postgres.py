@@ -498,7 +498,7 @@ def test_v4_published_with_preference_and_original_raw_output(
                 TransactionProposal.evidence_bundle_id == case.bundle_id
             )
         ).one()
-        assert stored.prompt_version == "gemini-semantic-v5"
+        assert stored.prompt_version == "gemini-semantic-v6"
         assert isinstance(stored.raw_model_output, dict)
         assert stored.raw_model_output["response"] == json.loads(client.payload)
         assert stored.normalized_candidate["items"][0]["concept_key"] == "skincare"

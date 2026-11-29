@@ -576,7 +576,7 @@ def test_publication_rereads_mapping_and_persists_context_counts(
                 TransactionProposal.evidence_bundle_id == case.bundle_id,
             )
         ).one()
-        assert row.prompt_version == "gemini-semantic-v5"
+        assert row.prompt_version == "gemini-semantic-v6"
         assert row.raw_model_output is not None
         assert row.raw_model_output == {
             "response": json.loads(client.payload),
