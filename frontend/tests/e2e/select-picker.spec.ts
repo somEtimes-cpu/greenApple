@@ -25,6 +25,11 @@ test("selects open the styled option list for mouse and keyboard", async ({ page
   await expect(list(page)).toHaveCount(0);
   await expect(category).toHaveValue(categoryId);
   await expect(page.getByRole("form", { name: "Manual transaction" })).toBeVisible();
+  // F4 opens the native menu on Windows and Linux.
+  await category.press("F4");
+  await expect(list(page)).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(list(page)).toHaveCount(0);
 
   await page
     .getByRole("link", { name: "History", exact: true })

@@ -20,7 +20,8 @@ type Picker = {
 
 // The top layer escapes clipping and stacking; without it the list is just fixed.
 const topLayer = typeof HTMLElement !== "undefined" && "showPopover" in HTMLElement.prototype;
-const OPEN_KEYS = new Set([" ", "Enter", "ArrowDown", "ArrowUp"]);
+// Every key that opens the native menu: F4 (and Alt+arrows) on Windows and Linux.
+const OPEN_KEYS = new Set([" ", "Enter", "ArrowDown", "ArrowUp", "F4"]);
 const GAP = 6;
 const EDGE = 8;
 

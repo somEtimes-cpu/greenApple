@@ -58,12 +58,11 @@ test("a mouse click opens the styled list instead of the native menu", () => {
   expect(select.getAttribute("aria-expanded")).toBe("true");
   expect(select.getAttribute("aria-controls")).toBe(list().id);
   expect(document.activeElement).toBe(list());
-  expect(within(list()).getAllByRole("option").map((item) => item.textContent)).toEqual([
-    "All directions",
-    "Money out",
-    "Blocked",
-    "Money in",
-  ]);
+  expect(
+    within(list())
+      .getAllByRole("option")
+      .map((item) => item.textContent),
+  ).toEqual(["All directions", "Money out", "Blocked", "Money in"]);
   expect(option("Money out").getAttribute("aria-selected")).toBe("true");
   expect(option("Blocked").getAttribute("aria-disabled")).toBe("true");
 
@@ -102,6 +101,14 @@ test("the keyboard opens, moves past disabled options, picks and cancels", () =>
   expect(screen.queryByRole("listbox")).toBeNull();
   expect(document.activeElement).toBe(select);
   expect(onChange).not.toHaveBeenCalled();
+
+  // F4 and Alt+ArrowDown open the native menu on Windows and Linux.
+  expect(fireEvent.keyDown(select, { key: "F4" })).toBe(false);
+  expect(list()).toBeTruthy();
+  fireEvent.keyDown(list(), { key: "Escape" });
+  expect(fireEvent.keyDown(select, { key: "ArrowDown", altKey: true })).toBe(false);
+  expect(list()).toBeTruthy();
+  fireEvent.keyDown(list(), { key: "Escape" });
 
   fireEvent.keyDown(select, { key: "ArrowDown" });
   fireEvent.keyDown(list(), { key: "End" });
