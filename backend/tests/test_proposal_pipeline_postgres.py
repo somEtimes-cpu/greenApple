@@ -209,6 +209,8 @@ def test_semantic_failure_preserves_extraction_and_pending(
                 "ledger_id",
                 "bundle_id",
                 "reason_code",
+                "at",
+                "cause",
             }
     rendered = caplog.text + "".join(traceback.format_exception(caught.value))
     assert (
