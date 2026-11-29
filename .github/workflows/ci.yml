@@ -31,10 +31,6 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
-    env:
-      # Pull requests run the SQLite smoke tests (~1 min); main and manual runs
-      # add the full PostgreSQL integration suite (~10 min).
-      PEI_TEST_DATABASE_URL: ${{ github.event_name != 'pull_request' && 'postgresql+psycopg://postgres@127.0.0.1:5432/pei_ci_test' || '' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -45,6 +41,12 @@ jobs:
           enable-cache: false
       - run: uv lock --check
       - run: uv sync --frozen --all-packages --group dev
+      # Pull requests run the SQLite smoke tests (~1 min); main and manual runs
+      # add the full PostgreSQL integration suite (~10 min). The variable must
+      # be absent, not empty, for the PostgreSQL tests to skip.
+      - name: Use PostgreSQL for the full suite
+        if: github.event_name != 'pull_request'
+        run: echo "PEI_TEST_DATABASE_URL=postgresql+psycopg://postgres@127.0.0.1:5432/pei_ci_test" >> "$GITHUB_ENV"
       - name: Ruff, mypy and pytest
         run: make check-backend
 
