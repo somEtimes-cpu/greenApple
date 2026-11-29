@@ -183,6 +183,42 @@
       0 0 0 1px var(--line),
       0 1px 2px var(--shadow-soft);
   }
+  /* Occasional destinations fold under "More", like a collapsible sidebar section. */
+  .navigation-more summary {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 32px;
+    padding: 0 10px;
+    border-radius: 10px;
+    color: var(--ink-muted);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    list-style: none;
+    cursor: pointer;
+  }
+  .navigation-more summary::-webkit-details-marker {
+    display: none;
+  }
+  .navigation-more summary:hover {
+    color: var(--ink);
+  }
+  .navigation-more summary .icon {
+    width: 14px;
+    height: 14px;
+    transition: transform var(--dur-snappy) var(--ease-snappy);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .navigation-more summary .icon {
+      transition: none;
+    }
+  }
+  .navigation-more[open] summary .icon {
+    transform: rotate(90deg);
+  }
+  .navigation-more > .navigation-group {
+    margin-top: 2px;
+  }
   .desktop-navigation .review-count-chip {
     margin-left: auto;
   }

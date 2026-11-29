@@ -103,3 +103,28 @@ test("the account menu stays open for a click that moves no focus and closes on 
   fireEvent.pointerDown(screen.getByRole("button", { name: "Outside" }));
   expect(menu.open).toBe(false);
 });
+
+test.each([
+  ["/", false],
+  ["/transactions/abc", false],
+  ["/reimbursements", true],
+  ["/reimbursements/abc", true],
+  ["/targets", true],
+  ["/learned", true],
+])("sidebar folds occasional pages under More, open only on one of them (%s)", (path, open) => {
+  render(
+    <AppShell activePath={path} accountAction={<button>Sign out</button>}>
+      <p>content</p>
+    </AppShell>,
+  );
+  const more = document.querySelector<HTMLDetailsElement>(".desktop-navigation .navigation-more")!;
+  expect(more.open).toBe(open);
+  expect(more.querySelector("summary")?.textContent).toBe("More");
+  expect(
+    [...more.querySelectorAll("a")].map((link) => [link.textContent, link.getAttribute("href")]),
+  ).toEqual([
+    ["Claims", "/reimbursements"],
+    ["Targets", "/targets"],
+    ["Learned", "/learned"],
+  ]);
+});

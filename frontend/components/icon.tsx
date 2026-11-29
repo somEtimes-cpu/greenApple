@@ -15,6 +15,7 @@ const paths = {
     </>
   ),
   chart: <path d="M5 20v-9M12 20V4M19 20v-6" />,
+  chevron: <path d="m9 6 6 6-6 6" />,
   target: (
     <>
       <circle cx="12" cy="12" r="8" />

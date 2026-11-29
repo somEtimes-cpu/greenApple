@@ -24,11 +24,14 @@ async function openTargets(page: Page) {
   if (page.viewportSize()!.width < 1024) {
     await page.getByRole("button", { name: "Account", exact: true }).click();
     await page.locator(".account-menu").getByRole("link", { name: "Targets", exact: true }).click();
-  } else
+  } else {
+    // Occasional pages sit under "More" in the sidebar.
+    await page.locator(".navigation-more summary").click();
     await page
       .locator(".desktop-navigation")
       .getByRole("link", { name: "Targets", exact: true })
       .click();
+  }
 }
 
 async function startTargets(page: Page, context: BrowserContext, viewer = false) {

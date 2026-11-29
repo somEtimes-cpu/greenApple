@@ -143,11 +143,14 @@ async function openClaims(page: Page) {
   if (page.viewportSize()!.width < 1024) {
     await page.getByRole("button", { name: "Account", exact: true }).click();
     await page.locator(".account-menu").getByRole("link", { name: "Claims", exact: true }).click();
-  } else
+  } else {
+    // Occasional pages sit under "More" in the sidebar.
+    await page.locator(".navigation-more summary").click();
     await page
       .locator(".desktop-navigation")
       .getByRole("link", { name: "Claims", exact: true })
       .click();
+  }
   await expect(page.getByRole("heading", { name: "Claims", exact: true })).toBeVisible();
 }
 function figure(view: Locator, name: string) {

@@ -73,9 +73,10 @@ async function start(page: Page, context: BrowserContext) {
   await page.goto("/login");
   await login(page);
   await expect(page.getByRole("heading", { name: "Today", exact: true })).toBeVisible();
-  // Learned sits in the desktop sidebar and in the Account menu on phones.
+  // Learned sits under "More" in the desktop sidebar and in the Account menu on phones.
   const sidebar = page.locator(".desktop-navigation");
   if (await sidebar.isVisible()) {
+    await sidebar.locator(".navigation-more summary").click();
     await sidebar.getByRole("link", { name: "Learned", exact: true }).click();
   } else {
     await page.getByRole("button", { name: "Account", exact: true }).click();
