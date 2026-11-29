@@ -125,6 +125,7 @@ def test_legacy_accept_preserves_unconfirmed_items_and_exact_detail(
         "id",
         "item_order",
         "raw_description",
+        "display_name",
         "quantity",
         "unit_price",
         "total_amount",

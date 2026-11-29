@@ -477,7 +477,12 @@ def test_v4_published_with_preference_and_original_raw_output(
         "overall_confidence": "0.9",
         "review_reasons": ["missing_date"],
         "items": [
-            {"item_index": 0, "category_id": str(personal), "concept_key": " SKINCARE "}
+            {
+                "item_index": 0,
+                "category_id": str(personal),
+                "concept_key": " SKINCARE ",
+                "display_name": None,
+            }
         ],
     }
     client = FakeClient(json.dumps(payload))
@@ -493,7 +498,7 @@ def test_v4_published_with_preference_and_original_raw_output(
                 TransactionProposal.evidence_bundle_id == case.bundle_id
             )
         ).one()
-        assert stored.prompt_version == "gemini-semantic-v4"
+        assert stored.prompt_version == "gemini-semantic-v5"
         assert isinstance(stored.raw_model_output, dict)
         assert stored.raw_model_output["response"] == json.loads(client.payload)
         assert stored.normalized_candidate["items"][0]["concept_key"] == "skincare"
@@ -775,6 +780,7 @@ def test_text_and_reject_wire_preserve_legacy_items(upload_setup: UploadSetup) -
         item = response.json()["candidate"]["items"][0]
         assert set(item) == {
             "description",
+            "display_name",
             "quantity",
             "unit_price",
             "total_amount",

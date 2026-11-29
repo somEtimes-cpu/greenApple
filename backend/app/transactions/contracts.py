@@ -304,6 +304,7 @@ class PublicTransactionItem(_PrivateModel):
     id: UUID
     item_order: int
     raw_description: str
+    display_name: str | None
     quantity: MoneyString | None
     unit_price: MoneyString | None
     total_amount: MoneyString | None

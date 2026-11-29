@@ -59,6 +59,7 @@ export const TransactionDetailSchema = TransactionSummarySchema.extend({
         id: UUIDSchema,
         item_order: z.number().int().nonnegative(),
         raw_description: z.string().min(1).max(1024),
+        display_name: z.string().min(1).max(120).nullable().optional(),
         quantity: money.nullable(),
         unit_price: money.nullable(),
         total_amount: money.nullable(),

@@ -858,7 +858,8 @@ test.each([
       currency: "USD",
       items: [
         {
-          description: "Synthetic apples",
+          description: "WT SYNTH APPLES",
+          display_name: "Synthetic apples",
           quantity: "2.5000",
           unit_price: null,
           total_amount: "3.5000",
