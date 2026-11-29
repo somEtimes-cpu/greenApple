@@ -11,17 +11,19 @@ type NavigationProps = {
   readOnly?: boolean;
   reviewCount?: number | null;
 };
-// Ordered as the sidebar reads; phone tabs show the first four.
+// Ordered as the sidebar reads. The first four are the everyday places: phone tabs and
+// the top of the sidebar. The rest are visited now and then and sit under "More".
 const destinations = [
-  { href: "/", label: "Today", icon: "today", group: "Money" },
-  { href: "/transactions", label: "History", icon: "list", group: "Money" },
-  { href: "/reports", label: "Reports", icon: "chart", group: "Money" },
-  { href: "/evidence", label: "Receipts", icon: "receipt", group: "Paperwork" },
-  { href: "/reimbursements", label: "Claims", icon: "claim", group: "Paperwork" },
-  { href: "/targets", label: "Targets", icon: "target", group: "Planning" },
-  { href: "/learned", label: "Learned", icon: "learned", group: "Planning" },
+  { href: "/", label: "Today", icon: "today" },
+  { href: "/transactions", label: "History", icon: "list" },
+  { href: "/reports", label: "Reports", icon: "chart" },
+  { href: "/evidence", label: "Receipts", icon: "receipt" },
+  { href: "/reimbursements", label: "Claims", icon: "claim" },
+  { href: "/targets", label: "Targets", icon: "target" },
+  { href: "/learned", label: "Learned", icon: "learned" },
 ] as const;
-const groups = ["Money", "Paperwork", "Planning"] as const;
+const everyday = destinations.slice(0, 4);
+const occasional = destinations.slice(4);
 
 function tabIndex(path: string) {
   return destinations.findIndex(
@@ -110,25 +112,32 @@ function Destination({
 }
 
 export function DesktopNavigation({ activePath, reviewCount }: NavigationProps) {
+  const link = (destination: (typeof destinations)[number]) => (
+    <Destination
+      key={destination.href}
+      destination={destination}
+      activePath={activePath}
+      reviewCount={reviewCount}
+    />
+  );
+  // Open while one of its pages is showing; otherwise it stays folded away.
+  const occasionalActive = occasional.some(
+    (destination) => tabIndex(activePath) === destinations.indexOf(destination),
+  );
   return (
     <nav className="desktop-navigation" aria-label="Transactions">
-      {groups.map((group) => (
-        <div className="navigation-group" role="group" aria-label={group} key={group}>
-          <span className="navigation-group-label" aria-hidden="true">
-            {group}
-          </span>
-          {destinations
-            .filter((destination) => destination.group === group)
-            .map((destination) => (
-              <Destination
-                key={destination.href}
-                destination={destination}
-                activePath={activePath}
-                reviewCount={reviewCount}
-              />
-            ))}
-        </div>
-      ))}
+      <div className="navigation-group">{everyday.map(link)}</div>
+      <details
+        key={occasionalActive ? "open" : "closed"}
+        className="navigation-more"
+        open={occasionalActive}
+      >
+        <summary>
+          <span>More</span>
+          <Icon name="chevron" />
+        </summary>
+        <div className="navigation-group">{occasional.map(link)}</div>
+      </details>
     </nav>
   );
 }
@@ -139,7 +148,7 @@ export function TabBar({ activePath, readOnly, reviewCount }: NavigationProps) {
   return (
     <nav className="mobile-navigation" aria-label="Transactions">
       <div className={`tab-bar glass${readOnly ? " tab-bar-readonly" : ""}`}>
-        {destinations.slice(0, 4).map((destination) => (
+        {everyday.map((destination) => (
           <Destination
             key={destination.href}
             destination={destination}

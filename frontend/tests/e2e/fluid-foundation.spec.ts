@@ -117,13 +117,9 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
     for (const width of [1440, 1024, 390, 320]) {
       await page.setViewportSize({ width, height: 900 });
       const nav = page.locator(width < 1024 ? ".tab-bar" : ".desktop-navigation");
-      const expected = [
-        "Today",
-        "History",
-        "Reports",
-        "Receipts",
-        ...(width < 1024 ? [] : ["Claims", "Targets", "Learned"]),
-      ];
+      // The sidebar shows the same four everyday places as the phone tabs; Claims,
+      // Targets and Learned stay folded under "More" until it is opened.
+      const expected = ["Today", "History", "Reports", "Receipts"];
       await expect(nav.getByRole("link")).toHaveCount(expected.length);
       for (const [index, name] of expected.entries())
         await expect(nav.getByRole("link").nth(index)).toHaveAccessibleName(name);
@@ -159,6 +155,17 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
           );
         });
         await expect(page.locator("html")).not.toHaveAttribute("data-nav");
+      }
+      if (width >= 1024) {
+        const more = nav.locator(".navigation-more");
+        await more.locator("summary").click();
+        await expect(nav.getByRole("link")).toHaveCount(7);
+        await expect(more.getByRole("link", { name: "Claims", exact: true })).toHaveAttribute(
+          "href",
+          "/reimbursements",
+        );
+        await more.locator("summary").click();
+        await expect(nav.getByRole("link")).toHaveCount(4);
       }
       if (width < 1024) {
         await page.getByRole("button", { name: "Account", exact: true }).click();

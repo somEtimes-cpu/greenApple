@@ -1,5 +1,13 @@
 import type { BrowserContext, Page } from "@playwright/test";
-import { expect, login, mockMe, observeErrors, provider, test } from "./auth-support";
+import {
+  clickSidebarLink,
+  expect,
+  login,
+  mockMe,
+  observeErrors,
+  provider,
+  test,
+} from "./auth-support";
 import { financialResources, financialValuesAbsentFromPersistence } from "./transaction-support";
 import { categoryId, mapping, merchantId, newRuleId, profile, rule } from "../learned-fixtures";
 
@@ -73,10 +81,10 @@ async function start(page: Page, context: BrowserContext) {
   await page.goto("/login");
   await login(page);
   await expect(page.getByRole("heading", { name: "Today", exact: true })).toBeVisible();
-  // Learned sits in the desktop sidebar and in the Account menu on phones.
+  // Learned sits under "More" in the desktop sidebar and in the Account menu on phones.
   const sidebar = page.locator(".desktop-navigation");
   if (await sidebar.isVisible()) {
-    await sidebar.getByRole("link", { name: "Learned", exact: true }).click();
+    await clickSidebarLink(page, "Learned");
   } else {
     await page.getByRole("button", { name: "Account", exact: true }).click();
     await page.locator(".account-menu").getByRole("link", { name: "Learned", exact: true }).click();

@@ -1,5 +1,6 @@
 import type { BrowserContext, Page } from "@playwright/test";
 import {
+  clickSidebarLink,
   signOutFromAccount,
   expect,
   gate,
@@ -24,11 +25,7 @@ async function openTargets(page: Page) {
   if (page.viewportSize()!.width < 1024) {
     await page.getByRole("button", { name: "Account", exact: true }).click();
     await page.locator(".account-menu").getByRole("link", { name: "Targets", exact: true }).click();
-  } else
-    await page
-      .locator(".desktop-navigation")
-      .getByRole("link", { name: "Targets", exact: true })
-      .click();
+  } else await clickSidebarLink(page, "Targets");
 }
 
 async function startTargets(page: Page, context: BrowserContext, viewer = false) {
@@ -117,6 +114,7 @@ test("dirty selection and navigation retain only same-scope draft", async ({ pag
   await view.getByLabel("Amount", { exact: true }).fill("12");
   await view.getByLabel("Notes", { exact: true }).fill("Fictional retained target");
   await page.getByRole("link", { name: "Reports", exact: true }).click();
+  await expect(page).toHaveURL(/\/reports$/);
   await openTargets(page);
   await view.getByRole("button", { name: "Resume draft", exact: true }).click();
   await expect(view.getByLabel("Amount", { exact: true })).toHaveValue("12.00");

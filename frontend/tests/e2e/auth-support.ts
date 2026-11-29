@@ -429,3 +429,15 @@ export async function signOutFromAccount(page: Page) {
     await page.getByRole("button", { name: "Account", exact: true }).click();
   await signOut.click();
 }
+
+/** Clicks a desktop sidebar link that may be folded under "More", opening it if needed. */
+export async function clickSidebarLink(page: Page, name: string) {
+  const sidebar = page.locator(".desktop-navigation");
+  const link = sidebar.getByRole("link", { name, exact: true });
+  // The section redraws as the page changes, so retry until the link is showing.
+  await expect(async () => {
+    if (!(await link.isVisible())) await sidebar.locator(".navigation-more summary").click();
+    await expect(link).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  await link.click();
+}
