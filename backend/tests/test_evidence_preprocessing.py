@@ -120,6 +120,23 @@ def test_decompression_bomb_rejected(pixels: int) -> None:
         generate_image_derivatives(data=data, media_type="image/png")
 
 
+def test_phone_jpeg_keeps_only_the_primary_picture() -> None:
+    from app.evidence.preprocessing import generate_image_derivatives
+
+    primary = Image.new("RGB", (80, 40), "red")
+    gain_map = Image.new("RGB", (40, 20), "blue")
+    stream = BytesIO()
+    primary.save(stream, "MPO", save_all=True, append_images=[gain_map])
+    result = generate_image_derivatives(data=stream.getvalue(), media_type="image/jpeg")
+    assert (result.manifest.source_width, result.manifest.source_height) == (80, 40)
+    for output in result.derivatives.values():
+        with Image.open(BytesIO(output)) as image:
+            assert getattr(image, "n_frames", 1) == 1
+            pixel = image.convert("RGB").getpixel((10, 5))
+            assert isinstance(pixel, tuple)
+            assert pixel[0] > 200 and pixel[2] < 60
+
+
 @pytest.mark.parametrize(
     "kind", ["corrupt", "wrong_mime", "oversize", "animated", "icc"]
 )

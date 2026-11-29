@@ -31,17 +31,25 @@ IMAGE_DERIVATIVES: dict[ImageVariant, tuple[str, int, int]] = {
 }
 
 
+# Phone cameras save JPEGs as MPO: the photo plus auxiliary pictures such as an
+# HDR gain map. Only the primary picture is ever decoded or kept.
+FORMATS = {"image/jpeg": ("JPEG", "MPO"), "image/png": ("PNG",), "image/webp": ("WEBP",)}
+
+
+def _frames(image: Image.Image) -> int:
+    return 1 if image.format == "MPO" else getattr(image, "n_frames", 1)
+
+
 def _image(stream: BinaryIO, media_type: str) -> None:
-    formats = {"image/jpeg": "JPEG", "image/png": "PNG", "image/webp": "WEBP"}
     with warnings.catch_warnings():
         warnings.simplefilter("error", Image.DecompressionBombWarning)
         with Image.open(stream) as image:
-            if image.format != formats[media_type]:
+            if image.format not in FORMATS[media_type]:
                 raise ValueError
             image.verify()
         stream.seek(0)
         with Image.open(stream) as image:
-            frames = getattr(image, "n_frames", 1)
+            frames = _frames(image)
             if not 1 <= frames <= MAX_IMAGE_FRAMES:
                 raise ValueError
             pixels = 0
@@ -95,7 +103,7 @@ def _preprocess(stream: BinaryIO, directory: Path) -> None:
     stream.seek(0)
     with Image.open(stream) as source:
         # Flattening animation could silently remove a page or payment state.
-        if getattr(source, "n_frames", 1) != 1:
+        if _frames(source) != 1:
             raise ValueError
         oriented = ImageOps.exif_transpose(source)
         profile_bytes = oriented.info.get("icc_profile")
