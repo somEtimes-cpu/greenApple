@@ -97,7 +97,11 @@ def test_stage_failure_preserves_public_message_and_exact_log(
     with pytest.raises(evidence.EvidenceJobFailed) as caught:
         run(job_setup)
     assert str(caught.value) == public_code
-    assert [json.loads(record.message) for record in caplog.records] == [
+    logged = [json.loads(record.message) for record in caplog.records]
+    assert [
+        {k: v for k, v in fields.items() if k not in {"at", "cause"}}
+        for fields in logged
+    ] == [
         {
             "event": event,
             "ledger_id": str(job_setup.access.ledger_id),
@@ -105,6 +109,7 @@ def test_stage_failure_preserves_public_message_and_exact_log(
             "reason_code": reason,
         }
     ]
+    assert logged[0]["at"].startswith("app/jobs/evidence.py:")
 
 
 def test_storage_close_failure_overrides_extraction_failure_before_interpretation(

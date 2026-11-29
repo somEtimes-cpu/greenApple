@@ -240,7 +240,15 @@ def test_failure_logs_contain_only_fixed_codes_and_resource_ids(
             UUID(message.removeprefix("evidence_preprocessing_failed file_id="))
         else:
             fields = json.loads(message)
-            assert set(fields) == {"event", "ledger_id", "bundle_id", "reason_code"}
+            assert set(fields) == {
+                "event",
+                "ledger_id",
+                "bundle_id",
+                "reason_code",
+                "at",
+                "cause",
+            }
+            assert fields["at"].startswith("app/")
             assert fields["event"] in {
                 "evidence_preprocessing_failed",
                 "evidence_extraction_failed",

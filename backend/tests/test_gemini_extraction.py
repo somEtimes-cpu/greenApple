@@ -26,6 +26,7 @@ from app.extraction.ocr import (
     create_ocr_provider,
     extract_document,
 )
+from app.monitoring.failures import failure_cause
 
 # Synthetic configuration, not an asserted live model ID.
 MODEL = "gemini-3.8-flash-2026-10-01"
@@ -215,6 +216,12 @@ def assert_private_provider_failure(
     assert (
         "PRIVATE" not in "".join(traceback.format_exception(caught.value)) + caplog.text
     )
+    # Operators still learn the root cause's type and status, never its message.
+    cause = failure_cause(caught.value)
+    assert cause is not None and "PRIVATE" not in cause
+    status = getattr(error, "code", None)
+    kind = type(error).__qualname__ + (f":{status}" if isinstance(status, int) else "")
+    assert cause.startswith(f"{kind} at ")
 
 
 def test_provider_schema_preserves_structure_without_constraints() -> None:

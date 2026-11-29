@@ -4,7 +4,7 @@ import asyncio
 import json
 import logging
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import Enum, auto
 from typing import Literal
 from uuid import UUID, uuid4, uuid5
@@ -37,6 +37,7 @@ from app.extraction.ocr import (
 from app.extraction.service import extract_evidence_bundle, has_extraction_for_run
 from app.models import EvidenceBundle, EvidenceFile, LedgerMembership
 from app.models import EvidenceBundleStatus as S
+from app.monitoring.failures import failure_cause, failure_site
 from app.proposals.context import InterpretationContextUnavailable
 from app.proposals.semantic import (
     SemanticError,
@@ -82,13 +83,39 @@ class _Failure:
     public_code: str = "preprocessing_failed"
     event: str | None = None
     interrupted: bool = False
+    at: str | None = None
+    cause: str | None = None
 
     def log(self, ledger_id: UUID, bundle_id: UUID) -> None:
         if self.event is not None:
-            _log(self.event, ledger_id, bundle_id, self.reason)
+            logger.warning(
+                json.dumps(
+                    {
+                        "event": self.event,
+                        "ledger_id": str(ledger_id),
+                        "bundle_id": str(bundle_id),
+                        "reason_code": self.reason,
+                        # Where and what kind, never the message: see failures.py.
+                        "at": self.at,
+                        "cause": self.cause,
+                    }
+                )
+            )
 
 
 def _classify_error(
+    error: Exception,
+    final: bool,
+    boundary: Literal["file", "extract", "interpret", "attempt", "entry", "lock"],
+) -> _Failure:
+    return replace(
+        _policy(error, final, boundary),
+        at=failure_site(error),
+        cause=failure_cause(error),
+    )
+
+
+def _policy(
     error: Exception,
     final: bool,
     boundary: Literal["file", "extract", "interpret", "attempt", "entry", "lock"],
@@ -139,19 +166,6 @@ def _classify_error(
         )
     return _Failure(
         outcome, event="evidence_job_failed" if outcome == Outcome.FAILED else None
-    )
-
-
-def _log(event: str, ledger_id: UUID, bundle_id: UUID, code: str) -> None:
-    logger.warning(
-        json.dumps(
-            {
-                "event": event,
-                "ledger_id": str(ledger_id),
-                "bundle_id": str(bundle_id),
-                "reason_code": code,
-            }
-        )
     )
 
 
