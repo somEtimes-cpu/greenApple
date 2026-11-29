@@ -3,6 +3,8 @@
 import logging
 import subprocess
 import sys
+from shutil import copyfileobj
+from tempfile import TemporaryFile
 
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
@@ -36,14 +38,21 @@ async def validate_evidence_media(upload: UploadFile) -> str:
 
     def validate() -> None:
         try:
-            result = subprocess.run(
-                [sys.executable, "-m", "app.evidence.media_worker", media_type],
-                stdin=upload.file,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                timeout=10,
-                check=False,
-            )
+            # The worker gets a private copy. Sharing the spool's descriptor lets the
+            # child move its offset under the parent's read buffer, which corrupts
+            # later reads once a file over 1 MiB has rolled over to disk.
+            with TemporaryFile() as private:
+                upload.file.seek(0)
+                copyfileobj(upload.file, private)
+                private.seek(0)
+                result = subprocess.run(
+                    [sys.executable, "-m", "app.evidence.media_worker", media_type],
+                    stdin=private,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    timeout=10,
+                    check=False,
+                )
         except subprocess.TimeoutExpired:
             raise EvidenceUploadError("invalid_evidence_file") from None
         except OSError as error:
