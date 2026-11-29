@@ -83,7 +83,9 @@ export function ItemsSection({
                   disabled={disabled || categories.tag !== "ready"}
                   onChange={(event) => onChange(item.item_order, event.target.value || null)}
                 >
-                  <option value="">Unclassified (no category)</option>
+                  {/* Distinct from the Unclassified category: items split a
+                      transaction by category only when every item has one. */}
+                  <option value="">No category</option>
                   {item.category_id && !selected?.is_active && (
                     <option value={item.category_id} disabled>
                       {selected ? `${selected.name}, Inactive` : "Category unavailable"}
