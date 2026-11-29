@@ -9,7 +9,6 @@ export default defineConfig({
   testDir: "./tests/e2e",
   forbidOnly: !!process.env.CI,
   retries: 0,
-  // CI splits the suite across shards instead of running workers in parallel.
   workers: 1,
   preserveOutput: "never",
   reporter: [["./tests/safe-reporter.ts"]],
