@@ -88,7 +88,7 @@ function DetailContent({
   onEdit,
   onSuggestionChanged,
 }: DetailProps & { onSuggestionChanged: (message: string) => Promise<void> }) {
-  const { state, loadDetail, voidDetail, updateItem } = useTransactionWorkspace();
+  const { state, loadDetail, voidDetail, updateItem, removeItem } = useTransactionWorkspace();
   const [confirm, setConfirm] = useState(false);
   const [trigger, setTrigger] = useState<{
     button: HTMLElement;
@@ -260,12 +260,20 @@ function DetailContent({
             const item = detail.items.find((row) => row.item_order === order);
             if (item) void updateItem(detail.id, item.id, categoryId);
           }}
+          onRemove={(order) => {
+            const item = detail.items.find((row) => row.item_order === order);
+            if (item) void removeItem(detail.id, item.id);
+          }}
         />
         <p role="status" aria-live="polite">
           {state.itemAttempt.tag === "submitting"
-            ? "Saving item…"
+            ? state.itemAttempt.action === "remove"
+              ? "Removing item…"
+              : "Saving item…"
             : state.itemAttempt.tag === "succeeded"
-              ? "Item saved."
+              ? state.itemAttempt.action === "remove"
+                ? "Item removed."
+                : "Item saved."
               : ""}
         </p>
         {state.itemAttempt.error && <p role="alert">{state.itemAttempt.error}</p>}

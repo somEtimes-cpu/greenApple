@@ -126,6 +126,25 @@ export async function patchTransactionItem(
     throw new ApiFailure("contract");
   return result;
 }
+export async function deleteTransactionItem(
+  request: ResourceRequest,
+  ledgerId: string,
+  transactionId: string,
+  itemId: string,
+  signal?: AbortSignal,
+) {
+  if (!UUIDSchema.safeParse(itemId).success) throw new ApiFailure("contract");
+  const result = await request({
+    path: `${ledgerPath(ledgerId, transactionId)}/items/${itemId}`,
+    method: "DELETE",
+    schema: TransactionDetailSchema,
+    signal,
+    cache: "no-store",
+  });
+  if (result.id !== transactionId || result.items.some((item) => item.id === itemId))
+    throw new ApiFailure("contract");
+  return result;
+}
 export async function listCategories(
   request: ResourceRequest,
   ledgerId: string,

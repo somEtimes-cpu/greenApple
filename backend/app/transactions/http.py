@@ -65,6 +65,7 @@ from app.transactions.relations import create_relation, delete_relation, list_re
 from app.transactions.service import (
     change_transaction_evidence,
     create_transaction,
+    delete_transaction_item,
     get_transaction,
     list_transaction_evidence,
     list_transactions,
@@ -622,6 +623,34 @@ async def patch_transaction_item(
             transaction_id=target,
             item_id=item,
             data=data,
+        ),
+    )
+    return json_response(result)
+
+
+@router.delete(
+    "/{transaction_id}/items/{item_id}",
+    dependencies=[Depends(limit_writes)],
+    response_model=TransactionDetail,
+    responses=_RESPONSES,
+)
+async def delete_item(
+    request: Request,
+    transaction_id: str,
+    item_id: str,
+    access: Annotated[LedgerAccess, Depends(require_ledger_role("editor"))],
+) -> Response:
+    target = path_uuid(transaction_id)
+    item = path_uuid(item_id)
+    _query(request, access=access, listing=False)
+    await read_empty_body(request, invalid=INVALID_TRANSACTION)
+    result = await run_transaction_operation(
+        request,
+        lambda session: delete_transaction_item(
+            session=session,
+            access=access,
+            transaction_id=target,
+            item_id=item,
         ),
     )
     return json_response(result)

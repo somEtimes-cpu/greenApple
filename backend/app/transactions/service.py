@@ -75,7 +75,11 @@ from app.transactions.contracts import (
     validate_direction_kind,
 )
 from app.transactions.cursor import encode_cursor
-from app.transactions.items import confirm_items_in_transaction, list_transaction_items
+from app.transactions.items import (
+    confirm_items_in_transaction,
+    list_transaction_items,
+    remove_item_from_transaction,
+)
 from app.transactions.search import history_statement
 
 
@@ -552,25 +556,61 @@ def update_transaction_item(
             confirmations={item_id: data.category_id},
         )
         if changed:
-            connection.execute(
-                update(Transaction)
-                .where(
-                    Transaction.ledger_id == access.ledger_id,
-                    Transaction.id == transaction_id,
-                )
-                .values(updated_at=func.statement_timestamp())
-            )
-            insert_transaction_audit(
-                connection=connection,
-                access=access,
-                transaction_id=transaction_id,
-                event_type="transaction.updated",
-                request_id=_request_correlation_id(),
-            )
+            _record_item_edit(connection, access, transaction_id)
         result = _detail(
             connection=connection, access=access, transaction_id=transaction_id
         )
     return result
+
+
+def delete_transaction_item(
+    *,
+    access: LedgerAccess,
+    session: Session,
+    transaction_id: UUID,
+    item_id: UUID,
+) -> TransactionDetail:
+    require_minimum_role(access=access, minimum_role="editor")
+    with transaction_resource(session=session, mode="write") as connection:
+        row = _target(
+            connection=connection,
+            access=access,
+            transaction_id=transaction_id,
+            lock=True,
+        )
+        if row["status"] == "voided":
+            raise TransactionVoided
+        remove_item_from_transaction(
+            connection=connection,
+            access=access,
+            transaction_id=transaction_id,
+            item_id=item_id,
+        )
+        _record_item_edit(connection, access, transaction_id)
+        result = _detail(
+            connection=connection, access=access, transaction_id=transaction_id
+        )
+    return result
+
+
+def _record_item_edit(
+    connection: Connection, access: LedgerAccess, transaction_id: UUID
+) -> None:
+    connection.execute(
+        update(Transaction)
+        .where(
+            Transaction.ledger_id == access.ledger_id,
+            Transaction.id == transaction_id,
+        )
+        .values(updated_at=func.statement_timestamp())
+    )
+    insert_transaction_audit(
+        connection=connection,
+        access=access,
+        transaction_id=transaction_id,
+        event_type="transaction.updated",
+        request_id=_request_correlation_id(),
+    )
 
 
 def _check_relation_edit(

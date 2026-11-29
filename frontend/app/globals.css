@@ -597,6 +597,13 @@ main .text-button:hover:not(:disabled) {
 .item-list .form-field {
   margin-top: 8px;
 }
+.item-remove {
+  margin-top: 8px;
+}
+/* Item rows scroll sideways for long text, which would clip an outside ring. */
+.item-remove:focus-visible {
+  outline-offset: -2px;
+}
 .transaction-form-actions {
   position: fixed;
   z-index: 21;

@@ -1,7 +1,8 @@
-import type { WorkspaceModel, WorkspaceScopeOwner } from "./workspace-state";
+import type { ItemAction, WorkspaceModel, WorkspaceScopeOwner } from "./workspace-state";
 import type { WorkspaceSession } from "./workspace-session";
 import { ApiFailure } from "../../lib/api";
 import {
+  deleteTransactionItem,
   getTransaction,
   patchTransactionItem,
   voidTransaction,
@@ -105,7 +106,13 @@ export function createWorkspaceDetail(model: WorkspaceModel, session: WorkspaceS
     }
     publish();
   }
-  async function updateItem(transactionId: string, itemId: string, categoryId: string | null) {
+  /** Saves a category (`categoryId` given) or removes the item (`null` change). */
+  async function changeItem(
+    transactionId: string,
+    itemId: string,
+    change: { categoryId: string | null } | null,
+  ) {
+    const action: ItemAction = change ? "save" : "remove";
     const scope = authorize(true);
     const resource = model.data.detail;
     if (
@@ -126,25 +133,38 @@ export function createWorkspaceDetail(model: WorkspaceModel, session: WorkspaceS
       tag: "ready",
       data: {
         ...previous,
-        items: previous.items.map((item) =>
-          item.id === itemId ? { ...item, category_id: categoryId, user_confirmed: true } : item,
-        ),
+        items: change
+          ? previous.items.map((item) =>
+              item.id === itemId
+                ? { ...item, category_id: change.categoryId, user_confirmed: true }
+                : item,
+            )
+          : previous.items.filter((item) => item.id !== itemId),
       },
     };
-    model.data.itemAttempt = { tag: "submitting" };
+    model.data.itemAttempt = { tag: "submitting", action };
     publish();
     try {
-      const result = await patchTransactionItem(
-        session.request,
-        scope.ledgerId,
-        transactionId,
-        itemId,
-        categoryId,
-        owner.controller.signal,
-      );
+      const signal = owner.controller.signal;
+      const result = change
+        ? await patchTransactionItem(
+            session.request,
+            scope.ledgerId,
+            transactionId,
+            itemId,
+            change.categoryId,
+            signal,
+          )
+        : await deleteTransactionItem(
+            session.request,
+            scope.ledgerId,
+            transactionId,
+            itemId,
+            signal,
+          );
       if (!current(owner, "item") || intent !== model.navigationRevision) return;
       model.data.detail = { tag: "ready", data: result };
-      model.data.itemAttempt = { tag: "succeeded" };
+      model.data.itemAttempt = { tag: "succeeded", action };
     } catch (error) {
       if (!current(owner, "item") || intent !== model.navigationRevision) return;
       model.data.detail = { tag: "ready", data: previous };
@@ -154,9 +174,12 @@ export function createWorkspaceDetail(model: WorkspaceModel, session: WorkspaceS
         [400, 403, 404, 409, 422].includes(error.status ?? 0);
       model.data.itemAttempt = {
         tag: definite && error.status !== 409 ? "rejected" : "uncertain",
+        action,
         error: definite
-          ? "Couldn’t save the item. Check its category and the latest saved version."
-          : "We couldn’t confirm the item was saved. Check the latest saved version before editing again.",
+          ? change
+            ? "Couldn’t save the item. Check its category and the latest saved version."
+            : "Couldn’t remove the item. Check the latest saved version."
+          : `We couldn’t confirm the item was ${change ? "saved" : "removed"}. Check the latest saved version before editing again.`,
       };
       if (resourceFailure(error)) return;
       if (error instanceof ApiFailure && error.status === 404)
@@ -170,5 +193,11 @@ export function createWorkspaceDetail(model: WorkspaceModel, session: WorkspaceS
     }
     publish();
   }
-  return { closeDetail, loadDetail, voidDetail, readDetail, updateItem };
+  function updateItem(transactionId: string, itemId: string, categoryId: string | null) {
+    return changeItem(transactionId, itemId, { categoryId });
+  }
+  function removeItem(transactionId: string, itemId: string) {
+    return changeItem(transactionId, itemId, null);
+  }
+  return { closeDetail, loadDetail, voidDetail, readDetail, updateItem, removeItem };
 }
