@@ -25,29 +25,42 @@ def _matches(earlier: ExtractedItem, later: ExtractedItem) -> bool:
     )
 
 
+def _line(item: ExtractedItem) -> tuple[str, int]:
+    """Where an item starts on its page: its first cited line."""
+    return min((s.evidence_file_id, s.line_index) for s in item.sources)
+
+
 def resolve_overlaps(
     extraction: DocumentExtraction, *, ordered_file_ids: list[str]
 ) -> DocumentExtraction:
-    """Keep ambiguous observations; only collapse unique exact boundary runs."""
+    """Keep ambiguous observations; only collapse unique exact boundary runs.
+
+    Only an item citing exactly one line that no other item cites can be merged.
+    Anything else (one item printed over several lines, a shared line, lines on
+    several files) is kept as observed and never treated as a duplicate.
+    """
     if extraction.overlaps:
         raise ValueError("Provider must not resolve overlaps")
     pages: dict[str, list[int]] = {file_id: [] for file_id in ordered_file_ids}
     unknown: list[int] = []
-    seen: set[tuple[str, int]] = set()
+    lines = Counter(
+        (source.evidence_file_id, source.line_index)
+        for item in extraction.items
+        for source in item.sources
+    )
+    if any(file_id not in pages for file_id, _ in lines):
+        raise ValueError("Invalid extraction observation")
+    matchable: set[int] = set()
     for index, item in enumerate(extraction.items):
-        if not item.sources:
+        files = {source.evidence_file_id for source in item.sources}
+        if len(files) != 1:
             unknown.append(index)
             continue
-        if len(item.sources) != 1:
-            raise ValueError("Provider must return per-file observations")
-        source = item.sources[0]
-        key = (source.evidence_file_id, source.line_index)
-        if key in seen or source.evidence_file_id not in pages:
-            raise ValueError("Invalid extraction observation")
-        seen.add(key)
-        pages[source.evidence_file_id].append(index)
+        pages[files.pop()].append(index)
+        if len(item.sources) == 1 and lines[_line(item)] == 1:
+            matchable.add(index)
     for page in pages.values():
-        page.sort(key=lambda index: extraction.items[index].sources[0].line_index)
+        page.sort(key=lambda index: _line(extraction.items[index])[1])
 
     resolved = list(extraction.items)
     representatives = list(range(len(resolved)))
@@ -58,7 +71,8 @@ def resolve_overlaps(
             (left, right)
             for left in earlier
             for right in later
-            if _matches(extraction.items[left], extraction.items[right])
+            if {left, right} <= matchable
+            and _matches(extraction.items[left], extraction.items[right])
         }
         boundary: set[tuple[int, int]] = set()
         for size in range(min(len(earlier), len(later)), 0, -1):

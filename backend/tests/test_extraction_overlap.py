@@ -314,16 +314,50 @@ def test_source_and_overlap_counts_and_foreign_overlap_ids() -> None:
 
 
 @pytest.mark.parametrize(
-    "invalid", ["duplicate_line", "premerged", "overlaps", "foreign"]
+    ("shape", "kept"),
+    [
+        # One item printed over two lines, e.g. a name above "2 @ 1.99".
+        ("multi_line", 6),
+        # Two items citing one line: neither can be proven a duplicate.
+        ("duplicate_line", 6),
+        # One item citing two photos: kept, and the line it shares is not merged.
+        ("premerged", 7),
+    ],
 )
+def test_irregular_citations_keep_every_item_and_merge_only_clear_lines(
+    shape: str, kept: int
+) -> None:
+    files, original, _ = overlap_fixture()
+    payload = original.model_dump(mode="json")
+    items = payload["items"]
+    if shape == "multi_line":
+        items[1]["sources"].append({**items[1]["sources"][0], "line_index": 9})
+    elif shape == "duplicate_line":
+        items[1]["sources"] = items[0]["sources"]
+    else:
+        items[0]["sources"] += items[3]["sources"]
+    result = asyncio.run(
+        extract_document(
+            ResultProvider(DocumentExtraction.model_validate(payload)),
+            files,
+            bundle_id=BUNDLE_ID,
+        )
+    ).normalized_output
+    names = [item.raw_description.strip().casefold() for item in result.items]
+    assert len(names) == kept
+    assert {"bananas", "milk", "shampoo", "synthetic widget"} <= set(names)
+    assert names.count("soap") == 1
+    assert names.count("toothpaste") == (2 if shape == "premerged" else 1)
+    assert [overlap.status for overlap in result.overlaps] == (
+        ["merged"] if shape == "premerged" else ["merged", "merged"]
+    )
+
+
+@pytest.mark.parametrize("invalid", ["overlaps", "foreign"])
 def test_provider_observation_validation_is_sanitized(invalid: str) -> None:
     files, original, _ = overlap_fixture()
     payload = original.model_dump(mode="json")
-    if invalid == "duplicate_line":
-        payload["items"][1]["sources"] = payload["items"][0]["sources"]
-    elif invalid == "premerged":
-        payload["items"][0]["sources"] += payload["items"][3]["sources"]
-    elif invalid == "overlaps":
+    if invalid == "overlaps":
         payload["overlaps"] = [
             overlap_payload(
                 earlier_file_id=str(files[0].file_id),
