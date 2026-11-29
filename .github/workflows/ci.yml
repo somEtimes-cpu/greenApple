@@ -1,7 +1,9 @@
-name: Foundation CI
+name: CI
 
+# Pull requests run once (no duplicate push run); main runs after every merge.
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
@@ -9,7 +11,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: foundation-${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -38,7 +40,20 @@ jobs:
 
   backend:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17.6-bookworm@sha256:f3bd19c606e442c3d7bdfa8002e03fe260a1023351e0ea4598032022b68dd6e3
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: pei_ci_test
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -49,9 +64,12 @@ jobs:
           enable-cache: false
       - run: uv sync --frozen --all-packages --group dev
       - run: uv lock --check
-      - run: make check-backend
+      - name: Lint, types and the full test suite against PostgreSQL
+        env:
+          PEI_TEST_DATABASE_URL: postgresql+psycopg://postgres@127.0.0.1:5432/pei_ci_test
+        run: make check-backend
       - name: Verify packaged timezone rules without platform data
-        run: PYTHONTZPATH="" uv run --frozen --package personal-expense-intelligence-backend pytest backend/tests/test_provisioning_settings.py -v
+        run: PYTHONTZPATH="" uv run --frozen --package personal-expense-intelligence-backend pytest backend/tests/test_provisioning_settings.py -q
       - name: Boot API and verify liveness
         env:
           AUTH_PROVIDER: supabase
@@ -78,12 +96,60 @@ jobs:
 
   frontend:
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 15
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: https://synthetic.supabase.co
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_synthetic_test_only
+      PEI_BACKEND_ORIGIN: http://127.0.0.1:8103
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .node-version
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - run: pnpm install --frozen-lockfile
+      - name: Format, lint, types, unit tests and build
+        run: make check-frontend
+
+  # Browser tests are split across shards, one worker each, so timing-sensitive
+  # tests never compete for the runner's CPU.
+  e2e:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: https://synthetic.supabase.co
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_synthetic_test_only
+      PEI_BACKEND_ORIGIN: http://127.0.0.1:8103
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .node-version
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter frontend exec playwright install --with-deps chromium
+      - run: pnpm --filter frontend build
+      - name: Browser tests, desktop and mobile (shard ${{ matrix.shard }} of 3)
+        run: pnpm --filter frontend test:e2e --shard=${{ matrix.shard }}/3
+
+  # Real browser against the real API and a fresh database; builds the frontend itself.
+  acceptance:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
     services:
       postgres:
         image: postgres:17.6-bookworm@sha256:f3bd19c606e442c3d7bdfa8002e03fe260a1023351e0ea4598032022b68dd6e3
         env:
           POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: pei_browser_ci_test
         ports:
           - 127.0.0.1:5432:5432
         options: >-
@@ -109,18 +175,8 @@ jobs:
           enable-cache: false
       - run: uv sync --frozen --all-packages --group dev
       - run: pnpm install --frozen-lockfile
-      - run: make check-frontend
       - run: pnpm --filter frontend exec playwright install --with-deps chromium
-      - name: Boot production frontend and smoke test desktop and mobile
-        run: pnpm --filter frontend test:e2e
-      - name: Create an empty, dedicated PostgreSQL acceptance database
-        run: |
-          uv run --frozen --package personal-expense-intelligence-backend python -c 'import psycopg; c = psycopg.connect("postgresql://postgres@127.0.0.1:5432/postgres", autocommit=True); c.execute("CREATE DATABASE pei_015_regression_ci_test"); c.execute("CREATE DATABASE pei_015_browser_ci_test"); c.close()'
-      - name: Authoritative PostgreSQL regression (including SQLite smoke)
+      - name: Real browser backend acceptance
         env:
-          PEI_TEST_DATABASE_URL: postgresql+psycopg://postgres@127.0.0.1:5432/pei_015_regression_ci_test
-        run: uv run --frozen --package personal-expense-intelligence-backend pytest backend/tests -q
-      - name: Real browser backend acceptance (separate fresh database)
-        env:
-          PEI_TEST_DATABASE_URL: postgresql+psycopg://postgres@127.0.0.1:5432/pei_015_browser_ci_test
+          PEI_TEST_DATABASE_URL: postgresql+psycopg://postgres@127.0.0.1:5432/pei_browser_ci_test
         run: uv run --frozen --package personal-expense-intelligence-backend pytest backend/tests/frontend_session_e2e.py -q
