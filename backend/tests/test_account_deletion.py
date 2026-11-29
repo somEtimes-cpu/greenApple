@@ -756,7 +756,7 @@ def test_delete_my_data_requires_exact_confirmation(
 def test_storage_failure_leaves_committed_durable_retry(
     account_setup: AccountSetup,
 ) -> None:
-    from app.accounts.cleanup import purge_pending
+    from app.evidence.cleanup import purge_pending
 
     setup = account_setup
     setup.storage.fail = True
@@ -1055,7 +1055,7 @@ def test_pdf_manifest_queues_and_deletes_exact_additional_page_keys(
 ) -> None:
     from uuid import uuid5
 
-    from app.accounts.cleanup import purge_pending
+    from app.evidence.cleanup import purge_pending
 
     setup = account_setup
     page_digest = sha256(b"synthetic page").hexdigest()
@@ -1123,7 +1123,7 @@ def test_failed_cleanup_batch_does_not_starve_untouched_ledger(
 ) -> None:
     from datetime import UTC
 
-    from app.accounts.cleanup import purge_pending
+    from app.evidence.cleanup import purge_pending
 
     failed_ledger, ready_ledger = uuid4(), uuid4()
     failed_keys = {

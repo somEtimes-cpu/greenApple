@@ -492,8 +492,8 @@ test("a saved receipt lists its items under the picture and links to its transac
   await expect(page.getByRole("button", { name: "Open file 1", exact: true })).toBeVisible();
   const items = page.getByRole("list", { name: "Receipt items" }).getByRole("listitem");
   await expect(items).toHaveText([
-    /Synthetic apples\s*\$3\.50\s*Qty 2\s*Groceries/,
-    /Synthetic unknown line\s*Amount unknown\s*Unclassified/,
+    /^Synthetic apples\s*\$3\.50\s*Groceries$/,
+    /^Synthetic unknown line\s*Amount unknown\s*No category$/,
   ]);
   const link = page.getByRole("link", { name: "View transaction", exact: true });
   await expect(link).toHaveAttribute("href", `/transactions/${transactionId}`);
@@ -502,6 +502,98 @@ test("a saved receipt lists its items under the picture and links to its transac
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
     true,
   );
+  expect(errors.page + errors.csp).toBe(0);
+  expect(errors.sensitive).toBe(false);
+});
+
+test("deleting a receipt asks first, then returns to the list without it", async ({
+  page,
+  context,
+}) => {
+  const auth = await provider(context);
+  await mockMe(context, auth);
+  await financialResources(context, auth);
+  const bundleId = "00000000-0000-4000-8000-000000000311";
+  const file = {
+    id: "00000000-0000-4000-8000-000000000312",
+    file_order: 0,
+    media_type: "image/png",
+    state: "processed",
+  };
+  const bundle = {
+    id: bundleId,
+    title: "Synthetic receipt",
+    created_at: "2026-10-18T12:00:00Z",
+    status: "saved",
+    pending_proposal_id: null,
+  };
+  const errors = observeErrors(page);
+  const deletes: string[] = [];
+  await context.route(/\/api\/v1\/ledgers\/[^/]+\/evidence\//, async (route) => {
+    const url = new URL(route.request().url());
+    const headers = { "cache-control": "no-store", "x-content-type-options": "nosniff" };
+    const gone = deletes.length > 0;
+    if (route.request().method() === "DELETE") {
+      deletes.push(url.pathname);
+      return route.fulfill({ status: 204, headers });
+    }
+    if (url.pathname.endsWith("/counts"))
+      return route.fulfill({
+        headers,
+        json: { all: gone ? 0 : 1, review: 0, processing: 0, failed: 0, saved: gone ? 0 : 1 },
+      });
+    if (url.pathname.endsWith("review-count"))
+      return route.fulfill({ headers, json: { count: 0 } });
+    if (url.pathname.includes("/files/"))
+      return route.fulfill({
+        headers: { ...headers, "content-type": "image/png" },
+        body: syntheticPng(47, 93, 80),
+      });
+    if (url.pathname.endsWith("/items"))
+      return route.fulfill({
+        headers,
+        json: { source: "none", transaction_id: null, currency: null, items: [] },
+      });
+    if (url.pathname.endsWith(bundleId))
+      return route.fulfill({
+        headers,
+        json: { ...bundle, files: [file], next_file_order: null },
+      });
+    return route.fulfill({
+      headers,
+      json: {
+        items: gone ? [] : [{ ...bundle, file_count: 1, first_file: file }],
+        next_cursor: null,
+      },
+    });
+  });
+  await page.goto("/login");
+  await login(page);
+  await page.getByRole("link", { name: "History", exact: true }).filter({ visible: true }).click();
+  await page.getByRole("link", { name: "Receipts", exact: true }).click();
+  await page.getByRole("button", { name: "Open Synthetic receipt", exact: true }).click();
+  const tile = page.getByRole("button", { name: "Open file 1", exact: true });
+  await expect(tile).toBeVisible();
+  // The tile has no fill of its own, so no pill-shaped oval shows behind the photo.
+  expect(await tile.evaluate((element) => getComputedStyle(element).backgroundColor)).toBe(
+    "rgba(0, 0, 0, 0)",
+  );
+
+  await page.getByRole("button", { name: "Delete receipt", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Delete this receipt?" });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  expect(deletes).toEqual([]);
+
+  await page.getByRole("button", { name: "Delete receipt", exact: true }).click();
+  await dialog.getByRole("button", { name: "Delete receipt", exact: true }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Receipt deleted." })).toHaveCount(1);
+  expect(deletes).toEqual([expect.stringMatching(new RegExp(`/evidence/bundles/${bundleId}$`))]);
+  await expect(
+    page.getByRole("button", { name: "Open Synthetic receipt", exact: true }),
+  ).toHaveCount(0);
+  await expect(page.locator("#receipts-heading")).toBeFocused();
   expect(errors.page + errors.csp).toBe(0);
   expect(errors.sensitive).toBe(false);
 });

@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
 
 from sqlalchemy import func, select  # noqa: E402
 
-from app.accounts.cleanup import purge_pending  # noqa: E402
+from app.evidence.cleanup import purge_pending  # noqa: E402
 from app.accounts.reconciliation import reconcile_orphans  # noqa: E402
 from app.models import EvidenceDeletion  # noqa: E402
 from app.provisioning.settings import ProvisioningSettings, make_engine  # noqa: E402

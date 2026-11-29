@@ -8,11 +8,6 @@ import { useWorkspaceScope } from "../transactions/workspace";
 import { getEvidenceItems } from "./api";
 import type { EvidenceBundle, EvidenceItems } from "./contracts";
 
-/** Exact decimal text without trailing fractional zeros: "2.0000" → "2". */
-function plainDecimal(value: string) {
-  return value.includes(".") ? value.replace(/0+$/, "").replace(/\.$/, "") : value;
-}
-
 /** The receipt's items: the saved transaction's once saved, otherwise as read. */
 export function ReceiptItems({ bundle }: { bundle: Pick<EvidenceBundle, "id" | "status"> }) {
   const { request } = useAuth();
@@ -64,10 +59,10 @@ export function ReceiptItems({ bundle }: { bundle: Pick<EvidenceBundle, "id" | "
                   <span>{item.total_amount}</span>
                 )}
               </div>
-              {(item.quantity !== null || source === "saved") && (
+              {/* No quantity: receipts don't reliably say whether it is a count or a weight. */}
+              {source === "saved" && (
                 <p className="receipt-item-meta text-ink-muted">
-                  {item.quantity !== null && <span>Qty {plainDecimal(item.quantity)}</span>}
-                  {source === "saved" && <span>{item.category_name ?? "Unclassified"}</span>}
+                  {item.category_name ?? "No category"}
                 </p>
               )}
             </li>

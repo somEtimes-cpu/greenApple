@@ -33,6 +33,10 @@ import { ReceiptList } from "./receipt-list";
 import { ReceiptItems } from "./receipt-items";
 import { receiptCapture } from "./receipt-motion";
 
+function isBeingRead(bundle: Pick<EvidenceBundle, "status">) {
+  return ["preprocessing", "extracting", "interpreting"].includes(bundle.status);
+}
+
 export function EvidenceImage({
   file,
   variant = "thumbnail",
@@ -332,6 +336,7 @@ function ReadyEvidenceView({
     select,
     retryProcessing,
     upload,
+    deleteBundle,
   } = useEvidence();
   useLayoutEffect(() => {
     setFilter(initialFilter);
@@ -375,6 +380,8 @@ function ReadyEvidenceView({
         : null
       : selectedReview;
   const [reprocess, setReprocess] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleted, setDeleted] = useState(false);
   const [notice, setNotice] = useState("");
   function selectFilter(filter: EvidenceStateFilter) {
     const params = new URLSearchParams(window.location.search);
@@ -504,6 +511,9 @@ function ReadyEvidenceView({
         </InlineNotice>
       )}
       {state.error && <InlineNotice tone="error">{state.error}</InlineNotice>}
+      <p className="sr-only" role="status">
+        {deleted && !showingBundle ? "Receipt deleted." : ""}
+      </p>
       {!showingBundle && !review && state.bundle.tag === "failed" && (
         <InlineNotice tone="error">{state.bundle.error}</InlineNotice>
       )}
@@ -615,6 +625,29 @@ function ReadyEvidenceView({
                 </Button>
               )}
               <ReceiptItems bundle={bundle} />
+              {!state.readOnly && (
+                <div className="receipt-delete">
+                  <Button
+                    variant="danger"
+                    disabled={
+                      isBeingRead(bundle) ||
+                      state.deleting ||
+                      state.processing.pending ||
+                      state.reorder.pending ||
+                      state.upload.tag === "pending"
+                    }
+                    aria-describedby={isBeingRead(bundle) ? "receipt-delete-hint" : undefined}
+                    onClick={() => setConfirmDelete(true)}
+                  >
+                    {state.deleting ? "Deleting…" : "Delete receipt"}
+                  </Button>
+                  {isBeingRead(bundle) && (
+                    <p id="receipt-delete-hint" className="text-ink-muted">
+                      You can delete it once reading finishes.
+                    </p>
+                  )}
+                </div>
+              )}
             </>
           )}
         </section>
@@ -694,6 +727,28 @@ function ReadyEvidenceView({
         </section>
       )}
       {!review && <ImageViewer />}
+      {confirmDelete && (
+        <Dialog open title="Delete this receipt?" onClose={() => setConfirmDelete(false)}>
+          <p>
+            This deletes its photos and everything read from them, including drafts you haven’t
+            saved. Transactions you already saved stay, without the receipt. You can’t undo this.
+          </p>
+          <Button onClick={() => setConfirmDelete(false)}>Cancel</Button>
+          <Button
+            variant="danger"
+            onClick={async () => {
+              setConfirmDelete(false);
+              if (!(await deleteBundle()) || !alive.current) return;
+              setDetailOpen(false);
+              setUploadedReceipt(null);
+              setDeleted(true);
+              document.getElementById("receipts-heading")?.focus();
+            }}
+          >
+            Delete receipt
+          </Button>
+        </Dialog>
+      )}
       {reprocess && (
         <Dialog open title="Read this receipt again?" onClose={() => setReprocess(false)}>
           <p>A new draft will replace the current one. Your files stay as they are.</p>

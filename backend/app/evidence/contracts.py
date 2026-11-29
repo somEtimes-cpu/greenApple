@@ -29,6 +29,18 @@ class EvidenceReorderError(Exception):
         self.code = code
 
 
+class EvidenceBundleBusy(Exception):
+    """The bundle is being read; its stored objects may still be written."""
+
+    code = "evidence_bundle_busy"
+
+
+class EvidenceDeletionUnavailable(Exception):
+    """The stored objects to remove could not be determined safely."""
+
+    code = "evidence_deletion_unavailable"
+
+
 class EvidenceReorder(BaseModel):
     model_config = ConfigDict(frozen=True, strict=True, extra="forbid")
 

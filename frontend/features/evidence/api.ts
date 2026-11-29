@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { ApiFailure, type ApiRequest } from "../../lib/api";
 import { UUIDSchema } from "../transactions/contracts";
 import {
@@ -125,6 +126,21 @@ export async function processEvidence(
   });
   if (result.id !== bundleId) throw new ApiFailure("contract");
   return result;
+}
+/** Deletes the receipt, its files and what was read; saved transactions stay. */
+export async function deleteEvidence(
+  request: EvidenceRequest,
+  ledgerId: string,
+  bundleId: string,
+  signal: AbortSignal,
+) {
+  await request({
+    path: `${root(ledgerId)}/bundles/${id(bundleId)}`,
+    method: "DELETE",
+    schema: z.undefined(),
+    signal,
+    cache: "no-store",
+  });
 }
 export async function reorderEvidence(
   request: EvidenceRequest,
