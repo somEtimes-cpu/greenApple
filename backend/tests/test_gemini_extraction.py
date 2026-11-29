@@ -70,11 +70,11 @@ def inputs(kind: str = "grocery") -> tuple[list[ProcessedEvidenceFile], dict[str
             file_id=FILE_ID,
             file_order=0,
             page_number=number,
-            media_type="image/png",
+            media_type="image/jpeg",
             processing_bytes=page,
         )
         for number, page in enumerate(
-            [processed.derivatives["processing"], *processed.additional_pages], start=1
+            [processed.derivatives["image"], *processed.additional_pages], start=1
         )
     ], payload
 
@@ -117,7 +117,7 @@ def test_synthetic_evaluation_and_request_contract(kind: str) -> None:
             f"page_number={index + 1}"
         )
         assert parts[index * 3 + 1].inline_data.data == file.processing_bytes
-        assert parts[index * 3 + 1].inline_data.mime_type == "image/png"
+        assert parts[index * 3 + 1].inline_data.mime_type == "image/jpeg"
         assert parts[index * 3 + 2].text == "END_UNTRUSTED_EVIDENCE"
     assert "SYNTHETIC" not in config.system_instruction
     if kind == "price_tag":
@@ -338,9 +338,7 @@ def test_request_limits_precede_client_call() -> None:
         [file] * 21,
         [
             file.model_copy(
-                update={
-                    "processing_bytes": b"\x89PNG\r\n\x1a\n" + b"x" * (12 * 1024 * 1024)
-                }
+                update={"processing_bytes": b"\xff\xd8\xff" + b"x" * (12 * 1024 * 1024)}
             )
         ],
         [
@@ -351,7 +349,8 @@ def test_request_limits_precede_client_call() -> None:
                 }
             )
         ],
-        [file.model_copy(update={"processing_bytes": b"not PNG"})],
+        [file.model_copy(update={"processing_bytes": b"not JPEG"})],
+        [file.model_copy(update={"media_type": "image/png"})],
         [file.model_copy(update={"page_number": 2})],
     ):
         client = FakeClient()

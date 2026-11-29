@@ -28,7 +28,7 @@ history accurate, not to track who owes whom.
 | Concept | Notes |
 |---|---|
 | `User`, `Ledger`, membership | Every tenant-owned root carries `ledger_id`. Roles: viewer < editor < owner. |
-| `EvidenceBundle` / `EvidenceFile` | An ordered multi-image or PDF bundle. Files are hashed. Archival and processing derivatives are kept; EXIF is stripped after orientation is fixed. Status runs `uploaded → queued → preprocessing → extracting → interpreting → review_required/ready → saved` (or `failed`). |
+| `EvidenceBundle` / `EvidenceFile` | An ordered multi-image or PDF bundle. Files are hashed. After preprocessing only one plain baseline sRGB JPEG per page (at most 2200 px) and a 320 px JPEG preview are kept: orientation is applied, then EXIF, colour profiles and other metadata are dropped and transparency is flattened onto white. The original is deleted once both copies are verified. Receipts stored in the older WEBP/PNG/thumbnail layout stay viewable until `app/evidence/convert.py` rewrites them. Status runs `uploaded → queued → preprocessing → extracting → interpreting → review_required/ready → saved` (or `failed`). |
 | `DocumentExtraction` | Raw objective extraction (fields and items, with provenance to file/page/region). |
 | `TransactionProposal` | Semantic interpretation awaiting the user. Accepting it creates the transaction. |
 | `Transaction` | `direction` + `transaction_kind` (purchase, income, refund, reimbursement, transfer, adjustment). Status `confirmed` or `voided`: void, never hard-delete. There is no `category_id` column. |
@@ -45,8 +45,8 @@ Transfers are never silently turned into income or spending.
 
 1. `POST` upload (`app/evidence/upload.py`) stores the originals privately in S3
    and enqueues a job. The queue uses JSON with UUID-only arguments.
-2. The RQ worker (`app/jobs/worker.py`) preprocesses the files, producing derivatives
-   and a hash (`app/evidence/preprocessing*.py`).
+2. The RQ worker (`app/jobs/worker.py`) preprocesses the files into the JPEG copy and
+   preview, and records their hashes (`app/evidence/preprocessing*.py`).
 3. Extraction (`app/extraction/`): Gemini Flash-class model, or `mock`. It handles
    overlap deduplication across images and writes a `DocumentExtraction`.
 4. Interpretation (`app/proposals/`): a stronger Gemini model with a bounded,

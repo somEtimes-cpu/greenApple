@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { syntheticPng } from "./evidence-support";
+import { syntheticJpeg, syntheticPng } from "./evidence-support";
 import { expect, login, mockMe, observeErrors, provider, test } from "./auth-support";
 import { financialResources } from "./transaction-support";
 
@@ -59,7 +59,6 @@ test("failed evidence retries processing and reaches a processed preview", async
     media_type: "image/png",
   };
   const metadata = { id: bundleId, title: "Retry evidence", created_at: "2026-10-18T12:00:00Z" };
-  const image = syntheticPng(47, 93, 80);
   let retries = 0;
   let reads = 0;
   const errors = observeErrors(page);
@@ -79,7 +78,10 @@ test("failed evidence retries processing and reaches a processed preview", async
       retries += 1;
       await route.fulfill({ status: 202, headers, json: { id: bundleId, status: "queued" } });
     } else if (url.pathname.includes("/files/")) {
-      await route.fulfill({ headers: { ...headers, "content-type": "image/png" }, body: image });
+      await route.fulfill({
+        headers: { ...headers, "content-type": "image/jpeg" },
+        body: syntheticJpeg,
+      });
     } else if (url.pathname.endsWith(bundleId)) {
       if (retries) reads += 1;
       const state = !retries ? "failed" : reads >= 2 ? "processed" : "not_processed";
@@ -236,10 +238,10 @@ test("three synthetic images reorder persistently with responsive keyboard viewi
       await route.fulfill({
         headers: {
           ...headers,
-          "content-type": "image/png",
-          "content-length": String(images[index].length),
+          "content-type": "image/jpeg",
+          "content-length": String(syntheticJpeg.length),
         },
-        body: images[index],
+        body: syntheticJpeg,
       });
     } else if (url.pathname.endsWith(bundleId)) {
       bundleReads += 1;
@@ -429,8 +431,8 @@ test("a saved receipt lists its items under the picture and links to its transac
       });
     if (url.pathname.includes("/files/"))
       return route.fulfill({
-        headers: { ...headers, "content-type": "image/png" },
-        body: syntheticPng(47, 93, 80),
+        headers: { ...headers, "content-type": "image/jpeg" },
+        body: syntheticJpeg,
       });
     if (url.pathname.endsWith("/items"))
       return route.fulfill({
@@ -546,8 +548,8 @@ test("deleting a receipt asks first, then returns to the list without it", async
       return route.fulfill({ headers, json: { count: 0 } });
     if (url.pathname.includes("/files/"))
       return route.fulfill({
-        headers: { ...headers, "content-type": "image/png" },
-        body: syntheticPng(47, 93, 80),
+        headers: { ...headers, "content-type": "image/jpeg" },
+        body: syntheticJpeg,
       });
     if (url.pathname.endsWith("/items"))
       return route.fulfill({

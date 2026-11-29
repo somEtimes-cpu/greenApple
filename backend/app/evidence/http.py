@@ -497,11 +497,7 @@ async def download_file(
             "X-Content-Type-Options": "nosniff",
             "Content-Security-Policy": "sandbox; default-src 'none'",
             "Cross-Origin-Resource-Policy": "same-origin",
-            "Content-Disposition": (
-                'attachment; filename="evidence.pdf"'
-                if content.media_type == "application/pdf"
-                else "inline"
-            ),
+            "Content-Disposition": "inline",
             "Content-Length": str(len(data)),
         },
     )

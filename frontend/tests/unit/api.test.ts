@@ -376,7 +376,7 @@ test("synchronous text proposal deadline allows interpretation but stays bounded
   expect(vi.getTimerCount()).toBe(0);
 });
 
-const pngSignature = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
+const jpegSignature = new Uint8Array([255, 216, 255, 224, 0, 16, 74, 70]);
 const imageOptions = {
   path: "/api/v1/ledgers/synthetic/evidence/files/synthetic/download?variant=archival",
   schema: z.custom<Blob>((value) => value instanceof Blob),
@@ -385,13 +385,15 @@ const imageOptions = {
 };
 test("authenticated bounded image bytes use the same credential reconciliation and no-store policy", async () => {
   vi.mocked(fetch).mockResolvedValueOnce(
-    new Response(pngSignature, { headers: { "Content-Type": "image/png", "Content-Length": "8" } }),
+    new Response(jpegSignature, {
+      headers: { "Content-Type": "image/jpeg", "Content-Length": "8" },
+    }),
   );
   const blob = await requestApi(imageOptions, wiring);
   expect(blob.size).toBe(8);
-  expect(blob.type).toBe("image/png");
+  expect(blob.type).toBe("image/jpeg");
   const init = vi.mocked(fetch).mock.calls[0][1]!;
-  expect(new Headers(init.headers).get("Accept")).toBe("image/webp, image/png");
+  expect(new Headers(init.headers).get("Accept")).toBe("image/jpeg, image/webp");
   expect(init).toMatchObject({
     cache: "no-store",
     credentials: "omit",
@@ -403,7 +405,7 @@ test("authenticated bounded image bytes use the same credential reconciliation a
     return { ...credential, revision };
   });
   vi.mocked(fetch).mockResolvedValueOnce(
-    new Response(pngSignature, { headers: { "Content-Type": "image/png" } }),
+    new Response(jpegSignature, { headers: { "Content-Type": "image/jpeg" } }),
   );
   await expect(requestApi(imageOptions, wiring)).rejects.toMatchObject({ kind: "cancelled" });
 });
@@ -412,9 +414,9 @@ test.each(["mime", "signature", "empty", "declared_size", "streamed_size", "leng
   "image content rejects invalid %s before exposing a blob",
   async (scenario) => {
     const headers: Record<string, string> = {
-      "Content-Type": scenario === "mime" ? "image/svg+xml" : "image/png",
+      "Content-Type": scenario === "mime" ? "image/svg+xml" : "image/jpeg",
     };
-    let body: Uint8Array<ArrayBuffer> = pngSignature;
+    let body: Uint8Array<ArrayBuffer> = jpegSignature;
     if (scenario === "signature") body = new Uint8Array([60, 115, 118, 103, 62]);
     if (scenario === "empty") body = new Uint8Array();
     if (scenario === "declared_size") headers["Content-Length"] = String(20 * 1024 * 1024 + 1);
@@ -429,13 +431,13 @@ test("cancelled image reads cannot deliver bytes and binary errors keep only all
   const stream = new TransformStream<Uint8Array, Uint8Array>();
   const writer = stream.writable.getWriter();
   vi.mocked(fetch).mockResolvedValueOnce(
-    new Response(stream.readable, { headers: { "Content-Type": "image/png" } }),
+    new Response(stream.readable, { headers: { "Content-Type": "image/jpeg" } }),
   );
   const controller = new AbortController();
   const pending = requestApi({ ...imageOptions, signal: controller.signal }, wiring).catch(
     (error: unknown) => error,
   );
-  await writer.write(pngSignature);
+  await writer.write(jpegSignature);
   controller.abort();
   expect(await pending).toMatchObject({ kind: "cancelled" });
   await writer.close();

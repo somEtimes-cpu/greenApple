@@ -17,8 +17,6 @@ from test_evidence_viewer_http_postgres import get, process_upload
 from test_extraction_jobs_postgres import ExtractionSetup, extraction_setup
 
 from app.auth.ledger import LedgerAccess
-from app.evidence import http as evidence_http
-from app.evidence.reads import EvidenceContent
 from app.extraction import service as extraction_service
 from app.extraction.ocr import ExtractionError
 from app.jobs.evidence import EvidenceJobFailed
@@ -76,41 +74,8 @@ def test_no_download_variant_or_route_reads_original(
         row = session.get(EvidenceFile, file_id)
         assert row
         assert reads == (
-            []
-            if document
-            else [row.archival_storage_key] * 2 + [row.thumbnail_storage_key]
+            [] if document else [row.image_storage_key] * 2 + [row.preview_storage_key]
         )
-
-
-def test_pdf_response_is_always_a_fixed_attachment(
-    upload_setup: UploadSetup, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    setup = upload_setup
-    receipt = setup.post([pdf()]).json()
-    file_id = UUID(receipt["files"][0]["id"])
-    # Defensive response contract only; real PDF downloads remain denied above.
-    monkeypatch.setattr(
-        evidence_http,
-        "get_evidence_content_for_ledger",
-        lambda **kwargs: EvidenceContent(
-            key="synthetic-derivative", media_type="application/pdf"
-        ),
-    )
-
-    async def content(**kwargs: Any) -> bytes:
-        return pdf()
-
-    monkeypatch.setattr(setup.storage, "get", content)
-    response = get(setup, f"files/{file_id}/download")
-    assert response.status_code == 200
-    assert response.headers["content-type"] == "application/pdf"
-    assert (
-        response.headers["content-disposition"] == 'attachment; filename="evidence.pdf"'
-    )
-    assert response.headers["content-security-policy"] == "sandbox; default-src 'none'"
-    assert response.headers["cross-origin-resource-policy"] == "same-origin"
-    assert response.headers["cache-control"] == "no-store"
-    assert response.headers["x-content-type-options"] == "nosniff"
 
 
 @pytest.mark.parametrize(
@@ -131,13 +96,13 @@ def test_load_inputs_reads_only_verified_processing_keys(
                 EvidenceFile.evidence_bundle_id == case.bundle_id
             )
         ).one()
-        expected_key = row.processing_storage_key
+        expected_key = row.image_storage_key
         if tamper == "original_retained":
             row.original_storage_key = original_key
         elif tamper == "original_key":
-            row.processing_storage_key = original_key
+            row.image_storage_key = original_key
         elif tamper == "missing":
-            row.processing_storage_key = None
+            row.image_storage_key = row.preview_storage_key = None
     read = setup.storage.get
     reads: list[str] = []
 
@@ -157,7 +122,7 @@ def test_load_inputs_reads_only_verified_processing_keys(
     else:
         inputs = asyncio.run(operation)
         assert reads == [expected_key]
-        assert len(inputs) == 1 and inputs[0].media_type == "image/png"
+        assert len(inputs) == 1 and inputs[0].media_type == "image/jpeg"
 
 
 def test_adversarial_text_persists_byte_for_byte_without_status_or_metadata_changes(

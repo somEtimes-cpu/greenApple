@@ -25,7 +25,7 @@ def test_real_minio_preprocess_verified_derivatives(
     storage = asyncio.run(S3EvidenceStorage.open(minio_settings))
     setup.app.state.evidence_storage = storage
     try:
-        original, icc = synthetic_image(orientation=8)
+        original, _ = synthetic_image(orientation=8)
         row = uploaded(setup, original)
         assert row.original_storage_key is not None
         original_key = row.original_storage_key
@@ -42,17 +42,13 @@ def test_real_minio_preprocess_verified_derivatives(
             result = file_row(setup, row.id)
             assert result.original_storage_key is None
             assert not await storage.exists(access=setup.access, key=original_key)
-            for key in (
-                result.archival_storage_key,
-                result.processing_storage_key,
-                result.thumbnail_storage_key,
-            ):
+            for key in (result.image_storage_key, result.preview_storage_key):
                 assert key is not None
                 data = await storage.get(access=setup.access, key=key)
                 with Image.open(BytesIO(data)) as image:
                     image.load()
                     assert image.size == (40, 80) and not image.getexif()
-                    assert image.info["icc_profile"] == icc
+                    assert image.format == "JPEG" and "icc_profile" not in image.info
                 with pytest.raises(EvidenceObjectNotFound):
                     await storage.get(access=setup.other, key=key)
 

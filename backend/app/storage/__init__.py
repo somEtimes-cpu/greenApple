@@ -10,10 +10,15 @@ from app.auth.ledger import LedgerAccess, require_minimum_role
 
 MAX_OBJECT_BYTES = 20 * 1024 * 1024
 MAX_DOWNLOAD_TTL_SECONDS = 300
-EvidenceVariant = Literal["original", "archival", "processing", "thumb"]
+# "image" and "preview" are the stored copies; "archival", "processing" and "thumb"
+# are the older three-copy layout, read and deleted until every file is converted.
+EvidenceVariant = Literal[
+    "original", "image", "preview", "archival", "processing", "thumb"
+]
+_PAGED: frozenset[EvidenceVariant] = frozenset({"image", "processing"})
 _UUID = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
 _KEY = re.compile(
-    rf"ledgers/({_UUID})/evidence/{_UUID}/(original|archival|processing|thumb)/{_UUID}"
+    rf"ledgers/({_UUID})/evidence/{_UUID}/(original|image|preview|archival|processing|thumb)/{_UUID}"
 )
 
 
@@ -40,9 +45,9 @@ def evidence_key(
     if type(page_number) is not int or not 1 <= page_number <= 20:
         raise EvidenceObjectNotFound
     if page_number != 1:
-        if variant != "processing":
+        if variant not in _PAGED:
             raise EvidenceObjectNotFound
-        file_id = uuid5(file_id, f"processing.page.{page_number}")
+        file_id = uuid5(file_id, f"{variant}.page.{page_number}")
     key = f"ledgers/{access.ledger_id}/evidence/{bundle_id}/{variant}/{file_id}"
     authorize_key(access=access, key=key)
     return key

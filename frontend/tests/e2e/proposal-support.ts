@@ -58,7 +58,7 @@ export async function reviewEnvironment(
 ) {
   const { provider, mockMe, me, login, expect, observeErrors } = await import("./auth-support");
   const { financialResources, saved } = await import("./transaction-support");
-  const { syntheticPng } = await import("./evidence-support");
+  const { syntheticJpeg, syntheticPng } = await import("./evidence-support");
   const auth = await provider(context);
   await mockMe(context, auth);
   if (options.viewer)
@@ -213,7 +213,10 @@ export async function reviewEnvironment(
     if (url.pathname.includes("/files/")) {
       controls.imageReads++;
       if (controls.imageMissing) return fail(404);
-      return route.fulfill({ headers: { ...headers, "content-type": "image/png" }, body: image });
+      return route.fulfill({
+        headers: { ...headers, "content-type": "image/jpeg" },
+        body: syntheticJpeg,
+      });
     }
     if (request.method() === "POST") {
       controls.exists = true;

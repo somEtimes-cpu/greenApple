@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 from gemini_fixtures import synthetic_case
 from PIL import Image, ImageChops
-from pypdf import PdfReader, PdfWriter
+from pypdf import PdfWriter
 from pypdf.generic import (
     ArrayObject,
     DecodedStreamObject,
@@ -35,19 +35,19 @@ def blank_pdf(count: int, width: int = 100, height: int = 100) -> bytes:
     return output.getvalue()
 
 
-def test_two_page_utility_pdf_has_ordered_rasters_and_all_page_archive() -> None:
+def test_two_page_utility_pdf_becomes_one_plain_jpeg_per_page() -> None:
     data, media_type, _ = synthetic_case("utility_pdf")
     result = generate_image_derivatives(data=data, media_type=media_type)
     assert len(result.additional_pages) == len(result.manifest.additional_pages) == 1
-    pages = [result.derivatives["processing"], *result.additional_pages]
+    # No PDF is kept: only page JPEGs and a preview of page one.
+    assert result.derivatives.keys() == {"image", "preview"}
+    pages = [result.derivatives["image"], *result.additional_pages]
     assert pages[0] != pages[1]
     for page in pages:
         with Image.open(BytesIO(page)) as raster:
-            assert raster.format == "PNG" and max(raster.size) <= 2200
+            assert raster.format == "JPEG" and max(raster.size) <= 2200
             assert raster.mode == "RGB" and not raster.getexif()
-    archive = result.derivatives["archival"]
-    assert archive != data
-    assert len(PdfReader(BytesIO(archive)).pages) == 2
+            assert "icc_profile" not in raster.info
     assert result.manifest.additional_pages[0].byte_size == len(pages[1])
 
 
@@ -65,11 +65,10 @@ def test_twenty_small_pages_are_supported() -> None:
     result = generate_image_derivatives(
         data=blank_pdf(20, 20, 20), media_type="application/pdf"
     )
-    assert len(result.additional_pages) == 19
-    assert len(PdfReader(BytesIO(result.derivatives["archival"])).pages) == 20
+    assert len(result.additional_pages) == len(result.manifest.additional_pages) == 19
 
 
-def test_visible_pdf_form_appearance_survives_processing_and_archive() -> None:
+def test_visible_pdf_form_appearance_survives_processing() -> None:
     writer = PdfWriter()
     page = writer.add_blank_page(width=200, height=100)
     appearance = DecodedStreamObject()
@@ -108,17 +107,13 @@ def test_visible_pdf_form_appearance_survives_processing_and_archive() -> None:
     result = generate_image_derivatives(
         data=stream.getvalue(), media_type="application/pdf"
     )
-    raster = Image.open(BytesIO(result.derivatives["processing"])).convert("RGB")
+    raster = Image.open(BytesIO(result.derivatives["image"])).convert("RGB")
     assert (
         ImageChops.difference(raster, Image.new("RGB", raster.size, "white")).getbbox()
         is not None
     )
-    archive = PdfReader(BytesIO(result.derivatives["archival"]))
-    archived = archive.pages[0].images[0].image
-    assert archived is not None
-    for image in (raster, archived.convert("RGB")):
-        pixel = image.getpixel((int(image.width * 0.35), int(image.height * 0.65)))
-        assert isinstance(pixel, tuple) and pixel[0] > 240 and pixel[1] < 15
+    pixel = raster.getpixel((int(raster.width * 0.35), int(raster.height * 0.65)))
+    assert isinstance(pixel, tuple) and pixel[0] > 240 and pixel[1] < 15
 
 
 def test_pdf_timeout_is_bounded_and_cleans_spools(

@@ -35,9 +35,7 @@ def files_need_processing(session: Session, ledger_id: UUID, bundle_id: UUID) ->
                 or_(
                     EvidenceFile.preprocessing_failure_code.is_not(None),
                     EvidenceFile.original_storage_key.is_not(None),
-                    EvidenceFile.archival_storage_key.is_(None),
-                    EvidenceFile.processing_storage_key.is_(None),
-                    EvidenceFile.thumbnail_storage_key.is_(None),
+                    EvidenceFile.image_storage_key.is_(None),
                 ),
             )
             .limit(1)

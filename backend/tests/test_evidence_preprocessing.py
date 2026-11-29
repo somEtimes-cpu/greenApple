@@ -34,18 +34,27 @@ def test_orientation_pixels_metadata_color_and_no_crop(
 ) -> None:
     from app.evidence.preprocessing import generate_image_derivatives
 
-    data, icc = synthetic_image(orientation=orientation)
+    data, _ = synthetic_image(orientation=orientation)
     result = generate_image_derivatives(data=data, media_type="image/jpeg")
     assert (result.manifest.source_width, result.manifest.source_height) == (40, 80)
-    for variant, output in result.derivatives.items():
+    assert result.derivatives.keys() == {"image", "preview"}
+    for output in result.derivatives.values():
         with Image.open(BytesIO(output)) as image:
             image.load()
             assert image.size == (40, 80)
-            assert image.format == ("PNG" if variant == "processing" else "WEBP")
+            assert (image.format, image.mode) == ("JPEG", "RGB")
             assert not image.getexif()
-            assert image.info.get("icc_profile") == icc
-            assert (
-                not {"exif", "xmp", "comment", "XML:com.adobe.xmp"} & image.info.keys()
+            # Plain baseline sRGB JPEG: no profile, location, camera or other data.
+            assert not (
+                {
+                    "icc_profile",
+                    "exif",
+                    "xmp",
+                    "comment",
+                    "progressive",
+                    "XML:com.adobe.xmp",
+                }
+                & image.info.keys()
             )
             pixel = image.convert("RGB").getpixel((20, 10))
             assert isinstance(pixel, tuple)
@@ -59,16 +68,15 @@ def test_dimensions_and_thumbnail_are_bounded_without_upscaling() -> None:
     result = generate_image_derivatives(data=data, media_type="image/jpeg")
     assert (result.manifest.source_width, result.manifest.source_height) == (3000, 1500)
     expected_sizes: dict[ImageVariant, tuple[int, int]] = {
-        "archival": (2200, 1100),
-        "processing": (2200, 1100),
-        "thumb": (320, 160),
+        "image": (2200, 1100),
+        "preview": (320, 160),
     }
     for variant, expected in expected_sizes.items():
         with Image.open(BytesIO(result.derivatives[variant])) as image:
             assert image.size == expected
 
 
-def test_alpha_and_png_text_metadata() -> None:
+def test_transparency_is_flattened_on_white_and_png_text_dropped() -> None:
     from PIL.PngImagePlugin import PngInfo
 
     from app.evidence.preprocessing import generate_image_derivatives
@@ -81,8 +89,22 @@ def test_alpha_and_png_text_metadata() -> None:
     for data in result.derivatives.values():
         with Image.open(BytesIO(data)) as image:
             pixel = image.getpixel((0, 0))
-            assert image.mode == "RGBA" and isinstance(pixel, tuple) and pixel[3] == 127
+            assert image.mode == "RGB" and isinstance(pixel, tuple)
+            assert pixel[0] > 245 and all(120 <= value <= 136 for value in pixel[1:])
             assert "private" not in image.info
+
+
+def test_cmyk_becomes_plain_rgb_without_a_profile() -> None:
+    from app.evidence.preprocessing import generate_image_derivatives
+
+    stream = BytesIO()
+    Image.new("CMYK", (16, 8), (0, 255, 255, 0)).save(stream, "JPEG", quality=100)
+    result = generate_image_derivatives(data=stream.getvalue(), media_type="image/jpeg")
+    for data in result.derivatives.values():
+        with Image.open(BytesIO(data)) as image:
+            pixel = image.getpixel((4, 4))
+            assert image.mode == "RGB" and "icc_profile" not in image.info
+            assert isinstance(pixel, tuple) and pixel[0] > 200 and pixel[1] < 60
 
 
 def test_16_bit_grayscale_preserves_tones_instead_of_clipping_to_white() -> None:
@@ -94,14 +116,12 @@ def test_16_bit_grayscale_preserves_tones_instead_of_clipping_to_white() -> None
     stream = BytesIO()
     source.save(stream, "PNG")
     result = generate_image_derivatives(data=stream.getvalue(), media_type="image/png")
-    for variant, data in result.derivatives.items():
+    for data in result.derivatives.values():
         with Image.open(BytesIO(data)) as image:
             for x, expected in ((10, 4), (60, 195)):
                 pixel = image.convert("RGB").getpixel((x, 20))
                 assert isinstance(pixel, tuple)
                 assert all(abs(value - expected) <= 2 for value in pixel)
-                if variant == "processing":
-                    assert pixel == (expected, expected, expected)
 
 
 @pytest.mark.parametrize("pixels", [25_000_001, 50_000_001])

@@ -110,9 +110,9 @@ def test_retry_rechecks_published_bytes_against_committed_verification(
     with pytest.raises(EvidenceStorageUnavailable):
         asyncio.run(preprocess(setup, row.id))
     published = file_row(setup, row.id)
-    assert published.archival_storage_key
+    assert published.image_storage_key
     corrupt = b"corruption with its own valid storage metadata hash"
-    setup.storage._objects[published.archival_storage_key] = (
+    setup.storage._objects[published.image_storage_key] = (
         corrupt,
         sha256(corrupt).hexdigest(),
     )
@@ -149,7 +149,7 @@ def test_revocation_after_publication_prevents_original_deletion(
 
     async def revoke_after_publish(**kwargs: Any) -> bytes:
         data = await get(**kwargs)
-        if file_row(setup, row.id).archival_storage_key:
+        if file_row(setup, row.id).image_storage_key:
             with setup.engine.begin() as connection:
                 connection.execute(
                     update(LedgerMembership)

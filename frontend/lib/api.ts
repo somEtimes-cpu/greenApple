@@ -152,7 +152,7 @@ export async function requestApi<T>(request: ApiRequest<T>, wiring: Wiring): Pro
       Authorization: `Bearer ${credential.accessToken}`,
       Accept:
         request.responseType === "image"
-          ? "image/webp, image/png"
+          ? "image/jpeg, image/webp"
           : request.responseType === "csv"
             ? "text/csv"
             : "application/json",
@@ -266,7 +266,7 @@ async function readBlob(
   const maximum = (isImage ? 20 : 32) * 1024 * 1024;
   if (
     (isImage
-      ? type !== "image/webp" && type !== "image/png"
+      ? type !== "image/jpeg" && type !== "image/webp"
       : type !== (responseType === "csv" ? "text/csv" : "application/json")) ||
     (!isImage &&
       (!/^attachment(?:;|$)/i.test(response.headers.get("Content-Disposition") ?? "") ||
@@ -300,9 +300,10 @@ async function readBlob(
   }
   if (size === 0 || (length !== null && size !== Number(length))) throw new ApiFailure("contract");
   const blob = new Blob(chunks, { type });
+  // Stored copies are JPEG; WEBP remains only for receipts not yet converted.
   const matches =
-    type === "image/png"
-      ? [137, 80, 78, 71, 13, 10, 26, 10].every((byte, index) => head[index] === byte)
+    type === "image/jpeg"
+      ? [255, 216, 255].every((byte, index) => head[index] === byte)
       : [82, 73, 70, 70].every((byte, index) => head[index] === byte) &&
         [87, 69, 66, 80].every((byte, index) => head[index + 8] === byte);
   if (isImage && !matches) throw new ApiFailure("contract");

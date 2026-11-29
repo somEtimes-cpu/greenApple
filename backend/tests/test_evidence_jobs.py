@@ -46,7 +46,7 @@ def job_setup(monkeypatch: pytest.MonkeyPatch) -> Any:
     monkeypatch.setattr(ProvisioningSettings, "from_environment", lambda: None)
     monkeypatch.setattr(EvidenceStorageSettings, "from_environment", lambda: None)
     monkeypatch.setattr(S3EvidenceStorage, "open", open_storage)
-    monkeypatch.setattr(evidence, "_load_access", lambda *args: access)
+    monkeypatch.setattr(evidence, "load_editor_access", lambda *args: access)
     monkeypatch.setattr(evidence, "_pending_file_ids", pending)
     monkeypatch.setattr(evidence, "preprocess_evidence_file", process)
     monkeypatch.setattr(evidence, "mark_preprocessing_failed", fail)
@@ -127,12 +127,12 @@ def test_deterministic_failure_is_immediate_and_other_files_continue(
 def test_cross_ledger_or_missing_bundle_has_no_file_io(
     job_setup: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(evidence, "_load_access", lambda *args: None)
+    monkeypatch.setattr(evidence, "load_editor_access", lambda *args: None)
     assert run(job_setup) is None
     assert job_setup.calls == []
 
 
-@pytest.mark.parametrize("boundary", ["_load_access", "_start_run"])
+@pytest.mark.parametrize("boundary", ["load_editor_access", "_start_run"])
 def test_transient_claim_database_failure_is_retried(
     job_setup: Any, monkeypatch: pytest.MonkeyPatch, boundary: str
 ) -> None:

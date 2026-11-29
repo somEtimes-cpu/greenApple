@@ -99,8 +99,11 @@ make prod-build && make prod-up && make prod-ps
 ```
 
 `prod-up` stops the writers, lets the worker finish its current job, runs the
-migrations and starts the app again. This is a short maintenance window, not a
-rolling deploy. If it fails, the app stays stopped: read `logs migrate minio-init`,
+migrations and starts the app again. It then runs `make prod-convert-evidence`,
+which rewrites any receipt images still in the older three-copy layout as one plain
+JPEG plus preview. It is idempotent and does nothing once every receipt is converted;
+a failed file keeps its older copies and is retried on the next run. This is a short
+maintenance window, not a rolling deploy. If it fails, the app stays stopped: read `logs migrate minio-init`,
 fix the cause and rerun.
 
 Roll back to the previous checkout and tag with `make prod-up` only when the

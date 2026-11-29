@@ -2,7 +2,7 @@ from collections.abc import Iterator
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import Engine, inspect, text
+from sqlalchemy import Engine, insert, inspect, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 from test_categories_postgres import owner
@@ -30,17 +30,20 @@ def bundle(session: Session, *, user_id: UUID, ledger_id: UUID) -> UUID:
 
 
 def file(session: Session, *, ledger_id: UUID, bundle_id: UUID, order: int) -> UUID:
-    row = models.EvidenceFile(
-        ledger_id=ledger_id,
-        evidence_bundle_id=bundle_id,
-        file_order=order,
-        media_type="image/png",
-        sha256="a" * 64,
-        byte_size_original=42,
+    # Only the columns set here, so migration tests can insert into older schemas.
+    file_id = uuid4()
+    session.execute(
+        insert(models.EvidenceFile).values(
+            id=file_id,
+            ledger_id=ledger_id,
+            evidence_bundle_id=bundle_id,
+            file_order=order,
+            media_type="image/png",
+            sha256="a" * 64,
+            byte_size_original=42,
+        )
     )
-    session.add(row)
-    session.flush()
-    return row.id
+    return file_id
 
 
 def test_defaults_and_optional_derivatives(evidence_session: Session) -> None:

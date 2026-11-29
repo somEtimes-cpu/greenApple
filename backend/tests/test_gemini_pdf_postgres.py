@@ -98,7 +98,7 @@ def test_pdf_pipeline_persists_gemini_metadata_and_processing_bytes_only(
             access=setup.access,
             bundle_id=bundle_id,
             file_id=file_id,
-            variant="processing",
+            variant="image",
             page_number=number,
         )
         assert (
@@ -135,7 +135,7 @@ def test_pdf_second_page_failure_retains_original_and_resumes(
         access=setup.access,
         bundle_id=row.evidence_bundle_id,
         file_id=row.id,
-        variant="processing",
+        variant="image",
         page_number=2,
     )
     put, get, remove = (
@@ -183,7 +183,7 @@ def test_pdf_extraction_checks_every_page_before_provider(
         access=setup.access,
         bundle_id=row.evidence_bundle_id,
         file_id=row.id,
-        variant="processing",
+        variant="image",
         page_number=2,
     )
     client = FakeClient()

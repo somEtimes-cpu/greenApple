@@ -76,8 +76,8 @@ def test_publish_verified_derivatives_then_delete_and_record_idempotently(
 
     async def assert_publish_before_delete(**kwargs: Any) -> None:
         published = file_row(setup, row.id)
-        assert published.archival_storage_key and published.processing_storage_key
-        assert published.thumbnail_storage_key and published.original_storage_key
+        assert published.image_storage_key and published.preview_storage_key
+        assert published.original_storage_key
         assert [a.event_type for a in audits(setup, row.id)] == [
             "evidence.preprocessed"
         ]
@@ -91,14 +91,16 @@ def test_publish_verified_derivatives_then_delete_and_record_idempotently(
     assert result.byte_size_original == row.byte_size_original
     assert result.media_type == "image/jpeg" and result.file_order == 0
     assert (result.source_width, result.source_height) == (40, 80)
-    assert result.byte_size_archival and result.byte_size_processing
+    assert result.byte_size_image
+    assert result.archival_storage_key is result.processing_storage_key is None
+    assert result.thumbnail_storage_key is None
     assert row.original_storage_key not in setup.storage._objects
     events = audits(setup, row.id)
     assert [a.event_type for a in events] == [
         "evidence.preprocessed",
         "evidence.original_deleted",
     ]
-    assert events[0].metadata_json and "archival" in events[0].metadata_json
+    assert events[0].metadata_json and "image" in events[0].metadata_json
     before = dict(setup.storage._objects)
     asyncio.run(preprocess(setup, row.id))
     assert setup.storage._objects == before
@@ -115,11 +117,11 @@ def test_prepublication_failures_never_delete_original(
 
     async def corrupt(**kwargs: Any) -> bytes:
         data = await original_get(**kwargs)
-        return b"corrupt" if "/archival/" in kwargs["key"] else data
+        return b"corrupt" if "/image/" in kwargs["key"] else data
 
     async def fail_put(**kwargs: Any) -> None:
         await original_put(**kwargs)
-        if "/processing/" in kwargs["key"]:
+        if "/preview/" in kwargs["key"]:
             raise EvidenceStorageUnavailable
 
     def reject_publish(*args: Any, **kwargs: Any) -> None:
@@ -187,7 +189,7 @@ def test_interrupted_deletion_can_resume_from_published_derivatives(
     with pytest.raises(EvidenceStorageUnavailable):
         asyncio.run(preprocess(setup, row.id))
     assert file_row(setup, row.id).original_storage_key
-    assert file_row(setup, row.id).archival_storage_key
+    assert file_row(setup, row.id).image_storage_key
     monkeypatch.setattr(setup.storage, "delete", original_delete)
     asyncio.run(preprocess(setup, row.id))
     assert file_row(setup, row.id).original_storage_key is None
@@ -256,6 +258,6 @@ def test_pdf_publishes_verified_raster_derivatives_and_retires_original(
     asyncio.run(preprocess(setup, row.id))
     result = file_row(setup, row.id)
     assert result.original_storage_key is None
-    assert result.archival_storage_key and result.thumbnail_storage_key
+    assert result.image_storage_key and result.preview_storage_key
     assert result.sha256 == sha256(data).hexdigest()
     assert len(audits(setup, row.id)) == 2

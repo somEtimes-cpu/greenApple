@@ -13,6 +13,12 @@ from app.evidence.media import sniff_media_type
 from app.evidence.media_worker import IMAGE_DERIVATIVES, MAX_IMAGE_PIXELS, ImageVariant
 from app.storage import MAX_OBJECT_BYTES, verify_hash
 
+# Audit events whose metadata is a file's manifest: the first processing run, and
+# the conversion of a file stored in the older three-copy layout.
+PREPROCESSED = "evidence.preprocessed"
+CONVERTED = "evidence.converted"
+MANIFEST_EVENTS = (PREPROCESSED, CONVERTED)
+
 
 class EvidencePreprocessingError(Exception):
     """Preprocessing failed safely; original evidence must be retained."""
@@ -30,6 +36,24 @@ class ProcessingPageInfo(DerivativeInfo):
 
 
 class ImageManifest(BaseModel):
+    """Stored copies: one JPEG per page plus a JPEG preview of page one."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
+    source_width: int = Field(gt=0, le=MAX_IMAGE_PIXELS)
+    source_height: int = Field(gt=0, le=MAX_IMAGE_PIXELS)
+    image: DerivativeInfo
+    preview: DerivativeInfo
+    additional_pages: list[ProcessingPageInfo] = Field(
+        default_factory=list, max_length=19
+    )
+
+    def derivative(self, variant: ImageVariant) -> DerivativeInfo:
+        return self.image if variant == "image" else self.preview
+
+
+class LegacyManifest(BaseModel):
+    """The older three-copy layout, kept only until a file is converted."""
+
     model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
     source_width: int = Field(gt=0, le=MAX_IMAGE_PIXELS)
     source_height: int = Field(gt=0, le=MAX_IMAGE_PIXELS)
@@ -39,13 +63,6 @@ class ImageManifest(BaseModel):
     additional_pages: list[ProcessingPageInfo] = Field(
         default_factory=list, max_length=19
     )
-
-    def derivative(self, variant: ImageVariant) -> DerivativeInfo:
-        return {
-            "archival": self.archival,
-            "processing": self.processing,
-            "thumb": self.thumb,
-        }[variant]
 
 
 @dataclass(frozen=True)
@@ -96,7 +113,7 @@ def generate_image_derivatives(*, data: bytes, media_type: str) -> ProcessedImag
             ):
                 raise EvidencePreprocessingError
             derivatives: dict[ImageVariant, bytes] = {}
-            for variant, (_, edge, _) in IMAGE_DERIVATIVES.items():
+            for variant, (edge, _) in IMAGE_DERIVATIVES.items():
                 with (root / variant).open("rb") as file:
                     output = file.read(MAX_OBJECT_BYTES + 1)
                 info = manifest.derivative(variant)

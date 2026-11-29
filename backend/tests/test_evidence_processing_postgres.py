@@ -286,9 +286,8 @@ def test_failed_retry_resets_only_failed_files_then_requires_review(
         )
         assert completed is not None
         completed_keys = (
-            completed.archival_storage_key,
-            completed.processing_storage_key,
-            completed.thumbnail_storage_key,
+            completed.image_storage_key,
+            completed.preview_storage_key,
         )
     setup.storage._objects[key] = original[key]
     assert process(setup, receipt["id"]).status_code == 202
