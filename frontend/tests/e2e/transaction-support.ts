@@ -256,7 +256,7 @@ export async function financialResources(
       if (!id) {
         controls.historyPaths.push(url.pathname + url.search);
         controls.fixedList &&=
-          url.searchParams.get("status") === "all" &&
+          url.searchParams.get("status") === "confirmed" &&
           url.searchParams.get("limit") === "50" &&
           [...url.searchParams.keys()].every((key) =>
             [
@@ -272,8 +272,9 @@ export async function financialResources(
         const from = url.searchParams.get("date_from"),
           to = url.searchParams.get("date_to"),
           direction = url.searchParams.get("direction"),
-          category = url.searchParams.get("category_id");
-        const query = JSON.stringify([ledgerId, from, to, direction, category, "all", "50"]);
+          category = url.searchParams.get("category_id"),
+          status = url.searchParams.get("status") ?? "all";
+        const query = JSON.stringify([ledgerId, from, to, direction, category, status, "50"]);
         const cursor = url.searchParams.get("cursor");
         const anchor = cursor ? cursors.get(cursor) : undefined;
         if (cursor && (!anchor || anchor.query !== query)) {
@@ -286,6 +287,7 @@ export async function financialResources(
               (!from || row.occurred_on >= from) &&
               (!to || row.occurred_on <= to) &&
               (!direction || row.direction === direction) &&
+              (status === "all" || row.status === status) &&
               (!category ||
                 row.allocations.some(
                   (allocation) => allocation.category_id.toLowerCase() === category.toLowerCase(),

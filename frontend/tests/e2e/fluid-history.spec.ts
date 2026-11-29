@@ -258,8 +258,9 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
       ).toBe(true);
     }
     await backToHistory(page);
-    await expect(row).toContainText("Voided");
-    await expect(row).toBeFocused();
+    // A voided transaction leaves the default History; focus falls back to the heading.
+    await expect(row).toHaveCount(0);
+    await expect(page.locator("#history-heading")).toBeFocused();
     await finishMotion(page);
     expect(resources.fixedList).toBe(true);
     expect(resources.writes).toHaveLength(2);
