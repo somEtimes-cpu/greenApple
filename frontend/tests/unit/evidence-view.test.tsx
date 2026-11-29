@@ -914,8 +914,9 @@ test.each([
   );
   if (source === "saved") {
     expect(items.map((item) => item.textContent)).toEqual([
-      "Synthetic apples$3.50Qty 2.5Groceries",
-      "Synthetic unknown lineAmount unknownUnclassified",
+      // No quantity: a receipt doesn't say whether it is a count or a weight.
+      "Synthetic apples$3.50Groceries",
+      "Synthetic unknown lineAmount unknownNo category",
     ]);
     expect(screen.getByRole("link", { name: "View transaction" }).getAttribute("href")).toBe(
       `/transactions/${view.transaction_id}`,
