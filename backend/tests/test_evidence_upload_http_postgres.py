@@ -289,7 +289,9 @@ def test_mid_bundle_storage_failure_cleans_every_attempt(
     assert calls == 2 and setup.rows() == (0, 0, 0) and setup.storage._objects == {}
 
 
-def test_database_insert_failure_cleans_storage(upload_setup: UploadSetup) -> None:
+def test_database_insert_failure_cleans_storage(
+    upload_setup: UploadSetup, caplog: pytest.LogCaptureFixture
+) -> None:
     setup = upload_setup
     engine = setup.app.state.provisioning_engine
 
@@ -311,6 +313,9 @@ def test_database_insert_failure_cleans_storage(upload_setup: UploadSetup) -> No
         event.remove(engine, "before_cursor_execute", reject_audit)
     code(response, 503, "evidence_upload_unavailable")
     assert "sentinel" not in response.text
+    # Operators see the failure's type, never its private message.
+    assert '"event":"evidence_upload_failed","error":"RuntimeError"' in caplog.text
+    assert "sentinel" not in caplog.text
     assert setup.rows() == (0, 0, 0) and setup.storage._objects == {}
 
 

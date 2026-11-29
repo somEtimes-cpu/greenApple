@@ -1,5 +1,6 @@
 """Server-derived signatures and bounded validation of completed upload spools."""
 
+import logging
 import subprocess
 import sys
 
@@ -7,6 +8,8 @@ from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 
 from app.evidence.contracts import EvidenceUploadError
+
+logger = logging.getLogger(__name__)
 
 
 def sniff_media_type(prefix: bytes) -> str:
@@ -43,7 +46,12 @@ async def validate_evidence_media(upload: UploadFile) -> str:
             )
         except subprocess.TimeoutExpired:
             raise EvidenceUploadError("invalid_evidence_file") from None
-        except OSError:
+        except OSError as error:
+            logger.warning(
+                '{"event":"evidence_media_check_unavailable","error":"%s","errno":"%s"}',
+                type(error).__qualname__,
+                error.errno,
+            )
             raise EvidenceUploadError("evidence_upload_unavailable") from None
         if result.returncode:
             raise EvidenceUploadError("invalid_evidence_file")

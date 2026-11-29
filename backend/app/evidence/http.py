@@ -231,7 +231,12 @@ async def post_evidence_bundle(
             raise EvidenceUploadError("not_found") from None
         except InsufficientLedgerRole:
             raise EvidenceUploadError("insufficient_ledger_role") from None
-        except Exception:
+        except Exception as error:
+            logger.warning(
+                '{"event":"evidence_upload_failed","error":"%s","sqlstate":"%s"}',
+                type(error).__qualname__,
+                getattr(getattr(error, "orig", None), "sqlstate", None),
+            )
             raise EvidenceUploadError("evidence_upload_unavailable") from None
         try:
             await asyncio.to_thread(
