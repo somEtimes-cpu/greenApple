@@ -1,5 +1,13 @@
 import type { BrowserContext, Page } from "@playwright/test";
-import { expect, login, mockMe, observeErrors, provider, test } from "./auth-support";
+import {
+  clickSidebarLink,
+  expect,
+  login,
+  mockMe,
+  observeErrors,
+  provider,
+  test,
+} from "./auth-support";
 import { financialResources } from "./transaction-support";
 import { reportGold, reportResources } from "./report-support";
 import { targetResources } from "./target-support";
@@ -131,14 +139,7 @@ async function openTargets(page: Page) {
   if (page.viewportSize()!.width < 1024) {
     await page.getByRole("button", { name: "Account", exact: true }).click();
     await page.locator(".account-menu").getByRole("link", { name: "Targets", exact: true }).click();
-  } else {
-    // Occasional pages sit under "More" in the sidebar.
-    await page.locator(".navigation-more summary").click();
-    await page
-      .locator(".desktop-navigation")
-      .getByRole("link", { name: "Targets", exact: true })
-      .click();
-  }
+  } else await clickSidebarLink(page, "Targets");
   await expect(page.getByRole("region", { name: "Saved target", exact: true })).toBeVisible();
 }
 

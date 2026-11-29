@@ -1,5 +1,14 @@
 import type { BrowserContext, Locator, Page } from "@playwright/test";
-import { actor, expect, login, mockMe, observeErrors, provider, test } from "./auth-support";
+import {
+  actor,
+  clickSidebarLink,
+  expect,
+  login,
+  mockMe,
+  observeErrors,
+  provider,
+  test,
+} from "./auth-support";
 import {
   categoryId,
   financialResources,
@@ -143,14 +152,7 @@ async function openClaims(page: Page) {
   if (page.viewportSize()!.width < 1024) {
     await page.getByRole("button", { name: "Account", exact: true }).click();
     await page.locator(".account-menu").getByRole("link", { name: "Claims", exact: true }).click();
-  } else {
-    // Occasional pages sit under "More" in the sidebar.
-    await page.locator(".navigation-more summary").click();
-    await page
-      .locator(".desktop-navigation")
-      .getByRole("link", { name: "Claims", exact: true })
-      .click();
-  }
+  } else await clickSidebarLink(page, "Claims");
   await expect(page.getByRole("heading", { name: "Claims", exact: true })).toBeVisible();
 }
 function figure(view: Locator, name: string) {
