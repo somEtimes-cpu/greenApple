@@ -795,3 +795,51 @@ test.each([false, true])(
     expect(workspace.state.itemAttempt.tag).toBe("idle");
   },
 );
+
+test("removing an item drops it at once and keeps the saved result", async () => {
+  mount();
+  await ready();
+  await act(async () => {
+    await workspace.loadDetail(id);
+  });
+  const waiting = gate<unknown>();
+  control.request.mockImplementationOnce(() => waiting.promise);
+  let removing!: Promise<void>;
+  act(() => {
+    removing = workspace.removeItem(id, id);
+  });
+  expect(control.request.mock.lastCall![0]).toMatchObject({
+    method: "DELETE",
+    path: expect.stringMatching(new RegExp(`/transactions/${id}/items/${id}$`)),
+  });
+  expect(workspace.state.detail).toMatchObject({ tag: "ready", data: { items: [] } });
+  expect(workspace.state.itemAttempt).toEqual({ tag: "submitting", action: "remove" });
+  const saved = { ...detail, items: [] };
+  await act(async () => {
+    waiting.resolve(saved);
+    await removing;
+  });
+  expect(workspace.state.detail).toEqual({ tag: "ready", data: saved });
+  expect(workspace.state.itemAttempt).toEqual({ tag: "succeeded", action: "remove" });
+});
+
+test.each([
+  [new ApiFailure("http", 422, "validation_error"), "rejected", "Couldn’t remove the item."],
+  [new ApiFailure("unavailable"), "uncertain", "We couldn’t confirm the item was removed."],
+  // A reply that still lists the item didn't remove it.
+  [null, "uncertain", "We couldn’t confirm the item was removed."],
+] as const)("a removal that fails puts the item back (%#)", async (failure, tag, message) => {
+  mount();
+  await ready();
+  await act(async () => {
+    await workspace.loadDetail(id);
+  });
+  if (failure) control.request.mockRejectedValueOnce(failure);
+  else control.request.mockResolvedValueOnce(detail);
+  await act(async () => {
+    await workspace.removeItem(id, id);
+  });
+  expect(workspace.state.detail).toEqual({ tag: "ready", data: detail });
+  expect(workspace.state.itemAttempt).toMatchObject({ tag, action: "remove" });
+  expect(workspace.state.itemAttempt.error).toContain(message);
+});

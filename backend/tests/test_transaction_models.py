@@ -162,7 +162,8 @@ def test_exact_metadata_and_route_inventory() -> None:
         "/api/v1/ledgers/{ledger_id}/transactions/{transaction_id}": {"get", "patch"},
         "/api/v1/ledgers/{ledger_id}/transactions/{transaction_id}/void": {"post"},
         "/api/v1/ledgers/{ledger_id}/transactions/{transaction_id}/items/{item_id}": {
-            "patch"
+            "patch",
+            "delete",
         },
         "/api/v1/ledgers/{ledger_id}/transactions/{transaction_id}/relations": {
             "get",

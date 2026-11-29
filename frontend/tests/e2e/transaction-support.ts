@@ -335,8 +335,11 @@ export async function financialResources(
     else if (result && parts[7] === "items") {
       const item = result.items.find((row) => row.id === parts[8]);
       if (!item) return error(404, "not_found");
-      item.category_id = json!.category_id as string | null;
-      item.user_confirmed = true;
+      if (request.method() === "DELETE") result.items = result.items.filter((row) => row !== item);
+      else {
+        item.category_id = json!.category_id as string | null;
+        item.user_confirmed = true;
+      }
     } else if (result) Object.assign(result, json);
     await controls.writeGate?.waiting;
     if (failure?.abort) await route.abort("failed");

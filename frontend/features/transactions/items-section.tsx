@@ -1,5 +1,7 @@
 "use client";
+import { useState } from "react";
 import { Button } from "../../components/ui/button";
+import { Dialog } from "../../components/ui/dialog";
 import { Field, Select } from "../../components/ui/field";
 import { Money } from "../../components/ui/money";
 import type { TransactionDetail } from "./contracts";
@@ -22,6 +24,7 @@ export function ItemsSection({
   disabled,
   onChange,
   onConfirmAll,
+  onRemove,
   note,
 }: {
   items: ItemRow[];
@@ -31,8 +34,13 @@ export function ItemsSection({
   /** Omitted: the items are shown with their categories but can't be changed here. */
   onChange?: (order: number, categoryId: string | null) => void;
   onConfirmAll?: () => void;
+  /** Given: each editable item can be removed, after the person confirms. */
+  onRemove?: (order: number) => void;
   note?: string;
 }) {
+  const [removing, setRemoving] = useState<ItemRow | null>(null);
+  // Where focus lands once the removed item's own button is gone.
+  const [summary, setSummary] = useState<HTMLElement | null>(null);
   if (!items.length) return null;
   const available = categories.tag === "ready" ? categories.data : [];
   const canConfirmAll = items.every(
@@ -42,7 +50,7 @@ export function ItemsSection({
   );
   return (
     <details className="more-details transaction-items">
-      <summary>Items ({items.length})</summary>
+      <summary ref={setSummary}>Items ({items.length})</summary>
       {note && <p className="text-ink-muted">{note}</p>}
       {onConfirmAll && (
         <Button
@@ -119,10 +127,44 @@ export function ItemsSection({
                   </Select>
                 </Field>
               )}
+              {onChange && onRemove && (
+                <Button
+                  variant="quiet"
+                  className="item-remove"
+                  disabled={disabled}
+                  aria-label={`Remove ${itemName(item)}`}
+                  onClick={() => setRemoving(item)}
+                >
+                  Remove
+                </Button>
+              )}
             </li>
           );
         })}
       </ul>
+      {removing && onRemove && (
+        <Dialog
+          open
+          title="Remove this item?"
+          onClose={() => setRemoving(null)}
+          fallbackFocus={summary}
+        >
+          <p>
+            “{itemName(removing)}” comes off this transaction. The amount and categories stay as
+            they are. You can’t undo this.
+          </p>
+          <Button onClick={() => setRemoving(null)}>Cancel</Button>
+          <Button
+            variant="danger"
+            onClick={() => {
+              setRemoving(null);
+              onRemove(removing.item_order);
+            }}
+          >
+            Remove item
+          </Button>
+        </Dialog>
+      )}
     </details>
   );
 }

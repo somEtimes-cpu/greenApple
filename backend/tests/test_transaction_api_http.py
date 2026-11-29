@@ -994,7 +994,7 @@ def test_openapi_exact_operations_and_strict_public_contracts() -> None:
             root: {"get", "post"},
             root + "/{transaction_id}": {"get", "patch"},
             root + "/{transaction_id}/void": {"post"},
-            root + "/{transaction_id}/items/{item_id}": {"patch"},
+            root + "/{transaction_id}/items/{item_id}": {"patch", "delete"},
             root + "/{transaction_id}/relations": {"get", "post"},
             root + "/{transaction_id}/relations/{relation_id}": {"delete"},
             root + "/{transaction_id}/suggestions": {"get"},

@@ -8,6 +8,7 @@ import type { HistoryFilters, HistoryFilterDraft, HistoryFilterErrors } from "./
 
 type Ledger = MeResponse["ledgers"][number];
 export type WorkspaceScopeOwner = { epoch: number; userId: string; ledgerId: string };
+export type ItemAction = "save" | "remove";
 export type WorkspaceScope =
   { tag: "closed" } | (WorkspaceScopeOwner & { tag: "ready"; ledger: Ledger });
 export type WorkspaceScopeSource = {
@@ -53,6 +54,8 @@ export type WorkspaceState = {
   };
   itemAttempt: {
     tag: "idle" | "submitting" | "succeeded" | "rejected" | "uncertain";
+    /** Which item change is in flight or finished; absent while idle. */
+    action?: ItemAction;
     error?: string;
   };
 };

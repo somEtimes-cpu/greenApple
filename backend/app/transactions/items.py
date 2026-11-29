@@ -3,13 +3,17 @@
 from collections.abc import Mapping
 from uuid import UUID
 
-from sqlalchemy import Connection, bindparam, func, select, update
+from sqlalchemy import Connection, bindparam, delete, func, select, update
 
 from app.auth.ledger import LedgerAccess, require_minimum_role
 from app.category_preferences.learning import learn_category_preferences
-from app.corrections.service import record_item_category_corrections
+from app.corrections.service import (
+    FieldChange,
+    record_corrections,
+    record_item_category_corrections,
+)
 from app.merchants.items import learn_confirmed_items
-from app.models import Category, TransactionItem
+from app.models import Category, TransactionItem, TransactionItemSource
 from app.transactions.contracts import (
     InvalidTransactionRequest,
     PublicTransactionItem,
@@ -135,3 +139,47 @@ def confirm_items_in_transaction(
         },
     )
     return True
+
+
+def remove_item_from_transaction(
+    *,
+    connection: Connection,
+    access: LedgerAccess,
+    transaction_id: UUID,
+    item_id: UUID,
+) -> None:
+    """Delete one item and its receipt sources; caller has locked a non-voided parent.
+
+    Items are optional detail, so the amount and allocations stay as they are.
+    """
+    require_minimum_role(access=access, minimum_role="editor")
+    found = connection.scalar(
+        select(TransactionItem.id)
+        .where(
+            TransactionItem.ledger_id == access.ledger_id,
+            TransactionItem.transaction_id == transaction_id,
+            TransactionItem.id == item_id,
+        )
+        .with_for_update()
+    )
+    if found is None:
+        raise TransactionNotFound
+    connection.execute(
+        delete(TransactionItemSource).where(
+            TransactionItemSource.transaction_item_id == item_id
+        )
+    )
+    connection.execute(
+        delete(TransactionItem).where(
+            TransactionItem.ledger_id == access.ledger_id,
+            TransactionItem.id == item_id,
+        )
+    )
+    record_corrections(
+        connection=connection,
+        access=access,
+        entity_type="transaction_item",
+        entity_id=item_id,
+        changes=[FieldChange("deleted", False, True)],
+        context={"source": "item_deletion", "transaction_id": str(transaction_id)},
+    )

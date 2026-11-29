@@ -1,9 +1,24 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { ItemsSection } from "../../features/transactions/items-section";
 import { fallback } from "../e2e/proposal-support";
 
 afterEach(cleanup);
+beforeEach(() => {
+  // jsdom has no modal dialogs.
+  Object.defineProperty(HTMLDialogElement.prototype, "showModal", {
+    configurable: true,
+    value: function (this: HTMLDialogElement) {
+      this.open = true;
+    },
+  });
+  Object.defineProperty(HTMLDialogElement.prototype, "close", {
+    configurable: true,
+    value: function (this: HTMLDialogElement) {
+      this.open = false;
+    },
+  });
+});
 const categories = [
   { ...fallback, id: "00000000-0000-4000-8000-000000000011", name: "Ordinary", is_system: false },
   fallback,
@@ -160,4 +175,60 @@ test("items show the readable name when there is one, else the receipt text", ()
   expect(within(list).queryByText("WT RED ONIONS")).toBeNull();
   expect(within(list).getByText("MISC 0042")).toBeTruthy();
   expect(screen.getByLabelText("Item 1: Red onions. Category")).toBeTruthy();
+});
+
+test("an item is removed only after the person confirms", () => {
+  const remove = vi.fn();
+  render(
+    <ItemsSection
+      items={items}
+      currency="USD"
+      categories={{ tag: "ready", data: categories }}
+      disabled={false}
+      onChange={vi.fn()}
+      onRemove={remove}
+    />,
+  );
+  fireEvent.click(screen.getByText("Items (1)"));
+  fireEvent.click(screen.getByRole("button", { name: "Remove Synthetic eggs" }));
+  const dialog = screen.getByRole("dialog", { name: "Remove this item?" });
+  expect(within(dialog).getByText(/The amount and categories stay as they are/)).toBeTruthy();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+  expect(remove).not.toHaveBeenCalled();
+  expect(screen.queryByRole("dialog")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Remove Synthetic eggs" }));
+  fireEvent.click(screen.getByRole("button", { name: "Remove item" }));
+  expect(remove).toHaveBeenCalledExactlyOnceWith(0);
+});
+test("items can't be removed while disabled, read-only, or without a handler", () => {
+  const { rerender } = render(
+    <ItemsSection
+      items={items}
+      currency="USD"
+      categories={{ tag: "ready", data: categories }}
+      disabled
+      onChange={vi.fn()}
+      onRemove={vi.fn()}
+    />,
+  );
+  expect(
+    (
+      screen.getByRole("button", {
+        name: "Remove Synthetic eggs",
+        hidden: true,
+      }) as HTMLButtonElement
+    ).disabled,
+  ).toBe(true);
+  for (const props of [{ onChange: vi.fn() }, { onRemove: vi.fn() }]) {
+    rerender(
+      <ItemsSection
+        items={items}
+        currency="USD"
+        categories={{ tag: "ready", data: categories }}
+        disabled={false}
+        {...props}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: /^Remove/, hidden: true })).toBeNull();
+  }
 });

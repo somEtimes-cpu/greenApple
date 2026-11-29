@@ -93,6 +93,49 @@ test("mark all preserves corrections; detail edits save optimistically and roll 
   expect(e.errors).toEqual({ page: 0, csp: 0, sensitive: false });
 });
 
+test("removing an item asks first and leaves the amount and categories alone", async ({
+  page,
+  context,
+}) => {
+  const e = await reviewEnvironment(page, context);
+  e.controls.proposal.candidate.items = [0, 1].map((item_order) => ({
+    description: `Synthetic item ${item_order + 1}`,
+    total_amount: "1.0000",
+    category_id: categoryId,
+    confidence: "0.5000",
+    sources: [],
+  }));
+  await e.open();
+  await page.getByRole("button", { name: "Accept", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Transaction", exact: true })).toBeVisible();
+  const before = structuredClone(e.resources.records.at(-1)!);
+  const disclosure = page.locator(".transaction-detail details.transaction-items");
+  await disclosure.locator("summary").click();
+  const remove = disclosure.getByRole("button", { name: "Remove Synthetic item 1" });
+  await remove.click();
+  const dialog = page.getByRole("dialog", { name: "Remove this item?" });
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(remove).toBeFocused();
+  expect(e.resources.writes.filter((write) => write.method === "DELETE")).toHaveLength(0);
+  await remove.click();
+  await dialog.getByRole("button", { name: "Remove item" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Item removed." })).toBeVisible();
+  await expect(disclosure.locator("summary")).toHaveText("Items (1)");
+  await expect(disclosure.locator("summary")).toBeFocused();
+  await expect(disclosure.getByText("Synthetic item 1", { exact: true })).toHaveCount(0);
+  await expect(disclosure.getByText("Synthetic item 2", { exact: true })).toBeVisible();
+  expect(e.resources.writes.at(-1)).toMatchObject({
+    method: "DELETE",
+    path: expect.stringMatching(new RegExp(`/items/${before.items[0].id}$`)),
+  });
+  const after = e.resources.records.at(-1)!;
+  expect([after.amount, after.allocations]).toEqual([before.amount, before.allocations]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  expect(e.errors).toEqual({ page: 0, csp: 0, sensitive: false });
+});
+
 test("untouched items are not confirmed when accepting the proposal", async ({ page, context }) => {
   const e = await reviewEnvironment(page, context);
   e.controls.proposal.candidate.items = [
