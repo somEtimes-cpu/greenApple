@@ -63,6 +63,23 @@ test("confirmed checks have text; item categories allow any active direction wit
   expect(screen.getByRole("option", { name: "Ordinary" })).toBeTruthy();
   expect(screen.queryByRole("option", { name: "Unclassified" })).toBeNull();
 });
+test("no category and the Unclassified category read as different choices", () => {
+  render(
+    <ItemsSection
+      items={[{ ...items[0], category_id: null }]}
+      currency="USD"
+      categories={{ tag: "ready", data: categories }}
+      disabled={false}
+      onChange={vi.fn()}
+    />,
+  );
+  fireEvent.click(screen.getByText("Items (1)"));
+  expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
+    "No category",
+    "Ordinary",
+    "Unclassified",
+  ]);
+});
 test("unknown values stay visible; unavailable suggestions cannot be marked correct", () => {
   render(
     <ItemsSection

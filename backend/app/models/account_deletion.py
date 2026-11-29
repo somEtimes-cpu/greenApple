@@ -48,6 +48,8 @@ class EvidenceDeletion(Base):
     # No FK: this cleanup obligation must survive the ledger's deletion.
     key: Mapped[str] = mapped_column(String(1024), primary_key=True)
     ledger_id: Mapped[UUID] = mapped_column(Uuid, index=True)
+    # Set when one bundle was deleted from a live ledger; purge waits for it to go.
+    evidence_bundle_id: Mapped[UUID | None] = mapped_column(Uuid)
     attempts: Mapped[int] = mapped_column(Integer, server_default="0")
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()

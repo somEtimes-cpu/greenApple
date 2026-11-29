@@ -14,12 +14,16 @@ from starlette.requests import ClientDisconnect
 from app.auth.ledger import InsufficientLedgerRole, LedgerAccess, LedgerNotFound
 from app.auth.ledger_http import require_ledger_role
 from app.evidence import processing as evidence_processing
+from app.evidence.cleanup import purge_after_commit
 from app.evidence.contracts import (
+    EvidenceBundleBusy,
+    EvidenceDeletionUnavailable,
     EvidenceReorder,
     EvidenceReorderError,
     EvidenceUploadError,
     UploadedEvidenceBundle,
 )
+from app.evidence.deletion import delete_evidence_bundle_for_ledger
 from app.evidence.multipart import (
     EvidenceMultipartParser,
     check_multipart_headers,
@@ -127,6 +131,16 @@ _ERRORS = {
         "evidence_bundle_not_reorderable",
         "Evidence can no longer be reordered.",
     ),
+    "evidence_bundle_busy": (
+        409,
+        "evidence_bundle_busy",
+        "This receipt is being read. Try again when it finishes.",
+    ),
+    "evidence_deletion_unavailable": (
+        503,
+        "evidence_deletion_unavailable",
+        "Receipt deletion unavailable.",
+    ),
     "not_found": (404, "not_found", "Not found."),
     "insufficient_ledger_role": (
         403,
@@ -148,6 +162,8 @@ _ERROR_MAP: ErrorMap = {
             EvidenceReorderError,
             EvidenceTransitionError,
             EvidenceProcessingUnavailable,
+            EvidenceBundleBusy,
+            EvidenceDeletionUnavailable,
         )
     },
     **{
@@ -383,6 +399,29 @@ async def get_bundle_items(
         _ERROR_MAP,
     )
     return json_response(result)
+
+
+@router.delete(
+    "/bundles/{bundle_id}",
+    dependencies=[Depends(limit_writes)],
+    status_code=204,
+)
+async def delete_bundle(
+    request: Request,
+    bundle_id: str,
+    access: Annotated[LedgerAccess, Depends(require_ledger_role("editor"))],
+) -> Response:
+    no_query(request, invalid=_INVALID)
+    target = path_uuid(bundle_id, canonical=False)
+    await run_in_session(
+        request,
+        lambda session: delete_evidence_bundle_for_ledger(
+            session=session, access=access, bundle_id=target
+        ),
+        _ERROR_MAP,
+    )
+    await purge_after_commit(request, [access.ledger_id])
+    return Response(status_code=204, headers={"Cache-Control": "no-store"})
 
 
 @router.put(

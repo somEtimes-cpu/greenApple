@@ -4,6 +4,7 @@ import type { useAuth } from "../../app/auth-provider";
 import { ApiFailure } from "../../lib/api";
 import type { WorkspaceScope, WorkspaceScopeSource } from "../transactions/workspace";
 import {
+  deleteEvidence,
   evidenceUploadError,
   getEvidenceBundle,
   getEvidenceCounts,
@@ -46,6 +47,7 @@ export type EvidenceState = {
   attachedIds: string[];
   reorder: { pending: boolean; announcement: string };
   processing: { pending: boolean; stalled: boolean; version: number };
+  deleting: boolean;
 };
 export const closedEvidence: EvidenceState = {
   tag: "closed",
@@ -67,6 +69,7 @@ export const closedEvidence: EvidenceState = {
   attachedIds: [],
   reorder: { pending: false, announcement: "" },
   processing: { pending: false, stalled: false, version: 0 },
+  deleting: false,
 };
 type ReadyScope = Extract<WorkspaceScope, { tag: "ready" }>;
 export function imageKey(fileId: string, variant: EvidenceVariant) {
@@ -567,6 +570,67 @@ export function createEvidenceController(
       operations.finish("process", operation);
     }
   }
+  async function deleteBundle() {
+    if (
+      store.snapshot.readOnly ||
+      store.snapshot.deleting ||
+      store.snapshot.retryAll.pending ||
+      store.snapshot.processing.pending ||
+      store.snapshot.reorder.pending ||
+      store.snapshot.upload.tag === "pending" ||
+      store.snapshot.bundle.tag !== "ready"
+    )
+      return false;
+    const bundleId = store.snapshot.bundle.data.id;
+    const operation = begin("delete");
+    if (!operation) return false;
+    cancel("poll");
+    publish({ ...store.snapshot, deleting: true, error: null });
+    try {
+      await deleteEvidence(
+        auth.request,
+        operation.scope.ledgerId,
+        bundleId,
+        operation.controller.signal,
+      );
+      if (!current("delete", operation)) return false;
+      closeBundle();
+      publish({ ...store.snapshot, deleting: false });
+      await refresh();
+      return true;
+    } catch (error) {
+      if (!current("delete", operation) || reject(error, operation)) return false;
+      publish({
+        ...store.snapshot,
+        deleting: false,
+        error:
+          error instanceof ApiFailure && error.code === "evidence_bundle_busy"
+            ? "This receipt is being read. Delete it when reading finishes."
+            : error instanceof ApiFailure && error.status === 404
+              ? "This receipt was already deleted. Refresh the page."
+              : "Couldn’t delete this receipt. Try again.",
+      });
+      return false;
+    } finally {
+      operations.finish("delete", operation);
+    }
+  }
+  function closeBundle() {
+    cancel("poll");
+    cancel("bundle");
+    cancel("reorder");
+    cancel("process");
+    clearImages(transactionId ? "archival" : undefined);
+    publish({
+      ...store.snapshot,
+      bundle: { tag: "idle" },
+      selected: null,
+      more: false,
+      error: null,
+      reorder: closedEvidence.reorder,
+      processing: closedEvidence.processing,
+    });
+  }
   function processingStalled(bundleId: string) {
     if (store.snapshot.bundle.tag !== "ready" || store.snapshot.bundle.data.id !== bundleId) return;
     cancel("poll");
@@ -897,21 +961,7 @@ export function createEvidenceController(
     moveFile,
     retryProcessing,
     processingStalled,
-    closeBundle: () => {
-      cancel("poll");
-      cancel("bundle");
-      cancel("reorder");
-      cancel("process");
-      clearImages(transactionId ? "archival" : undefined);
-      publish({
-        ...store.snapshot,
-        bundle: { tag: "idle" },
-        selected: null,
-        more: false,
-        error: null,
-        reorder: closedEvidence.reorder,
-        processing: closedEvidence.processing,
-      });
-    },
+    closeBundle,
+    deleteBundle,
   };
 }
