@@ -9,8 +9,7 @@ export default defineConfig({
   testDir: "./tests/e2e",
   forbidOnly: !!process.env.CI,
   retries: 0,
-  // CI runners have spare cores; one worker alone overruns the job timeout there.
-  workers: process.env.CI ? 2 : 1,
+  workers: 1,
   preserveOutput: "never",
   reporter: [["./tests/safe-reporter.ts"]],
   use: {
