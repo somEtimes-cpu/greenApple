@@ -403,3 +403,14 @@ test("Receipts compact title preserves names in the fluid tab order", () => {
     expect(links.map((a) => a.textContent?.trim())).toEqual(expected);
   }
 });
+
+test("the top-left ledger link goes home once a ledger is open", () => {
+  render(
+    <AppShell ledgerName="Personal" activePath="/transactions" accountAction={null}>
+      <p>Content</p>
+    </AppShell>,
+  );
+  const home = screen.getByRole("link", { name: "Home, Personal" });
+  expect(home.getAttribute("href")).toBe("/");
+  expect(home.textContent).not.toContain("⌄");
+});

@@ -1250,9 +1250,11 @@ main dialog::backdrop {
   color: var(--ink);
   text-decoration: none;
 }
+/* Sized to the ledger name, not stretched across the bar. */
 .top-bar-ledger {
-  flex: 1;
+  flex: 0 1 auto;
   max-width: 360px;
+  padding-right: 16px;
   border-radius: var(--radius-pill);
 }
 .ledger-mark {
@@ -1268,7 +1270,7 @@ main dialog::backdrop {
   font-weight: 700;
 }
 .top-bar-title {
-  flex: 1;
+  flex: 0 1 auto;
   min-width: 0;
   font-size: 15px;
   font-weight: 600;
@@ -2269,12 +2271,14 @@ main dialog::backdrop {
   flex-shrink: 1;
   font-size: 16px;
 }
+/* Ledger name and compact page title share one cell, so the pill fits the wider. */
 .top-bar-title {
-  position: relative;
+  display: grid;
+}
+.top-bar-title > span {
+  grid-area: 1 / 1;
 }
 .top-bar-compact-title {
-  position: absolute;
-  inset: 0;
   opacity: 0;
   pointer-events: none;
 }
