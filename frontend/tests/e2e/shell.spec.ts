@@ -111,7 +111,11 @@ test("responsive shell exposes navigation and account actions in both themes", a
   ).toHaveCount(0);
   for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme });
-    await expect(page.locator("body")).toHaveCSS("background-color", "rgb(239, 234, 224)");
+    // The canvas follows the system appearance.
+    await expect(page.locator("body")).toHaveCSS(
+      "background-color",
+      colorScheme === "light" ? "rgb(239, 234, 224)" : "rgb(21, 19, 15)",
+    );
     for (const width of [320, 768, 1024, 1440]) {
       await page.setViewportSize({ width, height: 900 });
       await expect(navigation.getByRole("link", { name: "History", exact: true })).toBeVisible();
@@ -168,6 +172,8 @@ test("responsive shell exposes navigation and account actions in both themes", a
       ).toBe(true);
     }
   }
+  // A data-theme attribute is not an appearance switch; only the system setting is.
+  await page.emulateMedia({ colorScheme: "light" });
   await page.locator("html").evaluate((element) => element.setAttribute("data-theme", "light"));
   await expect(page.locator("body")).toHaveCSS("background-color", "rgb(239, 234, 224)");
   await page.locator("html").evaluate((element) => element.setAttribute("data-theme", "dark"));

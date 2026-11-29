@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 :root {
-  color-scheme: light;
+  color-scheme: light dark;
   --canvas: #efeae0;
   --card: #fbf8f2;
   --surface: #ffffff;
@@ -32,6 +32,64 @@
   --radius-panel: 28px;
   --radius-inner: 18px;
   --radius-pill: 999px;
+  /* Text and fills on the two filled surfaces, which keep their colour in both appearances. */
+  --on-ink: #f2ede3;
+  --on-leaf: #1e1b16;
+  --ink-hover: #3a352e;
+  --shadow: rgba(30, 27, 22, 0.14);
+  --shadow-soft: rgba(30, 27, 22, 0.07);
+  --wash: rgba(30, 27, 22, 0.08);
+  --dot: rgba(30, 27, 22, 0.28);
+  --glass-top: rgba(255, 255, 255, 0.62);
+  --glass-bottom: rgba(251, 248, 242, 0.34);
+  --glass-edge: rgba(255, 255, 255, 0.9);
+  --glass-highlight: rgba(255, 255, 255, 0.95);
+  --glass-solid-top: rgba(255, 255, 255, 0.86);
+  --glass-solid-bottom: rgba(251, 248, 242, 0.74);
+}
+/* Dark appearance follows the system setting; there is no in-app switch. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --canvas: #15130f;
+    --card: #201d18;
+    --surface: #2a2620;
+    --sunken: #2b271f;
+    --line: #3a342b;
+    --control-line: #7d7568;
+    --ink: #f2ede3;
+    --ink-muted: #aaa194;
+    --walnut: #d0aa86;
+    --in: #9fd07a;
+    --leaf-soft: #2c3b20;
+    --leaf-ink: #b9dc95;
+    --instrument: #0d0e0f;
+    --danger: #f0907c;
+    --danger-soft: #3d201a;
+    --warn: #e0b354;
+    --warn-soft: #35291a;
+    --on-ink: #15130f;
+    --ink-hover: #d8d1c4;
+    --shadow: rgba(0, 0, 0, 0.5);
+    --shadow-soft: rgba(0, 0, 0, 0.35);
+    --wash: rgba(242, 237, 227, 0.08);
+    --dot: rgba(242, 237, 227, 0.16);
+    --glass-top: rgba(52, 47, 40, 0.62);
+    --glass-bottom: rgba(32, 29, 24, 0.5);
+    --glass-edge: rgba(242, 237, 227, 0.12);
+    --glass-highlight: rgba(242, 237, 227, 0.08);
+    --glass-solid-top: rgba(46, 42, 35, 0.96);
+    --glass-solid-bottom: rgba(32, 29, 24, 0.94);
+  }
+}
+/* Increase Contrast: firmer separators and control edges, opaque glass. */
+@media (prefers-contrast: more) {
+  :root {
+    --line: var(--control-line);
+    --control-line: var(--ink-muted);
+    --glass-top: var(--glass-solid-top);
+    --glass-bottom: var(--glass-solid-bottom);
+  }
 }
 
 @theme inline {
@@ -87,7 +145,7 @@
   border-radius: 14px;
   background: var(--surface);
   color: var(--ink);
-  font-size: 16px;
+  font-size: 1rem;
 }
 .target-editor textarea {
   min-height: 96px;
@@ -98,12 +156,12 @@
   gap: 12px;
 }
 .target-value {
-  font-size: 28px;
+  font-size: 1.75rem;
   font-weight: 600;
 }
 .target-confirmation h2 {
   font-weight: 600;
-  font-size: 20px;
+  font-size: 1.25rem;
 }
 .target-confirmation p {
   margin-block: 16px;
@@ -114,7 +172,7 @@ body {
   background: var(--canvas);
   color: var(--ink);
   font-family: var(--font-sans);
-  font-size: 16px;
+  font-size: 1rem;
   line-height: 1.5;
   font-variant-numeric: tabular-nums;
 }
@@ -163,7 +221,7 @@ main button,
   border-radius: var(--radius-pill);
   background: var(--surface);
   color: var(--ink);
-  font-size: 15px;
+  font-size: 0.9375rem;
   font-weight: 600;
   text-decoration: none;
   transition:
@@ -241,7 +299,7 @@ main button[aria-disabled="true"] {
   padding-block: 8px;
 }
 .page-title h1 {
-  font-size: 34px;
+  font-size: 2.125rem;
   line-height: 1.15;
 }
 .section-heading {
@@ -352,7 +410,7 @@ main button[aria-disabled="true"] {
   border-radius: 14px;
   background: var(--surface);
   color: var(--ink);
-  font-size: 16px;
+  font-size: 1rem;
 }
 .report-controls .form-field {
   flex: 0 1 200px;
@@ -390,7 +448,7 @@ main button[aria-disabled="true"] {
   color: var(--ink-muted);
 }
 .report-summary dd {
-  font-size: 28px;
+  font-size: 1.75rem;
   font-weight: 600;
   overflow-wrap: anywhere;
 }
@@ -412,7 +470,7 @@ main button[aria-disabled="true"] {
   margin-bottom: 24px;
 }
 .transaction-entry .page-title h1 {
-  font-size: 28px;
+  font-size: 1.75rem;
   letter-spacing: -0.01em;
 }
 .transaction-form {
@@ -428,7 +486,7 @@ main button[aria-disabled="true"] {
 .transaction-workspace label,
 .transaction-workspace legend {
   color: var(--ink-muted);
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 600;
 }
 .transaction-workspace input,
@@ -442,7 +500,7 @@ main button[aria-disabled="true"] {
   border-radius: 14px;
   background: var(--surface);
   color: var(--ink);
-  font-size: 16px;
+  font-size: 1rem;
 }
 .transaction-workspace input::placeholder,
 .transaction-workspace textarea::placeholder {
@@ -458,7 +516,7 @@ main button[aria-disabled="true"] {
 }
 .field-help {
   color: var(--ink-muted);
-  font-size: 12px;
+  font-size: 0.75rem;
   line-height: 1.5;
 }
 .allocation-editor {
@@ -482,10 +540,10 @@ main button[aria-disabled="true"] {
 .allocation-retained {
   grid-column: 1 / -1;
   color: var(--ink-muted);
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 .allocation-row .ui-field .split-amount {
-  font-size: 16px;
+  font-size: 1rem;
 }
 .category-control {
   display: grid;
@@ -522,7 +580,7 @@ main button[aria-disabled="true"] {
   align-items: center;
   gap: 8px;
   color: var(--ink-muted);
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 .allocation-balance .icon {
   flex-shrink: 0;
@@ -589,13 +647,18 @@ main .text-button:hover:not(:disabled) {
   flex-wrap: wrap;
   gap: 12px;
   margin-top: 4px;
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 .item-confirmed {
   color: var(--leaf-ink);
 }
 .item-list .form-field {
   margin-top: 8px;
+}
+/* Right-aligned edit toggle, like a list's Edit button. */
+.transaction-items > .items-edit {
+  display: flex;
+  margin: 0 0 4px auto;
 }
 .item-remove {
   margin-top: 8px;
@@ -636,7 +699,7 @@ main .text-button:hover:not(:disabled) {
 }
 
 .transaction-workspace h2 {
-  font-size: 20px;
+  font-size: 1.25rem;
   font-weight: 600;
   letter-spacing: -0.01em;
 }
@@ -719,7 +782,7 @@ main dialog button + button {
   }
   .page-title h1,
   .transaction-entry .page-title h1 {
-    font-size: 28px;
+    font-size: 1.75rem;
     letter-spacing: -0.01em;
   }
   .history-footer nav {
@@ -741,7 +804,7 @@ main dialog button + button {
   .transaction-detail dl {
     grid-template-columns: minmax(100px, 1fr) minmax(0, 1.5fr);
     gap: 0 16px;
-    font-size: 14px;
+    font-size: 0.875rem;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -755,11 +818,10 @@ main dialog button + button {
 }
 
 /* Shared foundation. */
-/* Small uppercase mono labels: dates, readouts, statuses and navigation groups. */
+/* Section headers, dates, statuses and navigation groups: small sans labels. */
 .mono-label,
 .ui-tag,
 .ui-chip,
-.instrument-readout dt,
 .history-day h2,
 .navigation-group-label,
 .monthly-report .report-currency > h2,
@@ -769,8 +831,20 @@ main dialog button + button {
 .claim-status-list > h2,
 .claim-members h2,
 .learned-merchant-group h3 {
+  font-family: var(--font-sans);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.ui-tag,
+.ui-chip {
+  font-size: 0.75rem;
+}
+/* The summary card is the one place labels read as an instrument: mono, uppercase. */
+.instrument-readout dt {
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 500;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -782,12 +856,12 @@ h3 {
   letter-spacing: -0.01em;
 }
 h1 {
-  font-size: 28px;
+  font-size: 1.75rem;
   font-weight: 650;
   letter-spacing: -0.025em;
 }
 h2 {
-  font-size: 18px;
+  font-size: 1.125rem;
 }
 button,
 input,
@@ -817,13 +891,13 @@ main .ui-button-primary,
 main .button-primary {
   background: var(--ink);
   border-color: var(--ink);
-  color: var(--instrument-ink);
+  color: var(--on-ink);
 }
 .ui-button-primary:hover:not(:disabled),
 main .ui-button-primary:hover:not(:disabled),
 main .button-primary:hover:not(:disabled) {
-  background: #3a352e;
-  border-color: #3a352e;
+  background: var(--ink-hover);
+  border-color: var(--ink-hover);
 }
 .ui-button-quiet,
 main .ui-button-quiet {
@@ -855,7 +929,7 @@ main .ui-button-capture,
 main .ui-button-capture:hover:not(:disabled) {
   background: var(--leaf);
   border-color: transparent;
-  color: var(--ink);
+  color: var(--on-leaf);
 }
 .ui-button-secondary,
 main .ui-button-secondary {
@@ -886,7 +960,7 @@ input:is([type="date"], [type="month"], [type="datetime-local"]) {
   background-color: var(--surface);
   color: var(--ink);
   font: inherit;
-  font-size: 16px;
+  font-size: 1rem;
 }
 :is(.ui-input, select, textarea, input):focus-visible {
   outline: 2px solid var(--leaf-ink);
@@ -925,7 +999,7 @@ input:is(
 }
 .ui-multiselect-label {
   color: var(--ink-muted);
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 600;
 }
 .ui-multiselect summary {
@@ -939,7 +1013,7 @@ input:is(
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%236a6257' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
     no-repeat right 14px center / 12px 8px;
   color: var(--ink);
-  font-size: 16px;
+  font-size: 1rem;
   list-style: none;
   cursor: pointer;
 }
@@ -973,7 +1047,7 @@ input:is(
   border: 1px solid var(--line);
   border-radius: 14px;
   background: var(--card);
-  box-shadow: 0 12px 32px rgba(30, 27, 22, 0.14);
+  box-shadow: 0 12px 32px var(--shadow);
 }
 .ui-multiselect fieldset label {
   display: flex;
@@ -983,7 +1057,7 @@ input:is(
   padding: 6px 10px;
   border-radius: 8px;
   color: var(--ink);
-  font-size: 15px;
+  font-size: 0.9375rem;
   font-weight: 400;
   cursor: pointer;
 }
@@ -1031,8 +1105,8 @@ input:is(
   border-radius: 14px;
   background: var(--card);
   color: var(--ink);
-  box-shadow: 0 12px 32px rgba(30, 27, 22, 0.14);
-  font-size: 15px;
+  box-shadow: 0 12px 32px var(--shadow);
+  font-size: 0.9375rem;
 }
 .select-picker:focus {
   outline: none;
@@ -1080,16 +1154,16 @@ input:is(
 }
 .field-error {
   color: var(--danger);
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 .ui-field label {
   color: var(--ink-muted);
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 600;
 }
 .ui-money-input,
 .ui-field .ui-money-input {
-  font-size: 40px;
+  font-size: 2.5rem;
   text-align: right;
 }
 .ui-segmented {
@@ -1099,7 +1173,7 @@ input:is(
 .ui-segmented legend {
   margin-bottom: 6px;
   color: var(--ink-muted);
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 600;
 }
 .ui-segmented > div {
@@ -1107,7 +1181,7 @@ input:is(
   gap: 4px;
   padding: 4px;
   border-radius: var(--radius-pill);
-  background: rgba(30, 27, 22, 0.07);
+  background: var(--wash);
 }
 .ui-segmented label {
   position: relative;
@@ -1128,13 +1202,13 @@ input:is(
   padding-inline: 14px;
   border-radius: var(--radius-pill);
   color: var(--ink-muted);
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 500;
 }
 .ui-segmented input:checked + span {
   color: var(--ink);
   background: var(--surface);
-  box-shadow: 0 1px 2px rgba(30, 27, 22, 0.08);
+  box-shadow: 0 1px 2px var(--shadow-soft);
   font-weight: 600;
 }
 .ui-segmented input:focus-visible + span {
@@ -1291,15 +1365,15 @@ main dialog::backdrop {
   width: 32px;
   height: 32px;
   border-radius: 10px;
-  background: var(--ink);
+  background: var(--instrument);
   color: var(--instrument-glow);
-  font-size: 15px;
+  font-size: 0.9375rem;
   font-weight: 700;
 }
 .top-bar-title {
   flex: 0 1 auto;
   min-width: 0;
-  font-size: 15px;
+  font-size: 0.9375rem;
   font-weight: 600;
 }
 .top-bar-title > span:first-child {
@@ -1357,7 +1431,7 @@ main dialog::backdrop {
   border: 1px solid var(--line);
   border-radius: var(--radius-inner);
   background: var(--card);
-  box-shadow: 0 12px 32px rgba(30, 27, 22, 0.14);
+  box-shadow: 0 12px 32px var(--shadow);
 }
 .account-menu-content > a,
 .account-menu-content > button {
@@ -1409,7 +1483,7 @@ main dialog::backdrop {
   min-height: 52px;
   border-radius: var(--radius-pill);
   color: var(--ink-muted);
-  font-size: 10px;
+  font-size: 0.6875rem;
   text-decoration: none;
 }
 .tab-bar .icon {
@@ -1421,7 +1495,7 @@ main dialog::backdrop {
   height: auto;
   min-height: 22px;
   padding: 4px 6px;
-  font-size: 11px;
+  font-size: 0.6875rem;
   overflow-wrap: anywhere;
 }
 .tab-bar .review-count-chip {
@@ -1451,6 +1525,7 @@ main dialog::backdrop {
   height: 58px;
   border-radius: 50%;
   background: var(--leaf);
+  color: var(--on-leaf);
 }
 .tab-capture .icon {
   width: 26px;
@@ -1475,7 +1550,7 @@ main dialog::backdrop {
 }
 .history-filter-fields label,
 .history-filter-fields .ui-multiselect-label {
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 .history-filter-actions {
   gap: 8px;
@@ -1492,7 +1567,7 @@ main dialog::backdrop {
   border-radius: var(--radius-pill);
   background: var(--surface);
   color: var(--ink);
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 500;
 }
 .history-days {
@@ -1528,7 +1603,7 @@ main dialog::backdrop {
 .history-day .ui-list-trailing {
   max-width: 65%;
   overflow-x: auto;
-  font-size: 20px;
+  font-size: 1.25rem;
 }
 .transaction-tags {
   display: flex;
@@ -1551,17 +1626,17 @@ main dialog::backdrop {
   gap: 8px;
 }
 .detail-hero > .money {
-  font-size: 40px;
+  font-size: 2.5rem;
   font-weight: 600;
   overflow-x: auto;
 }
 .detail-counterparty {
-  font-size: 20px;
+  font-size: 1.25rem;
   font-weight: 600;
 }
 .detail-hero time {
   color: var(--ink-muted);
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 .allocation-list {
   padding-inline: 16px;
@@ -1582,7 +1657,7 @@ main dialog::backdrop {
   text-align: right;
   min-width: 0;
   overflow-x: auto;
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 .report-summary > div {
   background: var(--canvas);
@@ -1592,7 +1667,7 @@ main dialog::backdrop {
   background: var(--canvas);
 }
 .report-summary dd {
-  font-size: 28px;
+  font-size: 1.75rem;
 }
 .auth-content {
   position: relative;
@@ -1614,7 +1689,7 @@ main dialog::backdrop {
   overflow-wrap: anywhere;
 }
 .auth-card h1 {
-  font-size: 34px;
+  font-size: 2.125rem;
   font-weight: 700;
 }
 .auth-brand {
@@ -1629,18 +1704,18 @@ main dialog::backdrop {
   width: 40px;
   height: 40px;
   border-radius: 12px;
-  background: var(--ink);
+  background: var(--instrument);
   color: var(--instrument-glow);
-  font-size: 15px;
+  font-size: 0.9375rem;
   font-weight: 700;
 }
 .auth-wordmark {
   color: var(--ink-muted);
-  font-size: 15px;
+  font-size: 0.9375rem;
 }
 .login-form label > span {
   color: var(--ink-muted);
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 600;
 }
 .login-form > button {
@@ -1671,11 +1746,11 @@ main dialog::backdrop {
   margin-top: 8px;
 }
 .ledger-list h2 {
-  font-size: 17px;
+  font-size: 1.0625rem;
 }
 .ledger-list p {
   color: var(--ink-muted);
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 .ledger-row > button {
   justify-content: flex-start;
@@ -1710,11 +1785,7 @@ main dialog::backdrop {
   animation: dot-field-float var(--dur-ambient-float) var(--ease-gentle) infinite;
 }
 .dot-field-grid {
-  background-image: radial-gradient(
-    circle at center,
-    rgba(30, 27, 22, 0.28) 1.3px,
-    transparent 1.9px
-  );
+  background-image: radial-gradient(circle at center, var(--dot) 1.3px, transparent 1.9px);
   background-size: 22px 22px;
   -webkit-mask-image: radial-gradient(ellipse 62% 58% at 50% 50%, transparent 28%, #000 78%);
   mask-image: radial-gradient(ellipse 62% 58% at 50% 50%, transparent 28%, #000 78%);
@@ -1790,7 +1861,7 @@ main dialog::backdrop {
     grid-template-columns: 1fr;
   }
   .report-summary dd {
-    font-size: 20px;
+    font-size: 1.25rem;
   }
 }
 
@@ -1807,7 +1878,7 @@ main dialog::backdrop {
   color: var(--ink-muted);
 }
 .target-value {
-  font-size: 40px;
+  font-size: 2.5rem;
   font-weight: 600;
 }
 .target-card .report-controls {
@@ -1817,7 +1888,7 @@ main dialog::backdrop {
   flex: 1 1 160px;
 }
 .target-editor .ui-money-input {
-  font-size: 40px;
+  font-size: 2.5rem;
 }
 .target-editor .money-input-control .ui-money-input {
   padding-left: 80px;
@@ -1825,7 +1896,7 @@ main dialog::backdrop {
 .target-saved .ui-list-trailing {
   max-width: 60%;
   overflow-x: auto;
-  font-size: 20px;
+  font-size: 1.25rem;
 }
 .target-editor {
   display: grid;
@@ -1865,7 +1936,7 @@ main dialog::backdrop {
 }
 .history-result-status {
   color: var(--ink-muted);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .money-input-control {
   position: relative;
@@ -1878,7 +1949,7 @@ main dialog::backdrop {
   top: 50%;
   transform: translateY(-50%);
   color: var(--ink-muted);
-  font-size: 28px;
+  font-size: 1.75rem;
   pointer-events: none;
 }
 .transaction-workspace .money-input-control .ui-money-input {
@@ -1937,6 +2008,8 @@ main dialog::backdrop {
 .evidence-workspace,
 .evidence-section {
   display: grid;
+  /* One column no wider than the page; wide rows such as the filters scroll inside it. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 24px;
 }
 /* The upload card reads as a drop zone: dashed outline, actions in a row. */
@@ -1966,7 +2039,7 @@ main dialog::backdrop {
   display: grid;
   gap: 8px;
   color: var(--ink-muted);
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 .evidence-progress progress {
   width: 100%;
@@ -2018,7 +2091,7 @@ main dialog::backdrop {
   padding: 16px;
   background: var(--sunken);
   color: var(--ink-muted);
-  font-size: 14px;
+  font-size: 0.875rem;
   text-align: center;
 }
 .evidence-image img {
@@ -2036,7 +2109,7 @@ main dialog::backdrop {
 .evidence-tile-meta > span:not(.ui-chip),
 .evidence-section time {
   color: var(--ink-muted);
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 .ui-dialog:has(.evidence-viewer) {
   width: min(68rem, calc(100vw - 32px));
@@ -2057,7 +2130,7 @@ main dialog::backdrop {
   gap: 8px;
 }
 .evidence-viewer-controls > span {
-  font-size: 14px;
+  font-size: 0.875rem;
   color: var(--ink-muted);
 }
 @media (min-width: 768px) {
@@ -2111,7 +2184,7 @@ main dialog::backdrop {
 .attached-evidence-open > .evidence-image {
   flex: 0 0 64px;
   height: 64px;
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .attached-evidence-open .evidence-tile-meta,
 .evidence-picker-item .evidence-tile-meta {
@@ -2132,17 +2205,17 @@ main dialog::backdrop {
 
 .glass-strong,
 .glass {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.62), rgba(251, 248, 242, 0.34));
+  background: linear-gradient(180deg, var(--glass-top), var(--glass-bottom));
   -webkit-backdrop-filter: blur(16px) saturate(150%);
   backdrop-filter: blur(16px) saturate(150%);
-  border: 1px solid rgba(255, 255, 255, 0.9);
+  border: 1px solid var(--glass-edge);
   box-shadow:
     0 0 0 0.5px var(--silver),
-    0 12px 32px rgba(30, 27, 22, 0.14),
-    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+    0 12px 32px var(--shadow),
+    inset 0 1px 0 var(--glass-highlight);
 }
 .glass-strong {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.86), rgba(251, 248, 242, 0.74));
+  background: linear-gradient(180deg, var(--glass-solid-top), var(--glass-solid-bottom));
 }
 @media (prefers-reduced-transparency: reduce) {
   .glass,
@@ -2155,7 +2228,7 @@ main dialog::backdrop {
 
 @media (min-width: 1024px) {
   body {
-    font-size: 16px;
+    font-size: 1rem;
   }
   .ui-list-row {
     min-height: 60px;
@@ -2184,7 +2257,7 @@ main dialog::backdrop {
 }
 .instrument-readout dd {
   margin: 6px 0 0;
-  font-size: 28px;
+  font-size: 1.75rem;
   font-weight: 600;
   white-space: normal;
   overflow-wrap: anywhere;
@@ -2194,7 +2267,7 @@ main dialog::backdrop {
 }
 .summary-caption {
   color: var(--ink-muted);
-  font-size: 13px;
+  font-size: 0.8125rem;
   text-decoration: none;
 }
 .summary-caption:hover {
@@ -2211,7 +2284,7 @@ main dialog::backdrop {
   color: var(--ink-muted);
 }
 .transaction-history .instrument-readout dd {
-  font-size: 22px;
+  font-size: 1.375rem;
 }
 .transaction-history .instrument-glow dd {
   color: var(--in);
@@ -2228,7 +2301,7 @@ main dialog::backdrop {
     grid-column: 1 / -1;
   }
   .instrument-readout dd {
-    font-size: 24px;
+    font-size: 1.5rem;
   }
 }
 
@@ -2284,7 +2357,7 @@ main dialog::backdrop {
   border-radius: 50%;
   background: var(--sunken);
   color: var(--walnut);
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 600;
 }
 .history-row-text {
@@ -2298,7 +2371,7 @@ main dialog::backdrop {
 }
 .history-day .ui-list-trailing {
   flex-shrink: 1;
-  font-size: 16px;
+  font-size: 1rem;
 }
 /* Ledger name and compact page title share one cell, so the pill fits the wider. */
 .top-bar-title {
@@ -2319,7 +2392,7 @@ main dialog::backdrop {
     min-height: 60px;
   }
   .history-day .ui-list-trailing {
-    font-size: 16px;
+    font-size: 1rem;
   }
 }
 @supports (animation-timeline: scroll()) {
@@ -2382,10 +2455,10 @@ main dialog::backdrop {
 .detail-hero .merchant-mark {
   width: 56px;
   height: 56px;
-  font-size: 22px;
+  font-size: 1.375rem;
 }
 .detail-counterparty {
-  font-size: 17px;
+  font-size: 1.0625rem;
   font-weight: 600;
 }
 .transaction-detail .allocation-list {
@@ -2410,7 +2483,7 @@ main dialog::backdrop {
     border-radius: 28px;
   }
   .transaction-sheet::backdrop {
-    background: rgb(30 27 22 / 8%);
+    background: var(--wash);
     backdrop-filter: none;
   }
   @media (prefers-reduced-motion: no-preference) {
@@ -2447,7 +2520,7 @@ main dialog::backdrop {
   background: var(--card);
 }
 .transaction-form > .ui-field .ui-money-input {
-  font-size: 34px;
+  font-size: 2.125rem;
   font-weight: 700;
 }
 .allocation-balance .ui-chip {
@@ -2481,11 +2554,11 @@ main dialog::backdrop {
   gap: 4px;
 }
 .ledger-row-name {
-  font-size: 17px;
+  font-size: 1.0625rem;
   font-weight: 600;
 }
 .ledger-row-meta {
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: var(--ink-muted);
 }
 @media (min-width: 1024px) {
@@ -2598,7 +2671,7 @@ main dialog::backdrop {
 .bar-list dt,
 .bar-list-detail {
   color: var(--ink-muted);
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 .bar-list meter {
   display: block;
@@ -2685,7 +2758,7 @@ main dialog::backdrop {
 }
 .report-category-group dt {
   color: var(--ink-muted);
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 .report-category-group .money {
   white-space: normal;
@@ -2721,7 +2794,7 @@ main dialog::backdrop {
   border-bottom: 0;
 }
 .monthly-targets .target-group label {
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: var(--ink-muted);
 }
 .monthly-targets .target-group .form-field,
@@ -2823,7 +2896,7 @@ main dialog::backdrop {
   height: 56px;
   padding: 4px;
   border-radius: 10px;
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 .receipt-list .evidence-tile-meta {
   min-width: 0;
@@ -2841,7 +2914,7 @@ main dialog::backdrop {
   grid-column: 2;
   grid-row: 1 / span 2;
   min-height: 36px;
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 .receipt-status-failed {
   color: var(--warn);
@@ -2861,7 +2934,7 @@ main dialog::backdrop {
 .proposal-hint {
   display: block;
   color: var(--ink-muted);
-  font-size: 13px;
+  font-size: 0.8125rem;
   overflow-wrap: anywhere;
 }
 .ui-sheet.magnetic-sheet[open] {
@@ -3009,7 +3082,7 @@ main dialog::backdrop {
     grid-template-rows: auto minmax(0, 1fr);
   }
   .magnetic-sheet::backdrop {
-    background: rgb(30 27 22 / 8%);
+    background: var(--wash);
     backdrop-filter: none;
   }
   .review-sizing {
@@ -3249,7 +3322,7 @@ html[data-navigation-transition]::view-transition-new(page) {
 }
 .claim-meta {
   color: var(--ink-muted);
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 .claim-figures {
   display: grid;
@@ -3264,7 +3337,7 @@ html[data-navigation-transition]::view-transition-new(page) {
   margin: 4px 0 0;
 }
 .claim-figures .money {
-  font-size: clamp(16px, 2vw, 20px);
+  font-size: clamp(1rem, 2vw, 1.25rem);
 }
 .claim-list,
 .claim-picker-list {
@@ -3322,7 +3395,7 @@ html[data-navigation-transition]::view-transition-new(page) {
   margin: 0;
 }
 .claim-form .ui-money-input {
-  font-size: 20px;
+  font-size: 1.25rem;
 }
 .claim-form .ui-button {
   justify-self: start;
@@ -3340,7 +3413,7 @@ html[data-navigation-transition]::view-transition-new(page) {
 .claim-picker-list time {
   display: block;
   color: var(--ink-muted);
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 .claims-view .ui-button,
 .claim-form .ui-button,
@@ -3367,4 +3440,25 @@ html[data-navigation-transition]::view-transition-new(page) {
   align-items: flex-start;
   gap: 8px;
   margin-top: 32px;
+}
+
+/* Touch screens get 44pt targets for the compact controls that stay smaller under a pointer. */
+@media (pointer: coarse) {
+  .ui-button-icon {
+    flex-basis: 44px;
+    width: 44px;
+    height: 44px;
+  }
+  .ui-button-icon,
+  .ui-segmented span,
+  .filter-chips .ui-button,
+  .today-panel > header .ui-button-quiet,
+  .today-receipt > a.ui-button,
+  .today-empty .ui-button-quiet,
+  .receipt-list .ui-card > .ui-button,
+  .monthly-report .month-switcher input,
+  .select-picker [role="option"],
+  .ui-multiselect fieldset label {
+    min-height: 44px;
+  }
 }

@@ -92,24 +92,20 @@ export function ReceiptStages({
   bundle: Pick<EvidenceSummary, "id" | "status" | "pending_proposal_id">;
 }) {
   const stage = receiptStage(bundle);
+  // Saved, failed and other settled receipts have no stage to show; their status says enough.
+  if (stage === null) return null;
   const stages = ["Reading", "Sorting", "Ready"];
   return (
     <div
       className="receipt-track"
-      data-stage={stage ?? 0}
+      data-stage={stage}
       role="img"
-      aria-label={
-        stage === null
-          ? "Processing stage unavailable"
-          : stage === 3
-            ? "Ready to check"
-            : `${stages[stage - 1]} the receipt`
-      }
+      aria-label={stage === 3 ? "Ready to check" : `${stages[stage - 1]} the receipt`}
     >
-      <ReceiptTrack bundleId={bundle.id} stage={stage ?? 0} />
+      <ReceiptTrack bundleId={bundle.id} stage={stage} />
       <ol className="mono-label" aria-hidden="true">
         {stages.map((label, index) => (
-          <li key={label} data-complete={stage !== null && stage > index}>
+          <li key={label} data-complete={stage > index}>
             {label}
           </li>
         ))}

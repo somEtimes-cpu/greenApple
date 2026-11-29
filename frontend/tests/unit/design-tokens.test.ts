@@ -27,9 +27,10 @@ test.each([
   ["--danger", "#a33a28"],
 ])("token %s is %s", (name, value) => expect(root).toContain(`${name}: ${value};`));
 
-test("light only, system font, no removed tokens", () => {
-  expect(root).toContain("color-scheme: light;");
-  expect(css).not.toMatch(/prefers-color-scheme:\s*dark/);
+test("light and dark from the system, system font, no removed tokens", () => {
+  expect(root).toContain("color-scheme: light dark;");
+  // Appearance follows the system; there is no in-app theme switch.
+  expect(css).toMatch(/prefers-color-scheme:\s*dark/);
   expect(css).not.toContain('[data-theme="dark"]');
   expect(css).not.toMatch(
     /var\(--(bg|surface-sunken|accent|accent-soft|accent-ink|line-strong|ink-faint|out|font-geist)\)/,

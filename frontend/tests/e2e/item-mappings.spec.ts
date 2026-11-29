@@ -72,6 +72,8 @@ test("mark all preserves corrections; detail edits save optimistically and roll 
   const disclosure = page.locator(".transaction-detail details.transaction-items");
   await disclosure.locator("summary").focus();
   await page.keyboard.press("Enter");
+  // Saved items read as a list until the person chooses to edit them.
+  await disclosure.getByRole("button", { name: "Edit items" }).click();
   const second = disclosure.getByLabel("Item 2: Synthetic item 2. Category", { exact: true });
   e.resources.writeGate = gate();
   await second.selectOption(fallbackId);
@@ -111,6 +113,8 @@ test("removing an item asks first and leaves the amount and categories alone", a
   const before = structuredClone(e.resources.records.at(-1)!);
   const disclosure = page.locator(".transaction-detail details.transaction-items");
   await disclosure.locator("summary").click();
+  await expect(disclosure.getByRole("button", { name: /^Remove/ })).toHaveCount(0);
+  await disclosure.getByRole("button", { name: "Edit items" }).click();
   const remove = disclosure.getByRole("button", { name: "Remove Synthetic item 1" });
   await remove.click();
   const dialog = page.getByRole("dialog", { name: "Remove this item?" });

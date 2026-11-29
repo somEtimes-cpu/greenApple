@@ -107,7 +107,9 @@ test("actual Detail preserves instant, both counterparties, notes and historical
   expect(screen.queryByText(time)).toBeNull();
   expect(screen.queryByText("Exact time (UTC)")).toBeNull();
   expect(
-    screen.getByText("Merchant", { selector: "dd" }) !== null &&
+    // The hero names the merchant of an outflow; the other party stays listed.
+    screen.getByText("Merchant", { selector: ".detail-counterparty" }) !== null &&
+      screen.queryByText("Merchant", { selector: "dd" }) === null &&
       screen.getByText("Source", { selector: "dd" }) !== null &&
       screen.getByText("Current name, Inactive") !== null &&
       screen.getByText("Payment method unavailable") !== null &&
@@ -126,7 +128,7 @@ test("Cancel-first void is bodyless, latched, preserves values and renders retur
     calls.length === 1 &&
       !Object.hasOwn(calls[0][0], "json") &&
       screen.queryByRole("link", { name: "Edit transaction" }) === null &&
-      screen.getByText("Merchant", { selector: "dd" }) !== null,
+      screen.getByText("Merchant", { selector: ".detail-counterparty" }) !== null,
   ).toBe(true);
 });
 test("uncertain void keeps readable detail and requires explicit latest read before another confirmation", async () => {
@@ -138,7 +140,7 @@ test("uncertain void keeps readable detail and requires explicit latest read bef
   await act(async () => {});
   expect(
     (screen.getByRole("button", { name: "Void transaction" }) as HTMLButtonElement).disabled &&
-      screen.getByText("Merchant", { selector: "dd" }) !== null,
+      screen.getByText("Merchant", { selector: ".detail-counterparty" }) !== null,
   ).toBe(true);
   fireEvent.click(screen.getByRole("button", { name: "Check latest saved version" }));
   await act(async () => {});
@@ -338,6 +340,7 @@ test("item edits optimistically show confirmation, PATCH exactly once and announ
   });
   mount();
   fireEvent.click(await screen.findByText("Items (1)"));
+  fireEvent.click(screen.getByRole("button", { name: "Edit items" }));
   const select = screen.getByLabelText("Item 1: Synthetic eggs. Category") as HTMLSelectElement;
   fireEvent.change(select, { target: { value: "" } });
   expect(select.value).toBe("");
@@ -371,6 +374,7 @@ test.each([422, 409, 503])(
     });
     mount();
     fireEvent.click(await screen.findByText("Items (1)"));
+    fireEvent.click(screen.getByRole("button", { name: "Edit items" }));
     const select = screen.getByLabelText("Item 1: Synthetic eggs. Category") as HTMLSelectElement;
     fireEvent.change(select, { target: { value: "" } });
     await act(flush);
@@ -390,9 +394,10 @@ test.each(["viewer", "voided"])("%s transaction items stay read-only", async (st
   });
   mount();
   fireEvent.click(await screen.findByText("Items (1)"));
-  expect(
-    (screen.getByLabelText("Item 1: Synthetic eggs. Category") as HTMLSelectElement).disabled,
-  ).toBe(true);
+  expect((screen.getByRole("button", { name: "Edit items" }) as HTMLButtonElement).disabled).toBe(
+    true,
+  );
+  expect(screen.queryByLabelText("Item 1: Synthetic eggs. Category")).toBeNull();
   expect(control.request.mock.calls.some(([options]) => options.method === "PATCH")).toBe(false);
 });
 
@@ -449,6 +454,7 @@ test("dismissal notice persists through delayed refresh and later item edits kee
   expect(screen.getByText("Suggestion dismissed.")).toBe(notice);
   await waitFor(() => expect(document.activeElement).toBe(notice));
   fireEvent.click(screen.getByText("Items (1)"));
+  fireEvent.click(screen.getByRole("button", { name: "Edit items" }));
   const select = screen.getByLabelText("Item 1: Synthetic eggs. Category");
   select.focus();
   fireEvent.change(select, { target: { value: "" } });
