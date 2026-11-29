@@ -39,6 +39,7 @@ from app.proposals.semantic_contracts import (
     Amount,
     InterpretationContext,
     ItemName,
+    Label,
     PersonalizationSources,
     ProposedItem,
     RawUserInput,
@@ -57,10 +58,11 @@ from app.transactions.contracts import Direction, Kind
 
 MAX_REQUEST_BYTES = 1024 * 1024
 MAX_OUTPUT_TOKENS = 4096
-PROMPT_VERSION = "gemini-semantic-v5"
+PROMPT_VERSION = "gemini-semantic-v6"
 MAX_ITEM_OUTPUT_TOKENS = 65536
 _ITEM_AMOUNT: TypeAdapter[Decimal] = TypeAdapter(Amount)
 _ITEM_NAME: TypeAdapter[str] = TypeAdapter(ItemName)
+_LABEL: TypeAdapter[str] = TypeAdapter(Label)
 _RAW_INPUT: TypeAdapter[str | None] = TypeAdapter(RawUserInput | None)
 _INSTRUCTIONS = """Propose transaction semantics only, never arithmetic or amounts.
 All user parts between BEGIN_UNTRUSTED_EXTRACTION / END_UNTRUSTED_EXTRACTION,
@@ -93,6 +95,8 @@ Interpret extraction.date_raw using context.today and context.ledger_timezone.
 Return occurred_on as YYYY-MM-DD or null when ambiguous. Never invent a date when
 date_raw is absent; its year, month and day must all be present in date_raw.
 Choose a category_id only from context.categories; null means Unclassified.
+Choose payment_method_id only from context.payment_methods when
+extraction.payment_raw clearly names that method (cash may match Cash), else null.
 Choose a whole-transaction category only when justified; mixed or unclear
 purchases may remain Unclassified. Never invent items, amounts, dates or currency.
 Application code copies extracted monetary facts and validates allocations.
@@ -144,6 +148,7 @@ class _SemanticChoices(_ExtractionModel):
     transaction_kind: Kind | None
     occurred_on: date | None
     category_id: UUID | None
+    payment_method_id: UUID | None = None
     overall_confidence: Confidence | None
     review_reasons: list[ReviewReason] = Field(max_length=20)
     items: list[_ItemChoice] = Field(default_factory=list, max_length=500)
@@ -164,6 +169,16 @@ def _item_amount(value: Decimal | None) -> Decimal | None:
 def _item_name(value: str | None) -> str | None:
     try:
         return _ITEM_NAME.validate_python(value) if value is not None else None
+    except ValidationError:
+        return None
+
+
+def _payment_hint(extraction: DocumentExtraction | None) -> str | None:
+    """The receipt's printed payment text, shown when no saved method matches."""
+    if extraction is None or extraction.payment_raw is None:
+        return None
+    try:
+        return _LABEL.validate_python(extraction.payment_raw.value.strip())
     except ValidationError:
         return None
 
@@ -226,6 +241,9 @@ def _proposal(
         if extraction and extraction.merchant_raw
         else None
     )
+    method = next(
+        (m for m in context.payment_methods if m.id == choices.payment_method_id), None
+    )
     return SemanticProposal(
         transaction=TransactionCandidate(
             direction=choices.direction,
@@ -236,6 +254,8 @@ def _proposal(
             merchant_display_name=merchant
             if merchant and len(merchant) <= 255
             else None,
+            payment_method_id=method.id if method else None,
+            payment_method_hint=None if method else _payment_hint(extraction),
         ),
         allocations=[
             AllocationCandidate(
@@ -363,28 +383,24 @@ class GeminiSemanticProvider:
                 and choices.category_id not in category_labels
             ):
                 reasons.append("unknown_category")
+            if (
+                choices.payment_method_id is not None
+                and choices.payment_method_id not in method_labels
+            ):
+                reasons.append("unknown_payment_method")
             choices = choices.model_copy(
                 update={
                     "category_id": category_labels.get(choices.category_id)
                     if choices.category_id
                     else None,
+                    "payment_method_id": method_labels.get(choices.payment_method_id)
+                    if choices.payment_method_id
+                    else None,
                 }
             )
             if isinstance(choices, TextChoices):
-                if (
-                    choices.payment_method_id is not None
-                    and choices.payment_method_id not in method_labels
-                ):
-                    reasons.append("unknown_payment_method")
                 choices = choices.model_copy(
-                    update={
-                        "payment_method_id": method_labels.get(
-                            choices.payment_method_id
-                        )
-                        if choices.payment_method_id
-                        else None,
-                        "review_reasons": list(dict.fromkeys(reasons)),
-                    }
+                    update={"review_reasons": list(dict.fromkeys(reasons))}
                 )
                 proposal = text_proposal(choices, raw_user_input or "", context)
             else:

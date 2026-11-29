@@ -9,6 +9,7 @@ from datetime import date
 from decimal import Decimal
 from types import SimpleNamespace
 from typing import Any, cast
+from uuid import UUID
 
 import httpx
 import pytest
@@ -18,7 +19,7 @@ from google.genai import errors, types
 from semantic_eval.cases import CONTEXT, REFERENCES, EvalCase, load_cases, passes
 from test_gemini_extraction import FakeClient, no_google_network
 
-from app.extraction.contracts import DocumentExtraction
+from app.extraction.contracts import ConfidenceField, DocumentExtraction
 from app.main import create_app
 from app.proposals import gemini, semantic
 from app.proposals.gemini import GeminiSemanticProvider
@@ -148,6 +149,7 @@ def test_delimited_data_no_tools_no_money_schema() -> None:
         "transaction_kind",
         "occurred_on",
         "category_id",
+        "payment_method_id",
         "overall_confidence",
         "review_reasons",
         "items",
@@ -246,6 +248,52 @@ def test_outside_context_id_is_unclassified_even_when_known_to_validator() -> No
         today=CONTEXT.today,
     )
     assert normalized.allocations[0].category_id is None
+
+
+CASH = CONTEXT.payment_methods[0]
+
+
+@pytest.mark.parametrize(
+    ("printed", "choice", "method_id", "hint"),
+    [
+        # The receipt names a saved method: it is chosen, no hint needed.
+        ("CASH", str(CASH.id), CASH.id, None),
+        # No saved method matches: the printed text is kept for the reviewer.
+        ("VISA ending 1234", None, None, "VISA ending 1234"),
+        # An id outside the request's context is never trusted.
+        (
+            "VISA ending 1234",
+            "00000000-0000-4000-8000-00000000dead",
+            None,
+            "VISA ending 1234",
+        ),
+        # Nothing printed: nothing chosen, nothing to show.
+        (None, None, None, None),
+    ],
+)
+def test_receipt_payment_method_comes_from_the_printed_payment_line(
+    printed: str | None, choice: str | None, method_id: UUID | None, hint: str | None
+) -> None:
+    extraction = GROCERY.extraction.model_copy(
+        update={
+            "payment_raw": ConfidenceField[str](
+                value=printed, confidence=Decimal("0.9")
+            )
+            if printed
+            else None
+        }
+    )
+    payload = {**json.loads(GROCERY.fake_output()), "payment_method_id": choice}
+    result = run(FakeClient(json.dumps(payload)), extraction=extraction)
+    transaction = result.proposal.transaction
+    assert (transaction.payment_method_id, transaction.payment_method_hint) == (
+        method_id,
+        hint,
+    )
+    normalized = validate_proposal(
+        result.proposal, extraction=extraction, refs=REFERENCES, today=CONTEXT.today
+    )
+    assert ("unknown_payment_method" in normalized.review_reasons) is bool(hint)
 
 
 @pytest.mark.parametrize(
