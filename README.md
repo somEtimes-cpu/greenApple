@@ -50,8 +50,9 @@ make test-e2e         # Playwright, desktop + mobile Chromium
 
 PostgreSQL integration tests run only when `PEI_TEST_DATABASE_URL` points at an
 empty disposable database named `pei_*_test`; otherwise SQLite smoke tests run.
-CI (`.github/workflows/ci.yml`) runs `check-backend` against PostgreSQL,
-`check-frontend` and the dependency audit, with no secrets. Run `make test-e2e`
+CI (`.github/workflows/ci.yml`) runs `check-backend`, `check-frontend` and the
+dependency audit, with no secrets. Pull requests use the SQLite smoke tests;
+pushes to `main` and manual runs add the PostgreSQL suite. Run `make test-e2e`
 locally before merging frontend changes.
 
 ## Layout
