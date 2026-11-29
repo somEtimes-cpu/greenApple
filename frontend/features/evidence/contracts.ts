@@ -136,6 +136,7 @@ export const EvidenceItemsSchema = z
       .array(
         z.strictObject({
           description: z.string(),
+          display_name: z.string().nullable().optional(),
           quantity: decimalText.nullable(),
           unit_price: decimalText.nullable(),
           total_amount: decimalText.nullable(),

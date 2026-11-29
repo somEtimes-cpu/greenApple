@@ -8,7 +8,12 @@ import type { ReferenceState } from "./draft";
 type ItemRow = Pick<
   TransactionDetail["items"][number],
   "item_order" | "raw_description" | "total_amount" | "category_id" | "user_confirmed"
->;
+> & { display_name?: string | null };
+
+/** The readable name when the reader gave one; otherwise the receipt's own text. */
+export function itemName(item: Pick<ItemRow, "raw_description" | "display_name">) {
+  return item.display_name ?? item.raw_description;
+}
 
 export function ItemsSection({
   items,
@@ -55,7 +60,7 @@ export function ItemsSection({
           return (
             <li key={item.item_order}>
               <div className="item-description">
-                <span>{item.raw_description}</span>
+                <span>{itemName(item)}</span>
                 {item.user_confirmed && (
                   <span className="item-confirmed">
                     <span aria-hidden="true">✓</span>
@@ -72,7 +77,7 @@ export function ItemsSection({
                 label={
                   <>
                     <span className="sr-only">
-                      Item {item.item_order + 1}: {item.raw_description}.{" "}
+                      Item {item.item_order + 1}: {itemName(item)}.{" "}
                     </span>
                     Category
                   </>

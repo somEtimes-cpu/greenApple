@@ -339,6 +339,7 @@ function ReviewBody({
                           return {
                             item_order,
                             raw_description: item.description,
+                            display_name: item.display_name ?? null,
                             total_amount: item.total_amount ?? null,
                             category_id: confirmed
                               ? confirmed.category_id

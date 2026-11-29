@@ -50,7 +50,7 @@ export function ReceiptItems({ bundle }: { bundle: Pick<EvidenceBundle, "id" | "
           {items.map((item, index) => (
             <li key={index}>
               <div className="item-description">
-                <span>{item.description}</span>
+                <span>{item.display_name ?? item.description}</span>
                 {item.total_amount === null ? (
                   <span className="text-ink-muted">Amount unknown</span>
                 ) : currency ? (

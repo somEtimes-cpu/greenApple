@@ -48,7 +48,7 @@ def test_transport_uses_opaque_labels_and_maps_choice_back() -> None:
     assert result.proposal.allocations[0].category_id == CONTEXT.categories[0].id
     prompt = str(client.calls[0]["contents"])
     assert all(str(category.id) not in prompt for category in CONTEXT.categories)
-    assert result.prompt_version == "gemini-semantic-v4"
+    assert result.prompt_version == "gemini-semantic-v5"
 
 
 def test_real_database_ids_and_unknown_labels_cannot_choose_categories() -> None:
@@ -59,7 +59,12 @@ def test_real_database_ids_and_unknown_labels_cannot_choose_categories() -> None
                     **json.loads(GROCERY.fake_output()),
                     "category_id": str(key),
                     "items": [
-                        {"item_index": 0, "category_id": str(key), "concept_key": None}
+                        {
+                            "item_index": 0,
+                            "category_id": str(key),
+                            "concept_key": None,
+                            "display_name": None,
+                        }
                     ],
                 }
             )

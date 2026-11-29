@@ -80,6 +80,8 @@ class TransactionItem(Base):
     transaction_id: Mapped[UUID] = mapped_column(Uuid)
     item_order: Mapped[int] = mapped_column(Integer)
     raw_description: Mapped[str] = mapped_column(Text)
+    # The model's readable name; raw_description keeps the receipt's own text.
+    display_name: Mapped[str | None] = mapped_column(String(120))
     concept_key: Mapped[str | None] = mapped_column(String(64))
     quantity: Mapped[Decimal | None] = mapped_column(Numeric(19, 4))
     unit_price: Mapped[Decimal | None] = mapped_column(Numeric(19, 4))

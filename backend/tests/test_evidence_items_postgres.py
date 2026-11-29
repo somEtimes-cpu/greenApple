@@ -50,6 +50,7 @@ def read_items(case: ExtractionSetup) -> tuple[str | None, list[dict[str, Any]]]
         [
             {
                 "description": item.raw_description,
+                "display_name": None,
                 "quantity": None
                 if item.quantity is None
                 else format(item.quantity, "f"),
@@ -112,7 +113,8 @@ def test_receipt_items_follow_save_and_void(
             **stored.normalized_candidate,
             "items": [
                 {
-                    "description": "Synthetic apples",
+                    "description": "WT SYNTH APPLES",
+                    "display_name": "Synthetic apples",
                     "quantity": "1.2345",
                     "total_amount": "0.0001",
                     "confidence": "0.9",
@@ -128,6 +130,10 @@ def test_receipt_items_follow_save_and_void(
     )
     assert accepted.status_code == 201, accepted.text
     transaction_id = accepted.json()["id"]
+    assert [
+        (item["raw_description"], item["display_name"])
+        for item in accepted.json()["items"]
+    ] == [("WT SYNTH APPLES", "Synthetic apples"), ("Synthetic unknown line", None)]
     saved = get_items(case).json()
     assert saved == {
         "source": "saved",
@@ -135,7 +141,8 @@ def test_receipt_items_follow_save_and_void(
         "currency": body["currency"],
         "items": [
             {
-                "description": "Synthetic apples",
+                "description": "WT SYNTH APPLES",
+                "display_name": "Synthetic apples",
                 "quantity": "1.2345",
                 "unit_price": None,
                 "total_amount": "0.0001",
@@ -143,6 +150,7 @@ def test_receipt_items_follow_save_and_void(
             },
             {
                 "description": "Synthetic unknown line",
+                "display_name": None,
                 "quantity": None,
                 "unit_price": None,
                 "total_amount": None,

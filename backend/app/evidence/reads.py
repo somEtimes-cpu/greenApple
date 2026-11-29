@@ -321,6 +321,7 @@ class EvidenceItemView(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     description: str
+    display_name: str | None
     quantity: str | None
     unit_price: str | None
     total_amount: str | None
@@ -384,6 +385,7 @@ def get_evidence_items_for_ledger(
             items=[
                 EvidenceItemView(
                     description=item.raw_description,
+                    display_name=item.display_name,
                     quantity=_decimal_text(item.quantity),
                     unit_price=_decimal_text(item.unit_price),
                     total_amount=_decimal_text(item.total_amount),
@@ -415,6 +417,7 @@ def get_evidence_items_for_ledger(
         items=[
             EvidenceItemView(
                 description=item.raw_description,
+                display_name=None,
                 quantity=_decimal_text(item.quantity),
                 unit_price=_decimal_text(item.unit_price),
                 total_amount=_decimal_text(item.total_amount),
