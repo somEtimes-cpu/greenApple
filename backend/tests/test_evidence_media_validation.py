@@ -124,6 +124,19 @@ def test_real_supported_image_decodes_without_transforming(
     assert stream.getvalue() == original
 
 
+def phone_jpeg() -> bytes:
+    """A camera JPEG with an auxiliary gain-map picture, which Pillow reads as MPO."""
+    stream = BytesIO()
+    Image.new("RGB", (40, 30), "white").save(
+        stream, "MPO", save_all=True, append_images=[Image.new("L", (20, 15), 128)]
+    )
+    return stream.getvalue()
+
+
+def test_phone_jpeg_with_gain_map_is_accepted_as_jpeg() -> None:
+    assert validate(phone_jpeg()) == "image/jpeg"
+
+
 def test_pdf_structural_parse_and_page_boundary() -> None:
     assert validate(pdf(pages=100)) == "application/pdf"
     with pytest.raises(EvidenceUploadError) as caught:
