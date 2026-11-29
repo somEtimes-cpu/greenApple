@@ -342,7 +342,7 @@ test.each([false, true])(
     fireEvent.click(clear);
     await act(async () => {});
     expect(document.activeElement).toBe(clear);
-    expect(Object.fromEntries(lastQuery())).toEqual({ status: "all", limit: "50" });
+    expect(Object.fromEntries(lastQuery())).toEqual({ status: "confirmed", limit: "50" });
     expect(screen.queryByRole("list", { name: "Applied filters" })).toBeNull();
     expect(window.location.search).toBe("");
   },

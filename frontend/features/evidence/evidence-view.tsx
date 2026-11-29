@@ -730,8 +730,9 @@ function ReadyEvidenceView({
       {confirmDelete && (
         <Dialog open title="Delete this receipt?" onClose={() => setConfirmDelete(false)}>
           <p>
-            This deletes its photos and everything read from them, including drafts you haven’t
-            saved. Transactions you already saved stay, without the receipt. You can’t undo this.
+            This deletes its photos and everything read from them. A transaction saved from this
+            receipt is voided: it leaves your totals and History but stays on record. A payment you
+            only attached it to stays, without the receipt. You can’t undo this.
           </p>
           <Button onClick={() => setConfirmDelete(false)}>Cancel</Button>
           <Button

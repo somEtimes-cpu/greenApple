@@ -68,7 +68,7 @@ test("seven scoped operations use fixed paths, no-store, full response validatio
   const root = `/api/v1/ledgers/${id}`;
   const expected = [
     {
-      path: `${root}/transactions?status=all&limit=50&cursor=opaque_-ABC`,
+      path: `${root}/transactions?status=confirmed&limit=50&cursor=opaque_-ABC`,
       method: "GET",
       json: undefined,
     },
@@ -112,7 +112,7 @@ test("history list sends applied date, direction and category filters with its p
   const options = request.mock.calls[0][0];
   expect(options.path.split("?")[0]).toBe(`/api/v1/ledgers/${id}/transactions`);
   expect(Object.fromEntries(new URLSearchParams(options.path.split("?")[1]))).toEqual({
-    status: "all",
+    status: "confirmed",
     limit: "50",
     cursor: "opaque_-ABC",
     date_from: "2024-02-29",

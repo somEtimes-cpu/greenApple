@@ -1,4 +1,5 @@
-"""Receipt deletion: stored objects and readings go, saved transactions stay."""
+"""Receipt deletion: stored objects and readings go; a transaction saved from the
+receipt is voided, never erased, and one the receipt was only attached to stays."""
 
 import asyncio
 from decimal import Decimal
@@ -187,7 +188,7 @@ def test_unsaved_reading_and_draft_go_with_the_receipt(
     assert setup.storage._objects == {}
 
 
-def test_saved_transaction_keeps_money_and_items_but_loses_the_receipt(
+def test_transaction_saved_from_the_receipt_is_voided_with_money_and_items_kept(
     action_case: tuple[ExtractionSetup, UUID, dict[str, Any]],
 ) -> None:
     case, proposal, body = action_case
@@ -234,8 +235,15 @@ def test_saved_transaction_keeps_money_and_items_but_loses_the_receipt(
     assert response.status_code == 204, response.text
     with Session(setup.engine) as session:
         saved = session.get(Transaction, transaction)
-        assert saved is not None and saved.status == "confirmed"
+        assert saved is not None and saved.status == "voided"
         assert saved.amount == Decimal(body["amount"])
+        voided = session.scalars(
+            select(AuditEvent).where(
+                AuditEvent.event_type == "transaction.voided",
+                AuditEvent.resource_id == transaction,
+            )
+        ).all()
+        assert [event.user_id for event in voided] == [setup.access.user_id]
         allocations = session.scalars(
             select(TransactionAllocation.amount).where(
                 TransactionAllocation.transaction_id == transaction
@@ -262,7 +270,36 @@ def test_saved_transaction_keeps_money_and_items_but_loses_the_receipt(
         headers=headers,
     )
     assert detail.status_code == 200, detail.text
+    assert detail.json()["status"] == "voided"
     assert len(detail.json()["items"]) == 2
+
+
+def test_transaction_the_receipt_was_only_attached_to_stays(
+    action_case: tuple[ExtractionSetup, UUID, dict[str, Any]],
+) -> None:
+    case, proposal, body = action_case
+    setup = case.upload
+    accepted = post(case, proposal, json=body)
+    assert accepted.status_code == 201, accepted.text
+    transaction = UUID(accepted.json()["id"])
+    # As if the payment had been typed in and the receipt attached afterwards.
+    with Session(setup.engine) as session, session.begin():
+        session.execute(
+            update(Transaction)
+            .where(Transaction.id == transaction)
+            .values(created_from_proposal_id=None)
+        )
+    assert count(setup, TransactionEvidence) == 1
+
+    response = delete_receipt(setup, case.bundle_id)
+
+    assert response.status_code == 204, response.text
+    with Session(setup.engine) as session:
+        saved = session.get(Transaction, transaction)
+        assert saved is not None and saved.status == "confirmed"
+        assert saved.amount == Decimal(body["amount"])
+    assert count(setup, TransactionEvidence) == 0
+    assert count(setup, AuditEvent, AuditEvent.event_type == "transaction.voided") == 0
 
 
 def test_purge_leaves_objects_of_a_live_bundle(upload_setup: UploadSetup) -> None:

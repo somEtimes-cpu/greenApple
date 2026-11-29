@@ -656,35 +656,45 @@ def _check_relation_edit(
         raise TransactionRelationsConflict
 
 
+def void_locked_transaction(
+    *, connection: Connection, access: LedgerAccess, transaction_id: UUID
+) -> None:
+    """Void inside the caller's write transaction; already voided is a no-op.
+
+    The caller has checked the editor role. Lock order: any evidence bundle first,
+    then the transaction, then its reimbursement groups.
+    """
+    row = _target(
+        connection=connection, access=access, transaction_id=transaction_id, lock=True
+    )
+    if row["status"] == "voided":
+        return
+    connection.execute(
+        update(Transaction)
+        .where(
+            Transaction.ledger_id == access.ledger_id,
+            Transaction.id == transaction_id,
+        )
+        .values(status="voided", updated_at=func.statement_timestamp())
+    )
+    recompute_for_void(connection, access, transaction_id)
+    insert_transaction_audit(
+        connection=connection,
+        access=access,
+        transaction_id=transaction_id,
+        event_type="transaction.voided",
+        request_id=_request_correlation_id(),
+    )
+
+
 def void_transaction(
     *, access: LedgerAccess, session: Session, transaction_id: UUID
 ) -> TransactionDetail:
     require_minimum_role(access=access, minimum_role="editor")
-    correlation = _request_correlation_id()
     with transaction_resource(session=session, mode="write") as connection:
-        row = _target(
-            connection=connection,
-            access=access,
-            transaction_id=transaction_id,
-            lock=True,
+        void_locked_transaction(
+            connection=connection, access=access, transaction_id=transaction_id
         )
-        if row["status"] != "voided":
-            connection.execute(
-                update(Transaction)
-                .where(
-                    Transaction.ledger_id == access.ledger_id,
-                    Transaction.id == transaction_id,
-                )
-                .values(status="voided", updated_at=func.statement_timestamp())
-            )
-            recompute_for_void(connection, access, transaction_id)
-            insert_transaction_audit(
-                connection=connection,
-                access=access,
-                transaction_id=transaction_id,
-                event_type="transaction.voided",
-                request_id=correlation,
-            )
         result = _detail(
             connection=connection, access=access, transaction_id=transaction_id
         )

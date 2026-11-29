@@ -89,13 +89,14 @@ export function TransactionHistory() {
       return `${field === "date_from" ? "From" : "To"} ${value}`;
     if (field === "has_evidence") return value === "true" ? "Has a receipt" : "No receipt";
     if (field === "refund_linked") return value === "true" ? "Refund linked" : "No refund linked";
+    if (field === "status")
+      return value === "voided" ? "Voided only" : value === "all" ? "Including voided" : "Active";
     const labels: Partial<Record<HistoryFilterField, string>> = {
       merchant_q: "Name contains",
       amount_min: "Minimum amount",
       amount_max: "Maximum amount",
       reimbursement: "Reimbursement",
       kind: "Kind",
-      status: "Status",
     };
     return `${labels[field]}: ${field === "reimbursement" ? value.replaceAll("_", " ") : value}`;
   }

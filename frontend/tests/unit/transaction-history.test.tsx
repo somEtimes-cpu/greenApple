@@ -108,7 +108,7 @@ test("actual Summary money, void and transfer are readable without fabricated al
       screen.queryByText("Balanced") === null,
   ).toBe(true);
   expect(
-    paths()[0].endsWith("status=all&limit=50") &&
+    paths()[0].endsWith("status=confirmed&limit=50") &&
       screen.getByRole("region", { name: "History" }) !== null,
   ).toBe(true);
 });
@@ -278,7 +278,7 @@ test("category reference failure retains its applied UUID and label while date a
   fireEvent.click(screen.getByRole("button", { name: "Apply filters" }));
   await act(async () => {});
   expect(Object.fromEntries(new URLSearchParams(paths().at(-1)!.split("?")[1]))).toEqual({
-    status: "all",
+    status: "confirmed",
     limit: "50",
     category_id: id,
     date_from: "2026-01-01",
@@ -360,7 +360,7 @@ test("Apply and Clear announce the read cooldown without losing focus or discard
     await act(async () => {});
     expect(paths()).toHaveLength(before + 1);
     expect(Object.fromEntries(new URLSearchParams(paths().at(-1)!.split("?")[1]))).toEqual({
-      status: "all",
+      status: "confirmed",
       limit: "50",
       date_from: "2026-10-01",
     });
@@ -430,7 +430,7 @@ test("removing a filter chip reapplies the remaining filters and resets the curs
   await act(async () => {});
   expect(workspace.state.historyFilters).toEqual({ date_from: "2026-10-01" });
   expect(Object.fromEntries(new URLSearchParams(paths().at(-1)!.split("?")[1]))).toEqual({
-    status: "all",
+    status: "confirmed",
     limit: "50",
     date_from: "2026-10-01",
   });

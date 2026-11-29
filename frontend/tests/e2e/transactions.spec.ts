@@ -152,7 +152,7 @@ test("history filters keep inclusive dates, whole split amounts and applied pagi
     Object.fromEntries(
       new URL(resources.historyPaths.at(-1)!, "https://synthetic.invalid").searchParams,
     ),
-  ).toEqual({ status: "all", limit: "50" });
+  ).toEqual({ status: "confirmed", limit: "50" });
   await openHistoryFilters(page);
   await page.getByLabel("From date", { exact: true }).fill("2099-01-01");
   await apply.click();
@@ -231,7 +231,7 @@ test("confirmed save and void return to the applied history without changing its
     Object.fromEntries(
       new URL(resources.historyPaths.at(-1)!, "https://synthetic.invalid").searchParams,
     ),
-  ).toEqual({ status: "all", limit: "50", direction: "inflow" });
+  ).toEqual({ status: "confirmed", limit: "50", direction: "inflow" });
   expect(resources.writes.length === 2).toBe(true);
 });
 
@@ -325,7 +325,7 @@ test("history retains a selected category through a reference failure and explic
     Object.fromEntries(
       new URL(resources.historyPaths.at(-1)!, "https://synthetic.invalid").searchParams,
     ),
-  ).toEqual({ status: "all", limit: "50", date_from: "2026-10-08", category_id: categoryId });
+  ).toEqual({ status: "confirmed", limit: "50", date_from: "2026-10-08", category_id: categoryId });
   await openHistoryFilters(page);
   resources.categoriesStatus = 200;
   const retry = page.getByRole("button", { name: "Retry categories", exact: true });

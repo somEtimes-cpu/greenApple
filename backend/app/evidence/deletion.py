@@ -1,8 +1,9 @@
 """Delete one receipt: its stored objects and what was read from it.
 
-Saved transactions are financial records and stay; they only lose the link to the
-receipt and the item sources quoted from it. Unsaved proposals made from the
-receipt go with it.
+A transaction saved from this receipt goes with it: it is voided, never erased,
+so it leaves totals and the default History but stays on record. A transaction
+the receipt was only attached to stays and just loses the link and the item
+sources quoted from it. Unsaved proposals made from the receipt are deleted.
 """
 
 from uuid import UUID
@@ -21,10 +22,12 @@ from app.models import (
     DocumentExtractionRecord,
     EvidenceBundle,
     EvidenceFile,
+    Transaction,
     TransactionEvidence,
     TransactionProposal,
 )
 from app.models import EvidenceBundleStatus as S
+from app.transactions.service import void_locked_transaction
 
 # A running job may still write objects for these; deleting now would orphan them.
 _BUSY = frozenset({S.PREPROCESSING, S.EXTRACTING, S.INTERPRETING})
@@ -60,6 +63,24 @@ def delete_evidence_bundle_for_ledger(
                 TransactionEvidence.evidence_bundle_id == bundle_id,
             )
         )
+        accepted = select(TransactionProposal.id).where(
+            *of_bundle, TransactionProposal.status == "accepted"
+        )
+        made_here = session.scalars(
+            select(Transaction.id)
+            .where(
+                Transaction.ledger_id == access.ledger_id,
+                Transaction.created_from_proposal_id.in_(accepted),
+                Transaction.status == "confirmed",
+            )
+            .order_by(Transaction.id)
+        ).all()
+        for transaction_id in made_here:
+            void_locked_transaction(
+                connection=session.connection(),
+                access=access,
+                transaction_id=transaction_id,
+            )
         # Accepted proposals record how a saved transaction was made; keep them.
         session.execute(
             update(TransactionProposal)
