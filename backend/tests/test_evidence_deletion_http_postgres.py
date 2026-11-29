@@ -62,9 +62,8 @@ def bundle_keys(setup: UploadSetup, bundle_id: UUID) -> set[str]:
             for file in files
             for key in (
                 file.original_storage_key,
-                file.archival_storage_key,
-                file.processing_storage_key,
-                file.thumbnail_storage_key,
+                file.image_storage_key,
+                file.preview_storage_key,
             )
             if key is not None
         }

@@ -23,17 +23,22 @@ MAX_PDF_RENDER_PAGES = 20
 MAX_PDF_OBJECTS = 50_000
 Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS
 
-ImageVariant = Literal["archival", "processing", "thumb"]
-IMAGE_DERIVATIVES: dict[ImageVariant, tuple[str, int, int]] = {
-    "archival": ("image/webp", 2200, 95),
-    "processing": ("image/png", 2200, 0),
-    "thumb": ("image/webp", 320, 85),
+# Every stored copy is a plain baseline JPEG in sRGB with no metadata or profile.
+ImageVariant = Literal["image", "preview"]
+IMAGE_DERIVATIVES: dict[ImageVariant, tuple[int, int]] = {
+    "image": (2200, 90),
+    "preview": (320, 80),
 }
+_SRGB = ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB"))
 
 
 # Phone cameras save JPEGs as MPO: the photo plus auxiliary pictures such as an
 # HDR gain map. Only the primary picture is ever decoded or kept.
-FORMATS = {"image/jpeg": ("JPEG", "MPO"), "image/png": ("PNG",), "image/webp": ("WEBP",)}
+FORMATS = {
+    "image/jpeg": ("JPEG", "MPO"),
+    "image/png": ("PNG",),
+    "image/webp": ("WEBP",),
+}
 
 
 def _frames(image: Image.Image) -> int:
@@ -99,73 +104,89 @@ def _pdf(stream: BinaryIO) -> None:
             pending.extend(value)
 
 
+def _plain_rgb(image: Image.Image) -> Image.Image:
+    """sRGB pixels only: colour converted from any profile, transparency on white."""
+    if image.mode.startswith("I;16"):
+        # RGB conversion clamps 16-bit samples; scale their full range first.
+        image = image.convert("I").point(lambda value: (value + 128) / 257).convert("L")
+    elif image.mode in {"I", "F"}:
+        raise ValueError
+    mode = "RGBA" if image.has_transparency_data else "RGB"
+    profile_bytes = image.info.get("icc_profile")
+    if profile_bytes:
+        profile = ImageCms.ImageCmsProfile(BytesIO(profile_bytes))
+        if profile.profile.xcolor_space.strip() == "RGB" and image.mode != "CMYK":
+            image = image.convert(mode)
+        converted = ImageCms.profileToProfile(image, profile, _SRGB, outputMode=mode)
+        if converted is None:
+            raise ValueError
+        image = converted
+    else:
+        image = image.convert(mode)
+    if mode == "RGBA":
+        flat = Image.new("RGB", image.size, "white")
+        flat.paste(image, mask=image.getchannel("A"))
+        image = flat
+    image.info.clear()
+    return image
+
+
+def _save_jpeg(
+    image: Image.Image, path: Path, edge: int, quality: int
+) -> dict[str, int | str]:
+    output = image.copy()
+    output.thumbnail((edge, edge), Image.Resampling.LANCZOS)
+    output.save(path, "JPEG", quality=quality, optimize=True)
+    with path.open("rb") as encoded:
+        _image(encoded, "image/jpeg")
+    with Image.open(path) as saved:
+        if (
+            saved.format != "JPEG"
+            or saved.size != output.size
+            or saved.getexif()
+            or {"icc_profile", "exif", "xmp", "comment"} & saved.info.keys()
+        ):
+            raise ValueError
+    data = path.read_bytes()
+    return {
+        "width": output.width,
+        "height": output.height,
+        "sha256": sha256(data).hexdigest(),
+        "byte_size": len(data),
+    }
+
+
+def _write_derivatives(
+    pages: list[Image.Image], directory: Path, source: tuple[int, int]
+) -> None:
+    """Page one becomes "image" and "preview"; later pages become "page-N"."""
+    first = {
+        variant: _save_jpeg(pages[0], directory / variant, edge, quality)
+        for variant, (edge, quality) in IMAGE_DERIVATIVES.items()
+    }
+    manifest: dict[str, object] = {
+        "source_width": source[0],
+        "source_height": source[1],
+        **{
+            variant: {k: v for k, v in info.items() if k != "byte_size"}
+            for variant, info in first.items()
+        },
+        "additional_pages": [
+            _save_jpeg(page, directory / f"page-{number}", *IMAGE_DERIVATIVES["image"])
+            for number, page in enumerate(pages[1:], start=2)
+        ],
+    }
+    (directory / "manifest.json").write_text(json.dumps(manifest))
+
+
 def _preprocess(stream: BinaryIO, directory: Path) -> None:
     stream.seek(0)
     with Image.open(stream) as source:
         # Flattening animation could silently remove a page or payment state.
         if _frames(source) != 1:
             raise ValueError
-        oriented = ImageOps.exif_transpose(source)
-        profile_bytes = oriented.info.get("icc_profile")
-        if oriented.mode.startswith("I;16"):
-            # RGB conversion clamps 16-bit samples; scale their full range first.
-            oriented = (
-                oriented.convert("I")
-                .point(lambda value: (value + 128) / 257)
-                .convert("L")
-            )
-        elif oriented.mode in {"I", "F"}:
-            raise ValueError
-        mode = "RGBA" if oriented.has_transparency_data else "RGB"
-        if profile_bytes:
-            profile = ImageCms.ImageCmsProfile(BytesIO(profile_bytes))
-            if (
-                profile.profile.xcolor_space.strip() == "RGB"
-                and oriented.mode != "CMYK"
-            ):
-                canvas = oriented.convert(mode)
-            else:
-                target = ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB"))
-                converted = ImageCms.profileToProfile(
-                    oriented, profile, target, outputMode=mode
-                )
-                if converted is None:
-                    raise ValueError
-                canvas = converted
-                profile_bytes = target.tobytes()
-        else:
-            canvas = oriented.convert(mode)
-        # Only the explicit ICC profile survives; never copy source metadata.
-        canvas.info.clear()
-        manifest: dict[str, object] = {
-            "source_width": canvas.width,
-            "source_height": canvas.height,
-        }
-        for variant, (media_type, edge, quality) in IMAGE_DERIVATIVES.items():
-            output = canvas.copy()
-            output.thumbnail((edge, edge), Image.Resampling.LANCZOS)
-            path = directory / variant
-            if media_type == "image/png":
-                output.save(path, "PNG", icc_profile=profile_bytes)
-            else:
-                output.save(
-                    path,
-                    "WEBP",
-                    quality=quality,
-                    method=4,
-                    icc_profile=profile_bytes or b"",
-                )
-            with path.open("rb") as encoded:
-                _image(encoded, media_type)
-            with Image.open(path) as verified:
-                if verified.size != output.size or verified.getexif():
-                    raise ValueError
-            manifest[variant] = {
-                "width": output.width,
-                "height": output.height,
-                "sha256": sha256(path.read_bytes()).hexdigest(),
-            }
-        (directory / "manifest.json").write_text(json.dumps(manifest))
+        canvas = _plain_rgb(ImageOps.exif_transpose(source))
+    _write_derivatives([canvas], directory, canvas.size)
 
 
 def _preprocess_pdf(stream: BinaryIO, directory: Path) -> None:
@@ -174,7 +195,6 @@ def _preprocess_pdf(stream: BinaryIO, directory: Path) -> None:
 
     stream.seek(0)
     pages: list[Image.Image] = []
-    infos: list[dict[str, object]] = []
     pixels = 0
     with pdfium.PdfDocument(stream) as document:
         # Preserve visible form values without a JS platform or action callbacks.
@@ -193,53 +213,8 @@ def _preprocess_pdf(stream: BinaryIO, directory: Path) -> None:
                 if pixels > MAX_IMAGE_PIXELS:
                     raise ValueError
                 with closing(page.render(scale=scale)) as bitmap:
-                    canvas = bitmap.to_pil().convert("RGB")
-            canvas.info.clear()
-            pages.append(canvas)
-            path = directory / ("processing" if index == 0 else f"page-{index + 1}")
-            canvas.save(path, "PNG")
-            with path.open("rb") as encoded:
-                _image(encoded, "image/png")
-            data = path.read_bytes()
-            infos.append(
-                {
-                    "width": canvas.width,
-                    "height": canvas.height,
-                    "sha256": sha256(data).hexdigest(),
-                    "byte_size": len(data),
-                }
-            )
-    archival = directory / "archival"
-    pages[0].save(
-        archival,
-        "PDF",
-        save_all=True,
-        append_images=pages[1:],
-        resolution=150,
-        quality=95,
-        subsampling=0,
-    )
-    with archival.open("rb") as encoded:
-        _pdf(encoded)
-    thumb = pages[0].copy()
-    thumb.thumbnail((320, 320), Image.Resampling.LANCZOS)
-    thumb.save(directory / "thumb", "WEBP", quality=85)
-    with (directory / "thumb").open("rb") as encoded:
-        _image(encoded, "image/webp")
-    first = {k: v for k, v in infos[0].items() if k != "byte_size"}
-    manifest = {
-        "source_width": pages[0].width,
-        "source_height": pages[0].height,
-        "processing": first,
-        "archival": {**first, "sha256": sha256(archival.read_bytes()).hexdigest()},
-        "thumb": {
-            "width": thumb.width,
-            "height": thumb.height,
-            "sha256": sha256((directory / "thumb").read_bytes()).hexdigest(),
-        },
-        "additional_pages": infos[1:],
-    }
-    (directory / "manifest.json").write_text(json.dumps(manifest))
+                    pages.append(_plain_rgb(bitmap.to_pil()))
+    _write_derivatives(pages, directory, pages[0].size)
 
 
 def main() -> int:

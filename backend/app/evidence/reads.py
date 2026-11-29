@@ -157,11 +157,14 @@ def file_view(row: EvidenceFile) -> EvidenceFileView:
         state: Literal["processed", "not_processed", "document", "failed"] = "document"
     elif row.preprocessing_failure_code is not None:
         state = "failed"
-    elif row.original_storage_key is None and all(
-        (
-            row.archival_storage_key,
-            row.processing_storage_key,
-            row.thumbnail_storage_key,
+    elif row.original_storage_key is None and (
+        row.image_storage_key is not None
+        or all(
+            (
+                row.archival_storage_key,
+                row.processing_storage_key,
+                row.thumbnail_storage_key,
+            )
         )
     ):
         state = "processed"
@@ -428,10 +431,22 @@ def get_evidence_items_for_ledger(
     )
 
 
+# "archival" is the API name for the full-size view. Files not yet converted from
+# the older three-copy layout keep serving their WEBP copies.
+_COPIES: dict[str, tuple[str, EvidenceVariant]] = {
+    "thumbnail": ("preview_storage_key", "preview"),
+    "archival": ("image_storage_key", "image"),
+}
+_LEGACY_COPIES: dict[str, tuple[str, EvidenceVariant]] = {
+    "thumbnail": ("thumbnail_storage_key", "thumb"),
+    "archival": ("archival_storage_key", "archival"),
+}
+
+
 @dataclass(frozen=True)
 class EvidenceContent:
     key: str
-    media_type: Literal["image/webp", "application/pdf"]
+    media_type: Literal["image/jpeg", "image/webp"]
 
 
 def get_evidence_content_for_ledger(
@@ -449,11 +464,11 @@ def get_evidence_content_for_ledger(
     )
     if row is None or file_view(row).state != "processed":
         raise EvidenceNotFound
-    fields: dict[str, tuple[str, EvidenceVariant]] = {
-        "thumbnail": ("thumbnail_storage_key", "thumb"),
-        "archival": ("archival_storage_key", "archival"),
-    }
-    field, stored_variant = fields[variant]
+    converted = row.image_storage_key is not None
+    field, stored_variant = (_COPIES if converted else _LEGACY_COPIES)[variant]
+    media_type: Literal["image/jpeg", "image/webp"] = (
+        "image/jpeg" if converted else "image/webp"
+    )
     expected = evidence_key(
         access=access,
         bundle_id=row.evidence_bundle_id,
@@ -462,7 +477,4 @@ def get_evidence_content_for_ledger(
     )
     if getattr(row, field) != expected:
         raise EvidenceNotFound
-    return EvidenceContent(
-        key=expected,
-        media_type="image/webp",
-    )
+    return EvidenceContent(key=expected, media_type=media_type)

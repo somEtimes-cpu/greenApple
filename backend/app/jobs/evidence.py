@@ -169,7 +169,7 @@ def _policy(
     )
 
 
-def _load_access(
+def load_editor_access(
     engine: Engine, ledger_id: UUID, bundle_id: UUID
 ) -> LedgerAccess | None:
     with Session(engine) as session:
@@ -210,9 +210,7 @@ def _pending_file_ids(
                 EvidenceFile.preprocessing_failure_code.is_(None),
                 (
                     EvidenceFile.original_storage_key.is_not(None)
-                    | EvidenceFile.archival_storage_key.is_(None)
-                    | EvidenceFile.processing_storage_key.is_(None)
-                    | EvidenceFile.thumbnail_storage_key.is_(None)
+                    | EvidenceFile.image_storage_key.is_(None)
                 ),
             )
             if after is not None:
@@ -253,7 +251,7 @@ async def _run_pipeline(
     """Keep stage order visible while each service owns its short transactions."""
     claimed = False
     try:
-        access = _load_access(engine, ledger_id, bundle_id)
+        access = load_editor_access(engine, ledger_id, bundle_id)
         if access is None:
             return Outcome.DONE
         run_id = _start_run(engine, access, bundle_id, run_id)
@@ -261,7 +259,7 @@ async def _run_pipeline(
             return Outcome.DONE
         claimed = True
         # Claiming releases the membership lock; a replacement editor may now own work.
-        access = _load_access(engine, ledger_id, bundle_id)
+        access = load_editor_access(engine, ledger_id, bundle_id)
         if access is None:
             return Outcome.DONE
         if _has_stored_extraction(engine, access, bundle_id, run_id):
@@ -293,7 +291,7 @@ async def _run_pipeline(
         failure.log(ledger_id, bundle_id)
         if failure.interrupted and claimed and run_id is not None:
             # Failure recovery also permits another current editor after revocation.
-            access = _load_access(engine, ledger_id, bundle_id)
+            access = load_editor_access(engine, ledger_id, bundle_id)
             if access is not None:
                 for file_id in _pending_file_ids(engine, access, bundle_id):
                     mark_preprocessing_failed(

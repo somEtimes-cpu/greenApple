@@ -122,7 +122,7 @@ def extraction_setup(
         data=source.processing_bytes, media_type="image/png"
     )
     provider = CountingMock(
-        {(sha256(processed.derivatives["processing"]).hexdigest(),): result}
+        {(sha256(processed.derivatives["image"]).hexdigest(),): result}
     )
     monkeypatch.setattr(evidence, "create_ocr_provider", lambda: provider)
     monkeypatch.setattr(
@@ -222,7 +222,7 @@ def test_job_persists_raw_observations_and_resolved_overlap(
         sha256(
             generate_image_derivatives(
                 data=file.processing_bytes, media_type="image/png"
-            ).derivatives["processing"]
+            ).derivatives["image"]
         ).hexdigest()
         for file in files
     )
@@ -512,8 +512,8 @@ def test_pdf_only_rasterizes_before_provider_and_enters_extracting(
             self, *, bundle_id: UUID, files: list[ProcessedEvidenceFile]
         ) -> DocumentExtraction:
             calls.append(files)
-            assert len(files) == 1 and files[0].media_type == "image/png"
-            assert files[0].processing_bytes.startswith(b"\x89PNG")
+            assert len(files) == 1 and files[0].media_type == "image/jpeg"
+            assert files[0].processing_bytes.startswith(b"\xff\xd8\xff")
             return DocumentExtraction()
 
     monkeypatch.setattr(evidence, "create_ocr_provider", PDFProvider)
@@ -579,9 +579,9 @@ def test_only_bounded_verified_processing_inputs_reach_provider(
                 EvidenceFile.evidence_bundle_id == case.bundle_id
             )
         )
-        assert row and row.processing_storage_key and row.byte_size_processing
+        assert row and row.image_storage_key and row.byte_size_image
         if corruption == "key":
-            row.processing_storage_key = row.thumbnail_storage_key
+            row.image_storage_key = row.preview_storage_key
         elif corruption == "manifest":
             session.execute(
                 delete(AuditEvent).where(
@@ -589,16 +589,16 @@ def test_only_bounded_verified_processing_inputs_reach_provider(
                 )
             )
         elif corruption == "hash":
-            data, media = case.upload.storage._objects[row.processing_storage_key]
-            case.upload.storage._objects[row.processing_storage_key] = (
+            data, media = case.upload.storage._objects[row.image_storage_key]
+            case.upload.storage._objects[row.image_storage_key] = (
                 b"x" * len(data),
                 media,
             )
         elif corruption == "size":
-            row.byte_size_processing = 20 * 1024 * 1024 + 1
+            row.byte_size_image = 20 * 1024 * 1024 + 1
         else:
             monkeypatch.setattr(
-                extraction_service, "MAX_EXTRACTION_BYTES", row.byte_size_processing - 1
+                extraction_service, "MAX_EXTRACTION_BYTES", row.byte_size_image - 1
             )
     with pytest.raises(evidence.EvidenceJobFailed):
         case.run()
@@ -629,7 +629,7 @@ def test_membership_rechecked_between_each_private_read(
 
     async def revoke(**kwargs: Any) -> bytes:
         keys.append(kwargs["key"])
-        assert "/processing/" in keys[-1]
+        assert "/image/" in keys[-1]
         # Committing a membership change here also proves no read transaction spans IO.
         with setup.engine.begin() as connection:
             connection.execute(

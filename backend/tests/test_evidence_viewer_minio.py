@@ -28,12 +28,10 @@ def test_queued_stage_upload_and_authorized_stream_over_private_minio(
         file_id = file["id"]
         suffix = f"files/{file_id}/download?variant=archival"
         response = get(setup, suffix)
-        assert response.status_code == 200 and response.content[:4] == b"RIFF"
+        assert response.status_code == 200 and response.content[:3] == b"\xff\xd8\xff"
         assert response.headers["cache-control"] == "no-store"
         code(get(setup, suffix, other=True), 404, "not_found")
-        key = (
-            f"ledgers/{setup.access.ledger_id}/evidence/{bundle_id}/archival/{file_id}"
-        )
+        key = f"ledgers/{setup.access.ledger_id}/evidence/{bundle_id}/image/{file_id}"
         with httpx.Client(trust_env=False, timeout=5) as client:
             anonymous = client.get(
                 f"{minio_settings.endpoint_url}/{minio_settings.bucket}/{key}"

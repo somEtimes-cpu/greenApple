@@ -128,7 +128,12 @@ class EvidenceFile(Base):
                 "byte_size_original",
                 "byte_size_archival",
                 "byte_size_processing",
+                "byte_size_image",
             )
+        ),
+        CheckConstraint(
+            "(image_storage_key IS NULL) = (preview_storage_key IS NULL)",
+            name="ck_evidence_files_image_with_preview",
         ),
         *(
             CheckConstraint(f"{field} > 0", name=f"ck_evidence_files_{field}_positive")
@@ -147,6 +152,9 @@ class EvidenceFile(Base):
     source_width: Mapped[int | None] = mapped_column(Integer)
     source_height: Mapped[int | None] = mapped_column(Integer)
     original_storage_key: Mapped[str | None] = mapped_column(String(1024))
+    image_storage_key: Mapped[str | None] = mapped_column(String(1024))
+    preview_storage_key: Mapped[str | None] = mapped_column(String(1024))
+    # Older three-copy layout; cleared when a file is converted to image/preview.
     archival_storage_key: Mapped[str | None] = mapped_column(String(1024))
     processing_storage_key: Mapped[str | None] = mapped_column(String(1024))
     thumbnail_storage_key: Mapped[str | None] = mapped_column(String(1024))
@@ -154,6 +162,7 @@ class EvidenceFile(Base):
     preprocessing_failure_code: Mapped[str | None] = mapped_column(String(32))
     perceptual_hash: Mapped[str | None] = mapped_column(String(128))
     byte_size_original: Mapped[int] = mapped_column(BigInteger)
+    byte_size_image: Mapped[int | None] = mapped_column(BigInteger)
     byte_size_archival: Mapped[int | None] = mapped_column(BigInteger)
     byte_size_processing: Mapped[int | None] = mapped_column(BigInteger)
     created_at: Mapped[datetime] = mapped_column(

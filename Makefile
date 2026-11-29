@@ -64,7 +64,7 @@ dev-worker:
 
 BACKUP_ENV_FILE ?= deploy/.env.prod
 PROD_COMPOSE = $(COMPOSE) -f deploy/docker-compose.prod.yml --env-file $(BACKUP_ENV_FILE)
-.PHONY: prod-build prod-up prod-down prod-logs prod-ps
+.PHONY: prod-build prod-up prod-down prod-logs prod-ps prod-convert-evidence
 prod-build:
 	$(PROD_COMPOSE) build
 
@@ -75,6 +75,11 @@ prod-up:
 	$(PROD_COMPOSE) up -d --wait --wait-timeout 180 frontend backend worker reverse_proxy
 # A full backup can exceed the app startup wait; monitor its health separately.
 	$(PROD_COMPOSE) up -d --no-deps backup monitor
+	$(MAKE) prod-convert-evidence
+
+# Idempotent: converts receipt images still stored in the older three-copy layout.
+prod-convert-evidence:
+	$(PROD_COMPOSE) exec -T worker python -m app.evidence.convert
 
 prod-down:
 	$(PROD_COMPOSE) down

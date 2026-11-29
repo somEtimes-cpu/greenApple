@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { expect, observeErrors, test } from "./auth-support";
 import { enterPurchase, startCapture } from "./transaction-support";
-import { syntheticPng } from "./evidence-support";
+import { syntheticJpeg, syntheticPng } from "./evidence-support";
 
 // The same flow covers the desktop history panel and mobile standalone detail.
 test("manual transaction attaches, views and detaches generated evidence", async ({
@@ -94,10 +94,10 @@ test("manual transaction attaches, views and detaches generated evidence", async
         await route.fulfill({
           headers: {
             ...headers,
-            "content-type": "image/png",
-            "content-length": String(image.length),
+            "content-type": "image/jpeg",
+            "content-length": String(syntheticJpeg.length),
           },
-          body: image,
+          body: syntheticJpeg,
         });
       else if (url.pathname.endsWith(bundleId))
         await route.fulfill({

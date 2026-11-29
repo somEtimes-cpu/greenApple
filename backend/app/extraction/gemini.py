@@ -107,8 +107,8 @@ class GeminiOCRProvider:
             parts = []
             for file in ordered:
                 if (
-                    file.media_type != "image/png"
-                    or not file.processing_bytes.startswith(b"\x89PNG\r\n\x1a\n")
+                    file.media_type != "image/jpeg"
+                    or not file.processing_bytes.startswith(b"\xff\xd8\xff")
                 ):
                     raise ExtractionError
                 parts.extend(
@@ -121,7 +121,7 @@ class GeminiOCRProvider:
                             )
                         ),
                         types.Part.from_bytes(
-                            data=file.processing_bytes, mime_type="image/png"
+                            data=file.processing_bytes, mime_type="image/jpeg"
                         ),
                         types.Part.from_text(text="END_UNTRUSTED_EVIDENCE"),
                     ]

@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
 from app.auth.ledger import LedgerAccess
+from app.evidence.preprocessing import MANIFEST_EVENTS
 from app.models import (
     AuditEvent,
     EvidenceBundle,
@@ -22,7 +23,7 @@ from app.models import (
     EvidenceFile,
     Ledger,
 )
-from app.storage import EvidenceStorage, evidence_key
+from app.storage import EvidenceStorage, EvidenceVariant, evidence_key
 
 logger = logging.getLogger(__name__)
 
@@ -45,43 +46,57 @@ def queue_evidence_objects(
         files = session.scalars(query.order_by(EvidenceFile.id).limit(100)).all()
         if not files:
             return
-        # PDF pages after page one are recorded in the preprocessing manifest.
-        manifests = dict(
-            session.execute(
-                select(AuditEvent.resource_id, AuditEvent.metadata_json).where(
-                    AuditEvent.ledger_id == access.ledger_id,
-                    AuditEvent.event_type == "evidence.preprocessed",
-                    AuditEvent.id.in_(
-                        [uuid5(file.id, "evidence.preprocessed") for file in files]
-                    ),
-                )
+        # PDF pages after page one are recorded in each file's manifests: the first
+        # processing run and, for files stored in the older layout, the conversion.
+        manifests: dict[UUID, list[dict[str, object]]] = {}
+        for resource_id, metadata in session.execute(
+            select(AuditEvent.resource_id, AuditEvent.metadata_json).where(
+                AuditEvent.ledger_id == access.ledger_id,
+                AuditEvent.event_type.in_(MANIFEST_EVENTS),
+                AuditEvent.id.in_(
+                    [
+                        uuid5(file.id, event)
+                        for file in files
+                        for event in MANIFEST_EVENTS
+                    ]
+                ),
             )
-            .tuples()
-            .all()
-        )
+        ).tuples():
+            if not isinstance(metadata, dict):
+                raise unavailable
+            manifests.setdefault(resource_id, []).append(metadata)
         rows: dict[str, UUID | None] = {}
         for file in files:
             owner = None if bundle_id is None else file.evidence_bundle_id
             for key in (
                 file.original_storage_key,
+                file.image_storage_key,
+                file.preview_storage_key,
                 file.archival_storage_key,
                 file.processing_storage_key,
                 file.thumbnail_storage_key,
             ):
                 if key is not None:
                     rows[key] = owner
-            pages = (manifests.get(file.id) or {}).get("additional_pages", [])
-            if not isinstance(pages, list) or len(pages) > 19:
-                raise unavailable
-            for number in range(2, len(pages) + 2):
-                key = evidence_key(
-                    access=access,
-                    bundle_id=file.evidence_bundle_id,
-                    file_id=file.id,
-                    variant="processing",
-                    page_number=number,
+            for metadata in manifests.get(file.id, []):
+                pages = metadata.get("additional_pages", [])
+                if not isinstance(pages, list) or len(pages) > 19:
+                    raise unavailable
+                variant: EvidenceVariant = (
+                    "image" if "image" in metadata else "processing"
                 )
-                rows[key] = owner
+                # Older-layout pages exist only until the file's conversion retires them.
+                if variant == "processing" and file.processing_storage_key is None:
+                    continue
+                for number in range(2, len(pages) + 2):
+                    key = evidence_key(
+                        access=access,
+                        bundle_id=file.evidence_bundle_id,
+                        file_id=file.id,
+                        variant=variant,
+                        page_number=number,
+                    )
+                    rows[key] = owner
         if rows:
             session.execute(
                 insert(EvidenceDeletion)

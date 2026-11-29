@@ -1,6 +1,6 @@
 """Private, run-fenced objective extraction; no financial interpretation."""
 
-from uuid import UUID, uuid5
+from uuid import UUID
 
 from pydantic import ValidationError
 from sqlalchemy import Engine, select
@@ -8,7 +8,8 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.auth.ledger import LedgerAccess
-from app.evidence.preprocessing import ImageManifest
+from app.evidence.preprocessing import EvidencePreprocessingError
+from app.evidence.preprocessing_service import load_image_manifest
 from app.evidence.state import EvidenceTransitionConflict, lock_bundle
 from app.extraction.contracts import (
     MAX_EXTRACTION_BYTES,
@@ -17,7 +18,7 @@ from app.extraction.contracts import (
     ProcessedEvidenceFile,
 )
 from app.extraction.ocr import ExtractionError, ExtractionResult, extract_document
-from app.models import AuditEvent, DocumentExtractionRecord, EvidenceFile
+from app.models import DocumentExtractionRecord, EvidenceFile
 from app.models import EvidenceBundleStatus as S
 from app.storage import (
     MAX_OBJECT_BYTES,
@@ -109,38 +110,27 @@ async def _load_inputs(
                 access=access,
                 bundle_id=bundle_id,
                 file_id=file_id,
-                variant="processing",
+                variant="image",
             )
             if (
                 row is None
-                or row.processing_storage_key != key
+                or row.image_storage_key != key
                 or row.original_storage_key is not None
                 or row.preprocessing_failure_code is not None
-                or row.archival_storage_key is None
-                or row.thumbnail_storage_key is None
-                or row.byte_size_processing is None
-                or not 0 < row.byte_size_processing <= MAX_OBJECT_BYTES
-                or total_bytes + row.byte_size_processing > MAX_EXTRACTION_BYTES
+                or row.byte_size_image is None
+                or not 0 < row.byte_size_image <= MAX_OBJECT_BYTES
+                or total_bytes + row.byte_size_image > MAX_EXTRACTION_BYTES
             ):
                 raise ExtractionError
-            metadata = session.scalar(
-                select(AuditEvent.metadata_json).where(
-                    AuditEvent.id == uuid5(file_id, "evidence.preprocessed"),
-                    AuditEvent.ledger_id == access.ledger_id,
-                    AuditEvent.resource_id == file_id,
-                    AuditEvent.resource_type == "evidence_file",
-                    AuditEvent.event_type == "evidence.preprocessed",
-                )
-            )
-            manifest = ImageManifest.model_validate(metadata)
+            manifest = load_image_manifest(session, access, file_id)
             expected_size, order, media_type = (
-                row.byte_size_processing,
+                row.byte_size_image,
                 row.file_order,
                 row.media_type,
             )
         if media_type != "application/pdf" and manifest.additional_pages:
             raise ExtractionError
-        pages = [(manifest.processing, expected_size)] + [
+        pages = [(manifest.image, expected_size)] + [
             (page, page.byte_size) for page in manifest.additional_pages
         ]
         if len(files) + len(pages) > MAX_EXTRACTION_FILES:
@@ -154,7 +144,7 @@ async def _load_inputs(
                 access=access,
                 bundle_id=bundle_id,
                 file_id=file_id,
-                variant="processing",
+                variant="image",
                 page_number=number,
             )
             data = await storage.get(access=access, key=key)
@@ -167,7 +157,7 @@ async def _load_inputs(
                     file_id=file_id,
                     file_order=order,
                     page_number=number,
-                    media_type="image/png",
+                    media_type="image/jpeg",
                     processing_bytes=data,
                 )
             )
@@ -240,5 +230,10 @@ async def extract_evidence_bundle(
             provider=provider,
             result=result,
         )
-    except (ValidationError, EvidenceHashMismatch, EvidenceObjectNotFound):
+    except (
+        ValidationError,
+        EvidenceHashMismatch,
+        EvidenceObjectNotFound,
+        EvidencePreprocessingError,
+    ):
         raise ExtractionError from None

@@ -78,8 +78,8 @@ def test_upload_pending_then_ordered_preview_and_full_content(
     assert "storage_key" not in detail.text and "sha256" not in detail.text
     assert "original_filename" not in detail.text
     for variant, media_type in (
-        ("thumbnail", "image/webp"),
-        ("archival", "image/webp"),
+        ("thumbnail", "image/jpeg"),
+        ("archival", "image/jpeg"),
     ):
         response = get(setup, f"files/{files[0]['id']}/download?variant={variant}")
         assert response.status_code == 200
@@ -157,7 +157,7 @@ def test_retirement_failure_stays_not_processed_with_original(
     with Session(setup.engine) as session:
         row = session.get(EvidenceFile, UUID(file_id))
         assert row is not None and row.original_storage_key
-        assert row.archival_storage_key and row.processing_storage_key
+        assert row.image_storage_key and row.preview_storage_key
         assert row.original_storage_key in setup.storage._objects
     code(get(setup, f"files/{file_id}/download?variant=thumbnail"), 404, "not_found")
 
@@ -301,7 +301,7 @@ def test_content_key_tampering_and_storage_failure_are_private(
     with Session(setup.engine) as session, session.begin():
         a, b = session.get(EvidenceFile, first), session.get(EvidenceFile, second)
         assert a is not None and b is not None
-        a.thumbnail_storage_key = b.thumbnail_storage_key
+        a.preview_storage_key = b.preview_storage_key
 
     async def no_io(**kwargs: Any) -> bytes:
         raise AssertionError("key mismatch must precede storage IO")
