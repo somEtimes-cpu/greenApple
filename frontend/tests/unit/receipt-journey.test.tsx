@@ -230,9 +230,13 @@ test.each(["Receipt photo", "Upload files"])(
     expect(screen.getByRole("img", { name: "Ready to check" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Check Synthetic evidence" })).toBeTruthy();
     expect(document.querySelector(".receipt-card img")?.getAttribute("src")).toBe("blob:synthetic");
+    // Opening the receipt reads its items once; no other metadata reads.
+    const items = ([options]: (typeof control.env.request.mock.calls)[number]) =>
+      options.path.endsWith("/items");
+    expect(control.env.request.mock.calls.filter(items)).toHaveLength(1);
     expect(
       control.env.request.mock.calls.filter(
-        ([options]) => !options.responseType && !options.path.endsWith("/counts"),
+        (call) => !call[0].responseType && !call[0].path.endsWith("/counts") && !items(call),
       ),
     ).toHaveLength(6);
   },
@@ -450,8 +454,14 @@ test.each(["all", "failed"] as const)(
     expect(screen.getByRole("button", { name: "Open Synthetic evidence" })).toBeTruthy();
     expect(screen.getByText("Failed", { exact: true })).toBeTruthy();
     expect(screen.getByText("Couldn’t load receipts.")).toBeTruthy();
+    const items = control.env.request.mock.calls.filter(([options]) =>
+      options.path.endsWith("/items"),
+    );
+    expect(items).toHaveLength(1);
     expect(
-      control.env.request.mock.calls.filter(([options]) => !options.path.endsWith("/counts")),
+      control.env.request.mock.calls.filter(
+        ([options]) => !options.path.endsWith("/counts") && !options.path.endsWith("/items"),
+      ),
     ).toHaveLength(filter === "all" ? 4 : 6);
   },
 );

@@ -401,3 +401,107 @@ for (const outcome of ["accepted", "rejected"] as const) {
     expect(e.errors).toEqual({ page: 0, csp: 0, sensitive: false });
   });
 }
+
+test("a saved receipt lists its items under the picture and links to its transaction", async ({
+  page,
+  context,
+}) => {
+  const auth = await provider(context);
+  await mockMe(context, auth);
+  await financialResources(context, auth);
+  const bundleId = "00000000-0000-4000-8000-000000000301";
+  const transactionId = "00000000-0000-4000-8000-000000000303";
+  const file = {
+    id: "00000000-0000-4000-8000-000000000302",
+    file_order: 0,
+    media_type: "image/png",
+    state: "processed",
+  };
+  const metadata = { id: bundleId, title: "Itemized receipt", created_at: "2026-10-18T12:00:00Z" };
+  const errors = observeErrors(page);
+  await context.route(/\/api\/v1\/ledgers\/[^/]+\/evidence\//, async (route) => {
+    const url = new URL(route.request().url());
+    const headers = { "cache-control": "no-store", "x-content-type-options": "nosniff" };
+    if (url.pathname.endsWith("/counts"))
+      return route.fulfill({
+        headers,
+        json: { all: 1, review: 0, processing: 0, failed: 0, saved: 1 },
+      });
+    if (url.pathname.includes("/files/"))
+      return route.fulfill({
+        headers: { ...headers, "content-type": "image/png" },
+        body: syntheticPng(47, 93, 80),
+      });
+    if (url.pathname.endsWith("/items"))
+      return route.fulfill({
+        headers,
+        json: {
+          source: "saved",
+          transaction_id: transactionId,
+          currency: "USD",
+          items: [
+            {
+              description: "Synthetic apples",
+              quantity: "2.0000",
+              unit_price: "1.7500",
+              total_amount: "3.5000",
+              category_name: "Groceries",
+            },
+            {
+              description: "Synthetic unknown line",
+              quantity: null,
+              unit_price: null,
+              total_amount: null,
+              category_name: null,
+            },
+          ],
+        },
+      });
+    if (url.pathname.endsWith(bundleId))
+      return route.fulfill({
+        headers,
+        json: {
+          ...metadata,
+          status: "saved",
+          files: [file],
+          next_file_order: null,
+          pending_proposal_id: null,
+        },
+      });
+    return route.fulfill({
+      headers,
+      json: {
+        items: [
+          {
+            ...metadata,
+            status: "saved",
+            pending_proposal_id: null,
+            file_count: 1,
+            first_file: file,
+          },
+        ],
+        next_cursor: null,
+      },
+    });
+  });
+  await page.goto("/login");
+  await login(page);
+  await page.getByRole("link", { name: "History", exact: true }).filter({ visible: true }).click();
+  await page.getByRole("link", { name: "Receipts", exact: true }).click();
+  await page.getByRole("button", { name: "Open Itemized receipt", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Open file 1", exact: true })).toBeVisible();
+  const items = page.getByRole("list", { name: "Receipt items" }).getByRole("listitem");
+  await expect(items).toHaveText([
+    /Synthetic apples\s*\$3\.50\s*Qty 2\s*Groceries/,
+    /Synthetic unknown line\s*Amount unknown\s*Unclassified/,
+  ]);
+  const link = page.getByRole("link", { name: "View transaction", exact: true });
+  await expect(link).toHaveAttribute("href", `/transactions/${transactionId}`);
+  await link.focus();
+  await expect(link).toBeFocused();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
+    true,
+  );
+  expect(errors.page + errors.csp).toBe(0);
+  expect(errors.sensitive).toBe(false);
+});

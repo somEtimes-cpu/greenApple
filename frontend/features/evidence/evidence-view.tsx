@@ -30,6 +30,7 @@ import { useEvidence } from "./provider";
 import { withViewTransition } from "../../lib/navigation-transition";
 import { ReceiptStages } from "./receipt-track";
 import { ReceiptList } from "./receipt-list";
+import { ReceiptItems } from "./receipt-items";
 import { receiptCapture } from "./receipt-motion";
 
 export function EvidenceImage({
@@ -613,6 +614,7 @@ function ReadyEvidenceView({
                   {state.more ? "Loading…" : "Load more files"}
                 </Button>
               )}
+              <ReceiptItems bundle={bundle} />
             </>
           )}
         </section>

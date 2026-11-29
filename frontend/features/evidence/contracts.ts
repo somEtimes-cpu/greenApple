@@ -123,6 +123,34 @@ export function isReorderable(bundle: EvidenceBundle) {
   );
 }
 
+const decimalText = z.string().regex(/^-?\d+(?:\.\d+)?$/);
+export const EvidenceItemsSchema = z
+  .strictObject({
+    source: z.enum(["saved", "read", "none"]),
+    transaction_id: UUIDSchema.nullable(),
+    currency: z
+      .string()
+      .regex(/^[A-Z]{3}$/)
+      .nullable(),
+    items: z
+      .array(
+        z.strictObject({
+          description: z.string(),
+          quantity: decimalText.nullable(),
+          unit_price: decimalText.nullable(),
+          total_amount: decimalText.nullable(),
+          category_name: z.string().nullable(),
+        }),
+      )
+      .max(500),
+  })
+  .refine(
+    (view) =>
+      (view.source === "saved") === (view.transaction_id !== null) &&
+      (view.source !== "none" || view.items.length === 0),
+  );
+export type EvidenceItems = z.infer<typeof EvidenceItemsSchema>;
+
 export const TransactionEvidenceLinkSchema = z.strictObject({
   transaction_id: UUIDSchema,
   evidence_bundle_id: UUIDSchema,
