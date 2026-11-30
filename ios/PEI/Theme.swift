@@ -135,6 +135,7 @@ struct CardSurface<S: InsettableShape>: ViewModifier {
         content
             .background(fill, in: shape)
             .overlay { if contrast == .increased { shape.strokeBorder(Palette.line, lineWidth: 1) } }
+            .compositingGroup()
             .shadow(color: Palette.cardShadow, radius: 1, y: 1)
             .shadow(color: Palette.cardShadow, radius: 7, y: 4)
     }
@@ -156,6 +157,7 @@ extension View {
             gridded
                 .background(.regularMaterial, in: shape)
                 .overlay(shape.strokeBorder(Palette.frostEdge, lineWidth: 1))
+                .compositingGroup()
                 .shadow(color: Palette.actionShadow.opacity(0.6), radius: 15, y: 10)
         } else {
             gridded.modifier(CardSurface(fill: Palette.instrument, shape: shape))
@@ -329,6 +331,7 @@ struct PillButtonStyle: ButtonStyle {
                 .frame(maxWidth: fullWidth ? .infinity : nil)
                 .background(fill(pressed: configuration.isPressed), in: .capsule)
                 .overlay { if kind == .secondary { Capsule().strokeBorder(Palette.line, lineWidth: 1) } }
+                .compositingGroup()
                 .shadow(color: kind == .secondary ? Palette.cardShadow : .clear, radius: 1.5, y: 1)
                 .opacity(enabled ? 1 : 0.45)
                 .opacity(kind == .link && configuration.isPressed ? 0.6 : 1)
@@ -363,6 +366,7 @@ private struct MainActionBody: View {
             .frame(minHeight: fullWidth ? 52 : 44)
             .frame(maxWidth: fullWidth ? .infinity : nil)
             .background { KeyFill(shape: Capsule(), pressed: pressed, edge: settles ? 0 : 2) }
+            .compositingGroup()
             .shadow(color: settles ? .clear : Palette.actionShadow, radius: 3, y: 2)
             .offset(y: settles ? 1 : 0)
             .animation(.snappy(duration: 0.12), value: pressed)
@@ -387,6 +391,7 @@ struct CaptureTileStyle: ButtonStyle {
             .frame(maxWidth: .infinity, minHeight: 168)
             .padding(16)
             .background { KeyFill(shape: shape, pressed: pressed, edge: settles ? 0 : 3) }
+            .compositingGroup()
             .shadow(color: settles ? .clear : Palette.actionShadow, radius: 3, y: 2)
             .offset(y: settles ? 1 : 0)
             .animation(.snappy(duration: 0.12), value: pressed)
