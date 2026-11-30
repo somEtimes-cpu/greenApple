@@ -653,6 +653,9 @@ test("SDK refresh replaces an initial bootstrap credential without accepting its
   backend.gatedCalls = new Set([1]);
   try {
     await page.goto("/login");
+    // The SDK starts its 30 s refresh ticker when the client initializes after
+    // hydration; advancing the clock before that pushes the tick past this test.
+    await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeEnabled();
     await page.clock.runFor(25_000);
     await login(page);
     await expect.poll(() => backend.calls).toBe(1);
