@@ -102,6 +102,7 @@ restore-drill:
 
 test-backup:
 	uv run --frozen --package personal-expense-intelligence-backend python -m unittest discover -s scripts/backup/tests -v
+	uv run --frozen --package personal-expense-intelligence-backend python scripts/backup/tests/check_compose.py
 
 .PHONY: monitor-status monitor-test-alert
 monitor-status:

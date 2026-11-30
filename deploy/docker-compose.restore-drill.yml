@@ -82,4 +82,8 @@ volumes:
   minio_data:
   work:
   status:
+  # Without RESTIC_LOCAL_PATH, production keeps a local repository in this
+  # volume. External, so the drill's `down --volumes` never removes it.
   repository:
+    name: pei-prod_backup_repository
+    external: true

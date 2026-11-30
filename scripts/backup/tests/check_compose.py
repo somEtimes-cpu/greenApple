@@ -4,6 +4,7 @@ import json
 import os
 import shlex
 import subprocess
+from pathlib import Path
 
 environment = {
     "PATH": os.environ["PATH"],
@@ -28,7 +29,7 @@ environment = {
 }
 
 
-def config(file):
+def config(file, **overrides):
     result = subprocess.run(
         [
             *shlex.split(os.environ.get("COMPOSE", "docker compose")),
@@ -42,7 +43,7 @@ def config(file):
             "--format",
             "json",
         ],
-        env=environment,
+        env={**environment, **overrides},
         check=True,
         capture_output=True,
         text=True,
@@ -50,8 +51,9 @@ def config(file):
     return json.loads(result.stdout)
 
 
-prod = config("deploy/docker-compose.prod.yml")
-drill = config("deploy/docker-compose.restore-drill.yml")
+# Without RESTIC_LOCAL_PATH both files fall back to the local repository volume.
+prod = config("deploy/docker-compose.prod.yml", RESTIC_LOCAL_PATH="")
+drill = config("deploy/docker-compose.restore-drill.yml", RESTIC_LOCAL_PATH="")
 assert sum(len(service.get("ports", [])) for service in prod["services"].values()) == 1
 service = prod["services"]["backup"]
 assert set(service["networks"]) == {"data", "backup_egress"}
@@ -65,7 +67,13 @@ assert not service["build"].get("args")
 assert service["environment"]["RESTIC_REPOSITORY"] == "/repository"
 assert "data" not in drill["networks"] and drill["networks"]["drill"]["internal"]
 assert set(drill["services"]) == {"postgres", "minio", "backup", "migrate"}
-assert all(not value.get("external") for value in drill["volumes"].values())
+# The drill reads production's local repository volume and owns everything else.
+assert {key for key, value in drill["volumes"].items() if value.get("external")} == {
+    "repository"
+}
+assert drill["volumes"]["repository"]["name"] == "pei-prod_backup_repository"
+assert "backup_repository" in prod["volumes"]
+assert Path("deploy/docker-compose.prod.yml").read_text().startswith("name: pei-prod\n")
 for name, service in drill["services"].items():
     assert not service.get("ports") and not service.get("container_name")
     assert set(service["networks"]) == (
