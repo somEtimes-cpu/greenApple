@@ -3,10 +3,9 @@
 import { useState } from "react";
 import { BarList } from "../../components/ui/bar-list";
 import { Button } from "../../components/ui/button";
-import { Card } from "../../components/ui/card";
 import { formatMoney, isZeroMoney } from "../../components/ui/format-money";
 import { ListRow } from "../../components/ui/list-row";
-import { Money } from "../../components/ui/money";
+import { FigureMoney, Money } from "../../components/ui/money";
 import { NavigationLink } from "../../components/ui/navigation";
 import { SegmentedControl } from "../../components/ui/segmented-control";
 import { historyFilterParams } from "../transactions/history-filters";
@@ -49,8 +48,8 @@ export function categoryHistoryHref(glance: Glance, period: GlancePeriod, catego
   return `/transactions?${historyFilterParams({ category_id: categoryId, date_from: from, date_to: to })}`;
 }
 
-function Ready({ glance }: { glance: Glance }) {
-  const [period, setPeriod] = useState<GlancePeriod>("month");
+/** The frosted figure panel, across the header band's edge, and where the money went. */
+function Ready({ glance, period }: { glance: Glance; period: GlancePeriod }) {
   const [summary, ...others] = glance.currencies;
   const currency = summary.currency;
   const spending = summary[period];
@@ -60,39 +59,48 @@ function Ready({ glance }: { glance: Glance }) {
   const scope = period === "month" ? `in ${month}` : title.toLowerCase();
   return (
     <>
-      <SegmentedControl
-        name="glance-period"
-        label="Period"
-        value={period}
-        options={periods}
-        onChange={setPeriod}
-      />
-      <Card className="phone-report-summary" role="region" aria-labelledby="phone-report-period">
-        <h2 id="phone-report-period">{title}</h2>
-        <p className="phone-report-label">Money out</p>
-        <Money className="phone-report-figure" amount={spending.outflows} currency={currency} />
-        {period === "month" && (
-          <>
-            <ListRow
-              title="Money in"
-              trailing={<Money amount={summary.month.inflows} currency={currency} signed />}
-            />
-            <ListRow
-              title="Net"
-              trailing={<Money amount={summary.month.net} currency={currency} signed />}
-            />
-            <p className="phone-report-compare">
-              {comparisonText(summary.month.change, currency, glance.previous_month)}
-            </p>
-          </>
-        )}
-      </Card>
+      <div className="band-straddle">
+        <div
+          className="instrument instrument-frosted phone-report-summary"
+          role="region"
+          aria-labelledby="phone-report-period"
+        >
+          <div className="phone-report-legend mono-label">
+            <span id="phone-report-period" role="heading" aria-level={2}>
+              {title}
+            </span>
+            <span>Money out</span>
+          </div>
+          <FigureMoney
+            className="phone-report-figure"
+            amount={spending.outflows}
+            currency={currency}
+          />
+          {period === "month" && (
+            <>
+              <p className="phone-report-compare">
+                {comparisonText(summary.month.change, currency, glance.previous_month)}
+              </p>
+              <ListRow
+                title="Money in"
+                trailing={<Money amount={summary.month.inflows} currency={currency} signed />}
+              />
+              <ListRow
+                title="Net"
+                trailing={<Money amount={summary.month.net} currency={currency} signed />}
+              />
+            </>
+          )}
+        </div>
+      </div>
       <section className="phone-report-categories" aria-labelledby="phone-report-top">
-        <h2 id="phone-report-top">Top spending {scope}</h2>
+        <h2 id="phone-report-top" className="mono-label">
+          Top spending {scope}
+        </h2>
         {spending.top_categories.length === 0 ? (
           <p className="field-help">No spending {scope} yet.</p>
         ) : (
-          <Card className="phone-report-bars">
+          <div className="phone-report-bars">
             <BarList
               label={`Top spending categories ${scope}`}
               currency={currency}
@@ -113,7 +121,7 @@ function Ready({ glance }: { glance: Glance }) {
                 amount: category.outflows,
               }))}
             />
-          </Card>
+          </div>
         )}
       </section>
       {others.length > 0 && (
@@ -127,14 +135,26 @@ function Ready({ glance }: { glance: Glance }) {
 
 export function PhoneReports() {
   const [retry, setRetry] = useState(0);
+  const [period, setPeriod] = useState<GlancePeriod>("month");
   const glance = useGlance(retry);
   return (
     <section className="phone-reports" aria-labelledby="reports-heading">
-      <div className="page-title">
-        <h1 id="reports-heading">Reports</h1>
-      </div>
+      <header className="page-band">
+        <div className="page-title">
+          <h1 id="reports-heading">Reports</h1>
+        </div>
+        {glance.tag === "ready" && (
+          <SegmentedControl
+            name="glance-period"
+            label="Period"
+            value={period}
+            options={periods}
+            onChange={setPeriod}
+          />
+        )}
+      </header>
       {glance.tag === "ready" ? (
-        <Ready glance={glance.data} />
+        <Ready glance={glance.data} period={period} />
       ) : glance.tag === "failed" ? (
         <div className="phone-report-failure" role="alert">
           <p>{glance.error}</p>
@@ -147,7 +167,7 @@ export function PhoneReports() {
       )}
       <NavigationLink
         activePath="/reports"
-        className="ui-button ui-button-secondary phone-report-full"
+        className="ui-button ui-button-secondary ui-button-lg phone-report-full"
         href={fullReportHref}
       >
         See full report

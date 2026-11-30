@@ -18,19 +18,26 @@ struct ScanView: View {
 
     var body: some View {
         NavigationStack {
-            Page(title: "Add receipt", settlesAtBottom: true) {
+            TabPage(title: "Add receipt", settlesAtBottom: true) {
                 Text("Scan a receipt and it’s read and filed for you. Check the details in Receipts on the web.")
-                    .font(Typography.body).foregroundStyle(Palette.inkMuted)
+                    .font(Typography.label).foregroundStyle(Palette.inkMuted)
+                    .padding(.horizontal, 4)
                 Spacer(minLength: 8)
-                // The tray: this visit's receipts, newest next to the capture button.
-                VStack(spacing: 10) {
-                    if slips.isEmpty {
-                        EmptySlip()
-                    }
-                    ForEach(slips) { slip in
-                        ReceiptSlip(slip: slip) { send(slip.pages, replacing: slip.id) }
-                            .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
-                            .task(id: slip.receiptID) { await follow(slip.id) }
+                // This visit's receipts, newest next to the capture button.
+                if slips.isEmpty {
+                    Text("Receipts you add show up here.")
+                        .font(Typography.body).foregroundStyle(Palette.inkMuted)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 18)
+                        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
+                            .strokeBorder(Palette.line, style: StrokeStyle(lineWidth: 1.5, dash: [6, 4])))
+                } else {
+                    RowGroup(title: "In progress") {
+                        ForEach(slips) { slip in
+                            ReceiptRow(slip: slip) { send(slip.pages, replacing: slip.id) }
+                                .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+                                .task(id: slip.receiptID) { await follow(slip.id) }
+                        }
                     }
                 }
             }
@@ -43,20 +50,16 @@ struct ScanView: View {
                     if let notice { Notice(kind: .danger, text: notice) }
                     if canScan {
                         Button { scanning = true } label: {
-                            CaptureTileLabel(title: "Take a photo", detail: "Up to 20 pages", systemImage: "camera.fill")
+                            Label("Take photo", systemImage: "camera.fill")
                         }
-                        .buttonStyle(CaptureTileStyle())
-                        photos(asTile: false)
-                            .buttonStyle(.pill(.secondary, fullWidth: true))
+                        .buttonStyle(.pill(.primary, fullWidth: true))
+                        photos.buttonStyle(.pill(.secondary, fullWidth: true))
                     } else {
-                        photos(asTile: true)
-                            .buttonStyle(CaptureTileStyle())
+                        photos.buttonStyle(.pill(.primary, fullWidth: true))
                     }
                     // No receipt: the payment form, a thumb's reach below the camera.
-                    Button { typing = true } label: {
-                        Label("Type it in instead", systemImage: "plus").padding(.vertical, 6)
-                    }
-                    .buttonStyle(.pill(.quiet, fullWidth: true))
+                    Button("Type it in instead") { typing = true }
+                        .buttonStyle(.pill(.link, fullWidth: true))
                 }
                 .disabled(uploading || !ledger.canEdit)
                 .padding(.horizontal, 16)
@@ -95,14 +98,10 @@ struct ScanView: View {
         }
     }
 
-    /// The photo-library picker, as the big tile (no camera) or a secondary pill.
-    private func photos(asTile: Bool) -> some View {
+    /// The photo-library picker: the main action when there's no camera.
+    private var photos: some View {
         PhotosPicker(selection: $picked, maxSelectionCount: 20, matching: .images) {
-            if asTile {
-                CaptureTileLabel(title: "Choose photos", detail: "Up to 20 photos", systemImage: "photo.on.rectangle")
-            } else {
-                Label("Choose photos", systemImage: "photo.on.rectangle").padding(.vertical, 6)
-            }
+            Label("Choose photos", systemImage: "photo.on.rectangle")
         }
     }
 
@@ -183,8 +182,9 @@ struct CapturedReceipt: Identifiable {
     var receiptID: UUID? { if case .added(let progress) = state { progress.id } else { nil } }
 }
 
-/// One receipt in the tray: the web's receipt card as a paper slip with a torn edge.
-struct ReceiptSlip: View {
+/// One receipt in the "In progress" card: its name and a status line, with a brown dot
+/// while it's being read and a green one once there's something to check.
+struct ReceiptRow: View {
     let slip: CapturedReceipt
     let retry: () -> Void
 
@@ -197,89 +197,45 @@ struct ReceiptSlip: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
+            HStack(alignment: .center, spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
                     Text(progress?.title ?? "Untitled receipt")
-                        .font(Typography.body.weight(.semibold)).foregroundStyle(Palette.ink)
-                    Spacer(minLength: 8)
-                    if slip.state == .uploading { ProgressView().tint(Palette.inkMuted) }
+                        .font(Typography.body).foregroundStyle(Palette.ink)
+                    StatusLine(text: status.text, dot: status.dot)
+                    Text(detail).font(Typography.caption).foregroundStyle(Palette.inkMuted)
                 }
-                status
-                Text(detail).font(Typography.body).foregroundStyle(Palette.inkMuted)
+                Spacer(minLength: 8)
+                if slip.state == .uploading { ProgressView().tint(Palette.inkMuted) }
             }
             .accessibilityElement(children: .combine)
-            if let stage = progress?.stage { ReceiptStages(stage: stage) }
             if case .failed(let message) = slip.state {
-                Text(message).font(Typography.body).foregroundStyle(Palette.danger)
+                Text(message).font(Typography.label).foregroundStyle(Palette.danger)
                 Button("Try again", action: retry).buttonStyle(.pill(.secondary))
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.top, 14)
-        .padding(.bottom, 14 + TornEdge.depth)
+        .padding(.vertical, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Palette.card, in: TornEdge())
-        .overlay(TornEdge().stroke(Palette.line, lineWidth: 1))
     }
 
-    /// The web's status chip, with the same wording.
-    @ViewBuilder private var status: some View {
+    /// The web's receipt statuses, with the same wording.
+    private var status: (text: String, dot: Color) {
         switch slip.state {
-        case .uploading: Tag(text: "Uploading")
-        case .failed: Tag(text: "Not added", tone: .warn)
+        case .uploading: return ("Uploading", Palette.walnut)
+        case .failed: return ("Not added", Palette.warn)
         case .added(let progress):
             switch progress.status {
-            case .uploaded: Tag(text: "Uploaded")
-            case .queued, .preprocessing, .extracting, .interpreting: Tag(text: "In progress")
+            case .uploaded: return ("Uploaded", Palette.walnut)
+            case .queued, .preprocessing, .extracting, .interpreting:
+                return (progress.stage == 2 ? "Sorting the receipt" : "Reading the receipt", Palette.walnut)
             case .reviewRequired:
-                progress.pendingProposalId == nil
-                    ? Tag(text: "Can’t be checked") : Tag(text: "To check", tone: .leaf)
-            case .ready: Tag(text: "Ready")
-            case .saved: Tag(text: "Saved")
-            case .failed: Tag(text: "Failed", tone: .warn)
-            case .unknown: Tag(text: "Added")
+                return progress.pendingProposalId == nil
+                    ? ("Can’t be checked", Palette.warn) : ("Ready to check", Palette.leaf)
+            case .ready: return ("Ready", Palette.leaf)
+            case .saved: return ("Saved", Palette.leaf)
+            case .failed: return ("Failed", Palette.warn)
+            case .unknown: return ("Added", Palette.walnut)
             }
         }
-    }
-}
-
-/// The web's three-step track: Reading, Sorting, Ready.
-struct ReceiptStages: View {
-    let stage: Int
-    private let labels = ["Reading", "Sorting", "Ready"]
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            GeometryReader { bar in
-                Capsule().fill(Palette.line)
-                    .overlay(alignment: .leading) {
-                        Capsule().fill(Palette.leafInk).frame(width: bar.size.width * CGFloat(stage) / 3)
-                    }
-            }
-            .frame(height: 3)
-            HStack {
-                ForEach(Array(labels.enumerated()), id: \.offset) { index, label in
-                    Text(label).font(.caption2)
-                        .foregroundStyle(stage > index ? Palette.leafInk : Palette.inkMuted)
-                    if index < labels.count - 1 { Spacer(minLength: 8) }
-                }
-            }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(stage == 3 ? "Ready to check" : "\(labels[stage - 1]) the receipt")
-    }
-}
-
-/// The tray before anything is added: an empty slip outline saying what will appear there.
-struct EmptySlip: View {
-    var body: some View {
-        Text("Receipts you add show up here.")
-            .font(Typography.body).foregroundStyle(Palette.inkMuted)
-            .padding(.horizontal, 16)
-            .padding(.top, 18)
-            .padding(.bottom, 18 + TornEdge.depth)
-            .frame(maxWidth: .infinity)
-            .overlay(TornEdge().stroke(Palette.controlLine, lineWidth: 1))
     }
 }
 

@@ -27,6 +27,8 @@ enum Palette {
     /// Light green: the header band and soft green fills, with their ink.
     static let leafSoft = Color(light: 0xDBEACB, dark: 0x24301F)
     static let leafInk = Color(light: 0x2C4529, dark: 0xDCEBCC)
+    /// The faint highlight in the header band's top right (`--band-glow`).
+    static let bandGlow = Color(light: 0xCFE2B9, dark: 0x2C3A27)
     /// The figure panel is the white card with a faint green grid.
     static let instrument = card
     static let instrumentInk = ink
@@ -82,8 +84,6 @@ enum Typography {
     static let tag = Font.caption  // 12
     /// Section and day headings: a keycap legend. Use `.legend()` for the case and tracking.
     static let legend = Font.footnote.weight(.semibold).monospaced()  // 13
-    // History's day headings, until History moves to `.legend()`.
-    static let dayHeading = legend
 }
 
 extension View {
@@ -93,8 +93,8 @@ extension View {
     }
 }
 
-/// The main figure: 40pt semibold tabular digits with the cents at half size
-/// ("$1,312" + ".40"), scaling with Dynamic Type from the large title.
+/// The main figure: 40pt semibold tabular digits with the cents at half size in muted
+/// ink ("$1,312" + ".40"), scaling with Dynamic Type from the large title.
 struct FigureText: View {
     let text: String
     @ScaledMetric(relativeTo: .largeTitle) private var size: CGFloat = 40
@@ -103,7 +103,7 @@ struct FigureText: View {
         let split = text.lastIndex(of: Character(Locale.current.decimalSeparator ?? "."))
             .flatMap { index in text[text.index(after: index)...].first?.isNumber == true ? index : nil }
             ?? text.endIndex
-        Text("\(Text(text[..<split]))\(Text(text[split...]).font(.system(size: size / 2, weight: .semibold)))")
+        Text("\(Text(text[..<split]))\(Text(text[split...]).font(.system(size: size / 2, weight: .semibold)).foregroundStyle(Palette.inkMuted))")
             .font(.system(size: size, weight: .semibold))
             .monospacedDigit()
             .accessibilityLabel(text)
@@ -167,8 +167,10 @@ extension View {
     /// Liquid Glass for floating controls only (custom segmented controls, floating
     /// buttons); never on content. iOS 18 gets the system material. Both turn opaque with
     /// Reduce Transparency.
-    @ViewBuilder func floatingGlass<S: Shape>(in shape: S) -> some View {
-        if #available(iOS 26, *) {
+    @ViewBuilder func floatingGlass<S: Shape>(in shape: S, when enabled: Bool = true) -> some View {
+        if !enabled {
+            self
+        } else if #available(iOS 26, *) {
             glassEffect(.regular, in: shape)
         } else {
             background(.ultraThinMaterial, in: shape)
@@ -212,6 +214,200 @@ struct Page<Content: View>: View {
         .background(Palette.canvas.ignoresSafeArea())
         .navigationTitle(title)
         .toolbarBackground(Palette.canvas, for: .navigationBar)
+    }
+}
+
+/// A tab's screen, as on the web at phone width (`.page-band`): the page title on the light
+/// green header band, with an optional floating glass button and controls under it; then
+/// the sheet, with 28pt top corners, overlapping the band by 14pt. A view marked
+/// `.straddlesBand()` moves the sheet's edge to its middle (the Reports figure panel).
+struct TabPage<Content: View, Trailing: View, Header: View>: View {
+    let title: String
+    /// Stretches the sheet to the visible height, so a `Spacer` inside can push the last
+    /// items down next to actions placed in a bottom inset.
+    var settlesAtBottom = false
+    /// Band below the header; less when a straddling panel follows.
+    var bandBottom: CGFloat = 30
+    @ViewBuilder var trailing: Trailing
+    @ViewBuilder var header: Header
+    @ViewBuilder var content: Content
+    @State private var scrolled = false
+
+    var body: some View {
+        GeometryReader { visible in
+            ScrollView {
+                VStack(spacing: 0) {
+                    VStack(alignment: .leading, spacing: 16) {
+                        HStack(alignment: .bottom, spacing: 12) {
+                            Text(title)
+                                .font(Typography.pageTitle).foregroundStyle(Palette.leafInk)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .accessibilityAddTraits(.isHeader)
+                            trailing
+                        }
+                        header
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.top, 12)
+                    .padding(.bottom, bandBottom)
+                    .frame(maxWidth: 640)
+                    .anchorPreference(key: BandEdge.self, value: .bounds) { BandEdge.Value(band: $0) }
+                    VStack(alignment: .leading, spacing: 20) { content }
+                        .padding(.horizontal, 16)
+                        .padding(.top, 18 - 14)
+                        .padding(.bottom, 16)
+                        .frame(maxWidth: 640, maxHeight: settlesAtBottom ? .infinity : nil, alignment: .top)
+                }
+                .frame(maxWidth: .infinity)
+                .frame(minHeight: settlesAtBottom ? visible.size.height : nil, alignment: .top)
+                .backgroundPreferenceValue(BandEdge.self) { edge in
+                    GeometryReader { page in
+                        let seam = edge.straddle.map { page[$0].midY } ?? edge.band.map { page[$0].maxY - 14 } ?? 0
+                        ZStack(alignment: .top) {
+                            // Reaches up under the status bar and into the pull-down overscroll.
+                            Palette.leafSoft.frame(height: seam + 640).offset(y: -600)
+                            RadialGradient(colors: [Palette.bandGlow, Palette.bandGlow.opacity(0)],
+                                           center: .center, startRadius: 0, endRadius: 260)
+                                .frame(width: 520, height: 520)
+                                .position(x: page.size.width, y: 0)
+                            UnevenRoundedRectangle(topLeadingRadius: 28, topTrailingRadius: 28, style: .continuous)
+                                .fill(Palette.canvas)
+                                .padding(.top, seam)
+                                .padding(.bottom, -2000)
+                        }
+                    }
+                    .accessibilityHidden(true)
+                }
+            }
+            .defaultScrollAnchor(settlesAtBottom ? .bottom : nil)
+            .scrollDismissesKeyboard(.interactively)
+            .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 24 } action: {
+                scrolled = $1
+            }
+            // Once the band scrolls away, the status bar sits on the sheet's colour.
+            .overlay(alignment: .top) {
+                Palette.canvas.frame(height: 0).background(Palette.canvas.ignoresSafeArea(edges: .top))
+                    .opacity(scrolled ? 1 : 0)
+                    .animation(.easeOut(duration: 0.15), value: scrolled)
+            }
+        }
+        .background(Palette.canvas.ignoresSafeArea())
+        .toolbar(.hidden, for: .navigationBar)
+    }
+}
+
+extension TabPage where Trailing == EmptyView, Header == EmptyView {
+    init(title: String, settlesAtBottom: Bool = false, @ViewBuilder content: () -> Content) {
+        self.init(title: title, settlesAtBottom: settlesAtBottom, trailing: { EmptyView() },
+                  header: { EmptyView() }, content: content)
+    }
+}
+
+extension TabPage where Header == EmptyView {
+    init(title: String, @ViewBuilder trailing: () -> Trailing, @ViewBuilder content: () -> Content) {
+        self.init(title: title, trailing: trailing, header: { EmptyView() }, content: content)
+    }
+}
+
+extension TabPage where Trailing == EmptyView {
+    init(title: String, bandBottom: CGFloat, @ViewBuilder header: () -> Header,
+         @ViewBuilder content: () -> Content) {
+        self.init(title: title, bandBottom: bandBottom, trailing: { EmptyView() }, header: header,
+                  content: content)
+    }
+}
+
+/// Where the band ends: the header's bottom, or the middle of a straddling view.
+private struct BandEdge: PreferenceKey {
+    struct Value { var band: Anchor<CGRect>?; var straddle: Anchor<CGRect>? }
+    static let defaultValue = Value()
+    static func reduce(value: inout Value, nextValue: () -> Value) {
+        let next = nextValue()
+        value.band = value.band ?? next.band
+        value.straddle = value.straddle ?? next.straddle
+    }
+}
+
+extension View {
+    /// Sits across the header band's lower edge, half on the band and half on the sheet.
+    func straddlesBand() -> some View {
+        anchorPreference(key: BandEdge.self, value: .bounds) { BandEdge.Value(straddle: $0) }
+    }
+}
+
+/// `.gbtn`: a 44pt round glass button floating on the header band.
+struct GlassIconButton: View {
+    let label: String
+    let systemImage: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+                .font(.title3.weight(.medium))
+                .foregroundStyle(Palette.leafInk)
+                .frame(width: 44, height: 44)
+                .floatingGlass(in: Circle())
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
+}
+
+/// `.legend` over a white card of rows split by solid hairlines.
+struct RowGroup<Trailing: View, Rows: View>: View {
+    let title: String
+    @ViewBuilder var trailing: Trailing
+    @ViewBuilder var rows: Rows
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(title).legend().foregroundStyle(Palette.inkMuted)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 12)
+                trailing
+            }
+            .padding(.horizontal, 4)
+            VStack(spacing: 0) {
+                Group(subviews: rows) { subviews in
+                    ForEach(Array(subviews.enumerated()), id: \.offset) { index, row in
+                        if index > 0 { Hairline() }
+                        row
+                    }
+                }
+            }
+            .padding(.horizontal, 16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .cardSurface()
+        }
+    }
+}
+
+extension RowGroup where Trailing == EmptyView {
+    init(title: String, @ViewBuilder rows: () -> Rows) {
+        self.init(title: title, trailing: { EmptyView() }, rows: rows)
+    }
+}
+
+/// The 1px solid separator between rows in a card.
+struct Hairline: View {
+    var body: some View {
+        Rectangle().fill(Palette.line).frame(height: 1).accessibilityHidden(true)
+    }
+}
+
+/// A status line: a 7pt dot and muted words ("Reading the receipt").
+struct StatusLine: View {
+    let text: String
+    let dot: Color
+
+    var body: some View {
+        HStack(spacing: 7) {
+            Circle().fill(dot).frame(width: 7, height: 7).accessibilityHidden(true)
+            Text(text).font(Typography.caption).foregroundStyle(Palette.inkMuted)
+        }
     }
 }
 
@@ -376,31 +572,6 @@ private struct MainActionBody: View {
     }
 }
 
-/// The one big action on a capture screen: a tall tile in the main action's colour and
-/// bottom edge, placed low for one-handed use.
-struct CaptureTileStyle: ButtonStyle {
-    @Environment(\.isEnabled) private var enabled
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    func makeBody(configuration: Configuration) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 28, style: .continuous)
-        let pressed = configuration.isPressed
-        let settles = pressed && !reduceMotion
-        configuration.label
-            .foregroundStyle(Palette.onAction)
-            .frame(maxWidth: .infinity, minHeight: 168)
-            .padding(16)
-            .background { KeyFill(shape: shape, pressed: pressed, edge: settles ? 0 : 3) }
-            .compositingGroup()
-            .shadow(color: settles ? .clear : Palette.actionShadow, radius: 3, y: 2)
-            .offset(y: settles ? 1 : 0)
-            .animation(.snappy(duration: 0.12), value: pressed)
-            .sensoryFeedback(.impact(weight: .light), trigger: pressed) { _, now in now }
-            .opacity(enabled ? 1 : 0.45)
-            .contentShape(shape)
-    }
-}
-
 /// The main action's fill: its colour over a 16% darker bottom edge, which shows while
 /// the key is up and closes when it settles.
 private struct KeyFill<S: Shape>: View {
@@ -413,22 +584,6 @@ private struct KeyFill<S: Shape>: View {
             shape.fill(Palette.action).overlay(shape.fill(.black.opacity(0.16)))
             shape.fill(pressed ? Palette.actionPressed : Palette.action).padding(.bottom, edge)
         }
-    }
-}
-
-struct CaptureTileLabel: View {
-    let title: String
-    let detail: String
-    let systemImage: String
-
-    var body: some View {
-        VStack(spacing: 8) {
-            Image(systemName: systemImage).font(.largeTitle).accessibilityHidden(true)
-            Text(title).font(.title3.weight(.semibold))
-            Text(detail).font(Typography.caption)
-        }
-        .multilineTextAlignment(.center)
-        .accessibilityElement(children: .combine)
     }
 }
 
@@ -476,6 +631,8 @@ struct Segmented<Option: Hashable & Identifiable>: View {
     let title: (Option) -> String
     /// Hide the label when the options name themselves; VoiceOver still reads it.
     var showsLabel = true
+    /// Floating on the header band: a Liquid Glass track instead of the sunken one.
+    var onGlass = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -493,19 +650,22 @@ struct Segmented<Option: Hashable & Identifiable>: View {
                 }
                 VStack(spacing: 2) { ForEach(options) { segment($0, fixed: false) } }
             }
-            .padding(4)
+            .padding(onGlass ? 3 : 4)
             // Same as a capsule on one row; keeps a pill outline when the options wrap.
-            .background(Palette.sunken, in: .rect(cornerRadius: 22, style: .continuous))
+            .background { if !onGlass { track.fill(Palette.sunken) } }
+            .floatingGlass(in: track, when: onGlass)
             .accessibilityElement(children: .contain)
             .accessibilityLabel(label)
         }
     }
 
+    private var track: RoundedRectangle { .rect(cornerRadius: 22, style: .continuous) }
+
     private func segment(_ option: Option, fixed: Bool) -> some View {
         let chosen = option == selection
         return Button { selection = option } label: {
             Text(title(option))
-                .font(Typography.button.weight(chosen ? .semibold : .regular))
+                .font(Typography.button)
                 .foregroundStyle(chosen ? Palette.ink : Palette.inkMuted)
                 .fixedSize(horizontal: fixed, vertical: true)
                 .padding(.horizontal, 10)
@@ -513,7 +673,7 @@ struct Segmented<Option: Hashable & Identifiable>: View {
                 .frame(maxWidth: .infinity, minHeight: 36)
                 .background(chosen ? Palette.surface : .clear, in: .capsule)
                 .overlay { if chosen { Capsule().strokeBorder(Palette.chosenEdge, lineWidth: 1) } }
-                .shadow(color: chosen ? Palette.shadowSoft : .clear, radius: 1, y: 1)
+                .shadow(color: chosen ? Palette.shadowSoft : .clear, radius: 2, y: 1)
                 .contentShape(.capsule)
         }
         .buttonStyle(.plain)

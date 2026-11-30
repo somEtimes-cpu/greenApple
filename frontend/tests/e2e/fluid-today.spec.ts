@@ -410,18 +410,19 @@ for (const width of [1440, 390, 320]) {
         "today-describe-heading",
       );
       await expect(page.getByRole("button", { name: "Make a draft", exact: true })).toBeEnabled();
-      // Flat surfaces: no shadows; panels carry a single hairline.
+      // White cards with the soft warm shadow and no border; the payment lists inside a
+      // panel stay flat.
       const surfaces = await page
         .locator(".instrument, .today-panel, .today-latest .history-day > ul")
         .evaluateAll((elements) =>
           elements.map((element) => ({
-            shadow: getComputedStyle(element).boxShadow,
+            shadowed: getComputedStyle(element).boxShadow !== "none",
             border: getComputedStyle(element).borderTopWidth,
-            panel: element.classList.contains("today-panel"),
+            nested: !!element.closest(".today-latest"),
           })),
         );
-      for (const { panel, ...surface } of surfaces)
-        expect(surface).toEqual({ shadow: "none", border: panel ? "1px" : "0px" });
+      for (const { nested, ...surface } of surfaces)
+        expect(surface).toEqual({ shadowed: !nested, border: "0px" });
       const textarea = await page.locator(".today-composer textarea").evaluate((element) => ({
         fill: getComputedStyle(element).backgroundColor,
         card: getComputedStyle(element.closest(".today-panel")!).backgroundColor,

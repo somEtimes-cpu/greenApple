@@ -191,7 +191,7 @@ export class HistoryGroups extends Component<HistoryGroupsProps, { rows: Transac
                           <span>{payment?.(row)}</span>{" "}
                           <span className="transaction-tags">
                             {row.transaction_kind !== "purchase" && (
-                              <Tag>{kinds[row.transaction_kind]}</Tag>
+                              <span className="history-kind">{kinds[row.transaction_kind]}</span>
                             )}{" "}
                             {row.status !== "confirmed" && <Tag>Voided</Tag>}
                           </span>

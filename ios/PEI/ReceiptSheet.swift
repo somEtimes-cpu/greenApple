@@ -71,13 +71,16 @@ struct ReceiptSheet: View {
         VStack(spacing: 6) {
             Text((detail?.counterparty ?? counterparty(summary)) ?? summary.transactionKind.label)
                 .font(.title3.weight(.semibold))
-                .foregroundStyle(inflow ? Palette.leafInk : Palette.ink)
+                .foregroundStyle(Palette.ink)
                 .accessibilityAddTraits(.isHeader)
             Text(ReceiptDate.text(summary.occurredOn)).font(Typography.body).foregroundStyle(Palette.inkMuted)
-            if summary.transactionKind != .purchase { Tag(text: summary.transactionKind.label) }
-            Text((inflow ? "+" : "") + Money.display(summary.amount, currency: summary.currency))
-                .font(.largeTitle.weight(.semibold).monospacedDigit())
+            if summary.transactionKind != .purchase {
+                Text(summary.transactionKind.label)
+                    .font(Typography.tag.weight(.semibold)).foregroundStyle(Palette.inflow)
+            }
+            FigureText(text: (inflow ? "+" : "") + Money.display(summary.amount, currency: summary.currency))
                 .foregroundStyle(inflow ? Palette.inflow : Palette.ink)
+                .minimumScaleFactor(0.5).lineLimit(1)
                 .padding(.top, 4)
         }
         .multilineTextAlignment(.center)
@@ -180,8 +183,7 @@ private struct ReceiptSection<Content: View>: View {
     var body: some View {
         DashedDivider().padding(.top, 8)
         VStack(alignment: .leading, spacing: 8) {
-            Text(title.uppercased())
-                .font(Typography.label.monospaced())
+            Text(title).legend()
                 .foregroundStyle(Palette.inkMuted)
                 .accessibilityAddTraits(.isHeader)
             content

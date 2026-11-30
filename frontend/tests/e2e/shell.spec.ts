@@ -242,7 +242,7 @@ test("Receipts review count is shared by nav surfaces, refreshes across routes, 
     await page.setViewportSize({ width, height: 800 });
     await expect(link).toBeVisible();
     const chip = link.locator(".review-count-chip");
-    await expect(chip).toHaveCSS("background-color", "rgb(127, 178, 74)");
+    await expect(chip).toHaveCSS("background-color", "rgb(75, 122, 73)");
     const box = (await link.boundingBox())!;
     // Touch layouts keep 44px targets; the pointer sidebar uses 40px rows.
     const target = width < 1024 ? 44 : 40;

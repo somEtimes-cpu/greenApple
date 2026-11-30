@@ -2,22 +2,11 @@
 
 import { useLayoutEffect, useRef } from "react";
 import { moneyRollStagger, moneyRollTiming } from "../../lib/motion";
-import { formatMoney } from "./format-money";
+import { formatMoney, minorUnitsStart } from "./format-money";
 
 const lastValues = new Map<string, string>();
 const activeRolls = new Set<() => void>();
 const digits = Array.from("0123456789");
-const decimalSeparator = new Intl.NumberFormat("en-US", { minimumFractionDigits: 1 })
-  .formatToParts(0)
-  .find((part) => part.type === "decimal")!.value;
-
-/** Index where the decimal separator and minor units begin, so the main figure can set the
-    cents smaller ("$1,312" + ".40"); the string length when there are none. */
-function minorUnitsStart(formatted: string): number {
-  const index = formatted.lastIndexOf(decimalSeparator);
-  return index >= 0 && /\d/.test(formatted[index + 1] ?? "") ? index : formatted.length;
-}
-
 export function purgeRollingMoney() {
   lastValues.clear();
   for (const cancel of activeRolls) cancel();

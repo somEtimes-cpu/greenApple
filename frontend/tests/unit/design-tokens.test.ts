@@ -29,6 +29,7 @@ const palette: [token: string, swift: string, light: string, dark: string][] = [
   ["--on-leaf", "onLeaf", "#ffffff", "#121510"],
   ["--leaf-soft", "leafSoft", "#dbeacb", "#24301f"],
   ["--leaf-ink", "leafInk", "#2c4529", "#dcebcc"],
+  ["--band-glow", "bandGlow", "#cfe2b9", "#2c3a27"],
   ["--danger", "danger", "#a33a28", "#f0907c"],
   ["--warn", "warn", "#8a5f10", "#e0b354"],
 ];

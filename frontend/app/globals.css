@@ -25,6 +25,7 @@
   /* Light green: the header band and soft green fills, with their ink. */
   --leaf-soft: #dbeacb;
   --leaf-ink: #2c4529;
+  --band-glow: #cfe2b9;
   /* The figure panel: a white card with a faint green grid. */
   --instrument: var(--card);
   --instrument-ink: var(--ink);
@@ -91,6 +92,7 @@
     --on-leaf: #121510;
     --leaf-soft: #24301f;
     --leaf-ink: #dcebcc;
+    --band-glow: #2c3a27;
     --instrument-grid: rgba(140, 196, 127, 0.07);
     --danger: #f0907c;
     --danger-soft: #3d201a;
@@ -2024,6 +2026,9 @@ main dialog::backdrop {
 }
 
 /* Evidence bytes and their temporary URLs stay inside the active ledger view. */
+.evidence-workspace {
+  --band-gap: 24px;
+}
 .evidence-workspace,
 .evidence-section {
   display: grid;
@@ -2374,7 +2379,7 @@ main dialog::backdrop {
   min-height: 58px;
   padding: 10px 16px;
   color: var(--ink);
-  border-bottom: 1px dashed var(--line);
+  border-bottom: 1px solid var(--line);
   border-radius: inherit;
 }
 .history-day li:first-child {
@@ -2416,9 +2421,14 @@ main dialog::backdrop {
 .history-row-text > span {
   overflow-wrap: anywhere;
 }
+.history-row-text > span:first-child {
+  font-size: var(--text-body);
+  font-weight: 400;
+}
 .history-day .ui-list-trailing {
   flex-shrink: 1;
-  font-size: 1rem;
+  font-size: var(--text-body);
+  font-weight: 600;
 }
 /* Ledger name and compact page title share one cell, so the pill fits the wider. */
 .top-bar-title {
@@ -2437,9 +2447,6 @@ main dialog::backdrop {
   }
   .history-row {
     min-height: 60px;
-  }
-  .history-day .ui-list-trailing {
-    font-size: 1rem;
   }
 }
 @supports (animation-timeline: scroll()) {
@@ -3570,5 +3577,109 @@ html[data-navigation-transition]::view-transition-new(page) {
   .select-picker [role="option"],
   .ui-multiselect fieldset label {
     min-height: 44px;
+  }
+}
+
+/* Phone screens, shared with the iPhone app (TabPage): the page title on the light green
+   header band with a faint highlight at the top right, and the sheet below it with 28px
+   top corners. The band reaches up behind the floating top bar. --band-gap is the gap the
+   container puts after the band, taken back so the sheet's content starts 18px below its
+   edge. A .band-straddle right after the band sits half on the band, half on the sheet. */
+.history-kind {
+  color: var(--in);
+  font-size: var(--text-legend);
+  font-weight: 600;
+}
+.figure-money {
+  font-variant-numeric: tabular-nums;
+}
+.figure-money-minor {
+  color: var(--ink-muted);
+  font-size: 0.5em;
+}
+.money-inflow .figure-money-minor {
+  color: inherit;
+}
+@media (max-width: 1023px) {
+  .page-band {
+    margin: -88px -16px calc(-10px - var(--band-gap, 0px));
+    padding: 88px 20px 44px;
+    background:
+      radial-gradient(circle at 100% 100%, transparent 27.5px, var(--leaf-soft) 28px) left bottom /
+        28px 28px no-repeat,
+      radial-gradient(circle at 0 100%, transparent 27.5px, var(--leaf-soft) 28px) right bottom /
+        28px 28px no-repeat,
+      linear-gradient(var(--canvas), var(--canvas)) bottom / 100% 28px no-repeat,
+      radial-gradient(circle 240px at 100% 0, var(--band-glow), transparent),
+      var(--leaf-soft);
+    color: var(--leaf-ink);
+  }
+  .page-band h1 {
+    margin: 0;
+    color: var(--leaf-ink);
+  }
+  .page-band:has(+ .band-straddle) {
+    margin-bottom: calc(-1 * var(--band-gap, 0px));
+    padding-bottom: 16px;
+    background:
+      radial-gradient(circle 240px at 100% 0, var(--band-glow), transparent), var(--leaf-soft);
+  }
+  .band-straddle {
+    margin-inline: -16px;
+    padding-inline: 16px;
+    background:
+      radial-gradient(circle at 100% 100%, transparent 27.5px, var(--leaf-soft) 28px) left 0 top
+        calc(50% + 14px) / 28px 28px no-repeat,
+      radial-gradient(circle at 0 100%, transparent 27.5px, var(--leaf-soft) 28px) right 0 top
+        calc(50% + 14px) / 28px 28px no-repeat,
+      linear-gradient(var(--leaf-soft), var(--leaf-soft)) top / 100% 50% no-repeat;
+  }
+  /* Floating on the band: Liquid Glass, as on the iPhone. */
+  .page-band .ui-segmented {
+    margin-top: 16px;
+  }
+  .page-band .ui-segmented > div,
+  main .page-band .history-filter-trigger {
+    background: var(--glass-fill);
+    -webkit-backdrop-filter: blur(22px) saturate(1.5);
+    backdrop-filter: blur(22px) saturate(1.5);
+    border: 1px solid var(--glass-edge);
+    box-shadow: var(--glass-shadow);
+  }
+  .page-band .ui-segmented > div {
+    padding: 3px;
+  }
+  main .page-band .history-filter-trigger {
+    flex: none;
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+    min-height: 44px;
+    padding: 0;
+    border-radius: 50%;
+    color: var(--leaf-ink);
+  }
+  main .page-band .history-filter-trigger > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+@media (max-width: 1023px) and (prefers-reduced-transparency: reduce),
+  (max-width: 1023px) and (prefers-contrast: more) {
+  .page-band .ui-segmented > div,
+  main .page-band .history-filter-trigger {
+    background: var(--card);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+@media (max-width: 1023px) and (prefers-contrast: more) {
+  .page-band .ui-segmented > div,
+  main .page-band .history-filter-trigger {
+    border-color: var(--control-line);
   }
 }

@@ -281,7 +281,7 @@ export function Today({ ledger, readOnly }: { ledger: Ledger; readOnly: boolean 
   }).format(now);
   return (
     <div className="today-workspace">
-      <div className="page-title today-heading">
+      <div className="page-title today-heading page-band">
         <h1>Today</h1>
         <time
           className="mono-label"

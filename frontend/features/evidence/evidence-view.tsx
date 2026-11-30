@@ -532,7 +532,7 @@ function ReadyEvidenceView({
     state.upload.tag === "pending";
   return (
     <div className="evidence-workspace">
-      <div className="section-heading">
+      <div className="section-heading page-band">
         <h1 id="receipts-heading" tabIndex={-1}>
           Receipts
         </h1>

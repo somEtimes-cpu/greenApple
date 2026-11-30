@@ -206,6 +206,7 @@
   border: 0;
   border-radius: 0;
   background: transparent;
+  box-shadow: none;
 }
 
 .today-latest .history-row {
@@ -319,6 +320,13 @@
 
 .fluid-ledger-picker .ledger-row-button {
   overflow-wrap: anywhere;
+}
+
+/* On the band, the heading's own space below gives way to the sheet's. */
+@media (max-width: 1023px) {
+  .today-heading.page-band {
+    margin-bottom: -10px;
+  }
 }
 
 @media (min-width: 640px) {

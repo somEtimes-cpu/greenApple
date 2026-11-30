@@ -38,3 +38,14 @@ export function formatMoney(
     .map((part) => (part.type === "integer" ? number : part.value))
     .join("");
 }
+
+const decimalSeparator = new Intl.NumberFormat("en-US", { minimumFractionDigits: 1 })
+  .formatToParts(0)
+  .find((part) => part.type === "decimal")!.value;
+
+/** Index where the decimal separator and minor units begin, so a main figure can set the
+    cents smaller ("$1,312" + ".40"); the string length when there are none. */
+export function minorUnitsStart(formatted: string): number {
+  const index = formatted.lastIndexOf(decimalSeparator);
+  return index >= 0 && /\d/.test(formatted[index + 1] ?? "") ? index : formatted.length;
+}

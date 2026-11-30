@@ -14,7 +14,11 @@ struct ReportsView: View {
 
     var body: some View {
         NavigationStack {
-            Page(title: "Reports") {
+            // The figure panel straddles the band's edge once it has loaded.
+            TabPage(title: "Reports", bandBottom: glance == nil ? 30 : 16) {
+                Segmented(label: "Period", options: Glance.Period.allCases, selection: $period,
+                          title: { $0.title }, showsLabel: false, onGlass: true)
+            } content: {
                 if let error {
                     Notice(kind: .danger, text: error)
                     Button("Retry") { Task { await load() } }.buttonStyle(.pill(.secondary))
@@ -43,48 +47,55 @@ struct ReportsView: View {
         }
         // "Top spending today", "… this week", "… in November".
         let scope = period == .month ? "in \(month)" : title.lowercased()
-        Segmented(label: "Period", options: Glance.Period.allCases, selection: $period,
-                  title: { $0.title }, showsLabel: false)
-        Card {
-            Text(title).font(.headline).foregroundStyle(Palette.ink)
-                .accessibilityAddTraits(.isHeader)
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Money out").font(Typography.label).foregroundStyle(Palette.inkMuted)
-                Text(Money.display(spending.outflows, currency: currency))
-                    .font(.largeTitle.weight(.bold).monospacedDigit()).foregroundStyle(Palette.ink)
-                    .minimumScaleFactor(0.5).lineLimit(1)
+        // The frosted figure panel, across the band's edge.
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(title).accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 12)
+                Text("Money out")
             }
-            .accessibilityElement(children: .combine)
+            .legend().foregroundStyle(Palette.inkMuted)
+            FigureText(text: Money.display(spending.outflows, currency: currency))
+                .foregroundStyle(Palette.ink)
+                .minimumScaleFactor(0.5).lineLimit(1)
             if period == .month {
+                Text(Comparison.text(summary.month.change, currency: currency, previousMonth: glance.previousMonth))
+                    .font(Typography.label).foregroundStyle(Palette.inflow)
                 VStack(spacing: 0) {
                     TotalRow(title: "Money in", amount: Signed.text(summary.month.inflows, currency: currency))
-                    DashedDivider()
+                    Hairline()
                     TotalRow(title: "Net", amount: Signed.text(summary.month.net, currency: currency))
                 }
-                Text(Comparison.text(summary.month.change, currency: currency, previousMonth: glance.previousMonth))
-                    .font(Typography.body).foregroundStyle(Palette.inkMuted)
+                .padding(.top, 6)
             }
         }
-        Text("Top spending \(scope)").font(.headline).foregroundStyle(Palette.ink)
-            .accessibilityAddTraits(.isHeader)
-        if spending.topCategories.isEmpty {
-            Text("No spending \(scope) yet.").font(Typography.body).foregroundStyle(Palette.inkMuted)
-        } else {
-            CategoryBars(categories: spending.topCategories, currency: currency,
-                         scope: period == .month ? month : title.lowercased()) {
-                showHistory(glance.history(for: $0, in: period))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .figurePanel(frosted: true)
+        .straddlesBand()
+        .accessibilityElement(children: .contain)
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Top spending \(scope)").legend().foregroundStyle(Palette.inkMuted)
+                .accessibilityAddTraits(.isHeader)
+                .padding(.horizontal, 4)
+            if spending.topCategories.isEmpty {
+                Text("No spending \(scope) yet.").font(Typography.body).foregroundStyle(Palette.inkMuted)
+            } else {
+                CategoryBars(categories: spending.topCategories, currency: currency,
+                             scope: period == .month ? month : title.lowercased()) {
+                    showHistory(glance.history(for: $0, in: period))
+                }
             }
         }
         if glance.currencies.count > 1 {
             let others = glance.currencies.count - 1
             Text("\(others) more \(others == 1 ? "currency" : "currencies") in the full report")
-                .font(.footnote).foregroundStyle(Palette.inkMuted)
+                .font(Typography.caption).foregroundStyle(Palette.inkMuted)
         }
         // The full report lives on the web; it opens in the browser.
         Link(destination: api.fullReportURL) {
             Label("See full report", systemImage: "arrow.up.right")
         }
-        .buttonStyle(.pill(.secondary))
+        .buttonStyle(.pill(.secondary, fullWidth: true))
     }
 
     private func load() async {
@@ -108,21 +119,21 @@ private struct TotalRow: View {
             HStack {
                 Text(title).foregroundStyle(Palette.ink)
                 Spacer(minLength: 12)
-                Text(amount).monospacedDigit().foregroundStyle(Palette.ink)
+                Text(amount).font(Typography.amount).foregroundStyle(Palette.ink)
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).foregroundStyle(Palette.ink)
-                Text(amount).monospacedDigit().foregroundStyle(Palette.ink)
+                Text(amount).font(Typography.amount).foregroundStyle(Palette.ink)
             }
         }
         .font(Typography.body)
-        .padding(.vertical, 12)
+        .padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
     }
 }
 
-/// `.bar-list` in a card: one row per category, bar length relative to the largest.
+/// `.bar-list`: one row per category, a 5pt deep-green bar relative to the largest.
 private struct CategoryBars: View {
     let categories: [Glance.TopCategory]
     let currency: String
@@ -133,45 +144,43 @@ private struct CategoryBars: View {
     var body: some View {
         // Bar length is drawing only; every amount shown is the API's exact text.
         let largest = categories.compactMap { Double($0.outflows) }.max() ?? 0
-        Card(padding: 0) {
-            VStack(spacing: 0) {
-                ForEach(Array(categories.enumerated()), id: \.element.id) { index, category in
-                    if index > 0 { Rectangle().fill(Palette.line).frame(height: 1) }
-                    Button { open(category.id) } label: {
-                        VStack(alignment: .leading, spacing: 12) {
-                            ViewThatFits(in: .horizontal) {
-                                HStack(alignment: .firstTextBaseline) { name(category); Spacer(minLength: 12); amount(category) }
-                                VStack(alignment: .leading, spacing: 2) { name(category); amount(category) }
-                            }
-                            GeometryReader { bar in
-                                Capsule().fill(Palette.sunken).overlay(alignment: .leading) {
-                                    Capsule().fill(Palette.ink)
-                                        .frame(width: largest > 0 ? bar.size.width * (Double(category.outflows) ?? 0) / largest : 0)
-                                }
-                            }
-                            .frame(height: 6)
-                            .accessibilityHidden(true)
+        VStack(spacing: 0) {
+            ForEach(categories) { category in
+                Button { open(category.id) } label: {
+                    VStack(alignment: .leading, spacing: 7) {
+                        ViewThatFits(in: .horizontal) {
+                            HStack(alignment: .firstTextBaseline) { name(category); Spacer(minLength: 12); amount(category) }
+                            VStack(alignment: .leading, spacing: 2) { name(category); amount(category) }
                         }
-                        .padding(16)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .contentShape(.rect)
+                        GeometryReader { bar in
+                            Capsule().fill(Palette.line).overlay(alignment: .leading) {
+                                Capsule().fill(Palette.leaf)
+                                    .frame(width: largest > 0 ? bar.size.width * (Double(category.outflows) ?? 0) / largest : 0)
+                            }
+                        }
+                        .frame(height: 5)
+                        .accessibilityHidden(true)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityElement(children: .combine)
-                    .accessibilityHint("Shows \(scope) in History")
+                    .padding(.vertical, 7)
+                    .padding(.horizontal, 4)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .contentShape(.rect)
                 }
+                .buttonStyle(.plain)
+                .accessibilityElement(children: .combine)
+                .accessibilityHint("Shows \(scope) in History")
             }
         }
     }
 
     private func name(_ category: Glance.TopCategory) -> some View {
-        Text(category.name).font(Typography.body.weight(.semibold))
+        Text(category.name).font(Typography.body)
             .foregroundStyle(category.isUnclassified ? Palette.inkMuted : Palette.ink)
     }
 
     private func amount(_ category: Glance.TopCategory) -> some View {
         Text(Money.display(category.outflows, currency: currency))
-            .font(Typography.body.monospacedDigit()).foregroundStyle(Palette.ink)
+            .font(Typography.amount).foregroundStyle(Palette.ink)
     }
 }
 
