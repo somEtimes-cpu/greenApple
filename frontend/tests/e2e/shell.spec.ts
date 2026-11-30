@@ -116,7 +116,7 @@ test("responsive shell exposes navigation and account actions in both themes", a
     // The canvas follows the system appearance.
     await expect(page.locator("body")).toHaveCSS(
       "background-color",
-      colorScheme === "light" ? "rgb(239, 234, 224)" : "rgb(21, 19, 15)",
+      colorScheme === "light" ? "rgb(247, 248, 243)" : "rgb(18, 21, 16)",
     );
     for (const width of [320, 768, 1024, 1440]) {
       await page.setViewportSize({ width, height: 900 });
@@ -169,9 +169,9 @@ test("responsive shell exposes navigation and account actions in both themes", a
   // A data-theme attribute is not an appearance switch; only the system setting is.
   await page.emulateMedia({ colorScheme: "light" });
   await page.locator("html").evaluate((element) => element.setAttribute("data-theme", "light"));
-  await expect(page.locator("body")).toHaveCSS("background-color", "rgb(239, 234, 224)");
+  await expect(page.locator("body")).toHaveCSS("background-color", "rgb(247, 248, 243)");
   await page.locator("html").evaluate((element) => element.setAttribute("data-theme", "dark"));
-  await expect(page.locator("body")).toHaveCSS("background-color", "rgb(239, 234, 224)");
+  await expect(page.locator("body")).toHaveCSS("background-color", "rgb(247, 248, 243)");
   await accountMenu(page).click();
   await expect(
     page.locator(".account-menu").getByRole("link", { name: "Choose ledger", exact: true }),
@@ -242,7 +242,7 @@ test("Receipts review count is shared by nav surfaces, refreshes across routes, 
     await page.setViewportSize({ width, height: 800 });
     await expect(link).toBeVisible();
     const chip = link.locator(".review-count-chip");
-    await expect(chip).toHaveCSS("background-color", "rgb(127, 178, 74)");
+    await expect(chip).toHaveCSS("background-color", "rgb(75, 122, 73)");
     const box = (await link.boundingBox())!;
     // Touch layouts keep 44px targets; the pointer sidebar uses 40px rows.
     const target = width < 1024 ? 44 : 40;

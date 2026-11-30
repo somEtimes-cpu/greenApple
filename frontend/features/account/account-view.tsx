@@ -14,6 +14,7 @@ const places = [
   { href: "/reimbursements", label: "Claims" },
   { href: "/learned", label: "Learned" },
 ] as const;
+const roles = { owner: "Owner", editor: "Editor", viewer: "Viewer" } as const;
 
 export function AccountView() {
   const { state: auth } = useAuth();
@@ -21,14 +22,31 @@ export function AccountView() {
   const email = auth.tag === "authenticated" ? auth.me.user.email : null;
   return (
     <section className="account-view" aria-labelledby="account-heading">
-      <div className="page-title">
+      <div className="page-title page-band">
         <h1 id="account-heading">Account</h1>
       </div>
-      <Card>
-        <p className="field-help">Signed in as</p>
-        <p className="account-view-email">{email ?? "Unknown email"}</p>
-        {state.ledger && <p className="field-help">Ledger: {state.ledger.name}</p>}
-      </Card>
+      <section className="account-group" aria-labelledby="account-signed-in">
+        <h2 id="account-signed-in" className="mono-label">
+          Signed in as
+        </h2>
+        <Card>
+          <p className="account-view-email">{email ?? "Unknown email"}</p>
+          {state.ledger && <p className="field-help">{roles[state.ledger.role]}</p>}
+        </Card>
+      </section>
+      {state.ledger && (
+        <section className="account-group" aria-labelledby="account-ledger">
+          <h2 id="account-ledger" className="mono-label">
+            Ledger
+          </h2>
+          <Card>
+            <p>{state.ledger.name}</p>
+            <p className="field-help">
+              {roles[state.ledger.role]} · {state.ledger.base_currency}
+            </p>
+          </Card>
+        </section>
+      )}
       <nav className="account-view-links" aria-label="Account">
         {places.map((place) => (
           <NavigationLink key={place.href} activePath="/account" href={place.href}>
@@ -37,7 +55,9 @@ export function AccountView() {
         ))}
         <AccountSettings />
       </nav>
-      <Button onClick={() => void signOut()}>Sign out</Button>
+      <Button size="lg" onClick={() => void signOut()}>
+        Sign out
+      </Button>
     </section>
   );
 }

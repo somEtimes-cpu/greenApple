@@ -359,6 +359,7 @@ for (const width of [1440, 390, 320]) {
       .evaluate((element) => Number.parseFloat(getComputedStyle(element).paddingLeft));
     expect(padding.inset).toBe(rowPadding);
     expect(padding.bottom).toBe(`${rowPadding}px`);
-    expect(padding.shadow).toBe("none");
+    // Cards carry the soft warm shadow instead of a border.
+    expect(padding.shadow).not.toBe("none");
   });
 }

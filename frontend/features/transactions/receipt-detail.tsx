@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { Money } from "../../components/ui/money";
+import { FigureMoney, Money } from "../../components/ui/money";
 import { Tag } from "../../components/ui/tag";
 import { EvidenceImage, ImageViewer } from "../evidence/evidence-view";
 import { EvidenceProvider, useEvidence } from "../evidence/provider";
@@ -118,12 +118,12 @@ function Receipt({ transactionId, onBack, onEdit }: ReceiptProps) {
           {(detail.transaction_kind !== "purchase" || detail.status !== "confirmed") && (
             <p className="transaction-tags">
               {detail.transaction_kind !== "purchase" && (
-                <Tag>{kinds[detail.transaction_kind]}</Tag>
+                <span className="history-kind">{kinds[detail.transaction_kind]}</span>
               )}
               {detail.status !== "confirmed" && <Tag>Voided</Tag>}
             </p>
           )}
-          <Money
+          <FigureMoney
             className="receipt-amount"
             amount={detail.amount}
             currency={detail.currency}

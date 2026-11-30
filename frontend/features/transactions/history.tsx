@@ -8,6 +8,7 @@ import { HistoryFilterForm } from "./history-filter-form";
 import { useHistoryUrl } from "./use-history-url";
 import { TransactionHeading } from "./page-heading";
 import { paymentLabel } from "./references";
+import { Icon } from "../../components/icon";
 import { Button } from "../../components/ui/button";
 import { EmptyState } from "../../components/ui/empty-state";
 import { HistoryGroups } from "./history-groups";
@@ -180,10 +181,11 @@ export function TransactionHistory() {
       aria-labelledby="history-heading"
       data-history-ready={history.tag === "ready" || history.tag === "failed"}
     >
-      <div className="page-toolbar">
+      <div className="page-toolbar page-band">
         <TransactionHeading id="history-heading">History</TransactionHeading>
         <Button className="history-filter-trigger" onClick={() => setFiltersOpen(true)}>
-          Filter
+          <Icon name="filter" />
+          <span>Filter</span>
         </Button>
       </div>
       {/* Phones keep History for finding a payment; totals live in Reports. */}

@@ -2,37 +2,58 @@ import SwiftUI
 import UIKit
 
 // The web app's look, from frontend/app/globals.css: the same color tokens in light and
-// dark, the system fonts, flat cards with a hairline edge, dashed row separators, pill
-// buttons and bordered fields. Change a token there and here together.
+// dark, the system font at the iOS text styles, white cards with a soft warm shadow, a
+// forest-green capsule for the main action, and Liquid Glass only on floating controls. Change a
+// token there and here together (frontend/tests/unit/design-tokens.test.ts checks both).
 
 enum Palette {
-    static let canvas = Color(light: 0xEFEAE0, dark: 0x15130F)
-    static let card = Color(light: 0xFBF8F2, dark: 0x201D18)
-    static let surface = Color(light: 0xFFFFFF, dark: 0x2A2620)
-    static let sunken = Color(light: 0xE6DFD2, dark: 0x2B271F)
-    static let ink = Color(light: 0x1E1B16, dark: 0xF2EDE3)
-    static let inkMuted = Color(light: 0x6A6257, dark: 0xAAA194)
-    static let walnut = Color(light: 0x7A5A3F, dark: 0xD0AA86)
-    static let inflow = Color(light: 0x3F6B2A, dark: 0x9FD07A)
-    static let leaf = Color(light: 0x7FB24A, dark: 0x7FB24A)
-    static let leafSoft = Color(light: 0xDCE8C8, dark: 0x2C3B20)
-    static let leafInk = Color(light: 0x1D3811, dark: 0xB9DC95)
-    static let instrument = Color(light: 0x16181A, dark: 0x0D0E0F)
-    static let instrumentGlow = Color(light: 0x9CCB6B, dark: 0x9CCB6B)
+    static let canvas = Color(light: 0xF7F8F3, dark: 0x121510)
+    static let card = Color(light: 0xFFFFFF, dark: 0x1C2019)
+    static let surface = Color(light: 0xFFFFFF, dark: 0x232820)
+    static let sunken = Color(light: 0xEEF0E8, dark: 0x272C23)
+    static let ink = Color(light: 0x1D201B, dark: 0xEEF0E8)
+    static let inkMuted = Color(light: 0x67635A, dark: 0xA9A59B)
+    /// The main action: forest green, on one token so its colour is a one-line change.
+    static let action = Color(light: 0x3F6E44, dark: 0x8CC47F)
+    static let actionPressed = Color(light: 0x345C39, dark: 0x78B06B)
+    static let onAction = Color(light: 0xFFFFFF, dark: 0x122010)
+    /// Soft warm brown: only the in-progress status dot ("Reading the receipt").
+    static let walnut = Color(light: 0xB08D6C, dark: 0xC6A17E)
+    /// Deep green as text: money in (always beside a "Refund" or "Income" label), links.
+    static let inflow = Color(light: 0x355A34, dark: 0xA8D59C)
+    /// Deep green as a fill: the selected tab, category bars.
+    static let leaf = Color(light: 0x4B7A49, dark: 0x8CC47F)
+    static let onLeaf = Color(light: 0xFFFFFF, dark: 0x121510)
+    /// Light green: the header band and soft green fills, with their ink.
+    static let leafSoft = Color(light: 0xDBEACB, dark: 0x24301F)
+    static let leafInk = Color(light: 0x2C4529, dark: 0xDCEBCC)
+    /// The faint highlight in the header band's top right (`--band-glow`).
+    static let bandGlow = Color(light: 0xCFE2B9, dark: 0x2C3A27)
+    /// The figure panel is the white card with a faint green grid.
+    static let instrument = card
+    static let instrumentInk = ink
+    static let instrumentLabel = inkMuted
+    static let instrumentGlow = inflow
+    static let instrumentGrid = Color(light: 0x4B7A49, dark: 0x8CC47F).opacity(0.07)
     static let danger = Color(light: 0xA33A28, dark: 0xF0907C)
     static let dangerSoft = Color(light: 0xF6E3DF, dark: 0x3D201A)
-    static let warn = Color(light: 0x9A6B12, dark: 0xE0B354)
+    static let warn = Color(light: 0x8A5F10, dark: 0xE0B354)
     static let warnSoft = Color(light: 0xF5ECD9, dark: 0x35291A)
-    static let onInk = Color(light: 0xF2EDE3, dark: 0x15130F)
-    static let onLeaf = Color(light: 0x1E1B16, dark: 0x1E1B16)
-    static let shadowSoft = Color(light: 0x1E1B16, dark: 0x000000).opacity(0.1)
+    /// The warm shadow under cards (`--shadow-card`) and the main action (`--shadow-action`).
+    static let cardShadow = Color(light: 0x463723, dark: 0x000000).opacity(0.06)
+    static let actionShadow = Color(light: 0x2C4529, dark: 0x000000).opacity(0.28)
+    static let shadowSoft = Color(light: 0x1D201B, dark: 0x000000).opacity(0.1)
+    /// The frosted panel's 1px light edge (`--frost-edge`).
+    static let frostEdge = Color(uiColor: UIColor { traits in
+        .white.withAlphaComponent(traits.userInterfaceStyle == .dark ? 0.16 : 0.9)
+    })
 
     // Increase Contrast firms separators and control edges, as on the web.
-    static let line = Color(light: 0xE2DACB, dark: 0x3A342B, highContrast: (0x8F897E, 0x7D7568))
-    static let controlLine = Color(light: 0x8F897E, dark: 0x7D7568, highContrast: (0x6A6257, 0xAAA194))
+    static let line = Color(light: 0xEBEAE3, dark: 0x2A2E26, highContrast: (0x8F897E, 0x7D7568))
+    static let controlLine = Color(light: 0x8F897E, dark: 0x7D7568, highContrast: (0x67635A, 0xA9A59B))
     /// Edge of a chosen segment. In dark the raised surface is almost the track's color,
     /// so the edge carries the selection there (3.3:1 against the track).
-    static let chosenEdge = Color(light: 0xE2DACB, dark: 0x7D7568, highContrast: (0x6A6257, 0xAAA194))
+    static let chosenEdge = Color(light: 0xEBEAE3, dark: 0x7D7568, highContrast: (0x67635A, 0xA9A59B))
 }
 
 extension Color {
@@ -50,21 +71,49 @@ extension Color {
     }
 }
 
-/// Type follows the web's scale but stays on Dynamic Type text styles so it scales.
+/// The standard iOS sizes, each tied to a text style so Dynamic Type scales it. The web
+/// mirrors them in rem (`--text-*` in globals.css).
 enum Typography {
-    static let pageTitle = Font.largeTitle.weight(.bold)  // 34, the web's h1
-    static let label = Font.footnote.weight(.semibold)  // 13, the web's section label
-    static let body = Font.callout  // 16, the web's body
+    static let pageTitle = Font.largeTitle.weight(.bold)  // 34
+    static let cardFigure = Font.title2.weight(.semibold).monospacedDigit()  // 22
+    static let body = Font.body  // 17, row names
+    static let amount = Font.body.weight(.semibold).monospacedDigit()  // 17, row amounts
+    static let label = Font.subheadline.weight(.medium)  // 15
+    static let caption = Font.footnote  // 13
     static let button = Font.subheadline.weight(.semibold)  // 15
-    static let amount = Font.title3.monospacedDigit()  // 20, history amounts
     static let tag = Font.caption  // 12
-    /// History day headings: the sketchbook hand, still scaling with Dynamic Type.
-    static let dayHeading = Font.custom("Noteworthy-Bold", size: 22, relativeTo: .title3)
+    /// Section and day headings: a keycap legend. Use `.legend()` for the case and tracking.
+    static let legend = Font.footnote.weight(.semibold).monospaced()  // 13
+}
+
+extension View {
+    /// `.mono-label`: 13pt mono capitals with open tracking, for section and day headings.
+    func legend() -> some View {
+        font(Typography.legend).tracking(0.9).textCase(.uppercase)
+    }
+}
+
+/// The main figure: 40pt semibold tabular digits with the cents at half size in muted
+/// ink ("$1,312" + ".40"), scaling with Dynamic Type from the large title.
+struct FigureText: View {
+    let text: String
+    @ScaledMetric(relativeTo: .largeTitle) private var size: CGFloat = 40
+
+    var body: some View {
+        let split = text.lastIndex(of: Character(Locale.current.decimalSeparator ?? "."))
+            .flatMap { index in text[text.index(after: index)...].first?.isNumber == true ? index : nil }
+            ?? text.endIndex
+        Text("\(Text(text[..<split]))\(Text(text[split...]).font(.system(size: size / 2, weight: .semibold)).foregroundStyle(Palette.inkMuted))")
+            .font(.system(size: size, weight: .semibold))
+            .monospacedDigit()
+            .accessibilityLabel(text)
+    }
 }
 
 // MARK: - Surfaces
 
-/// `.ui-card`: card fill, 1px hairline, 20pt corners.
+/// `.ui-card`: a white card, 18pt corners, a soft warm shadow and no border (a hairline
+/// returns with Increase Contrast).
 struct Card<Content: View>: View {
     var padding: CGFloat = 20
     @ViewBuilder var content: Content
@@ -73,8 +122,72 @@ struct Card<Content: View>: View {
         VStack(alignment: .leading, spacing: 16) { content }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(padding)
-            .background(Palette.card, in: .rect(cornerRadius: 20))
-            .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(Palette.line, lineWidth: 1))
+            .cardSurface()
+    }
+}
+
+struct CardSurface<S: InsettableShape>: ViewModifier {
+    var fill = Palette.card
+    let shape: S
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    func body(content: Content) -> some View {
+        content
+            .background(fill, in: shape)
+            .overlay { if contrast == .increased { shape.strokeBorder(Palette.line, lineWidth: 1) } }
+            .compositingGroup()
+            .shadow(color: Palette.cardShadow, radius: 1, y: 1)
+            .shadow(color: Palette.cardShadow, radius: 7, y: 4)
+    }
+}
+
+extension View {
+    func cardSurface(_ fill: Color = Palette.card, cornerRadius: CGFloat = 18) -> some View {
+        modifier(CardSurface(fill: fill, shape: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)))
+    }
+
+    /// `.instrument`: the figure panel, a white card on a faint 14pt green grid. Frosted
+    /// (Reports, straddling the header band) it is content, so a standard material rather
+    /// than Liquid Glass; the system makes it opaque with Reduce Transparency.
+    @ViewBuilder func figurePanel(frosted: Bool = false) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+        let gridded = padding(.vertical, 16).padding(.horizontal, 18)
+            .background { GridPaper().stroke(Palette.instrumentGrid, lineWidth: 1).clipShape(shape) }
+        if frosted {
+            gridded
+                .background(.regularMaterial, in: shape)
+                .overlay(shape.strokeBorder(Palette.frostEdge, lineWidth: 1))
+                .compositingGroup()
+                .shadow(color: Palette.actionShadow.opacity(0.6), radius: 15, y: 10)
+        } else {
+            gridded.modifier(CardSurface(fill: Palette.instrument, shape: shape))
+        }
+    }
+
+    /// Liquid Glass for floating controls only (custom segmented controls, floating
+    /// buttons); never on content. iOS 18 gets the system material. Both turn opaque with
+    /// Reduce Transparency.
+    @ViewBuilder func floatingGlass<S: Shape>(in shape: S, when enabled: Bool = true) -> some View {
+        if !enabled {
+            self
+        } else if #available(iOS 26, *) {
+            glassEffect(.regular, in: shape)
+        } else {
+            background(.ultraThinMaterial, in: shape)
+        }
+    }
+}
+
+private struct GridPaper: Shape {
+    func path(in rect: CGRect) -> Path {
+        Path { path in
+            for x in stride(from: rect.minX + 14, to: rect.maxX, by: 14) {
+                path.move(to: CGPoint(x: x, y: rect.minY)); path.addLine(to: CGPoint(x: x, y: rect.maxY))
+            }
+            for y in stride(from: rect.minY + 14, to: rect.maxY, by: 14) {
+                path.move(to: CGPoint(x: rect.minX, y: y)); path.addLine(to: CGPoint(x: rect.maxX, y: y))
+            }
+        }
     }
 }
 
@@ -104,6 +217,200 @@ struct Page<Content: View>: View {
     }
 }
 
+/// A tab's screen, as on the web at phone width (`.page-band`): the page title on the light
+/// green header band, with an optional floating glass button and controls under it; then
+/// the sheet, with 28pt top corners, overlapping the band by 14pt. A view marked
+/// `.straddlesBand()` moves the sheet's edge to its middle (the Reports figure panel).
+struct TabPage<Content: View, Trailing: View, Header: View>: View {
+    let title: String
+    /// Stretches the sheet to the visible height, so a `Spacer` inside can push the last
+    /// items down next to actions placed in a bottom inset.
+    var settlesAtBottom = false
+    /// Band below the header; less when a straddling panel follows.
+    var bandBottom: CGFloat = 30
+    @ViewBuilder var trailing: Trailing
+    @ViewBuilder var header: Header
+    @ViewBuilder var content: Content
+    @State private var scrolled = false
+
+    var body: some View {
+        GeometryReader { visible in
+            ScrollView {
+                VStack(spacing: 0) {
+                    VStack(alignment: .leading, spacing: 16) {
+                        HStack(alignment: .bottom, spacing: 12) {
+                            Text(title)
+                                .font(Typography.pageTitle).foregroundStyle(Palette.leafInk)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .accessibilityAddTraits(.isHeader)
+                            trailing
+                        }
+                        header
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.top, 12)
+                    .padding(.bottom, bandBottom)
+                    .frame(maxWidth: 640)
+                    .anchorPreference(key: BandEdge.self, value: .bounds) { BandEdge.Value(band: $0) }
+                    VStack(alignment: .leading, spacing: 20) { content }
+                        .padding(.horizontal, 16)
+                        .padding(.top, 18 - 14)
+                        .padding(.bottom, 16)
+                        .frame(maxWidth: 640, maxHeight: settlesAtBottom ? .infinity : nil, alignment: .top)
+                }
+                .frame(maxWidth: .infinity)
+                .frame(minHeight: settlesAtBottom ? visible.size.height : nil, alignment: .top)
+                .backgroundPreferenceValue(BandEdge.self) { edge in
+                    GeometryReader { page in
+                        let seam = edge.straddle.map { page[$0].midY } ?? edge.band.map { page[$0].maxY - 14 } ?? 0
+                        ZStack(alignment: .top) {
+                            // Reaches up under the status bar and into the pull-down overscroll.
+                            Palette.leafSoft.frame(height: seam + 640).offset(y: -600)
+                            RadialGradient(colors: [Palette.bandGlow, Palette.bandGlow.opacity(0)],
+                                           center: .center, startRadius: 0, endRadius: 260)
+                                .frame(width: 520, height: 520)
+                                .position(x: page.size.width, y: 0)
+                            UnevenRoundedRectangle(topLeadingRadius: 28, topTrailingRadius: 28, style: .continuous)
+                                .fill(Palette.canvas)
+                                .padding(.top, seam)
+                                .padding(.bottom, -2000)
+                        }
+                    }
+                    .accessibilityHidden(true)
+                }
+            }
+            .defaultScrollAnchor(settlesAtBottom ? .bottom : nil)
+            .scrollDismissesKeyboard(.interactively)
+            .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 24 } action: {
+                scrolled = $1
+            }
+            // Once the band scrolls away, the status bar sits on the sheet's colour.
+            .overlay(alignment: .top) {
+                Palette.canvas.frame(height: 0).background(Palette.canvas.ignoresSafeArea(edges: .top))
+                    .opacity(scrolled ? 1 : 0)
+                    .animation(.easeOut(duration: 0.15), value: scrolled)
+            }
+        }
+        .background(Palette.canvas.ignoresSafeArea())
+        .toolbar(.hidden, for: .navigationBar)
+    }
+}
+
+extension TabPage where Trailing == EmptyView, Header == EmptyView {
+    init(title: String, settlesAtBottom: Bool = false, @ViewBuilder content: () -> Content) {
+        self.init(title: title, settlesAtBottom: settlesAtBottom, trailing: { EmptyView() },
+                  header: { EmptyView() }, content: content)
+    }
+}
+
+extension TabPage where Header == EmptyView {
+    init(title: String, @ViewBuilder trailing: () -> Trailing, @ViewBuilder content: () -> Content) {
+        self.init(title: title, trailing: trailing, header: { EmptyView() }, content: content)
+    }
+}
+
+extension TabPage where Trailing == EmptyView {
+    init(title: String, bandBottom: CGFloat, @ViewBuilder header: () -> Header,
+         @ViewBuilder content: () -> Content) {
+        self.init(title: title, bandBottom: bandBottom, trailing: { EmptyView() }, header: header,
+                  content: content)
+    }
+}
+
+/// Where the band ends: the header's bottom, or the middle of a straddling view.
+private struct BandEdge: PreferenceKey {
+    struct Value { var band: Anchor<CGRect>?; var straddle: Anchor<CGRect>? }
+    static let defaultValue = Value()
+    static func reduce(value: inout Value, nextValue: () -> Value) {
+        let next = nextValue()
+        value.band = value.band ?? next.band
+        value.straddle = value.straddle ?? next.straddle
+    }
+}
+
+extension View {
+    /// Sits across the header band's lower edge, half on the band and half on the sheet.
+    func straddlesBand() -> some View {
+        anchorPreference(key: BandEdge.self, value: .bounds) { BandEdge.Value(straddle: $0) }
+    }
+}
+
+/// `.gbtn`: a 44pt round glass button floating on the header band.
+struct GlassIconButton: View {
+    let label: String
+    let systemImage: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+                .font(.title3.weight(.medium))
+                .foregroundStyle(Palette.leafInk)
+                .frame(width: 44, height: 44)
+                .floatingGlass(in: Circle())
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
+}
+
+/// `.legend` over a white card of rows split by solid hairlines.
+struct RowGroup<Trailing: View, Rows: View>: View {
+    let title: String
+    @ViewBuilder var trailing: Trailing
+    @ViewBuilder var rows: Rows
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(title).legend().foregroundStyle(Palette.inkMuted)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 12)
+                trailing
+            }
+            .padding(.horizontal, 4)
+            VStack(spacing: 0) {
+                Group(subviews: rows) { subviews in
+                    ForEach(Array(subviews.enumerated()), id: \.offset) { index, row in
+                        if index > 0 { Hairline() }
+                        row
+                    }
+                }
+            }
+            .padding(.horizontal, 16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .cardSurface()
+        }
+    }
+}
+
+extension RowGroup where Trailing == EmptyView {
+    init(title: String, @ViewBuilder rows: () -> Rows) {
+        self.init(title: title, trailing: { EmptyView() }, rows: rows)
+    }
+}
+
+/// The 1px solid separator between rows in a card.
+struct Hairline: View {
+    var body: some View {
+        Rectangle().fill(Palette.line).frame(height: 1).accessibilityHidden(true)
+    }
+}
+
+/// A status line: a 7pt dot and muted words ("Reading the receipt").
+struct StatusLine: View {
+    let text: String
+    let dot: Color
+
+    var body: some View {
+        HStack(spacing: 7) {
+            Circle().fill(dot).frame(width: 7, height: 7).accessibilityHidden(true)
+            Text(text).font(Typography.caption).foregroundStyle(Palette.inkMuted)
+        }
+    }
+}
+
 /// `.empty-state`: dashed outline, muted centered text.
 struct EmptyState: View {
     let title: String
@@ -119,7 +426,7 @@ struct EmptyState: View {
         .padding(.vertical, 40)
         .padding(.horizontal, 24)
         .overlay(
-            RoundedRectangle(cornerRadius: 20)
+            RoundedRectangle(cornerRadius: 18)
                 .strokeBorder(Palette.line, style: StrokeStyle(lineWidth: 1.5, dash: [6, 4]))
         )
     }
@@ -138,7 +445,7 @@ struct Notice: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.vertical, 12)
             .padding(.horizontal, 16)
-            .background(fill, in: .rect(cornerRadius: 18))
+            .background(fill, in: .rect(cornerRadius: 16))
     }
 
     private var fill: Color {
@@ -185,98 +492,98 @@ struct DashedDivider: View {
     }
 }
 
-/// `.auth-mark`: the "pe" mark on the instrument panel color.
+/// `.auth-mark`: the "pe" mark on the light green band color.
 struct BrandMark: View {
     var body: some View {
         Text("pe")
             .font(.subheadline.weight(.bold))
-            .foregroundStyle(Palette.instrumentGlow)
+            .foregroundStyle(Palette.leafInk)
             .frame(width: 40, height: 40)
-            .background(Palette.instrument, in: .rect(cornerRadius: 12))
+            .background(Palette.leafSoft, in: .rect(cornerRadius: 12))
             .accessibilityHidden(true)
     }
 }
 
 // MARK: - Controls
 
-/// `.ui-button` and its variants: 44pt pills, 15pt semibold.
+/// `.ui-button` and its variants: 44pt capsules, 15pt semibold; full-width ones are the
+/// screen's own actions at 17pt on 52pt (`.ui-button-lg`). `primary` is the forest-green
+/// main action; `secondary` a white capsule with a hairline; `link` deep-green text.
 struct PillButtonStyle: ButtonStyle {
-    enum Kind { case primary, secondary, capture, quiet }
+    enum Kind { case primary, secondary, quiet, link }
     var kind: Kind = .secondary
     var fullWidth = false
     @Environment(\.isEnabled) private var enabled
 
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(Typography.button)
-            .foregroundStyle(foreground)
-            .padding(.horizontal, 16)
-            .frame(minHeight: 44)
-            .frame(maxWidth: fullWidth ? .infinity : nil)
-            .background(fill(pressed: configuration.isPressed), in: .capsule)
-            .overlay(Capsule().strokeBorder(edge, lineWidth: 1))
-            .opacity(enabled ? 1 : 0.45)
-            .contentShape(.capsule)
-    }
-
-    private var foreground: Color {
-        switch kind {
-        case .primary: Palette.onInk
-        case .capture: Palette.onLeaf
-        case .secondary, .quiet: Palette.ink
-        }
-    }
-
-    private var edge: Color {
-        switch kind {
-        case .primary: Palette.ink
-        case .secondary: Palette.line
-        case .capture, .quiet: .clear
+        if kind == .primary {
+            MainActionBody(configuration: configuration, fullWidth: fullWidth)
+        } else {
+            configuration.label
+                .font(fullWidth ? Typography.body.weight(.semibold) : Typography.button)
+                .foregroundStyle(kind == .link ? Palette.inflow : Palette.ink)
+                .padding(.horizontal, kind == .link ? 0 : 16)
+                .frame(minHeight: fullWidth ? 52 : 44)
+                .frame(maxWidth: fullWidth ? .infinity : nil)
+                .background(fill(pressed: configuration.isPressed), in: .capsule)
+                .overlay { if kind == .secondary { Capsule().strokeBorder(Palette.line, lineWidth: 1) } }
+                .compositingGroup()
+                .shadow(color: kind == .secondary ? Palette.cardShadow : .clear, radius: 1.5, y: 1)
+                .opacity(enabled ? 1 : 0.45)
+                .opacity(kind == .link && configuration.isPressed ? 0.6 : 1)
+                .contentShape(.capsule)
         }
     }
 
     private func fill(pressed: Bool) -> Color {
         switch kind {
-        case .primary: pressed ? Palette.inkMuted : Palette.ink
-        case .capture: pressed ? Palette.leaf.opacity(0.8) : Palette.leaf
-        case .secondary: pressed ? Palette.sunken : Palette.surface
+        case .secondary: pressed ? Palette.sunken : Palette.card
         case .quiet: pressed ? Palette.sunken : .clear
+        case .primary, .link: .clear
         }
     }
 }
 
-/// The one big action on a capture screen: a tall leaf tile, placed low for one-handed use.
-struct CaptureTileStyle: ButtonStyle {
+/// The forest-green capsule: a soft shadow and a 2pt darker bottom edge. Pressed, it settles 1pt
+/// and loses the shadow with a light tap; with Reduce Motion only the colour changes.
+private struct MainActionBody: View {
+    let configuration: ButtonStyleConfiguration
+    let fullWidth: Bool
     @Environment(\.isEnabled) private var enabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    func makeBody(configuration: Configuration) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 28, style: .continuous)
+    var body: some View {
+        let pressed = configuration.isPressed
+        let settles = pressed && !reduceMotion
         configuration.label
-            .foregroundStyle(Palette.onLeaf)
-            .frame(maxWidth: .infinity, minHeight: 168)
-            .padding(16)
-            .background(configuration.isPressed ? Palette.leaf.opacity(0.8) : Palette.leaf, in: shape)
-            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.98 : 1)
-            .animation(.snappy(duration: 0.15), value: configuration.isPressed)
+            .font(fullWidth ? Typography.body.weight(.semibold) : Typography.button)
+            .foregroundStyle(Palette.onAction)
+            .padding(.horizontal, 20)
+            .frame(minHeight: fullWidth ? 52 : 44)
+            .frame(maxWidth: fullWidth ? .infinity : nil)
+            .background { KeyFill(shape: Capsule(), pressed: pressed, edge: settles ? 0 : 2) }
+            .compositingGroup()
+            .shadow(color: settles ? .clear : Palette.actionShadow, radius: 3, y: 2)
+            .offset(y: settles ? 1 : 0)
+            .animation(.snappy(duration: 0.12), value: pressed)
+            .sensoryFeedback(.impact(weight: .light), trigger: pressed) { _, now in now }
             .opacity(enabled ? 1 : 0.45)
-            .contentShape(shape)
+            .contentShape(.capsule)
     }
 }
 
-struct CaptureTileLabel: View {
-    let title: String
-    let detail: String
-    let systemImage: String
+/// The main action's fill: its colour over a 16% darker bottom edge, which shows while
+/// the key is up and closes when it settles.
+private struct KeyFill<S: Shape>: View {
+    let shape: S
+    let pressed: Bool
+    let edge: CGFloat
 
     var body: some View {
-        VStack(spacing: 8) {
-            Image(systemName: systemImage).font(.largeTitle).accessibilityHidden(true)
-            Text(title).font(.title3.weight(.semibold))
-            Text(detail).font(.footnote).opacity(0.8)
+        ZStack(alignment: .top) {
+            shape.fill(Palette.action).overlay(shape.fill(.black.opacity(0.16)))
+            shape.fill(pressed ? Palette.actionPressed : Palette.action).padding(.bottom, edge)
         }
-        .multilineTextAlignment(.center)
-        .accessibilityElement(children: .combine)
     }
 }
 
@@ -286,7 +593,7 @@ extension ButtonStyle where Self == PillButtonStyle {
     }
 }
 
-/// `.ui-field`: a 13pt muted label above a bordered control, with an optional error.
+/// `.ui-field`: a 15pt muted label above a bordered control, with an optional error.
 struct Field<Control: View>: View {
     let label: String
     var error: String?
@@ -324,6 +631,8 @@ struct Segmented<Option: Hashable & Identifiable>: View {
     let title: (Option) -> String
     /// Hide the label when the options name themselves; VoiceOver still reads it.
     var showsLabel = true
+    /// Floating on the header band: a Liquid Glass track instead of the sunken one.
+    var onGlass = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -341,19 +650,22 @@ struct Segmented<Option: Hashable & Identifiable>: View {
                 }
                 VStack(spacing: 2) { ForEach(options) { segment($0, fixed: false) } }
             }
-            .padding(4)
+            .padding(onGlass ? 3 : 4)
             // Same as a capsule on one row; keeps a pill outline when the options wrap.
-            .background(Palette.sunken, in: .rect(cornerRadius: 22, style: .continuous))
+            .background { if !onGlass { track.fill(Palette.sunken) } }
+            .floatingGlass(in: track, when: onGlass)
             .accessibilityElement(children: .contain)
             .accessibilityLabel(label)
         }
     }
 
+    private var track: RoundedRectangle { .rect(cornerRadius: 22, style: .continuous) }
+
     private func segment(_ option: Option, fixed: Bool) -> some View {
         let chosen = option == selection
         return Button { selection = option } label: {
             Text(title(option))
-                .font(Typography.button.weight(chosen ? .semibold : .regular))
+                .font(Typography.button)
                 .foregroundStyle(chosen ? Palette.ink : Palette.inkMuted)
                 .fixedSize(horizontal: fixed, vertical: true)
                 .padding(.horizontal, 10)
@@ -361,7 +673,7 @@ struct Segmented<Option: Hashable & Identifiable>: View {
                 .frame(maxWidth: .infinity, minHeight: 36)
                 .background(chosen ? Palette.surface : .clear, in: .capsule)
                 .overlay { if chosen { Capsule().strokeBorder(Palette.chosenEdge, lineWidth: 1) } }
-                .shadow(color: chosen ? Palette.shadowSoft : .clear, radius: 1, y: 1)
+                .shadow(color: chosen ? Palette.shadowSoft : .clear, radius: 2, y: 1)
                 .contentShape(.capsule)
         }
         .buttonStyle(.plain)
@@ -465,7 +777,7 @@ private struct ChoiceSheet<Option: Hashable & Identifiable>: View {
                                     Text(title(option)).foregroundStyle(Palette.ink)
                                     Spacer()
                                     if isChosen(option) {
-                                        Image(systemName: "checkmark").foregroundStyle(Palette.leafInk)
+                                        Image(systemName: "checkmark").foregroundStyle(Palette.inflow)
                                     }
                                 }
                                 .font(Typography.body)
@@ -505,7 +817,7 @@ struct OptionalDateField: View {
                     DatePicker(label, selection: Binding(get: { chosen }, set: { date = $0 }),
                                displayedComponents: .date)
                         .labelsHidden()
-                        .tint(Palette.leafInk)
+                        .tint(Palette.inflow)
                     Spacer()
                     Button("Clear") { date = nil }
                         .font(Typography.button)

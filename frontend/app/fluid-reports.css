@@ -264,15 +264,14 @@
   }
 }
 
-/* Phone Reports: today, this week, this month and where the month's money went. */
+/* Phone Reports, shared with the iPhone app: the Today/Week/Month glass control on the
+   header band, the frosted figure panel across the band's edge, then where the money went
+   as solid deep-green bars. */
 .phone-reports {
+  --band-gap: 20px;
   display: grid;
   gap: 20px;
   min-width: 0;
-}
-.phone-reports h2 {
-  margin: 0;
-  font-size: 1.0625rem;
 }
 /* The three choices name themselves; the legend stays for screen readers. */
 .phone-reports .ui-segmented legend {
@@ -288,38 +287,83 @@
   gap: 4px;
   min-width: 0;
 }
-.phone-report-label {
-  margin: 8px 0 0;
+.phone-report-legend {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
   color: var(--ink-muted);
-  font-size: 0.8125rem;
-  font-weight: 600;
 }
 .phone-report-figure {
-  margin-bottom: 8px;
-  font-size: 2.25rem;
-  font-weight: 700;
-  line-height: 1.1;
+  margin: 2px 0;
+  font-size: var(--text-figure);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.15;
   overflow-wrap: anywhere;
 }
 .phone-report-compare {
-  margin: 8px 0 0;
-  color: var(--ink-muted);
+  margin: 0 0 6px;
+  color: var(--in);
+  font-size: var(--text-label);
+}
+.phone-report-summary .ui-list-row {
+  min-height: 44px;
+  padding: 10px 0;
+  border-bottom: 0;
+  background: none;
+}
+.phone-report-summary .ui-list-row + .ui-list-row {
+  border-top: 1px solid var(--line);
+}
+.phone-report-summary .ui-list-trailing {
+  font-weight: 600;
 }
 .phone-report-categories {
   display: grid;
-  gap: 12px;
+  gap: 8px;
   min-width: 0;
 }
-.phone-report-bars {
-  padding: 0;
+.phone-report-categories > h2 {
+  margin: 0;
+  padding-inline: 4px;
+  color: var(--ink-muted);
+}
+.phone-report-bars .bar-list li {
+  padding: 7px 4px;
+}
+.phone-report-bars .bar-list li + li {
+  border-top: 0;
+}
+.phone-report-bars .bar-list .ui-list-row {
+  min-height: 0;
+}
+.phone-report-bars .bar-list dt {
+  position: absolute;
+  width: 1px;
+  height: 1px;
   overflow: hidden;
+  clip-path: inset(50%);
+}
+.phone-report-bars .bar-list dd {
+  margin: 0;
+  font-weight: 600;
+}
+.phone-report-bars .bar-list-track {
+  height: 5px;
+  margin-top: 7px;
+  background: var(--line);
+}
+.phone-report-bars .bar-list-fill {
+  background: var(--leaf);
 }
 .phone-report-bars .bar-list li {
   position: relative;
 }
 .phone-report-category {
   color: var(--ink);
-  font-weight: 600;
+  font-size: var(--text-body);
+  font-weight: 400;
   text-decoration: none;
 }
 /* The whole row opens History for that category. */
@@ -336,7 +380,7 @@
   outline: none;
 }
 .phone-report-full {
-  justify-self: start;
+  justify-self: stretch;
 }
 .phone-report-failure {
   display: grid;

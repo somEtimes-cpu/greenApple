@@ -3,7 +3,8 @@ import SwiftUI
 
 /// The phone tabs, the same four as the web at phone width. Capturing a receipt is the
 /// main job, so the app opens there (viewers, who can't add, open on History); typing a
-/// payment in is offered from Add receipt. Active tabs take the web's leaf-ink color.
+/// payment in is offered from Add receipt. The tab bar is the system's (Liquid Glass on
+/// iOS 26); the active tab takes the web's deep green.
 struct MainView: View {
     enum Section: Hashable { case receipt, history, reports, account }
 
@@ -35,7 +36,7 @@ struct MainView: View {
                     AccountView(me: me, ledger: ledger)
                 }
             }
-            .tint(Palette.leafInk)
+            .tint(Palette.inflow)
             // A new ledger starts every tab fresh.
             .id(ledger.id)
         }
@@ -49,14 +50,19 @@ struct AccountView: View {
 
     var body: some View {
         NavigationStack {
-            Page(title: "Account") {
-                Card {
-                    Text("Signed in as").font(Typography.label).foregroundStyle(Palette.inkMuted)
-                    Text(me.user.email ?? "Unknown email")
-                        .font(Typography.body.weight(.semibold)).foregroundStyle(Palette.ink)
+            TabPage(title: "Account") {
+                RowGroup(title: "Signed in as") {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(me.user.email ?? "Unknown email").font(Typography.body).foregroundStyle(Palette.ink)
+                        Text(ledger.role.label).font(Typography.caption).foregroundStyle(Palette.inkMuted)
+                    }
+                    .padding(.vertical, 12)
+                    .accessibilityElement(children: .combine)
                 }
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Ledger").font(Typography.label).foregroundStyle(Palette.inkMuted)
+                    Text("Ledger").legend().foregroundStyle(Palette.inkMuted)
+                        .accessibilityAddTraits(.isHeader)
+                        .padding(.horizontal, 4)
                     LedgerList(ledgers: me.ledgers)
                 }
                 Notice(kind: .info, text: "The full report, targets, claims and settings are in the web app.")

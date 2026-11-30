@@ -23,7 +23,7 @@ struct AuthCard<Content: View>: View {
             }
             .padding(24)
             .frame(maxWidth: 440, alignment: .leading)
-            .background(Palette.card, in: .rect(cornerRadius: 28))
+            .cardSurface(cornerRadius: 28)
             .padding(16)
             .frame(maxWidth: .infinity)
             .padding(.top, 48)
@@ -184,22 +184,24 @@ struct LedgerList: View {
         Card(padding: 0) {
             VStack(spacing: 0) {
                 ForEach(Array(ledgers.enumerated()), id: \.element.id) { index, ledger in
-                    if index > 0 { DashedDivider() }
+                    if index > 0 { Hairline().padding(.horizontal, 16) }
                     Button { model.ledgerID = ledger.id } label: {
                         HStack(spacing: 12) {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(ledger.name).font(Typography.body.weight(.semibold))
+                                Text(ledger.name).font(Typography.body)
                                     .foregroundStyle(Palette.ink)
                                 Text("\(ledger.role.label) · \(ledger.baseCurrency)")
-                                    .font(.subheadline).foregroundStyle(Palette.inkMuted)
+                                    .font(Typography.caption).foregroundStyle(Palette.inkMuted)
                             }
                             Spacer()
                             if ledger.id == model.ledgerID {
-                                Image(systemName: "checkmark").foregroundStyle(Palette.leafInk)
+                                Image(systemName: "checkmark").font(.body.weight(.semibold))
+                                    .foregroundStyle(Palette.inflow)
                             }
                         }
                         .padding(.horizontal, 16)
-                        .frame(minHeight: 62)
+                        .padding(.vertical, 12)
+                        .frame(minHeight: 44)
                         .contentShape(.rect)
                     }
                     .buttonStyle(.plain)

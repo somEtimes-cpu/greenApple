@@ -2,12 +2,11 @@
 
 import { useLayoutEffect, useRef } from "react";
 import { moneyRollStagger, moneyRollTiming } from "../../lib/motion";
-import { formatMoney } from "./format-money";
+import { formatMoney, minorUnitsStart } from "./format-money";
 
 const lastValues = new Map<string, string>();
 const activeRolls = new Set<() => void>();
 const digits = Array.from("0123456789");
-
 export function purgeRollingMoney() {
   lastValues.clear();
   for (const cancel of activeRolls) cancel();
@@ -69,12 +68,17 @@ export function RollingMoney({
     };
   }, [final, memoryKey]);
 
+  const minorStart = minorUnitsStart(final);
   return (
     <span className="rolling-money" role="img" aria-label={final} ref={ref}>
       <span className="sr-only">{final}</span>
       <span className="rolling-money-visual" aria-hidden="true">
         {Array.from(final, (character, index) => (
-          <span className="rolling-money-character" data-character={character} key={index}>
+          <span
+            className={`rolling-money-character${index >= minorStart ? " rolling-money-minor" : ""}`}
+            data-character={character}
+            key={index}
+          >
             {/\d/.test(character) ? (
               <span className="rolling-money-strip" data-digit={character}>
                 {digits.map((digit) => (

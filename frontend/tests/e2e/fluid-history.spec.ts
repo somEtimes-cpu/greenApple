@@ -335,7 +335,7 @@ for (const width of [1440, 390, 320]) {
     resources.records.push(saved({ merchant_display_name: "Polish market" }));
     await page.getByRole("button", { name: "Discard", exact: true }).click();
     await page.getByRole("link", { name: "Polish market", exact: true }).click();
-    // At phone width the slip opens as a receipt; its full details are one link away.
+    // At phone width the row opens as a receipt; its full details are one link away.
     if (width < 768) await page.getByRole("link", { name: "All details", exact: true }).click();
     await expect(page.locator(".detail-counterparty")).toHaveText("Polish market");
     const content = page.locator(".detail-scroll");
@@ -353,8 +353,9 @@ for (const width of [1440, 390, 320]) {
         rows: [...facts.children].map((row) => getComputedStyle(row).borderBottomWidth),
       };
     });
-    expect(surface.fill).toBe("rgb(251, 248, 242)");
-    expect(surface.card).toBe("#fbf8f2");
+    expect(surface.fill).toBe("rgb(255, 255, 255)");
+    // The production build minifies the token's #ffffff to #fff.
+    expect(surface.card).toBe("#fff");
     expect(surface.border).toBe("0px");
     expect(surface.shadow).toBe("none");
     expect(surface.radius).toBe("0px");
@@ -370,7 +371,7 @@ for (const width of [1440, 390, 320]) {
   });
 }
 
-// Phone History, shared with the iPhone app: a slip opens as a paper receipt that lists
+// Phone History, shared with the iPhone app: a row opens as a paper receipt that lists
 // four items, opens the rest in place, and turns over to the saved photo on demand.
 test("phone receipt sheet opens full with every item and flips to the photo", async ({
   page,
