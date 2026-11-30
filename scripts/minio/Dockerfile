@@ -1,5 +1,5 @@
 # Pinned source build; scope and maintenance risk: ADR 0001 and PEI-090 runtime ADR.
-FROM golang:1.24.7-bookworm@sha256:b8bae5bd9ba9b1f89b635c91c24cc75cea335a16fb5076310f38566fc674b1ec AS builder
+FROM golang:1.26.11-bookworm@sha256:ea47ee45f1284d60f9cc09cb2c3bb4f508c256b640bd8bb30342ff13d1adcb52 AS builder
 ENV CGO_ENABLED=0 GOTOOLCHAIN=local
 WORKDIR /src/minio
 RUN git init && git remote add origin https://github.com/minio/minio.git \
@@ -18,7 +18,7 @@ RUN git init && git remote add origin https://github.com/minio/mc.git \
     && go build -mod=readonly -trimpath -o /out/mc . \
     && git diff --exit-code -- go.mod go.sum
 
-FROM alpine:3.22.8@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f
+FROM alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
 COPY --from=builder /out/ /usr/local/bin/
 COPY --from=builder /src/minio/LICENSE /licenses/minio-LICENSE
 COPY --from=builder /src/mc/LICENSE /licenses/mc-LICENSE
