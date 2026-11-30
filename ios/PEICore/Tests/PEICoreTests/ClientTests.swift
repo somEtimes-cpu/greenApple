@@ -1,0 +1,152 @@
+import Foundation
+import Testing
+@testable import PEICore
+
+@Suite struct AuthClientTests {
+    @Test func signInPostsThePasswordGrantWithThePublishableKeyOnly() async throws {
+        let transport = StubTransport { _ in (200, tokenBody()) }
+        let auth = AuthClient(config: config, transport: transport, now: { fixedNow })
+        let signedIn = try await auth.signIn(email: "a@example.invalid", password: "pw")
+        let request = try #require(transport.requests.first)
+        #expect(request.url?.absoluteString == "https://project.supabase.co/auth/v1/token?grant_type=password")
+        #expect(request.value(forHTTPHeaderField: "apikey") == "sb_publishable_synthetic")
+        #expect(request.value(forHTTPHeaderField: "Authorization") == nil)
+        #expect(request.json["email"] as? String == "a@example.invalid")
+        #expect(signedIn.refreshToken == "r2")
+        #expect(signedIn.expiresAt == fixedNow + 3600)
+        #expect(signedIn.assuranceLevel == "aal1")
+    }
+
+    @Test func wrongPasswordSurfacesTheAuthErrorCode() async {
+        let transport = StubTransport { _ in (400, ["error_code": "invalid_credentials", "msg": "x"]) }
+        let auth = AuthClient(config: config, transport: transport)
+        await #expect(throws: PEIError.http(status: 400, code: "invalid_credentials")) {
+            try await auth.signIn(email: "a@example.invalid", password: "bad")
+        }
+    }
+
+    @Test func totpChallengeThenVerifyReturnsAnAAL2Session() async throws {
+        let factor = "0b5a1a52-2f8e-4c39-9d43-0b2d0c0f4a11"
+        let transport = StubTransport { request in
+            switch request.url!.path {
+            case "/auth/v1/user":
+                return (200, ["factors": [
+                    ["id": factor, "factor_type": "totp", "status": "verified"],
+                    ["id": "x", "factor_type": "totp", "status": "unverified"],
+                ]])
+            case "/auth/v1/factors/\(factor)/challenge": return (200, ["id": "challenge-1"])
+            case "/auth/v1/factors/\(factor)/verify": return (200, tokenBody(access: token(aal: "aal2")))
+            default: return (404, [:])
+            }
+        }
+        let auth = AuthClient(config: config, transport: transport, now: { fixedNow })
+        let held = session(expiresIn: 3600)
+        #expect(try await auth.verifiedTOTPFactors(held) == [factor])
+        let upgraded = try await auth.verifyTOTP(factorID: factor, code: "123456", session: held)
+        #expect(upgraded.assuranceLevel == "aal2")
+        let verify = transport.requests.last!
+        #expect(verify.json["challenge_id"] as? String == "challenge-1")
+        #expect(verify.json["code"] as? String == "123456")
+        #expect(verify.value(forHTTPHeaderField: "Authorization") == "Bearer \(held.accessToken)")
+    }
+}
+
+@Suite struct SessionManagerTests {
+    @Test func freshTokensAreUsedWithoutARefresh() async throws {
+        let transport = StubTransport { _ in Issue.record("unexpected request"); return (500, [:]) }
+        let held = session(expiresIn: 600)
+        let manager = SessionManager(
+            auth: AuthClient(config: config, transport: transport), store: MemoryStore(held), now: { fixedNow }
+        )
+        #expect(try await manager.accessToken() == held.accessToken)
+    }
+
+    @Test func concurrentCallersShareOneRefreshAndTheRotatedTokenIsSaved() async throws {
+        let transport = StubTransport { _ in (200, tokenBody(refresh: "rotated")) }
+        let store = MemoryStore(session(expiresIn: 30))
+        let manager = SessionManager(
+            auth: AuthClient(config: config, transport: transport, now: { fixedNow }), store: store, now: { fixedNow }
+        )
+        async let first = manager.accessToken()
+        async let second = manager.accessToken()
+        _ = try await (first, second)
+        #expect(transport.requests.count == 1)
+        #expect(transport.requests[0].json["refresh_token"] as? String == "r1")
+        #expect(store.load()?.refreshToken == "rotated")
+    }
+
+    @Test func aRejectedRefreshSignsOutAndClearsTheStore() async {
+        let transport = StubTransport { _ in (400, ["error_code": "refresh_token_already_used"]) }
+        let store = MemoryStore(session(expiresIn: 0))
+        let manager = SessionManager(
+            auth: AuthClient(config: config, transport: transport), store: store, now: { fixedNow }
+        )
+        await #expect(throws: PEIError.signedOut) { try await manager.accessToken() }
+        #expect(store.load() == nil)
+    }
+}
+
+@Suite struct APIClientTests {
+    func client(_ transport: StubTransport, session held: AuthSession = session(expiresIn: 600)) -> APIClient {
+        let manager = SessionManager(
+            auth: AuthClient(config: config, transport: transport, now: { fixedNow }),
+            store: MemoryStore(held), now: { fixedNow }
+        )
+        return APIClient(origin: config.apiOrigin, transport: transport, sessions: manager)
+    }
+
+    @Test func meDecodesWithTheBearerToken() async throws {
+        let ledger = UUID()
+        let transport = StubTransport { _ in
+            (200, ["user": ["id": UUID().uuidString, "email": "a@example.invalid", "display_name": NSNull()],
+                   "ledgers": [["id": ledger.uuidString, "name": "Home", "role": "viewer",
+                                "base_currency": "USD", "timezone": "America/New_York"]]])
+        }
+        let me = try await client(transport).me()
+        #expect(me.user.email == "a@example.invalid")
+        #expect(me.ledgers.first?.id == ledger)
+        #expect(me.ledgers.first?.canEdit == false)
+        #expect(transport.requests[0].url?.absoluteString == "https://pei.example.ts.net/api/v1/me")
+        #expect(transport.requests[0].value(forHTTPHeaderField: "Authorization")?.hasPrefix("Bearer ") == true)
+    }
+
+    @Test func historyAsksForConfirmedPaymentsOnly() async throws {
+        let ledger = UUID()
+        let transport = StubTransport { _ in (200, ["transactions": [], "next_cursor": NSNull()]) }
+        _ = try await client(transport).transactions(ledger: ledger, cursor: "c1")
+        let url = try #require(transport.requests.first?.url)
+        #expect(url.path == "/api/v1/ledgers/\(ledger)/transactions")
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        #expect(items.contains(URLQueryItem(name: "status", value: "confirmed")))
+        #expect(items.contains(URLQueryItem(name: "cursor", value: "c1")))
+    }
+
+    @Test func aRejectedTokenIsRefreshedOnceThenRetried() async throws {
+        let transport = StubTransport { request in
+            if request.url!.path.hasPrefix("/auth/v1/token") { return (200, tokenBody(access: "new.token.x")) }
+            if request.value(forHTTPHeaderField: "Authorization") == "Bearer new.token.x" {
+                return (200, ["categories": []])
+            }
+            return (401, ["error": ["code": "invalid_token", "message": "x", "details": [:]]])
+        }
+        #expect(try await client(transport).categories(ledger: UUID()).isEmpty)
+        #expect(transport.requests.count == 3)
+    }
+
+    @Test func mfaRequiredIsReportedNotRetried() async {
+        let transport = StubTransport { _ in (401, ["error": ["code": "mfa_required", "message": "x", "details": [:]]]) }
+        let api = client(transport)
+        await #expect(throws: PEIError.http(status: 401, code: "mfa_required")) { try await api.me() }
+        #expect(transport.requests.count == 1)
+    }
+
+    @Test func receiptPagesUploadAsOneMultipartBundle() throws {
+        let form = Multipart.receipt(pages: [Data([0xFF, 0xD8, 0xFF, 0x01]), Data([0xFF, 0xD8, 0xFF, 0x02])])
+        let boundary = try #require(form.contentType.split(separator: "=").last.map(String.init))
+        #expect(boundary.wholeMatch(of: /[0-9A-Za-z'()+_,.\/:=?-]{1,70}/) != nil)
+        let text = String(decoding: form.body, as: UTF8.self)
+        #expect(text.contains("name=\"source_type\"\r\n\r\nreceipt_photo\r\n"))
+        #expect(text.components(separatedBy: "name=\"files\"").count == 3)
+        #expect(text.hasSuffix("--\(boundary)--\r\n"))
+    }
+}

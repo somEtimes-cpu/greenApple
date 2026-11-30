@@ -222,3 +222,15 @@ Desktop.ini
 
 # Isolated local ticket checkouts
 .worktrees/
+
+
+# ------------------------------------------------------------
+# iOS app
+# ------------------------------------------------------------
+
+ios/PEI/Config.plist
+ios/PEICore/.build/
+ios/PEICore/.swiftpm/
+ios/**/xcuserdata/
+ios/**/project.xcworkspace/
+DerivedData/

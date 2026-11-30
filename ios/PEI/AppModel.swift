@@ -1,0 +1,165 @@
+import Foundation
+import LocalAuthentication
+import Observation
+import PEICore
+
+/// The app's one source of truth: where the person is in sign-in and which ledger is open.
+@MainActor @Observable
+final class AppModel {
+    enum Phase: Equatable {
+        case unconfigured
+        case starting
+        case signedOut
+        case needsCode(factorID: String)
+        case locked
+        case ready(Me)
+        case failed(String)
+    }
+
+    private(set) var phase: Phase = .starting
+    var ledgerID: UUID? {
+        didSet { UserDefaults.standard.set(ledgerID?.uuidString, forKey: "ledger") }
+    }
+
+    private let auth: AuthClient?
+    private let sessions: SessionManager?
+    let api: APIClient?
+
+    init(bundle: Bundle = .main) {
+        guard let url = bundle.url(forResource: "Config", withExtension: "plist"),
+              let plist = NSDictionary(contentsOf: url) as? [String: Any],
+              let config = try? AppConfig(plist: plist)
+        else {
+            (auth, sessions, api) = (nil, nil, nil)
+            phase = .unconfigured
+            return
+        }
+        let transport = URLSessionTransport()
+        let auth = AuthClient(config: config, transport: transport)
+        let sessions = SessionManager(auth: auth, store: KeychainSessionStore())
+        (self.auth, self.sessions) = (auth, sessions)
+        api = APIClient(origin: config.apiOrigin, transport: transport, sessions: sessions)
+        ledgerID = UserDefaults.standard.string(forKey: "ledger").flatMap(UUID.init)
+    }
+
+    var ledger: Ledger? {
+        guard case .ready(let me) = phase else { return nil }
+        return me.ledgers.first { $0.id == ledgerID }
+    }
+
+    func start() async {
+        guard let sessions else { return }
+        if await sessions.current == nil {
+            phase = .signedOut
+        } else {
+            phase = .locked
+            await unlock()
+        }
+    }
+
+    /// Hides everything when the app leaves the screen; Face ID or the passcode reopens it.
+    func lock() {
+        if case .ready = phase { phase = .locked }
+    }
+
+    func unlock() async {
+        let context = LAContext()
+        if context.canEvaluatePolicy(.deviceOwnerAuthentication, error: nil) {
+            let passed = (try? await context.evaluatePolicy(
+                .deviceOwnerAuthentication, localizedReason: "Unlock your expenses"
+            )) ?? false
+            guard passed else { return }
+        }
+        await loadAccount()
+    }
+
+    func signIn(email: String, password: String) async throws {
+        guard let auth, let sessions else { return }
+        let session = try await auth.signIn(email: email, password: password)
+        await sessions.replace(with: session)
+        if session.assuranceLevel != "aal2", let factor = try await auth.verifiedTOTPFactors(session).first {
+            phase = .needsCode(factorID: factor)
+        } else {
+            await loadAccount()
+        }
+    }
+
+    func submitCode(_ code: String, factorID: String) async throws {
+        guard let auth, let sessions else { return }
+        _ = try await sessions.accessToken()
+        guard let held = await sessions.current else { return phase = .signedOut }
+        await sessions.replace(with: try await auth.verifyTOTP(factorID: factorID, code: code, session: held))
+        await loadAccount()
+    }
+
+    func signOut() async {
+        await sessions?.signOut()
+        ledgerID = nil
+        phase = .signedOut
+    }
+
+    func loadAccount() async {
+        guard let api, let sessions else { return }
+        phase = .starting
+        do {
+            let me = try await api.me()
+            if let id = ledgerID, !me.ledgers.contains(where: { $0.id == id }) { ledgerID = nil }
+            if ledgerID == nil, me.ledgers.count == 1 { ledgerID = me.ledgers[0].id }
+            phase = .ready(me)
+        } catch PEIError.http(status: 401, code: .some("mfa_required")) {
+            await askForCode()
+        } catch PEIError.signedOut, PEIError.http(status: 401, code: _) {
+            await sessions.replace(with: nil)
+            phase = .signedOut
+        } catch {
+            phase = .failed(Self.message(for: error))
+        }
+    }
+
+    private func askForCode() async {
+        guard let auth, let sessions else { return }
+        do {
+            _ = try await sessions.accessToken()
+            guard let held = await sessions.current else { return phase = .signedOut }
+            if let factor = try await auth.verifiedTOTPFactors(held).first {
+                phase = .needsCode(factorID: factor)
+            } else {
+                phase = .failed("This account needs an authenticator app. Set one up on the web under Account → Security.")
+            }
+        } catch {
+            phase = .failed(Self.message(for: error))
+        }
+    }
+
+    /// Plain-language text for every failure the app can show. Never includes server text.
+    static func message(for error: Error) -> String {
+        guard let error = error as? PEIError else { return "Something went wrong. Try again." }
+        switch error {
+        case .network:
+            return "Can’t reach the server. Check that Tailscale is on, then try again."
+        case .signedOut:
+            return "Please sign in again."
+        case .invalidResponse:
+            return "The server sent something unexpected. Try again in a moment."
+        case .http(let status, let code):
+            switch code {
+            case "invalid_credentials", "invalid_grant":
+                return "That email and password don’t match. Try again."
+            case "mfa_verification_failed", "invalid_code":
+                return "That code didn’t work. Enter the current code from your authenticator app."
+            case "not_invited":
+                return "This account isn’t set up here yet. Ask the person who runs this app."
+            case "account_deleted":
+                return "Your account here has been deleted."
+            case "insufficient_ledger_role", "insufficient_role":
+                return "You can view this ledger but not change it."
+            case "identity_provider_unavailable":
+                return "We can’t verify sign-ins right now. Try again in a moment."
+            default:
+                if status == 429 { return "Too many tries. Wait a minute, then try again." }
+                if status >= 500 { return "Something went wrong on the server. Try again in a moment." }
+                return "That didn’t work. Check the details and try again."
+            }
+        }
+    }
+}
