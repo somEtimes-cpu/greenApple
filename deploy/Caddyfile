@@ -3,7 +3,8 @@
 	admin off
 }
 
-:80 {
+# One app behind two listeners; the argument is the client IP the backend rate-limits on.
+(app) {
 	header {
 		-Server
 		X-Content-Type-Options nosniff
@@ -25,7 +26,7 @@
 	handle /api/* {
 		reverse_proxy backend:8000 {
 			# App limits are authoritative; stock Caddy has no rate-limit module.
-			header_up X-Forwarded-For {http.request.remote.host}
+			header_up X-Forwarded-For {args[0]}
 			transport http {
 				response_header_timeout 480s
 			}
@@ -34,4 +35,15 @@
 	handle {
 		reverse_proxy frontend:3000
 	}
+}
+
+# Tailscale Serve: the published loopback port.
+:80 {
+	import app {http.request.remote.host}
+}
+
+# Cloudflare Tunnel: never published, reachable only by the tunnel container on the
+# app network. Cloudflare's edge sets Cf-Connecting-Ip and overwrites any client copy.
+:8081 {
+	import app {http.request.header.Cf-Connecting-Ip}
 }

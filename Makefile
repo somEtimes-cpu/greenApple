@@ -75,6 +75,8 @@ prod-up:
 	$(PROD_COMPOSE) up -d --wait --wait-timeout 180 frontend backend worker reverse_proxy
 # A full backup can exceed the app startup wait; monitor its health separately.
 	$(PROD_COMPOSE) up -d --no-deps backup monitor
+# The Cloudflare tunnel runs only when deploy/.env.prod sets COMPOSE_PROFILES=tunnel.
+	if $(PROD_COMPOSE) config --services | grep -qx tunnel; then $(PROD_COMPOSE) up -d --no-deps tunnel; fi
 	$(MAKE) prod-convert-evidence
 
 # Idempotent: converts receipt images still stored in the older three-copy layout.
