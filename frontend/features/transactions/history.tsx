@@ -96,9 +96,15 @@ export function TransactionHistory() {
       amount_min: "Minimum amount",
       amount_max: "Maximum amount",
       reimbursement: "Reimbursement",
-      kind: "Kind",
+      kind: "Type",
     };
-    return `${labels[field]}: ${field === "reimbursement" ? value.replaceAll("_", " ") : value}`;
+    const shown =
+      field === "reimbursement"
+        ? value.replaceAll("_", " ")
+        : field === "kind"
+          ? value[0].toUpperCase() + value.slice(1)
+          : value;
+    return `${labels[field]}: ${shown}`;
   }
   async function removeFilter(field: HistoryFilterField, value: string) {
     if (cooling) return;

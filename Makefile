@@ -34,6 +34,13 @@ dev-frontend:
 dev-backend:
 	uv run --frozen --package personal-expense-intelligence-backend uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-proxy-headers
 
+.PHONY: check-ios
+check-ios:
+	cd ios/PEICore && swift test
+	xcodebuild -quiet -project ios/PEI.xcodeproj -scheme PEI \
+		-destination 'generic/platform=iOS Simulator' -derivedDataPath ios/DerivedData \
+		CODE_SIGNING_ALLOWED=NO build
+
 check-frontend:
 	pnpm --filter frontend format:check
 	pnpm --filter frontend lint

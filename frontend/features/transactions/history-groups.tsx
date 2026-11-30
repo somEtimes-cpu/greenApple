@@ -168,6 +168,11 @@ export class HistoryGroups extends Component<HistoryGroupsProps, { rows: Transac
                     <Link
                       className="history-row"
                       data-transaction-id={row.id}
+                      data-inflow={
+                        row.direction === "inflow" && row.transaction_kind !== "transfer"
+                          ? ""
+                          : undefined
+                      }
                       href={`/transactions/${row.id}`}
                       aria-label={counterparty(row)}
                       aria-describedby={`history-meta-${row.id} history-amount-${row.id}`}

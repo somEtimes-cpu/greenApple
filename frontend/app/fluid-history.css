@@ -115,3 +115,78 @@
   padding-block: 12px;
   background: var(--card);
 }
+
+/* Phone History, shared with the iPhone app: a handwritten day heading over torn
+   receipt slips, two to a row (one at large text sizes). Money in gets the leaf slip. */
+@media (max-width: 767px) {
+  .transaction-history .history-day h2 {
+    font-family: "Noteworthy", "Bradley Hand", "Chalkboard SE", cursive;
+    font-size: 1.375rem;
+    font-weight: 700;
+  }
+  .transaction-history .history-day > ul {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.5rem), 1fr));
+    align-items: start;
+    gap: 12px;
+    padding: 4px 0 0;
+    border: 0;
+    background: none;
+  }
+  .transaction-history .history-day li {
+    border-radius: 0;
+    rotate: 0.8deg;
+  }
+  .transaction-history .history-day li:nth-child(odd) {
+    rotate: -0.8deg;
+  }
+  .transaction-history .history-day .history-row {
+    --slip-fill: var(--card);
+    --slip-edge: var(--line);
+    position: relative;
+    isolation: isolate;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    min-height: 0;
+    padding: 12px 12px 17px;
+    border: 0;
+    border-radius: 0;
+    background: none;
+  }
+  .transaction-history .history-row[data-inflow] {
+    --slip-fill: var(--leaf-soft);
+    --slip-edge: var(--leaf-soft);
+    color: var(--leaf-ink);
+  }
+  .transaction-history .history-row[aria-current="true"] {
+    --slip-edge: var(--leaf);
+    background: none;
+  }
+  /* Two stacked zigzag shapes: the edge colour, then the fill 1px inside it. */
+  .transaction-history .history-row::before,
+  .transaction-history .history-row::after {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    mask:
+      linear-gradient(#000 0 0) top / 100% calc(100% - 5px) no-repeat,
+      conic-gradient(from -45deg at 50% 100%, #000 90deg, #0000 0) bottom / 12px 5px repeat-x;
+  }
+  .transaction-history .history-row::before {
+    inset: 0;
+    background: var(--slip-edge);
+  }
+  .transaction-history .history-row::after {
+    inset: 1px 1px 1.5px;
+    background: var(--slip-fill);
+  }
+  .transaction-history .history-row .merchant-mark {
+    display: none;
+  }
+  .transaction-history .history-day .history-row .ui-list-trailing {
+    max-width: none;
+    overflow: visible;
+    font-size: 1.25rem;
+  }
+}

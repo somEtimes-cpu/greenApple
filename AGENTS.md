@@ -54,6 +54,10 @@ Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) before changing behavior, and
   enum values. No browser-default chrome: selects open the styled list
   (`SelectPickerScope`), and date, file and checkbox inputs are restyled. Before
   adding a new control, check it on desktop and mobile against an existing one.
+- Phone parity: the iPhone app (`ios/`, tokens in `ios/PEI/Theme.swift`) and the
+  web at phone widths are one design, with the same tokens, wording and flows. A
+  change to either phone design lands in the other in the same PR. The desktop web
+  may differ.
 - Keep changes small and coherent. Prefer extending existing modules over adding layers.
 
 ## Tests

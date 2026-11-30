@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Copy to ios/PEI/Config.plist (git-ignored) and fill in. HTTPS origins only, no path. -->
+<plist version="1.0">
+<dict>
+	<!-- The Tailscale Serve URL the web app uses: https://<host>.<tailnet>.ts.net -->
+	<key>APIOrigin</key>
+	<string></string>
+	<!-- Same values as NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY. Never a secret or service-role key. -->
+	<key>SupabaseURL</key>
+	<string></string>
+	<key>SupabasePublishableKey</key>
+	<string></string>
+</dict>
+</plist>
