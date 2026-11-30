@@ -78,16 +78,23 @@ struct Card<Content: View>: View {
 /// A scrolling page on the canvas, with the web's 16pt gutter.
 struct Page<Content: View>: View {
     let title: String
+    /// Stretches the content to the visible height, so a `Spacer` inside can push the
+    /// last items down next to actions placed in a bottom inset.
+    var settlesAtBottom = false
     @ViewBuilder var content: Content
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) { content }
-                .padding(16)
-                .frame(maxWidth: 640, alignment: .leading)
-                .frame(maxWidth: .infinity)
+        GeometryReader { visible in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) { content }
+                    .padding(16)
+                    .frame(minHeight: settlesAtBottom ? visible.size.height : nil, alignment: .top)
+                    .frame(maxWidth: 640, alignment: .leading)
+                    .frame(maxWidth: .infinity)
+            }
+            .defaultScrollAnchor(settlesAtBottom ? .bottom : nil)
+            .scrollDismissesKeyboard(.interactively)
         }
-        .scrollDismissesKeyboard(.interactively)
         .background(Palette.canvas.ignoresSafeArea())
         .navigationTitle(title)
         .toolbarBackground(Palette.canvas, for: .navigationBar)
