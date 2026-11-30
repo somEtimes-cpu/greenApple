@@ -45,6 +45,11 @@ public struct APIClient: Sendable {
         )
     }
 
+    /// The receipt's current status, for following it while it is read.
+    public func receipt(_ id: UUID, ledger: UUID) async throws -> ReceiptProgress {
+        try await send(.get, "api/v1/ledgers/\(ledger)/evidence/bundles/\(id)", as: ReceiptProgress.self)
+    }
+
     enum Method: String { case get = "GET", post = "POST" }
 
     private func send<T: Decodable>(

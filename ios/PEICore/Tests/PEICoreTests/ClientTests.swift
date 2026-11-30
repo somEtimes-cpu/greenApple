@@ -121,6 +121,32 @@ import Testing
         #expect(items.contains(URLQueryItem(name: "cursor", value: "c1")))
     }
 
+    @Test func receiptProgressFollowsTheWebStages() async throws {
+        let (ledger, id, proposal) = (UUID(), UUID(), UUID())
+        let transport = StubTransport { _ in
+            (200, ["id": id.uuidString, "title": "Corner Market", "created_at": "2026-11-29T10:00:00Z",
+                   "status": "review_required", "pending_proposal_id": proposal.uuidString,
+                   "files": [], "next_file_order": NSNull()])
+        }
+        let progress = try await client(transport).receipt(id, ledger: ledger)
+        #expect(transport.requests[0].url?.path == "/api/v1/ledgers/\(ledger)/evidence/bundles/\(id)")
+        #expect(progress.title == "Corner Market")
+        #expect(progress.stage == 3)
+        #expect(progress.inProgress == false)
+
+        func status(_ raw: String, proposal: UUID? = nil) throws -> ReceiptProgress {
+            let body: [String: Any] = ["id": id.uuidString, "title": NSNull(), "status": raw,
+                                       "pending_proposal_id": proposal?.uuidString ?? NSNull()]
+            return try Wire.decoder.decode(ReceiptProgress.self, from: JSONSerialization.data(withJSONObject: body))
+        }
+        #expect(try status("extracting").stage == 1)
+        #expect(try status("interpreting").stage == 2)
+        #expect(try status("uploaded").inProgress)
+        #expect(try status("review_required").stage == nil)
+        #expect(try status("saved").inProgress == false)
+        #expect(try status("something_new").status == .unknown)
+    }
+
     @Test func aRejectedTokenIsRefreshedOnceThenRetried() async throws {
         let transport = StubTransport { request in
             if request.url!.path.hasPrefix("/auth/v1/token") { return (200, tokenBody(access: "new.token.x")) }

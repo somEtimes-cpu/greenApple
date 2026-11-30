@@ -29,6 +29,7 @@ struct ScanView: View {
                     ForEach(slips) { slip in
                         ReceiptSlip(slip: slip) { send(slip.pages, replacing: slip.id) }
                             .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+                            .task(id: slip.receiptID) { await follow(slip.id) }
                     }
                 }
             }
@@ -41,18 +42,14 @@ struct ScanView: View {
                     if let notice { Notice(kind: .danger, text: notice) }
                     if canScan {
                         Button { scanning = true } label: {
-                            CaptureTileLabel(title: "Scan receipt", detail: "Up to 20 pages", systemImage: "camera.fill")
+                            CaptureTileLabel(title: "Take a photo", detail: "Up to 20 pages", systemImage: "camera.fill")
                         }
                         .buttonStyle(CaptureTileStyle())
-                        photos {
-                            Label("Choose photos", systemImage: "photo.on.rectangle").padding(.vertical, 6)
-                        }
-                        .buttonStyle(.pill(.secondary, fullWidth: true))
+                        photos(asTile: false)
+                            .buttonStyle(.pill(.secondary, fullWidth: true))
                     } else {
-                        photos {
-                            CaptureTileLabel(title: "Choose photos", detail: "Up to 20 photos", systemImage: "photo.on.rectangle")
-                        }
-                        .buttonStyle(CaptureTileStyle())
+                        photos(asTile: true)
+                            .buttonStyle(CaptureTileStyle())
                     }
                 }
                 .disabled(uploading || !ledger.canEdit)
@@ -89,8 +86,15 @@ struct ScanView: View {
         }
     }
 
-    private func photos<Label: View>(@ViewBuilder label: () -> Label) -> some View {
-        PhotosPicker(selection: $picked, maxSelectionCount: 20, matching: .images, label: label)
+    /// The photo-library picker, as the big tile (no camera) or a secondary pill.
+    private func photos(asTile: Bool) -> some View {
+        PhotosPicker(selection: $picked, maxSelectionCount: 20, matching: .images) {
+            if asTile {
+                CaptureTileLabel(title: "Choose photos", detail: "Up to 20 photos", systemImage: "photo.on.rectangle")
+            } else {
+                Label("Choose photos", systemImage: "photo.on.rectangle").padding(.vertical, 6)
+            }
+        }
     }
 
     private func add(_ pages: [Data]) {
@@ -112,8 +116,8 @@ struct ScanView: View {
         Task {
             let state: CapturedReceipt.State
             do {
-                _ = try await api.uploadReceipt(pages: pages, ledger: ledger.id)
-                state = .added(Date())
+                let bundle = try await api.uploadReceipt(pages: pages, ledger: ledger.id)
+                state = .added(ReceiptProgress(id: bundle.id, title: nil, status: .uploaded, pendingProposalId: nil))
             } catch {
                 state = .failed((error as? PEIError) == .network
                     ? AppModel.message(for: error)
@@ -125,13 +129,29 @@ struct ScanView: View {
             AccessibilityNotification.Announcement(state.announcement).post()
         }
     }
+
+    /// Follows a receipt while it is read, like the web's receipt cards: soon at first,
+    /// then less often. Stops when it settles or the screen goes away.
+    private func follow(_ slipID: UUID) async {
+        var delay = 3.0
+        while !Task.isCancelled {
+            guard case .added(let progress)? = slips.first(where: { $0.id == slipID })?.state,
+                  progress.inProgress else { return }
+            try? await Task.sleep(for: .seconds(delay))
+            guard !Task.isCancelled, let fresh = try? await api.receipt(progress.id, ledger: ledger.id),
+                  let index = slips.firstIndex(where: { $0.id == slipID }) else { continue }
+            withAnimation(reduceMotion ? nil : .snappy) { slips[index].state = .added(fresh) }
+            if fresh.stage == 3 { AccessibilityNotification.Announcement("Receipt ready to check").post() }
+            delay = min(delay * 1.5, 15)
+        }
+    }
 }
 
 /// A receipt sent from this screen. Lives only while the screen does.
 struct CapturedReceipt: Identifiable {
     enum State: Equatable {
         case uploading
-        case added(Date)
+        case added(ReceiptProgress)
         case failed(String)
 
         var isAdded: Bool { if case .added = self { true } else { false } }
@@ -148,28 +168,40 @@ struct CapturedReceipt: Identifiable {
 
     let id: UUID
     let pages: [Data]
+    let created = Date()
     var state = State.uploading
+
+    var receiptID: UUID? { if case .added(let progress) = state { progress.id } else { nil } }
 }
 
-/// One receipt in the tray: a paper slip with a torn edge.
+/// One receipt in the tray: the web's receipt card as a paper slip with a torn edge.
 struct ReceiptSlip: View {
     let slip: CapturedReceipt
     let retry: () -> Void
 
-    private var title: String { slip.pages.count == 1 ? "1 page" : "\(slip.pages.count) pages" }
+    private var progress: ReceiptProgress? { if case .added(let progress) = slip.state { progress } else { nil } }
+
+    private var detail: String {
+        let pages = slip.pages.count == 1 ? "1 page" : "\(slip.pages.count) pages"
+        return "\(pages), added \(slip.created.formatted(date: .omitted, time: .shortened))"
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(Typography.body.weight(.semibold)).foregroundStyle(Palette.ink)
-                    detail
+        VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(progress?.title ?? "Untitled receipt")
+                        .font(Typography.body.weight(.semibold)).foregroundStyle(Palette.ink)
+                    Spacer(minLength: 8)
+                    if slip.state == .uploading { ProgressView().tint(Palette.inkMuted) }
                 }
-                Spacer(minLength: 8)
-                mark
+                status
+                Text(detail).font(Typography.body).foregroundStyle(Palette.inkMuted)
             }
             .accessibilityElement(children: .combine)
-            if case .failed = slip.state {
+            if let stage = progress?.stage { ReceiptStages(stage: stage) }
+            if case .failed(let message) = slip.state {
+                Text(message).font(Typography.body).foregroundStyle(Palette.danger)
                 Button("Try again", action: retry).buttonStyle(.pill(.secondary))
             }
         }
@@ -177,28 +209,55 @@ struct ReceiptSlip: View {
         .padding(.top, 14)
         .padding(.bottom, 14 + TornEdge.depth)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(slip.state.isFailed ? Palette.dangerSoft : Palette.surface, in: TornEdge())
+        .background(Palette.card, in: TornEdge())
         .overlay(TornEdge().stroke(Palette.line, lineWidth: 1))
     }
 
-    @ViewBuilder private var detail: some View {
+    /// The web's status chip, with the same wording.
+    @ViewBuilder private var status: some View {
         switch slip.state {
-        case .uploading:
-            Text("Uploading…").font(Typography.body).foregroundStyle(Palette.inkMuted)
-        case .added(let date):
-            Text("Added at \(date.formatted(date: .omitted, time: .shortened))")
-                .font(Typography.body).foregroundStyle(Palette.inkMuted)
-        case .failed(let message):
-            Text(message).font(Typography.body).foregroundStyle(Palette.danger)
+        case .uploading: Tag(text: "Uploading")
+        case .failed: Tag(text: "Not added", tone: .warn)
+        case .added(let progress):
+            switch progress.status {
+            case .uploaded: Tag(text: "Uploaded")
+            case .queued, .preprocessing, .extracting, .interpreting: Tag(text: "In progress")
+            case .reviewRequired:
+                progress.pendingProposalId == nil
+                    ? Tag(text: "Can’t be checked") : Tag(text: "To check", tone: .leaf)
+            case .ready: Tag(text: "Ready")
+            case .saved: Tag(text: "Saved")
+            case .failed: Tag(text: "Failed", tone: .warn)
+            case .unknown: Tag(text: "Added")
+            }
         }
     }
+}
 
-    @ViewBuilder private var mark: some View {
-        switch slip.state {
-        case .uploading: ProgressView().tint(Palette.inkMuted)
-        case .added: Image(systemName: "checkmark.circle.fill").foregroundStyle(Palette.inflow)
-        case .failed: Image(systemName: "exclamationmark.circle.fill").foregroundStyle(Palette.danger)
+/// The web's three-step track: Reading, Sorting, Ready.
+struct ReceiptStages: View {
+    let stage: Int
+    private let labels = ["Reading", "Sorting", "Ready"]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            GeometryReader { bar in
+                Capsule().fill(Palette.line)
+                    .overlay(alignment: .leading) {
+                        Capsule().fill(Palette.leafInk).frame(width: bar.size.width * CGFloat(stage) / 3)
+                    }
+            }
+            .frame(height: 3)
+            HStack {
+                ForEach(Array(labels.enumerated()), id: \.offset) { index, label in
+                    Text(label).font(.caption2)
+                        .foregroundStyle(stage > index ? Palette.leafInk : Palette.inkMuted)
+                    if index < labels.count - 1 { Spacer(minLength: 8) }
+                }
+            }
         }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(stage == 3 ? "Ready to check" : "\(labels[stage - 1]) the receipt")
     }
 }
 

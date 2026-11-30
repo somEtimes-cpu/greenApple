@@ -29,10 +29,9 @@ struct AddPaymentView: View {
                 if !ledger.canEdit {
                     Notice(kind: .info, text: "You can view this ledger but not add to it.")
                 }
-                if let status { Notice(kind: .info, text: status) }
-                if let error { Notice(kind: .danger, text: error) }
                 Card {
-                    Segmented(label: "Type", options: QuickAddKind.allCases, selection: $kind) { $0.label }
+                    // A dropdown, as on the web form.
+                    ChoiceField(label: "Type", options: QuickAddKind.allCases, selection: $kind) { $0.label }
                     Field(
                         label: "Amount (\(ledger.baseCurrency))",
                         error: !amount.isEmpty && normalized == nil
@@ -56,9 +55,21 @@ struct AddPaymentView: View {
                         TextField("", text: $notes, axis: .vertical).lineLimit(2...5)
                     }
                 }
-                Button(working ? "Saving…" : "Save payment", action: save)
-                    .buttonStyle(.pill(.primary, fullWidth: true))
-                    .disabled(working || normalized == nil || !ledger.canEdit)
+            }
+            // Save stays above the tab bar and in thumb reach, with its result just above it.
+            .safeAreaInset(edge: .bottom) {
+                VStack(spacing: 12) {
+                    if let status { Notice(kind: .info, text: status) }
+                    if let error { Notice(kind: .danger, text: error) }
+                    Button(working ? "Saving…" : "Save payment", action: save)
+                        .buttonStyle(.pill(.primary, fullWidth: true))
+                        .disabled(working || normalized == nil || !ledger.canEdit)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .frame(maxWidth: 640)
+                .frame(maxWidth: .infinity)
+                .background(Palette.canvas)
             }
             .onChange(of: kind) { _, _ in
                 if !choices.contains(category) { category = .unclassified }

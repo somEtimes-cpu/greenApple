@@ -1,6 +1,7 @@
 #if DEBUG
 import Foundation
 import PEICore
+import Synchronization
 
 /// Debug builds only: launch with `-demo` to see the signed-in screens with made-up data.
 /// Nothing leaves the device; every request is answered here.
@@ -43,6 +44,8 @@ enum DemoMode {
                 body = rows[0]
             case ("POST", _) where path.hasSuffix("/bundles"):
                 body = ["id": UUID().uuidString, "status": "uploaded", "files": []]
+            case ("GET", _) where path.contains("/evidence/bundles/"):
+                body = Self.progress(for: request.url!.lastPathComponent)
             default:
                 body = ["error": ["code": "not_found"]]
             }
@@ -52,6 +55,19 @@ enum DemoMode {
         }
 
         private let ledger = "7f0c3a52-1d2e-4b7a-9c11-2f6b8a1e4d90"
+
+        private static let polls = Mutex<[String: Int]>([:])
+
+        /// Each check moves a receipt one step: reading, sorting, then ready to check.
+        static func progress(for id: String) -> [String: Any] {
+            let count = polls.withLock { counts in
+                counts[id, default: 0] += 1
+                return counts[id]!
+            }
+            let status = ["extracting", "interpreting", "review_required"][min(count, 3) - 1]
+            return ["id": id, "title": count >= 3 ? "Corner Market" : NSNull(), "status": status,
+                    "pending_proposal_id": count >= 3 ? UUID().uuidString : NSNull()]
+        }
 
         private var rows: [[String: Any]] {
             func day(_ offset: Int) -> String {

@@ -21,6 +21,7 @@ enum Palette {
     static let instrumentGlow = Color(light: 0x9CCB6B, dark: 0x9CCB6B)
     static let danger = Color(light: 0xA33A28, dark: 0xF0907C)
     static let dangerSoft = Color(light: 0xF6E3DF, dark: 0x3D201A)
+    static let warn = Color(light: 0x9A6B12, dark: 0xE0B354)
     static let warnSoft = Color(light: 0xF5ECD9, dark: 0x35291A)
     static let onInk = Color(light: 0xF2EDE3, dark: 0x15130F)
     static let onLeaf = Color(light: 0x1E1B16, dark: 0x1E1B16)
@@ -149,15 +150,17 @@ struct Notice: View {
 
 /// `.ui-tag`: a small sunken pill.
 struct Tag: View {
+    enum Tone { case neutral, leaf, warn }
     let text: String
+    var tone = Tone.neutral
 
     var body: some View {
         Text(text)
             .font(Typography.tag)
-            .foregroundStyle(Palette.inkMuted)
+            .foregroundStyle(tone == .leaf ? Palette.leafInk : tone == .warn ? Palette.warn : Palette.inkMuted)
             .padding(.vertical, 3)
             .padding(.horizontal, 8)
-            .background(Palette.sunken, in: .capsule)
+            .background(tone == .leaf ? Palette.leafSoft : tone == .warn ? Palette.warnSoft : Palette.sunken, in: .capsule)
     }
 }
 
