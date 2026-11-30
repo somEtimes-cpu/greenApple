@@ -137,7 +137,8 @@ make restore-drill [SNAPSHOT=<id>]   # isolated restore + full verification
 ```
 
 The drill restores into a throwaway project with fresh credentials and no ports.
-It checks the Alembic revision, the row counts, every evidence hash and the
+It reads the same repository as production: without `RESTIC_LOCAL_PATH`, that is
+the `pei-prod_backup_repository` volume, which the drill never removes. It checks the Alembic revision, the row counts, every evidence hash and the
 object totals. Run it after setup, after significant upgrades and monthly.
 
 ### Disaster recovery

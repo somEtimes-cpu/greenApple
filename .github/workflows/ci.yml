@@ -54,6 +54,8 @@ jobs:
         run: echo "PEI_TEST_DATABASE_URL=postgresql+psycopg://postgres@127.0.0.1:5432/pei_ci_test" >> "$GITHUB_ENV"
       - name: Ruff, mypy and pytest
         run: make check-backend
+      - name: Backup tool and Compose contract
+        run: make test-backup
 
   frontend:
     runs-on: ubuntu-24.04
