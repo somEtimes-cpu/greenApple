@@ -36,7 +36,8 @@
 
 .today-panel {
   padding: 20px;
-  border: 1px solid var(--line);
+  border: 0;
+  box-shadow: var(--shadow-card);
   border-radius: var(--radius-card);
   background: var(--card);
   overflow-wrap: anywhere;

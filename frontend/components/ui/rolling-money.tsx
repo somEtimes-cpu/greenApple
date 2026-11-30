@@ -7,6 +7,16 @@ import { formatMoney } from "./format-money";
 const lastValues = new Map<string, string>();
 const activeRolls = new Set<() => void>();
 const digits = Array.from("0123456789");
+const decimalSeparator = new Intl.NumberFormat("en-US", { minimumFractionDigits: 1 })
+  .formatToParts(0)
+  .find((part) => part.type === "decimal")!.value;
+
+/** Index where the decimal separator and minor units begin, so the main figure can set the
+    cents smaller ("$1,312" + ".40"); the string length when there are none. */
+function minorUnitsStart(formatted: string): number {
+  const index = formatted.lastIndexOf(decimalSeparator);
+  return index >= 0 && /\d/.test(formatted[index + 1] ?? "") ? index : formatted.length;
+}
 
 export function purgeRollingMoney() {
   lastValues.clear();
@@ -69,12 +79,17 @@ export function RollingMoney({
     };
   }, [final, memoryKey]);
 
+  const minorStart = minorUnitsStart(final);
   return (
     <span className="rolling-money" role="img" aria-label={final} ref={ref}>
       <span className="sr-only">{final}</span>
       <span className="rolling-money-visual" aria-hidden="true">
         {Array.from(final, (character, index) => (
-          <span className="rolling-money-character" data-character={character} key={index}>
+          <span
+            className={`rolling-money-character${index >= minorStart ? " rolling-money-minor" : ""}`}
+            data-character={character}
+            key={index}
+          >
             {/\d/.test(character) ? (
               <span className="rolling-money-strip" data-digit={character}>
                 {digits.map((digit) => (

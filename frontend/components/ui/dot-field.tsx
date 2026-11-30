@@ -19,7 +19,6 @@ export function DotField() {
   const hidden = useSyncExternalStore(subscribe, isHidden, serverHidden);
   return (
     <div className="dot-field" aria-hidden="true" data-paused={hidden ? "" : undefined}>
-      <div className="dot-field-glow" />
       <div className="dot-field-grid" />
       <svg viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" focusable="false">
         <path

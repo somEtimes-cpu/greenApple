@@ -121,20 +121,20 @@
   .top-bar .top-bar-new {
     order: 1;
     flex: none;
-    background: var(--ink);
-    color: var(--on-ink);
+    background: var(--leaf-soft);
+    color: var(--leaf-ink);
   }
   .top-bar-new > span {
     display: inline;
   }
   .top-bar .top-bar-new:hover {
-    background: var(--ink-hover);
+    background: var(--leaf-soft);
+    color: var(--ink);
   }
+  /* Add receipt keeps the brown main-action look from .ui-button-capture. */
   .top-bar-capture.ui-button {
     order: 2;
     margin-bottom: 20px;
-    background: var(--leaf);
-    color: var(--on-leaf);
   }
 
   /* Grouped navigation */

@@ -3,45 +3,69 @@ import { resolve } from "node:path";
 import { expect, test } from "vitest";
 
 const css = readFileSync(resolve(__dirname, "../../app/globals.css"), "utf8");
-const root = css
-  .slice(css.indexOf(":root {"), css.indexOf("}", css.indexOf(":root {")))
-  .toLowerCase();
+const swift = readFileSync(resolve(__dirname, "../../../ios/PEI/Theme.swift"), "utf8");
 
-test.each([
-  ["--canvas", "#efeae0"],
-  ["--card", "#fbf8f2"],
-  ["--surface", "#ffffff"],
-  ["--sunken", "#e6dfd2"],
-  ["--line", "#e2dacb"],
-  ["--ink", "#1e1b16"],
-  ["--ink-muted", "#6a6257"],
-  ["--walnut", "#7a5a3f"],
-  ["--in", "#3f6b2a"],
-  ["--leaf", "#7fb24a"],
-  ["--leaf-soft", "#dce8c8"],
-  ["--leaf-ink", "oklch(31% 0.072 137)"],
-  ["--instrument", "#16181a"],
-  ["--instrument-ink", "#f2ede3"],
-  ["--instrument-label", "#a8b0a0"],
-  ["--instrument-glow", "#9ccb6b"],
-  ["--danger", "#a33a28"],
-])("token %s is %s", (name, value) => expect(root).toContain(`${name}: ${value};`));
+function block(start: string) {
+  const from = css.indexOf(start);
+  return css.slice(from, css.indexOf("}", from)).toLowerCase();
+}
+const root = block(":root {");
+const dark = block("@media (prefers-color-scheme: dark) {\n  :root {");
+
+// The approved palette, light and dark, with the iOS Palette entry that mirrors each token.
+const palette: [token: string, swift: string, light: string, dark: string][] = [
+  ["--canvas", "canvas", "#f7f8f3", "#121510"],
+  ["--card", "card", "#ffffff", "#1c2019"],
+  ["--surface", "surface", "#ffffff", "#232820"],
+  ["--sunken", "sunken", "#eef0e8", "#272c23"],
+  ["--ink", "ink", "#1d201b", "#eef0e8"],
+  ["--ink-muted", "inkMuted", "#67635a", "#a9a59b"],
+  ["--walnut", "walnut", "#8a6a4f", "#c6a17e"],
+  ["--walnut-deep", "walnutDeep", "#6b4f38", "#9c7a5a"],
+  ["--on-walnut", "onWalnut", "#ffffff", "#1a140e"],
+  ["--in", "inflow", "#355a34", "#a8d59c"],
+  ["--leaf", "leaf", "#4b7a49", "#8cc47f"],
+  ["--on-leaf", "onLeaf", "#ffffff", "#121510"],
+  ["--leaf-soft", "leafSoft", "#dbeacb", "#24301f"],
+  ["--leaf-ink", "leafInk", "#2c4529", "#dcebcc"],
+  ["--danger", "danger", "#a33a28", "#f0907c"],
+  ["--warn", "warn", "#8a5f10", "#e0b354"],
+];
+
+test.each(palette)("token %s matches Palette.%s", (token, name, light, darkValue) => {
+  expect(root).toContain(`${token}: ${light};`);
+  expect(dark).toContain(`${token}: ${darkValue};`);
+  const hex = (value: string) => `0x${value.slice(1).toUpperCase()}`;
+  expect(swift).toMatch(
+    new RegExp(`static let ${name} = Color\\(light: ${hex(light)}, dark: ${hex(darkValue)}\\b`),
+  );
+});
+
+test("the figure panel is the light card", () => {
+  expect(root).toContain("--instrument: var(--card);");
+  expect(root).toContain("--instrument-glow: var(--in);");
+});
 
 test("light and dark from the system, system font, no removed tokens", () => {
   expect(root).toContain("color-scheme: light dark;");
   // Appearance follows the system; there is no in-app theme switch.
-  expect(css).toMatch(/prefers-color-scheme:\s*dark/);
   expect(css).not.toContain('[data-theme="dark"]');
   expect(css).not.toMatch(
-    /var\(--(bg|surface-sunken|accent|accent-soft|accent-ink|line-strong|ink-faint|out|font-geist)\)/,
+    /var\(--(bg|surface-sunken|accent|accent-soft|accent-ink|line-strong|ink-faint|out|font-geist|glass-top|glass-bottom|silver)\)/,
   );
   expect(root).toContain("-apple-system");
+  expect(css).not.toMatch(/cursive|Noteworthy/);
+  expect(swift).not.toContain("Noteworthy");
 });
 
-test("glass turns solid for reduced transparency", () => {
-  const block = css.slice(css.indexOf("prefers-reduced-transparency"));
-  expect(block).toMatch(/\.glass[\s\S]*backdrop-filter:\s*none/);
-  expect(block).toContain(".glass-strong");
-  expect(block).toContain("background: var(--card)");
-  expect(css).toMatch(/\.glass\s*\{[\s\S]*backdrop-filter:\s*blur\(16px\) saturate\(150%\)/);
+test("glass is Liquid Glass with opaque fallbacks", () => {
+  expect(css).toMatch(/\.glass\s*\{[\s\S]*?backdrop-filter:\s*blur\(22px\) saturate\(1\.5\)/);
+  expect(css).toMatch(/\.glass\s*\{[\s\S]*?-webkit-backdrop-filter:\s*blur\(22px\)/);
+  for (const query of [
+    "prefers-reduced-transparency: reduce",
+    "prefers-contrast: more) {\n  .glass",
+  ]) {
+    const rule = css.slice(css.indexOf(query));
+    expect(rule).toMatch(/\.glass[\s\S]*?background: var\(--card\)[\s\S]*?backdrop-filter:\s*none/);
+  }
 });

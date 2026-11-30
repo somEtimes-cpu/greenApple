@@ -1,94 +1,112 @@
 @import "tailwindcss";
 
+/* Light green carries the theme, white cards sit on a pale page, and brown marks the
+   one main action. iOS mirrors every value in ios/PEI/Theme.swift (Palette). */
 :root {
   color-scheme: light dark;
-  --canvas: #efeae0;
-  --card: #fbf8f2;
+  --canvas: #f7f8f3;
+  --card: #ffffff;
   --surface: #ffffff;
-  --sunken: #e6dfd2;
-  --line: #e2dacb;
+  --sunken: #eef0e8;
+  --line: #ebeae3;
   --control-line: #8f897e;
-  --ink: #1e1b16;
-  --ink-muted: #6a6257;
-  --walnut: #7a5a3f;
-  --in: #3f6b2a;
-  --leaf: #7fb24a;
-  --leaf-soft: #dce8c8;
-  --leaf-ink: oklch(31% 0.072 137);
-  --instrument: #16181a;
-  --instrument-ink: #f2ede3;
-  --instrument-label: #a8b0a0;
-  --instrument-glow: #9ccb6b;
-  --silver: rgba(140, 146, 156, 0.55);
+  --ink: #1d201b;
+  --ink-muted: #67635a;
+  /* Brown: the main action only. */
+  --walnut: #8a6a4f;
+  --walnut-deep: #6b4f38;
+  --on-walnut: #ffffff;
+  /* Deep green: money in, the selected tab, links. --in is the text-safe ink. */
+  --in: #355a34;
+  --leaf: #4b7a49;
+  --on-leaf: #ffffff;
+  /* Light green: the header band and soft green fills, with their ink. */
+  --leaf-soft: #dbeacb;
+  --leaf-ink: #2c4529;
+  /* The figure panel: a white card with a faint green grid. */
+  --instrument: var(--card);
+  --instrument-ink: var(--ink);
+  --instrument-label: var(--ink-muted);
+  --instrument-glow: var(--in);
+  --instrument-grid: rgba(75, 122, 73, 0.06);
   --danger: #a33a28;
   --danger-soft: #f6e3df;
-  --warn: #9a6b12;
+  --warn: #8a5f10;
   --warn-soft: #f5ecd9;
   --font-sans: -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", sans-serif;
   --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  /* The iOS text styles in rem: largeTitle, figure, title2, body, subheadline, footnote,
+     and the mono legend for section and day headings. */
+  --text-title: 2.125rem;
+  --text-figure: 2.5rem;
+  --text-card-figure: 1.375rem;
+  --text-body: 1.0625rem;
+  --text-label: 0.9375rem;
+  --text-caption: 0.8125rem;
+  --text-legend: 0.75rem;
   --sidebar-width: 248px;
-  --radius-card: 20px;
-  --radius-list: 22px;
+  --radius-card: 18px;
+  --radius-list: 18px;
   --radius-panel: 28px;
-  --radius-inner: 18px;
+  --radius-inner: 16px;
   --radius-pill: 999px;
-  /* Text and fills on the two filled surfaces, which keep their colour in both appearances. */
-  --on-ink: #f2ede3;
-  --on-leaf: #1e1b16;
-  --ink-hover: #3a352e;
-  --shadow: rgba(30, 27, 22, 0.14);
-  --shadow-soft: rgba(30, 27, 22, 0.07);
-  --wash: rgba(30, 27, 22, 0.08);
-  --dot: rgba(30, 27, 22, 0.28);
-  --glass-top: rgba(255, 255, 255, 0.62);
-  --glass-bottom: rgba(251, 248, 242, 0.34);
-  --glass-edge: rgba(255, 255, 255, 0.9);
-  --glass-highlight: rgba(255, 255, 255, 0.95);
-  --glass-solid-top: rgba(255, 255, 255, 0.86);
-  --glass-solid-bottom: rgba(251, 248, 242, 0.74);
+  --on-ink: #f7f8f3;
+  --ink-hover: #3a3e36;
+  --shadow: rgba(70, 55, 35, 0.14);
+  --shadow-soft: rgba(70, 55, 35, 0.07);
+  --shadow-card: 0 1px 2px rgba(70, 55, 35, 0.05), 0 4px 14px rgba(70, 55, 35, 0.05);
+  --shadow-action: 0 2px 6px rgba(107, 79, 56, 0.22);
+  --wash: rgba(29, 32, 27, 0.06);
+  --dot: rgba(29, 32, 27, 0.22);
+  /* Liquid Glass, for the floating controls only: tab bar, segmented controls and
+     floating header buttons. */
+  --glass-fill: rgba(255, 255, 255, 0.66);
+  --glass-edge: rgba(255, 255, 255, 0.85);
+  --glass-shadow: 0 6px 20px rgba(70, 55, 35, 0.1);
 }
 /* Dark appearance follows the system setting; there is no in-app switch. */
 @media (prefers-color-scheme: dark) {
   :root {
     color-scheme: dark;
-    --canvas: #15130f;
-    --card: #201d18;
-    --surface: #2a2620;
-    --sunken: #2b271f;
-    --line: #3a342b;
+    --canvas: #121510;
+    --card: #1c2019;
+    --surface: #232820;
+    --sunken: #272c23;
+    --line: #2a2e26;
     --control-line: #7d7568;
-    --ink: #f2ede3;
-    --ink-muted: #aaa194;
-    --walnut: #d0aa86;
-    --in: #9fd07a;
-    --leaf-soft: #2c3b20;
-    --leaf-ink: #b9dc95;
-    --instrument: #0d0e0f;
+    --ink: #eef0e8;
+    --ink-muted: #a9a59b;
+    --walnut: #c6a17e;
+    --walnut-deep: #9c7a5a;
+    --on-walnut: #1a140e;
+    --in: #a8d59c;
+    --leaf: #8cc47f;
+    --on-leaf: #121510;
+    --leaf-soft: #24301f;
+    --leaf-ink: #dcebcc;
+    --instrument-grid: rgba(140, 196, 127, 0.07);
     --danger: #f0907c;
     --danger-soft: #3d201a;
     --warn: #e0b354;
     --warn-soft: #35291a;
-    --on-ink: #15130f;
-    --ink-hover: #d8d1c4;
+    --on-ink: #121510;
+    --ink-hover: #d6d9cf;
     --shadow: rgba(0, 0, 0, 0.5);
     --shadow-soft: rgba(0, 0, 0, 0.35);
-    --wash: rgba(242, 237, 227, 0.08);
-    --dot: rgba(242, 237, 227, 0.16);
-    --glass-top: rgba(52, 47, 40, 0.62);
-    --glass-bottom: rgba(32, 29, 24, 0.5);
-    --glass-edge: rgba(242, 237, 227, 0.12);
-    --glass-highlight: rgba(242, 237, 227, 0.08);
-    --glass-solid-top: rgba(46, 42, 35, 0.96);
-    --glass-solid-bottom: rgba(32, 29, 24, 0.94);
+    --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.3), 0 4px 14px rgba(0, 0, 0, 0.22);
+    --shadow-action: 0 2px 6px rgba(0, 0, 0, 0.35);
+    --wash: rgba(238, 240, 232, 0.08);
+    --dot: rgba(238, 240, 232, 0.14);
+    --glass-fill: rgba(36, 41, 33, 0.62);
+    --glass-edge: rgba(238, 240, 232, 0.12);
+    --glass-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
   }
 }
-/* Increase Contrast: firmer separators and control edges, opaque glass. */
+/* Increase Contrast: firmer separators and control edges, and cards keep an edge. */
 @media (prefers-contrast: more) {
   :root {
     --line: var(--control-line);
     --control-line: var(--ink-muted);
-    --glass-top: var(--glass-solid-top);
-    --glass-bottom: var(--glass-solid-bottom);
   }
 }
 
@@ -111,17 +129,16 @@
   --color-instrument-ink: var(--instrument-ink);
   --color-instrument-label: var(--instrument-label);
   --color-instrument-glow: var(--instrument-glow);
-  --color-silver: var(--silver);
   --color-danger: var(--danger);
   --color-danger-soft: var(--danger-soft);
   --color-warn: var(--warn);
   --color-warn-soft: var(--warn-soft);
-  --text-xs: 12px;
-  --text-sm: 15px;
-  --text-base: 16px;
-  --text-xl: 17px;
-  --text-2xl: 28px;
-  --text-hero: 40px;
+  --text-xs: 0.75rem;
+  --text-sm: 0.9375rem;
+  --text-base: 1rem;
+  --text-xl: 1.0625rem;
+  --text-2xl: 1.375rem;
+  --text-hero: 2.5rem;
 }
 
 .target-workspace,
@@ -172,8 +189,8 @@ body {
   background: var(--canvas);
   color: var(--ink);
   font-family: var(--font-sans);
-  font-size: 1rem;
-  line-height: 1.5;
+  font-size: var(--text-body);
+  line-height: 1.45;
   font-variant-numeric: tabular-nums;
 }
 button,
@@ -299,7 +316,7 @@ main button[aria-disabled="true"] {
   padding-block: 8px;
 }
 .page-title h1 {
-  font-size: 2.125rem;
+  font-size: var(--text-title);
   line-height: 1.15;
 }
 .section-heading {
@@ -346,7 +363,8 @@ main button[aria-disabled="true"] {
   display: grid;
   gap: 12px;
   padding: 14px 16px;
-  border: 1px solid var(--line);
+  border: 0;
+  box-shadow: var(--shadow-card);
   border-radius: var(--radius-card);
   background: var(--card);
 }
@@ -470,8 +488,7 @@ main button[aria-disabled="true"] {
   margin-bottom: 24px;
 }
 .transaction-entry .page-title h1 {
-  font-size: 1.75rem;
-  letter-spacing: -0.01em;
+  font-size: var(--text-title);
 }
 .transaction-form {
   display: grid;
@@ -586,17 +603,19 @@ main button[aria-disabled="true"] {
   flex-shrink: 0;
   color: var(--ink);
 }
+/* Text links: deep-green ink, still a 44px target. */
 main .text-button {
   justify-content: flex-start;
+  min-height: 44px;
   border: 0;
   padding: 8px 0;
   background: transparent;
-  color: var(--ink);
+  color: var(--in);
   box-shadow: none;
 }
 main .text-button:hover:not(:disabled) {
   background: transparent;
-  color: var(--ink);
+  color: var(--in);
   text-decoration: underline;
 }
 .more-details {
@@ -780,11 +799,6 @@ main dialog button + button {
     gap: 16px;
     margin-bottom: 0;
   }
-  .page-title h1,
-  .transaction-entry .page-title h1 {
-    font-size: 1.75rem;
-    letter-spacing: -0.01em;
-  }
   .history-footer nav {
     gap: 8px;
   }
@@ -818,10 +832,9 @@ main dialog button + button {
 }
 
 /* Shared foundation. */
-/* Section headers, dates, statuses and navigation groups: small sans labels. */
+/* Section and day headings, navigation groups and figure labels are keycap legends:
+   small mono capitals with open tracking (iOS: Typography.legend). */
 .mono-label,
-.ui-tag,
-.ui-chip,
 .history-day h2,
 .navigation-group-label,
 .monthly-report .report-currency > h2,
@@ -830,24 +843,22 @@ main dialog button + button {
 .claim-figures dt,
 .claim-status-list > h2,
 .claim-members h2,
-.learned-merchant-group h3 {
+.learned-merchant-group h3,
+.instrument-readout dt {
+  font-family: var(--font-mono);
+  font-size: var(--text-legend);
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+/* Statuses read as words, in the sans caption size. */
+.ui-tag,
+.ui-chip {
   font-family: var(--font-sans);
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
   font-weight: 600;
   letter-spacing: 0;
   text-transform: none;
-}
-.ui-tag,
-.ui-chip {
-  font-size: 0.75rem;
-}
-/* The summary card is the one place labels read as an instrument: mono, uppercase. */
-.instrument-readout dt {
-  font-family: var(--font-mono);
-  font-size: 0.6875rem;
-  font-weight: 500;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
 }
 h1,
 h2,
@@ -856,9 +867,10 @@ h3 {
   letter-spacing: -0.01em;
 }
 h1 {
-  font-size: 1.75rem;
-  font-weight: 650;
-  letter-spacing: -0.025em;
+  font-size: var(--text-title);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
 }
 h2 {
   font-size: 1.125rem;
@@ -886,18 +898,45 @@ summary {
 .ui-button-lg {
   min-height: 48px;
 }
+/* The main action: a brown capsule with a soft shadow and a darker bottom edge. Pressed,
+   it settles 1px and loses the shadow; with reduced motion only the colour changes. */
 .ui-button-primary,
 main .ui-button-primary,
-main .button-primary {
-  background: var(--ink);
-  border-color: var(--ink);
-  color: var(--on-ink);
+main .button-primary,
+.ui-button-capture,
+main .ui-button-capture {
+  background: var(--walnut);
+  border-color: transparent;
+  color: var(--on-walnut);
+  box-shadow:
+    var(--shadow-action),
+    inset 0 -2px 0 var(--walnut-deep);
+  transition:
+    background-color var(--dur-snappy) var(--ease-snappy),
+    box-shadow var(--dur-snappy) var(--ease-snappy),
+    translate var(--dur-snappy) var(--ease-snappy);
 }
 .ui-button-primary:hover:not(:disabled),
 main .ui-button-primary:hover:not(:disabled),
-main .button-primary:hover:not(:disabled) {
-  background: var(--ink-hover);
-  border-color: var(--ink-hover);
+main .button-primary:hover:not(:disabled),
+.ui-button-capture:hover:not(:disabled),
+main .ui-button-capture:hover:not(:disabled) {
+  background: var(--walnut);
+  border-color: transparent;
+  color: var(--on-walnut);
+}
+:is(.ui-button-primary, .button-primary, .ui-button-capture):active:not(:disabled) {
+  translate: 0 1px;
+  box-shadow: none;
+  background: var(--walnut-deep);
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.ui-button-primary, .button-primary, .ui-button-capture):active:not(:disabled) {
+    translate: none;
+    box-shadow:
+      var(--shadow-action),
+      inset 0 -2px 0 var(--walnut-deep);
+  }
 }
 .ui-button-quiet,
 main .ui-button-quiet {
@@ -923,17 +962,10 @@ main .ui-button-danger:hover:not(:disabled) {
   border-color: transparent;
   color: var(--danger);
 }
-.ui-button-capture,
-main .ui-button-capture,
-.ui-button-capture:hover:not(:disabled),
-main .ui-button-capture:hover:not(:disabled) {
-  background: var(--leaf);
-  border-color: transparent;
-  color: var(--on-leaf);
-}
 .ui-button-secondary,
 main .ui-button-secondary {
   border-color: var(--line);
+  background: var(--card);
 }
 .ui-button-icon {
   flex: 0 0 40px;
@@ -960,7 +992,7 @@ input:is([type="date"], [type="month"], [type="datetime-local"]) {
   background-color: var(--surface);
   color: var(--ink);
   font: inherit;
-  font-size: 1rem;
+  font-size: var(--text-body);
 }
 :is(.ui-input, select, textarea, input):focus-visible {
   outline: 2px solid var(--leaf-ink);
@@ -999,8 +1031,8 @@ input:is(
 }
 .ui-multiselect-label {
   color: var(--ink-muted);
-  font-size: 0.8125rem;
-  font-weight: 600;
+  font-size: var(--text-label);
+  font-weight: 500;
 }
 .ui-multiselect summary {
   display: flex;
@@ -1158,8 +1190,8 @@ input:is(
 }
 .ui-field label {
   color: var(--ink-muted);
-  font-size: 0.8125rem;
-  font-weight: 600;
+  font-size: var(--text-label);
+  font-weight: 500;
 }
 .ui-money-input,
 .ui-field .ui-money-input {
@@ -1173,8 +1205,8 @@ input:is(
 .ui-segmented legend {
   margin-bottom: 6px;
   color: var(--ink-muted);
-  font-size: 0.8125rem;
-  font-weight: 600;
+  font-size: var(--text-label);
+  font-weight: 500;
 }
 .ui-segmented > div {
   display: flex;
@@ -1202,7 +1234,7 @@ input:is(
   padding-inline: 14px;
   border-radius: var(--radius-pill);
   color: var(--ink-muted);
-  font-size: 0.875rem;
+  font-size: var(--text-label);
   font-weight: 500;
 }
 .ui-segmented input:checked + span {
@@ -1217,9 +1249,15 @@ input:is(
 }
 .ui-card {
   padding: 24px;
-  border: 1px solid var(--line);
+  border: 0;
   border-radius: var(--radius-card);
   background: var(--card);
+  box-shadow: var(--shadow-card);
+}
+@media (prefers-contrast: more) {
+  .ui-card {
+    outline: 1px solid var(--line);
+  }
 }
 .ui-tag {
   white-space: nowrap;
@@ -1302,7 +1340,8 @@ main dialog {
   overflow-y: auto;
   margin: auto;
   padding: 24px;
-  border: 1px solid var(--line);
+  border: 0;
+  box-shadow: var(--shadow-card);
   border-radius: var(--radius-panel);
   background: var(--card);
   color: var(--ink);
@@ -1365,8 +1404,8 @@ main dialog::backdrop {
   width: 32px;
   height: 32px;
   border-radius: 10px;
-  background: var(--instrument);
-  color: var(--instrument-glow);
+  background: var(--leaf-soft);
+  color: var(--leaf-ink);
   font-size: 0.9375rem;
   font-weight: 700;
 }
@@ -1506,7 +1545,7 @@ main dialog::backdrop {
   max-width: 180px;
 }
 .tab-bar > a[aria-current] {
-  color: var(--leaf-ink);
+  color: var(--in);
   font-weight: 600;
 }
 .target-value,
@@ -1562,7 +1601,9 @@ main dialog::backdrop {
   gap: 8px;
 }
 .history-day > ul {
-  border: 1px solid var(--line);
+  border: 0;
+
+  box-shadow: var(--shadow-card);
   border-radius: 16px;
   background: var(--card);
 }
@@ -1682,8 +1723,8 @@ main dialog::backdrop {
   width: 40px;
   height: 40px;
   border-radius: 12px;
-  background: var(--instrument);
-  color: var(--instrument-glow);
+  background: var(--leaf-soft);
+  color: var(--leaf-ink);
   font-size: 0.9375rem;
   font-weight: 700;
 }
@@ -1693,8 +1734,8 @@ main dialog::backdrop {
 }
 .login-form label > span {
   color: var(--ink-muted);
-  font-size: 0.8125rem;
-  font-weight: 600;
+  font-size: var(--text-label);
+  font-weight: 500;
 }
 .login-form > button {
   width: 100%;
@@ -1748,19 +1789,6 @@ main dialog::backdrop {
   inset: 0;
   width: 100%;
   height: 100%;
-}
-.dot-field-glow {
-  position: absolute;
-  width: 70vw;
-  height: 70vw;
-  max-width: 980px;
-  max-height: 980px;
-  left: 8%;
-  top: -18%;
-  border-radius: 50%;
-  background: radial-gradient(circle at center, var(--leaf) 0%, transparent 62%);
-  opacity: 0.35;
-  animation: dot-field-float var(--dur-ambient-float) var(--ease-gentle) infinite;
 }
 .dot-field-grid {
   background-image: radial-gradient(circle at center, var(--dot) 1.3px, transparent 1.9px);
@@ -2181,44 +2209,60 @@ main dialog::backdrop {
   min-height: 64px;
 }
 
-.glass-strong,
+/* Liquid Glass belongs to the floating controls. Sheets and other content that float are
+   marked glass-strong and stay an opaque card. */
 .glass {
-  background: linear-gradient(180deg, var(--glass-top), var(--glass-bottom));
-  -webkit-backdrop-filter: blur(16px) saturate(150%);
-  backdrop-filter: blur(16px) saturate(150%);
+  background: var(--glass-fill);
+  -webkit-backdrop-filter: blur(22px) saturate(1.5);
+  backdrop-filter: blur(22px) saturate(1.5);
   border: 1px solid var(--glass-edge);
-  box-shadow:
-    0 0 0 0.5px var(--silver),
-    0 12px 32px var(--shadow),
-    inset 0 1px 0 var(--glass-highlight);
+  box-shadow: var(--glass-shadow);
 }
 .glass-strong {
-  background: linear-gradient(180deg, var(--glass-solid-top), var(--glass-solid-bottom));
+  background: var(--card);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border: 0;
+  box-shadow: 0 12px 32px var(--shadow);
 }
 @media (prefers-reduced-transparency: reduce) {
-  .glass,
-  .glass-strong {
+  .glass {
     background: var(--card);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
 }
+@media (prefers-contrast: more) {
+  .glass {
+    background: var(--card);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    border-color: var(--control-line);
+  }
+}
 
 @media (min-width: 1024px) {
-  body {
-    font-size: 1rem;
+  /* Desktop reads at 16px; phones and tablets keep the iOS body size. */
+  :root {
+    --text-body: 1rem;
   }
   .ui-list-row {
     min-height: 60px;
   }
 }
 
-/* History's figures stay solid; glass belongs to the controls around them. */
+/* The figure panel: a white card on a faint 14px green grid. Figures are content, so
+   no glass; the first readout is the main figure, with its cents at half size. */
 .instrument {
   min-width: 0;
-  border-radius: 24px;
+  border-radius: var(--radius-card);
   padding: 20px;
-  background: var(--instrument);
+  background-color: var(--instrument);
+  background-image:
+    linear-gradient(var(--instrument-grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--instrument-grid) 1px, transparent 1px);
+  background-size: 14px 14px;
+  box-shadow: var(--shadow-card);
   color: var(--instrument-ink);
 }
 .instrument-readouts {
@@ -2235,10 +2279,18 @@ main dialog::backdrop {
 }
 .instrument-readout dd {
   margin: 6px 0 0;
-  font-size: 1.75rem;
+  font-size: var(--text-card-figure);
   font-weight: 600;
+  line-height: 1.15;
   white-space: normal;
   overflow-wrap: anywhere;
+}
+.instrument-readout:first-child dd {
+  font-size: var(--text-figure);
+  letter-spacing: -0.02em;
+}
+.instrument-readout:first-child .rolling-money-minor {
+  font-size: 0.5em;
 }
 .instrument-glow dd {
   color: var(--instrument-glow);
@@ -2251,21 +2303,13 @@ main dialog::backdrop {
 .summary-caption:hover {
   color: var(--ink);
 }
-/* History's summary is a light strip; the dark instrument stays on Today and Reports. */
+/* History's summary is a quieter strip: card figures only, no grid. */
 .transaction-history .instrument {
   padding: 16px 20px;
-  border: 1px solid var(--line);
-  background: var(--card);
-  color: var(--ink);
-}
-.transaction-history .instrument-readout dt {
-  color: var(--ink-muted);
+  background-image: none;
 }
 .transaction-history .instrument-readout dd {
-  font-size: 1.375rem;
-}
-.transaction-history .instrument-glow dd {
-  color: var(--in);
+  font-size: var(--text-card-figure);
 }
 @media (max-width: 1023px) {
   .instrument {
@@ -2275,11 +2319,8 @@ main dialog::backdrop {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 16px;
   }
-  .instrument-readout:last-child:nth-child(3) {
+  .instrument-readout:first-child {
     grid-column: 1 / -1;
-  }
-  .instrument-readout dd {
-    font-size: 1.5rem;
   }
 }
 
@@ -2485,7 +2526,8 @@ main dialog::backdrop {
 .transaction-form > div:has(> .allocation-editor),
 .transaction-form > .more-details {
   padding: 16px;
-  border: 1px solid var(--line);
+  border: 0;
+  box-shadow: var(--shadow-card);
   border-radius: var(--radius-card);
   background: var(--card);
 }
@@ -2582,7 +2624,8 @@ main dialog::backdrop {
   gap: 4px;
   min-width: 0;
   padding: 3px;
-  border: 1px solid var(--line);
+  border: 0;
+  box-shadow: var(--shadow-card);
   border-radius: var(--radius-pill);
   background: var(--surface);
 }
@@ -2853,7 +2896,8 @@ main dialog::backdrop {
   width: 88px;
   height: 116px;
   object-fit: cover;
-  border: 1px solid var(--line);
+  border: 0;
+  box-shadow: var(--shadow-card);
   border-radius: var(--radius-inner);
   background: var(--surface);
 }
@@ -2897,7 +2941,8 @@ main dialog::backdrop {
   list-style: none;
   padding: 0;
   margin: 0;
-  border: 1px solid var(--line);
+  border: 0;
+  box-shadow: var(--shadow-card);
   border-radius: var(--radius-card);
   overflow: hidden;
   background: var(--card);
@@ -3138,7 +3183,8 @@ main dialog::backdrop {
   gap: 12px;
   margin-bottom: 24px;
   padding: 16px;
-  border: 1px solid var(--line);
+  border: 0;
+  box-shadow: var(--shadow-card);
   border-radius: var(--radius-card);
   background: var(--card);
 }
@@ -3381,7 +3427,9 @@ html[data-navigation-transition]::view-transition-new(page) {
 }
 /* Claim rows sit in one card, split by dashed rules. */
 .claim-list {
-  border: 1px solid var(--line);
+  border: 0;
+
+  box-shadow: var(--shadow-card);
   border-radius: var(--radius-card);
   background: var(--card);
 }

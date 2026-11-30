@@ -2,37 +2,50 @@ import SwiftUI
 import UIKit
 
 // The web app's look, from frontend/app/globals.css: the same color tokens in light and
-// dark, the system fonts, flat cards with a hairline edge, dashed row separators, pill
-// buttons and bordered fields. Change a token there and here together.
+// dark, the system font at the iOS text styles, white cards with a soft warm shadow, a
+// brown capsule for the main action, and Liquid Glass only on floating controls. Change a
+// token there and here together (frontend/tests/unit/design-tokens.test.ts checks both).
 
 enum Palette {
-    static let canvas = Color(light: 0xEFEAE0, dark: 0x15130F)
-    static let card = Color(light: 0xFBF8F2, dark: 0x201D18)
-    static let surface = Color(light: 0xFFFFFF, dark: 0x2A2620)
-    static let sunken = Color(light: 0xE6DFD2, dark: 0x2B271F)
-    static let ink = Color(light: 0x1E1B16, dark: 0xF2EDE3)
-    static let inkMuted = Color(light: 0x6A6257, dark: 0xAAA194)
-    static let walnut = Color(light: 0x7A5A3F, dark: 0xD0AA86)
-    static let inflow = Color(light: 0x3F6B2A, dark: 0x9FD07A)
-    static let leaf = Color(light: 0x7FB24A, dark: 0x7FB24A)
-    static let leafSoft = Color(light: 0xDCE8C8, dark: 0x2C3B20)
-    static let leafInk = Color(light: 0x1D3811, dark: 0xB9DC95)
-    static let instrument = Color(light: 0x16181A, dark: 0x0D0E0F)
-    static let instrumentGlow = Color(light: 0x9CCB6B, dark: 0x9CCB6B)
+    static let canvas = Color(light: 0xF7F8F3, dark: 0x121510)
+    static let card = Color(light: 0xFFFFFF, dark: 0x1C2019)
+    static let surface = Color(light: 0xFFFFFF, dark: 0x232820)
+    static let sunken = Color(light: 0xEEF0E8, dark: 0x272C23)
+    static let ink = Color(light: 0x1D201B, dark: 0xEEF0E8)
+    static let inkMuted = Color(light: 0x67635A, dark: 0xA9A59B)
+    /// Brown: the main action only.
+    static let walnut = Color(light: 0x8A6A4F, dark: 0xC6A17E)
+    static let walnutDeep = Color(light: 0x6B4F38, dark: 0x9C7A5A)
+    static let onWalnut = Color(light: 0xFFFFFF, dark: 0x1A140E)
+    /// Deep green as text: money in (always beside a "Refund" or "Income" label), links.
+    static let inflow = Color(light: 0x355A34, dark: 0xA8D59C)
+    /// Deep green as a fill: the selected tab, category bars.
+    static let leaf = Color(light: 0x4B7A49, dark: 0x8CC47F)
+    static let onLeaf = Color(light: 0xFFFFFF, dark: 0x121510)
+    /// Light green: the header band and soft green fills, with their ink.
+    static let leafSoft = Color(light: 0xDBEACB, dark: 0x24301F)
+    static let leafInk = Color(light: 0x2C4529, dark: 0xDCEBCC)
+    /// The figure panel is the white card with a faint green grid.
+    static let instrument = card
+    static let instrumentInk = ink
+    static let instrumentLabel = inkMuted
+    static let instrumentGlow = inflow
+    static let instrumentGrid = Color(light: 0x4B7A49, dark: 0x8CC47F).opacity(0.07)
     static let danger = Color(light: 0xA33A28, dark: 0xF0907C)
     static let dangerSoft = Color(light: 0xF6E3DF, dark: 0x3D201A)
-    static let warn = Color(light: 0x9A6B12, dark: 0xE0B354)
+    static let warn = Color(light: 0x8A5F10, dark: 0xE0B354)
     static let warnSoft = Color(light: 0xF5ECD9, dark: 0x35291A)
-    static let onInk = Color(light: 0xF2EDE3, dark: 0x15130F)
-    static let onLeaf = Color(light: 0x1E1B16, dark: 0x1E1B16)
-    static let shadowSoft = Color(light: 0x1E1B16, dark: 0x000000).opacity(0.1)
+    /// The warm shadow under cards (`--shadow-card`) and the main action (`--shadow-action`).
+    static let cardShadow = Color(light: 0x463723, dark: 0x000000).opacity(0.06)
+    static let actionShadow = Color(light: 0x6B4F38, dark: 0x000000).opacity(0.22)
+    static let shadowSoft = Color(light: 0x1D201B, dark: 0x000000).opacity(0.1)
 
     // Increase Contrast firms separators and control edges, as on the web.
-    static let line = Color(light: 0xE2DACB, dark: 0x3A342B, highContrast: (0x8F897E, 0x7D7568))
-    static let controlLine = Color(light: 0x8F897E, dark: 0x7D7568, highContrast: (0x6A6257, 0xAAA194))
+    static let line = Color(light: 0xEBEAE3, dark: 0x2A2E26, highContrast: (0x8F897E, 0x7D7568))
+    static let controlLine = Color(light: 0x8F897E, dark: 0x7D7568, highContrast: (0x67635A, 0xA9A59B))
     /// Edge of a chosen segment. In dark the raised surface is almost the track's color,
     /// so the edge carries the selection there (3.3:1 against the track).
-    static let chosenEdge = Color(light: 0xE2DACB, dark: 0x7D7568, highContrast: (0x6A6257, 0xAAA194))
+    static let chosenEdge = Color(light: 0xEBEAE3, dark: 0x7D7568, highContrast: (0x67635A, 0xA9A59B))
 }
 
 extension Color {
@@ -50,21 +63,51 @@ extension Color {
     }
 }
 
-/// Type follows the web's scale but stays on Dynamic Type text styles so it scales.
+/// The standard iOS sizes, each tied to a text style so Dynamic Type scales it. The web
+/// mirrors them in rem (`--text-*` in globals.css).
 enum Typography {
-    static let pageTitle = Font.largeTitle.weight(.bold)  // 34, the web's h1
-    static let label = Font.footnote.weight(.semibold)  // 13, the web's section label
-    static let body = Font.callout  // 16, the web's body
+    static let pageTitle = Font.largeTitle.weight(.bold)  // 34
+    static let cardFigure = Font.title2.weight(.semibold).monospacedDigit()  // 22
+    static let body = Font.body  // 17, row names
+    static let amount = Font.body.weight(.semibold).monospacedDigit()  // 17, row amounts
+    static let label = Font.subheadline.weight(.medium)  // 15
+    static let caption = Font.footnote  // 13
     static let button = Font.subheadline.weight(.semibold)  // 15
-    static let amount = Font.title3.monospacedDigit()  // 20, history amounts
     static let tag = Font.caption  // 12
-    /// History day headings: the sketchbook hand, still scaling with Dynamic Type.
-    static let dayHeading = Font.custom("Noteworthy-Bold", size: 22, relativeTo: .title3)
+    /// Section and day headings: a keycap legend. Use `.legend()` for the case and tracking.
+    static let legend = Font.footnote.weight(.semibold).monospaced()  // 13
+    // History's day headings, until History moves to `.legend()`.
+    static let dayHeading = legend
+}
+
+extension View {
+    /// `.mono-label`: 13pt mono capitals with open tracking, for section and day headings.
+    func legend() -> some View {
+        font(Typography.legend).tracking(0.9).textCase(.uppercase)
+    }
+}
+
+/// The main figure: 40pt semibold tabular digits with the cents at half size
+/// ("$1,312" + ".40"), scaling with Dynamic Type from the large title.
+struct FigureText: View {
+    let text: String
+    @ScaledMetric(relativeTo: .largeTitle) private var size: CGFloat = 40
+
+    var body: some View {
+        let split = text.lastIndex(of: Character(Locale.current.decimalSeparator ?? "."))
+            .flatMap { index in text[text.index(after: index)...].first?.isNumber == true ? index : nil }
+            ?? text.endIndex
+        Text("\(Text(text[..<split]))\(Text(text[split...]).font(.system(size: size / 2, weight: .semibold)))")
+            .font(.system(size: size, weight: .semibold))
+            .monospacedDigit()
+            .accessibilityLabel(text)
+    }
 }
 
 // MARK: - Surfaces
 
-/// `.ui-card`: card fill, 1px hairline, 20pt corners.
+/// `.ui-card`: a white card, 18pt corners, a soft warm shadow and no border (a hairline
+/// returns with Increase Contrast).
 struct Card<Content: View>: View {
     var padding: CGFloat = 20
     @ViewBuilder var content: Content
@@ -73,8 +116,58 @@ struct Card<Content: View>: View {
         VStack(alignment: .leading, spacing: 16) { content }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(padding)
-            .background(Palette.card, in: .rect(cornerRadius: 20))
-            .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(Palette.line, lineWidth: 1))
+            .cardSurface()
+    }
+}
+
+struct CardSurface<S: InsettableShape>: ViewModifier {
+    var fill = Palette.card
+    let shape: S
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    func body(content: Content) -> some View {
+        content
+            .background(fill, in: shape)
+            .overlay { if contrast == .increased { shape.strokeBorder(Palette.line, lineWidth: 1) } }
+            .shadow(color: Palette.cardShadow, radius: 1, y: 1)
+            .shadow(color: Palette.cardShadow, radius: 7, y: 4)
+    }
+}
+
+extension View {
+    func cardSurface(_ fill: Color = Palette.card, cornerRadius: CGFloat = 18) -> some View {
+        modifier(CardSurface(fill: fill, shape: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)))
+    }
+
+    /// `.instrument`: the figure panel, a white card on a faint 14pt green grid.
+    func figurePanel() -> some View {
+        background { GridPaper().stroke(Palette.instrumentGrid, lineWidth: 1) }
+            .clipShape(.rect(cornerRadius: 18, style: .continuous))
+            .cardSurface(Palette.instrument)
+    }
+
+    /// Liquid Glass for floating controls only (custom segmented controls, floating
+    /// buttons); never on content. iOS 18 gets the system material. Both turn opaque with
+    /// Reduce Transparency.
+    @ViewBuilder func floatingGlass<S: Shape>(in shape: S) -> some View {
+        if #available(iOS 26, *) {
+            glassEffect(.regular, in: shape)
+        } else {
+            background(.ultraThinMaterial, in: shape)
+        }
+    }
+}
+
+private struct GridPaper: Shape {
+    func path(in rect: CGRect) -> Path {
+        Path { path in
+            for x in stride(from: rect.minX + 14, to: rect.maxX, by: 14) {
+                path.move(to: CGPoint(x: x, y: rect.minY)); path.addLine(to: CGPoint(x: x, y: rect.maxY))
+            }
+            for y in stride(from: rect.minY + 14, to: rect.maxY, by: 14) {
+                path.move(to: CGPoint(x: rect.minX, y: y)); path.addLine(to: CGPoint(x: rect.maxX, y: y))
+            }
+        }
     }
 }
 
@@ -119,7 +212,7 @@ struct EmptyState: View {
         .padding(.vertical, 40)
         .padding(.horizontal, 24)
         .overlay(
-            RoundedRectangle(cornerRadius: 20)
+            RoundedRectangle(cornerRadius: 18)
                 .strokeBorder(Palette.line, style: StrokeStyle(lineWidth: 1.5, dash: [6, 4]))
         )
     }
@@ -138,7 +231,7 @@ struct Notice: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.vertical, 12)
             .padding(.horizontal, 16)
-            .background(fill, in: .rect(cornerRadius: 18))
+            .background(fill, in: .rect(cornerRadius: 16))
     }
 
     private var fill: Color {
@@ -185,80 +278,111 @@ struct DashedDivider: View {
     }
 }
 
-/// `.auth-mark`: the "pe" mark on the instrument panel color.
+/// `.auth-mark`: the "pe" mark on the light green band color.
 struct BrandMark: View {
     var body: some View {
         Text("pe")
             .font(.subheadline.weight(.bold))
-            .foregroundStyle(Palette.instrumentGlow)
+            .foregroundStyle(Palette.leafInk)
             .frame(width: 40, height: 40)
-            .background(Palette.instrument, in: .rect(cornerRadius: 12))
+            .background(Palette.leafSoft, in: .rect(cornerRadius: 12))
             .accessibilityHidden(true)
     }
 }
 
 // MARK: - Controls
 
-/// `.ui-button` and its variants: 44pt pills, 15pt semibold.
+/// `.ui-button` and its variants: 44pt capsules, 15pt semibold. `primary` is the brown main
+/// action; `secondary` a white capsule with a hairline; `link` deep-green text.
 struct PillButtonStyle: ButtonStyle {
-    enum Kind { case primary, secondary, capture, quiet }
+    enum Kind { case primary, secondary, quiet, link }
     var kind: Kind = .secondary
     var fullWidth = false
     @Environment(\.isEnabled) private var enabled
 
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(Typography.button)
-            .foregroundStyle(foreground)
-            .padding(.horizontal, 16)
-            .frame(minHeight: 44)
-            .frame(maxWidth: fullWidth ? .infinity : nil)
-            .background(fill(pressed: configuration.isPressed), in: .capsule)
-            .overlay(Capsule().strokeBorder(edge, lineWidth: 1))
-            .opacity(enabled ? 1 : 0.45)
-            .contentShape(.capsule)
-    }
-
-    private var foreground: Color {
-        switch kind {
-        case .primary: Palette.onInk
-        case .capture: Palette.onLeaf
-        case .secondary, .quiet: Palette.ink
-        }
-    }
-
-    private var edge: Color {
-        switch kind {
-        case .primary: Palette.ink
-        case .secondary: Palette.line
-        case .capture, .quiet: .clear
+        if kind == .primary {
+            MainActionBody(configuration: configuration, fullWidth: fullWidth)
+        } else {
+            configuration.label
+                .font(Typography.button)
+                .foregroundStyle(kind == .link ? Palette.inflow : Palette.ink)
+                .padding(.horizontal, kind == .link ? 0 : 16)
+                .frame(minHeight: 44)
+                .frame(maxWidth: fullWidth ? .infinity : nil)
+                .background(fill(pressed: configuration.isPressed), in: .capsule)
+                .overlay { if kind == .secondary { Capsule().strokeBorder(Palette.line, lineWidth: 1) } }
+                .opacity(enabled ? 1 : 0.45)
+                .opacity(kind == .link && configuration.isPressed ? 0.6 : 1)
+                .contentShape(.capsule)
         }
     }
 
     private func fill(pressed: Bool) -> Color {
         switch kind {
-        case .primary: pressed ? Palette.inkMuted : Palette.ink
-        case .capture: pressed ? Palette.leaf.opacity(0.8) : Palette.leaf
-        case .secondary: pressed ? Palette.sunken : Palette.surface
+        case .secondary: pressed ? Palette.sunken : Palette.card
         case .quiet: pressed ? Palette.sunken : .clear
+        case .primary, .link: .clear
         }
     }
 }
 
-/// The one big action on a capture screen: a tall leaf tile, placed low for one-handed use.
+/// The brown capsule: a soft shadow and a 2pt darker bottom edge. Pressed, it settles 1pt
+/// and loses the shadow with a light tap; with Reduce Motion only the colour changes.
+private struct MainActionBody: View {
+    let configuration: ButtonStyleConfiguration
+    let fullWidth: Bool
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let pressed = configuration.isPressed
+        let settles = pressed && !reduceMotion
+        configuration.label
+            .font(Typography.button)
+            .foregroundStyle(Palette.onWalnut)
+            .padding(.horizontal, 20)
+            .frame(minHeight: 44)
+            .frame(maxWidth: fullWidth ? .infinity : nil)
+            .background {
+                ZStack(alignment: .top) {
+                    Capsule().fill(Palette.walnutDeep)
+                    Capsule().fill(pressed ? Palette.walnutDeep : Palette.walnut).padding(.bottom, settles ? 0 : 2)
+                }
+            }
+            .shadow(color: settles ? .clear : Palette.actionShadow, radius: 3, y: 2)
+            .offset(y: settles ? 1 : 0)
+            .animation(.snappy(duration: 0.12), value: pressed)
+            .sensoryFeedback(.impact(weight: .light), trigger: pressed) { _, now in now }
+            .opacity(enabled ? 1 : 0.45)
+            .contentShape(.capsule)
+    }
+}
+
+/// The one big action on a capture screen: a tall brown tile with the main action's
+/// bottom edge, placed low for one-handed use.
 struct CaptureTileStyle: ButtonStyle {
     @Environment(\.isEnabled) private var enabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func makeBody(configuration: Configuration) -> some View {
         let shape = RoundedRectangle(cornerRadius: 28, style: .continuous)
+        let pressed = configuration.isPressed
+        let settles = pressed && !reduceMotion
         configuration.label
-            .foregroundStyle(Palette.onLeaf)
+            .foregroundStyle(Palette.onWalnut)
             .frame(maxWidth: .infinity, minHeight: 168)
             .padding(16)
-            .background(configuration.isPressed ? Palette.leaf.opacity(0.8) : Palette.leaf, in: shape)
-            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.98 : 1)
-            .animation(.snappy(duration: 0.15), value: configuration.isPressed)
+            .background {
+                ZStack(alignment: .top) {
+                    shape.fill(Palette.walnutDeep)
+                    shape.fill(pressed ? Palette.walnutDeep : Palette.walnut).padding(.bottom, settles ? 0 : 3)
+                }
+            }
+            .shadow(color: settles ? .clear : Palette.actionShadow, radius: 3, y: 2)
+            .offset(y: settles ? 1 : 0)
+            .animation(.snappy(duration: 0.12), value: pressed)
+            .sensoryFeedback(.impact(weight: .light), trigger: pressed) { _, now in now }
             .opacity(enabled ? 1 : 0.45)
             .contentShape(shape)
     }
@@ -273,7 +397,7 @@ struct CaptureTileLabel: View {
         VStack(spacing: 8) {
             Image(systemName: systemImage).font(.largeTitle).accessibilityHidden(true)
             Text(title).font(.title3.weight(.semibold))
-            Text(detail).font(.footnote).opacity(0.8)
+            Text(detail).font(Typography.caption)
         }
         .multilineTextAlignment(.center)
         .accessibilityElement(children: .combine)
@@ -286,7 +410,7 @@ extension ButtonStyle where Self == PillButtonStyle {
     }
 }
 
-/// `.ui-field`: a 13pt muted label above a bordered control, with an optional error.
+/// `.ui-field`: a 15pt muted label above a bordered control, with an optional error.
 struct Field<Control: View>: View {
     let label: String
     var error: String?
@@ -465,7 +589,7 @@ private struct ChoiceSheet<Option: Hashable & Identifiable>: View {
                                     Text(title(option)).foregroundStyle(Palette.ink)
                                     Spacer()
                                     if isChosen(option) {
-                                        Image(systemName: "checkmark").foregroundStyle(Palette.leafInk)
+                                        Image(systemName: "checkmark").foregroundStyle(Palette.inflow)
                                     }
                                 }
                                 .font(Typography.body)
@@ -505,7 +629,7 @@ struct OptionalDateField: View {
                     DatePicker(label, selection: Binding(get: { chosen }, set: { date = $0 }),
                                displayedComponents: .date)
                         .labelsHidden()
-                        .tint(Palette.leafInk)
+                        .tint(Palette.inflow)
                     Spacer()
                     Button("Clear") { date = nil }
                         .font(Typography.button)
