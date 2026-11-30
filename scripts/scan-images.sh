@@ -3,6 +3,7 @@
 # configuration and scans every image the stack runs for vulnerabilities that
 # already have a fix. Prints fixable HIGH and CRITICAL findings; exits nonzero
 # only for a fixable CRITICAL one not reviewed in .trivyignore.yaml.
+# With --build-only, it stops after proving every image still builds.
 set -euo pipefail
 compose_file=deploy/docker-compose.prod.yml
 env_file=$(mktemp)
@@ -17,6 +18,7 @@ while read -r name; do
 done < <(grep -oE '\$\{[A-Z0-9_]+:\?' "$compose_file" | tr -d '${:?' | sort -u) > "$env_file"
 compose=(docker compose -f "$compose_file" --env-file "$env_file")
 "${compose[@]}" build --quiet
+[[ "${1:-}" == --build-only ]] && exit 0
 scan=(trivy image --quiet --scanners vuln --ignore-unfixed --ignorefile .trivyignore.yaml)
 failed=0
 for image in $("${compose[@]}" config --images | sort -u); do
