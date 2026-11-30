@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
-/* Light green carries the theme, white cards sit on a pale page, and brown marks the
-   one main action. iOS mirrors every value in ios/PEI/Theme.swift (Palette). */
+/* Light green carries the theme, white cards sit on a pale page, and forest green marks
+   the one main action. iOS mirrors every value in ios/PEI/Theme.swift (Palette). */
 :root {
   color-scheme: light dark;
   --canvas: #f7f8f3;
@@ -12,10 +12,12 @@
   --control-line: #8f897e;
   --ink: #1d201b;
   --ink-muted: #67635a;
-  /* Brown: the main action only. */
-  --walnut: #8a6a4f;
-  --walnut-deep: #6b4f38;
-  --on-walnut: #ffffff;
+  /* The main action: forest green, on one token so its colour is a one-line change. */
+  --action: #3f6e44;
+  --action-pressed: #345c39;
+  --on-action: #ffffff;
+  /* Soft warm brown: only the in-progress status dot ("Reading the receipt"). */
+  --walnut: #b08d6c;
   /* Deep green: money in, the selected tab, links. --in is the text-safe ink. */
   --in: #355a34;
   --leaf: #4b7a49;
@@ -55,14 +57,18 @@
   --shadow: rgba(70, 55, 35, 0.14);
   --shadow-soft: rgba(70, 55, 35, 0.07);
   --shadow-card: 0 1px 2px rgba(70, 55, 35, 0.05), 0 4px 14px rgba(70, 55, 35, 0.05);
-  --shadow-action: 0 2px 6px rgba(107, 79, 56, 0.22);
+  --shadow-action: 0 2px 6px rgba(44, 69, 41, 0.28);
   --wash: rgba(29, 32, 27, 0.06);
   --dot: rgba(29, 32, 27, 0.22);
   /* Liquid Glass, for the floating controls only: tab bar, segmented controls and
      floating header buttons. */
-  --glass-fill: rgba(255, 255, 255, 0.66);
+  --glass-fill: rgba(255, 255, 255, 0.55);
   --glass-edge: rgba(255, 255, 255, 0.85);
-  --glass-shadow: 0 6px 20px rgba(70, 55, 35, 0.1);
+  --glass-shadow: 0 8px 28px rgba(40, 50, 30, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  /* Frosted figure panel: content, so a heavier frost than the controls' glass. */
+  --frost-fill: rgba(255, 255, 255, 0.58);
+  --frost-edge: rgba(255, 255, 255, 0.9);
+  --frost-shadow: 0 10px 30px rgba(44, 69, 41, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.95);
 }
 /* Dark appearance follows the system setting; there is no in-app switch. */
 @media (prefers-color-scheme: dark) {
@@ -76,9 +82,10 @@
     --control-line: #7d7568;
     --ink: #eef0e8;
     --ink-muted: #a9a59b;
+    --action: #8cc47f;
+    --action-pressed: #78b06b;
+    --on-action: #122010;
     --walnut: #c6a17e;
-    --walnut-deep: #9c7a5a;
-    --on-walnut: #1a140e;
     --in: #a8d59c;
     --leaf: #8cc47f;
     --on-leaf: #121510;
@@ -93,13 +100,16 @@
     --ink-hover: #d6d9cf;
     --shadow: rgba(0, 0, 0, 0.5);
     --shadow-soft: rgba(0, 0, 0, 0.35);
-    --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.3), 0 4px 14px rgba(0, 0, 0, 0.22);
+    --shadow-card: 0 4px 14px rgba(0, 0, 0, 0.35);
     --shadow-action: 0 2px 6px rgba(0, 0, 0, 0.35);
     --wash: rgba(238, 240, 232, 0.08);
     --dot: rgba(238, 240, 232, 0.14);
-    --glass-fill: rgba(36, 41, 33, 0.62);
-    --glass-edge: rgba(238, 240, 232, 0.12);
-    --glass-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+    --glass-fill: rgba(40, 46, 36, 0.55);
+    --glass-edge: rgba(255, 255, 255, 0.14);
+    --glass-shadow: 0 8px 28px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    --frost-fill: rgba(36, 44, 32, 0.55);
+    --frost-edge: rgba(255, 255, 255, 0.16);
+    --frost-shadow: 0 10px 30px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.12);
   }
 }
 /* Increase Contrast: firmer separators and control edges, and cards keep an edge. */
@@ -895,22 +905,24 @@ summary {
 .ui-button-md {
   min-height: 44px;
 }
+/* The screen's own actions (Take photo, Choose photos): 17pt on a taller capsule. */
 .ui-button-lg {
-  min-height: 48px;
+  min-height: 52px;
+  font-size: var(--text-body);
 }
-/* The main action: a brown capsule with a soft shadow and a darker bottom edge. Pressed,
-   it settles 1px and loses the shadow; with reduced motion only the colour changes. */
+/* The main action: a forest-green capsule with a soft shadow and a darker bottom edge.
+   Pressed, it settles 1px and loses the shadow; with reduced motion only the colour changes. */
 .ui-button-primary,
 main .ui-button-primary,
 main .button-primary,
 .ui-button-capture,
 main .ui-button-capture {
-  background: var(--walnut);
+  background: var(--action);
   border-color: transparent;
-  color: var(--on-walnut);
+  color: var(--on-action);
   box-shadow:
     var(--shadow-action),
-    inset 0 -2px 0 var(--walnut-deep);
+    inset 0 -2px 0 rgba(0, 0, 0, 0.16);
   transition:
     background-color var(--dur-snappy) var(--ease-snappy),
     box-shadow var(--dur-snappy) var(--ease-snappy),
@@ -921,21 +933,21 @@ main .ui-button-primary:hover:not(:disabled),
 main .button-primary:hover:not(:disabled),
 .ui-button-capture:hover:not(:disabled),
 main .ui-button-capture:hover:not(:disabled) {
-  background: var(--walnut);
+  background: var(--action);
   border-color: transparent;
-  color: var(--on-walnut);
+  color: var(--on-action);
 }
 :is(.ui-button-primary, .button-primary, .ui-button-capture):active:not(:disabled) {
   translate: 0 1px;
   box-shadow: none;
-  background: var(--walnut-deep);
+  background: var(--action-pressed);
 }
 @media (prefers-reduced-motion: reduce) {
   :is(.ui-button-primary, .button-primary, .ui-button-capture):active:not(:disabled) {
     translate: none;
     box-shadow:
       var(--shadow-action),
-      inset 0 -2px 0 var(--walnut-deep);
+      inset 0 -2px 0 rgba(0, 0, 0, 0.16);
   }
 }
 .ui-button-quiet,
@@ -966,6 +978,7 @@ main .ui-button-danger:hover:not(:disabled) {
 main .ui-button-secondary {
   border-color: var(--line);
   background: var(--card);
+  box-shadow: 0 1px 3px rgba(70, 55, 35, 0.08);
 }
 .ui-button-icon {
   flex: 0 0 40px;
@@ -1235,13 +1248,12 @@ input:is(
   border-radius: var(--radius-pill);
   color: var(--ink-muted);
   font-size: var(--text-label);
-  font-weight: 500;
+  font-weight: 600;
 }
 .ui-segmented input:checked + span {
   color: var(--ink);
-  background: var(--surface);
-  box-shadow: 0 1px 2px var(--shadow-soft);
-  font-weight: 600;
+  background: var(--card);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.1);
 }
 .ui-segmented input:focus-visible + span {
   outline: 2px solid var(--ink);
@@ -1545,6 +1557,7 @@ main dialog::backdrop {
   max-width: 180px;
 }
 .tab-bar > a[aria-current] {
+  background: color-mix(in srgb, var(--leaf) 13%, transparent);
   color: var(--in);
   font-weight: 600;
 }
@@ -2255,8 +2268,8 @@ main dialog::backdrop {
    no glass; the first readout is the main figure, with its cents at half size. */
 .instrument {
   min-width: 0;
-  border-radius: var(--radius-card);
-  padding: 20px;
+  border-radius: 20px;
+  padding: 16px 18px;
   background-color: var(--instrument);
   background-image:
     linear-gradient(var(--instrument-grid) 1px, transparent 1px),
@@ -2290,7 +2303,25 @@ main dialog::backdrop {
   letter-spacing: -0.02em;
 }
 .instrument-readout:first-child .rolling-money-minor {
+  color: var(--ink-muted);
   font-size: 0.5em;
+}
+/* Reports on phone: the panel frosts over the header band it straddles. Opaque again when
+   transparency is reduced or contrast raised. */
+.instrument-frosted {
+  background-color: var(--frost-fill);
+  -webkit-backdrop-filter: blur(26px) saturate(1.6);
+  backdrop-filter: blur(26px) saturate(1.6);
+  border: 1px solid var(--frost-edge);
+  box-shadow: var(--frost-shadow);
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .instrument-frosted {
+    background-color: var(--card);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    border-color: var(--line);
+  }
 }
 .instrument-glow dd {
   color: var(--instrument-glow);
@@ -2312,9 +2343,6 @@ main dialog::backdrop {
   font-size: var(--text-card-figure);
 }
 @media (max-width: 1023px) {
-  .instrument {
-    padding: 16px;
-  }
   .instrument-readouts {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 16px;
@@ -2375,7 +2403,7 @@ main dialog::backdrop {
   height: 32px;
   border-radius: 50%;
   background: var(--sunken);
-  color: var(--walnut);
+  color: var(--ink-muted);
   font-size: 0.8125rem;
   font-weight: 600;
 }

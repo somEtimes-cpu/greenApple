@@ -3,7 +3,7 @@ import UIKit
 
 // The web app's look, from frontend/app/globals.css: the same color tokens in light and
 // dark, the system font at the iOS text styles, white cards with a soft warm shadow, a
-// brown capsule for the main action, and Liquid Glass only on floating controls. Change a
+// forest-green capsule for the main action, and Liquid Glass only on floating controls. Change a
 // token there and here together (frontend/tests/unit/design-tokens.test.ts checks both).
 
 enum Palette {
@@ -13,10 +13,12 @@ enum Palette {
     static let sunken = Color(light: 0xEEF0E8, dark: 0x272C23)
     static let ink = Color(light: 0x1D201B, dark: 0xEEF0E8)
     static let inkMuted = Color(light: 0x67635A, dark: 0xA9A59B)
-    /// Brown: the main action only.
-    static let walnut = Color(light: 0x8A6A4F, dark: 0xC6A17E)
-    static let walnutDeep = Color(light: 0x6B4F38, dark: 0x9C7A5A)
-    static let onWalnut = Color(light: 0xFFFFFF, dark: 0x1A140E)
+    /// The main action: forest green, on one token so its colour is a one-line change.
+    static let action = Color(light: 0x3F6E44, dark: 0x8CC47F)
+    static let actionPressed = Color(light: 0x345C39, dark: 0x78B06B)
+    static let onAction = Color(light: 0xFFFFFF, dark: 0x122010)
+    /// Soft warm brown: only the in-progress status dot ("Reading the receipt").
+    static let walnut = Color(light: 0xB08D6C, dark: 0xC6A17E)
     /// Deep green as text: money in (always beside a "Refund" or "Income" label), links.
     static let inflow = Color(light: 0x355A34, dark: 0xA8D59C)
     /// Deep green as a fill: the selected tab, category bars.
@@ -37,8 +39,12 @@ enum Palette {
     static let warnSoft = Color(light: 0xF5ECD9, dark: 0x35291A)
     /// The warm shadow under cards (`--shadow-card`) and the main action (`--shadow-action`).
     static let cardShadow = Color(light: 0x463723, dark: 0x000000).opacity(0.06)
-    static let actionShadow = Color(light: 0x6B4F38, dark: 0x000000).opacity(0.22)
+    static let actionShadow = Color(light: 0x2C4529, dark: 0x000000).opacity(0.28)
     static let shadowSoft = Color(light: 0x1D201B, dark: 0x000000).opacity(0.1)
+    /// The frosted panel's 1px light edge (`--frost-edge`).
+    static let frostEdge = Color(uiColor: UIColor { traits in
+        .white.withAlphaComponent(traits.userInterfaceStyle == .dark ? 0.16 : 0.9)
+    })
 
     // Increase Contrast firms separators and control edges, as on the web.
     static let line = Color(light: 0xEBEAE3, dark: 0x2A2E26, highContrast: (0x8F897E, 0x7D7568))
@@ -139,11 +145,21 @@ extension View {
         modifier(CardSurface(fill: fill, shape: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)))
     }
 
-    /// `.instrument`: the figure panel, a white card on a faint 14pt green grid.
-    func figurePanel() -> some View {
-        background { GridPaper().stroke(Palette.instrumentGrid, lineWidth: 1) }
-            .clipShape(.rect(cornerRadius: 18, style: .continuous))
-            .cardSurface(Palette.instrument)
+    /// `.instrument`: the figure panel, a white card on a faint 14pt green grid. Frosted
+    /// (Reports, straddling the header band) it is content, so a standard material rather
+    /// than Liquid Glass; the system makes it opaque with Reduce Transparency.
+    @ViewBuilder func figurePanel(frosted: Bool = false) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+        let gridded = padding(.vertical, 16).padding(.horizontal, 18)
+            .background { GridPaper().stroke(Palette.instrumentGrid, lineWidth: 1).clipShape(shape) }
+        if frosted {
+            gridded
+                .background(.regularMaterial, in: shape)
+                .overlay(shape.strokeBorder(Palette.frostEdge, lineWidth: 1))
+                .shadow(color: Palette.actionShadow.opacity(0.6), radius: 15, y: 10)
+        } else {
+            gridded.modifier(CardSurface(fill: Palette.instrument, shape: shape))
+        }
     }
 
     /// Liquid Glass for floating controls only (custom segmented controls, floating
@@ -292,8 +308,9 @@ struct BrandMark: View {
 
 // MARK: - Controls
 
-/// `.ui-button` and its variants: 44pt capsules, 15pt semibold. `primary` is the brown main
-/// action; `secondary` a white capsule with a hairline; `link` deep-green text.
+/// `.ui-button` and its variants: 44pt capsules, 15pt semibold; full-width ones are the
+/// screen's own actions at 17pt on 52pt (`.ui-button-lg`). `primary` is the forest-green
+/// main action; `secondary` a white capsule with a hairline; `link` deep-green text.
 struct PillButtonStyle: ButtonStyle {
     enum Kind { case primary, secondary, quiet, link }
     var kind: Kind = .secondary
@@ -305,13 +322,14 @@ struct PillButtonStyle: ButtonStyle {
             MainActionBody(configuration: configuration, fullWidth: fullWidth)
         } else {
             configuration.label
-                .font(Typography.button)
+                .font(fullWidth ? Typography.body.weight(.semibold) : Typography.button)
                 .foregroundStyle(kind == .link ? Palette.inflow : Palette.ink)
                 .padding(.horizontal, kind == .link ? 0 : 16)
-                .frame(minHeight: 44)
+                .frame(minHeight: fullWidth ? 52 : 44)
                 .frame(maxWidth: fullWidth ? .infinity : nil)
                 .background(fill(pressed: configuration.isPressed), in: .capsule)
                 .overlay { if kind == .secondary { Capsule().strokeBorder(Palette.line, lineWidth: 1) } }
+                .shadow(color: kind == .secondary ? Palette.cardShadow : .clear, radius: 1.5, y: 1)
                 .opacity(enabled ? 1 : 0.45)
                 .opacity(kind == .link && configuration.isPressed ? 0.6 : 1)
                 .contentShape(.capsule)
@@ -327,7 +345,7 @@ struct PillButtonStyle: ButtonStyle {
     }
 }
 
-/// The brown capsule: a soft shadow and a 2pt darker bottom edge. Pressed, it settles 1pt
+/// The forest-green capsule: a soft shadow and a 2pt darker bottom edge. Pressed, it settles 1pt
 /// and loses the shadow with a light tap; with Reduce Motion only the colour changes.
 private struct MainActionBody: View {
     let configuration: ButtonStyleConfiguration
@@ -339,17 +357,12 @@ private struct MainActionBody: View {
         let pressed = configuration.isPressed
         let settles = pressed && !reduceMotion
         configuration.label
-            .font(Typography.button)
-            .foregroundStyle(Palette.onWalnut)
+            .font(fullWidth ? Typography.body.weight(.semibold) : Typography.button)
+            .foregroundStyle(Palette.onAction)
             .padding(.horizontal, 20)
-            .frame(minHeight: 44)
+            .frame(minHeight: fullWidth ? 52 : 44)
             .frame(maxWidth: fullWidth ? .infinity : nil)
-            .background {
-                ZStack(alignment: .top) {
-                    Capsule().fill(Palette.walnutDeep)
-                    Capsule().fill(pressed ? Palette.walnutDeep : Palette.walnut).padding(.bottom, settles ? 0 : 2)
-                }
-            }
+            .background { KeyFill(shape: Capsule(), pressed: pressed, edge: settles ? 0 : 2) }
             .shadow(color: settles ? .clear : Palette.actionShadow, radius: 3, y: 2)
             .offset(y: settles ? 1 : 0)
             .animation(.snappy(duration: 0.12), value: pressed)
@@ -359,7 +372,7 @@ private struct MainActionBody: View {
     }
 }
 
-/// The one big action on a capture screen: a tall brown tile with the main action's
+/// The one big action on a capture screen: a tall tile in the main action's colour and
 /// bottom edge, placed low for one-handed use.
 struct CaptureTileStyle: ButtonStyle {
     @Environment(\.isEnabled) private var enabled
@@ -370,21 +383,31 @@ struct CaptureTileStyle: ButtonStyle {
         let pressed = configuration.isPressed
         let settles = pressed && !reduceMotion
         configuration.label
-            .foregroundStyle(Palette.onWalnut)
+            .foregroundStyle(Palette.onAction)
             .frame(maxWidth: .infinity, minHeight: 168)
             .padding(16)
-            .background {
-                ZStack(alignment: .top) {
-                    shape.fill(Palette.walnutDeep)
-                    shape.fill(pressed ? Palette.walnutDeep : Palette.walnut).padding(.bottom, settles ? 0 : 3)
-                }
-            }
+            .background { KeyFill(shape: shape, pressed: pressed, edge: settles ? 0 : 3) }
             .shadow(color: settles ? .clear : Palette.actionShadow, radius: 3, y: 2)
             .offset(y: settles ? 1 : 0)
             .animation(.snappy(duration: 0.12), value: pressed)
             .sensoryFeedback(.impact(weight: .light), trigger: pressed) { _, now in now }
             .opacity(enabled ? 1 : 0.45)
             .contentShape(shape)
+    }
+}
+
+/// The main action's fill: its colour over a 16% darker bottom edge, which shows while
+/// the key is up and closes when it settles.
+private struct KeyFill<S: Shape>: View {
+    let shape: S
+    let pressed: Bool
+    let edge: CGFloat
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            shape.fill(Palette.action).overlay(shape.fill(.black.opacity(0.16)))
+            shape.fill(pressed ? Palette.actionPressed : Palette.action).padding(.bottom, edge)
+        }
     }
 }
 

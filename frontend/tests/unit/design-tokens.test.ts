@@ -20,9 +20,10 @@ const palette: [token: string, swift: string, light: string, dark: string][] = [
   ["--sunken", "sunken", "#eef0e8", "#272c23"],
   ["--ink", "ink", "#1d201b", "#eef0e8"],
   ["--ink-muted", "inkMuted", "#67635a", "#a9a59b"],
-  ["--walnut", "walnut", "#8a6a4f", "#c6a17e"],
-  ["--walnut-deep", "walnutDeep", "#6b4f38", "#9c7a5a"],
-  ["--on-walnut", "onWalnut", "#ffffff", "#1a140e"],
+  ["--action", "action", "#3f6e44", "#8cc47f"],
+  ["--action-pressed", "actionPressed", "#345c39", "#78b06b"],
+  ["--on-action", "onAction", "#ffffff", "#122010"],
+  ["--walnut", "walnut", "#b08d6c", "#c6a17e"],
   ["--in", "inflow", "#355a34", "#a8d59c"],
   ["--leaf", "leaf", "#4b7a49", "#8cc47f"],
   ["--on-leaf", "onLeaf", "#ffffff", "#121510"],
@@ -56,6 +57,15 @@ test("light and dark from the system, system font, no removed tokens", () => {
   expect(root).toContain("-apple-system");
   expect(css).not.toMatch(/cursive|Noteworthy/);
   expect(swift).not.toContain("Noteworthy");
+});
+
+test("the frosted figure panel turns opaque for reduced transparency and more contrast", () => {
+  expect(css).toMatch(
+    /\.instrument-frosted\s*\{[\s\S]*?backdrop-filter:\s*blur\(26px\) saturate\(1\.6\)/,
+  );
+  expect(css).toMatch(
+    /prefers-reduced-transparency: reduce\), \(prefers-contrast: more\) \{\s*\.instrument-frosted \{\s*background-color: var\(--card\);/,
+  );
 });
 
 test("glass is Liquid Glass with opaque fallbacks", () => {

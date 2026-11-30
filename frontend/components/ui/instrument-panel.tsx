@@ -31,13 +31,16 @@ export function InstrumentPanel({
   label,
   readouts,
   memoryKey = label,
+  frosted = false,
 }: {
   label: string;
   readouts: Readout[];
   memoryKey?: string;
+  /** Frosted glass, for the phone Reports panel that straddles the header band. */
+  frosted?: boolean;
 }) {
   return (
-    <section aria-label={label} className="instrument">
+    <section aria-label={label} className={`instrument${frosted ? " instrument-frosted" : ""}`}>
       <dl className="instrument-readouts" aria-label={`${label} readouts`}>
         {readouts.map((readout) => (
           <InstrumentReadout key={readout.label} {...readout} memoryKey={memoryKey} />
