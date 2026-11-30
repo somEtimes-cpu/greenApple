@@ -83,12 +83,14 @@ function Receipt({ transactionId, onBack, onEdit }: ReceiptProps) {
       // The first turn is what fetches the files and, from them, the photo.
       void evidence.openBundle(receipt.id);
     setFlipped(!flipped);
-    // The side turned away goes inert, so focus follows to the other side's corner.
-    requestAnimationFrame(() =>
+    // The side turned away goes inert, so focus follows to the other side's corner, and
+    // either side starts at its top, as on the iPhone.
+    requestAnimationFrame(() => {
       card.current
         ?.querySelector<HTMLElement>(`.receipt-${flipped ? "front" : "back"} .receipt-corner`)
-        ?.focus(),
-    );
+        ?.focus({ preventScroll: true });
+      card.current?.scrollIntoView({ block: "start" });
+    });
   }
   const corner = (label: string) =>
     receipt && (
