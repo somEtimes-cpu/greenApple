@@ -1,0 +1,32 @@
+# Image and action pins only move when someone moves them. These monthly pull
+# requests keep the digest-pinned images on supported patch releases. Package
+# locks stay manual: scripts/audit-dependencies.sh gates them in CI.
+version: 2
+updates:
+  - package-ecosystem: docker
+    directories:
+      - /backend
+      - /frontend
+      - /scripts/backup
+      - /scripts/minio
+    schedule:
+      interval: monthly
+    groups:
+      images:
+        patterns: ["*"]
+  - package-ecosystem: docker-compose
+    directories:
+      - /
+      - /deploy
+    schedule:
+      interval: monthly
+    groups:
+      compose-images:
+        patterns: ["*"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]

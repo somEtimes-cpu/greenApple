@@ -18,7 +18,7 @@ RUN git init && git remote add origin https://github.com/minio/mc.git \
     && go build -mod=readonly -trimpath -o /out/mc . \
     && git diff --exit-code -- go.mod go.sum
 
-FROM alpine:3.22.1@sha256:4bcff63911fcb4448bd4fdacec207030997caf25e9bea4045fa6c8c44de311d1
+FROM alpine:3.22.8@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f
 COPY --from=builder /out/ /usr/local/bin/
 COPY --from=builder /src/minio/LICENSE /licenses/minio-LICENSE
 COPY --from=builder /src/mc/LICENSE /licenses/mc-LICENSE

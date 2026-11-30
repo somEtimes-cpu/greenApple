@@ -121,7 +121,7 @@ services:
     networks: [data]
 
   postgres:
-    image: postgres:17.6-bookworm@sha256:f3bd19c606e442c3d7bdfa8002e03fe260a1023351e0ea4598032022b68dd6e3
+    image: postgres:17.12-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7
     restart: unless-stopped
     environment:
       POSTGRES_DB: expense_app
@@ -137,7 +137,7 @@ services:
     logging: *logging
 
   redis:
-    image: redis:7.4.5-alpine@sha256:bb186d083732f669da90be8b0f975a37812b15e913465bb14d845db72a4e3e08
+    image: redis:7.4.12-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
     restart: unless-stopped
     user: redis
     environment:
@@ -270,7 +270,7 @@ services:
       start_period: 2m
 
   reverse_proxy:
-    image: caddy:2.10.2-alpine
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
     restart: unless-stopped
     ports:
       - "${PEI_BIND_ADDRESS:-127.0.0.1}:${PEI_HTTP_PORT:-8080}:80"
