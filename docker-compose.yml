@@ -1,7 +1,7 @@
 # Local infrastructure plus the opt-in PEI-040 worker; remaining app services belong to PEI-090.
 services:
   postgres:
-    image: postgres:17.12-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7
+    image: postgres:19.0-bookworm@sha256:f8b826440669ad283328d2ac8326682539eddd91867904ad5abf4ec19269d241
     restart: unless-stopped
     environment:
       POSTGRES_DB: expense_app
@@ -17,7 +17,7 @@ services:
     networks: [infrastructure]
 
   redis:
-    image: redis:7.4.12-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    image: redis:8.12.0-alpine@sha256:5af80107c1eeecb484a2269b80a26d12bfa6521787da4663bd9f19f60a163483
     restart: unless-stopped
     command: ["redis-server", "--appendonly", "yes", "--appendfsync", "always"]
     volumes:
