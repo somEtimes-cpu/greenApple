@@ -350,10 +350,26 @@ class AccountSetup:
     signing_key: SigningKey
     claims: dict[str, object]
 
-    def headers(self, user: UUID | None = None, *, age: int = 0) -> dict[str, str]:
-        claims = {**self.claims, "sub": str(user or self.user)}
-        assert isinstance(claims["iat"], int)
-        claims["iat"] -= age
+    def headers(
+        self,
+        user: UUID | None = None,
+        *,
+        age: int = 0,
+        amr: list[dict[str, object]] | None = None,
+    ) -> dict[str, str]:
+        """Signed in `age` seconds ago, unless `amr` gives another sign-in history."""
+        issued_at = self.claims["iat"]
+        assert isinstance(issued_at, int)
+        claims = {
+            **self.claims,
+            "sub": str(user or self.user),
+            "iat": issued_at if amr is not None else issued_at - age,
+            "amr": (
+                amr
+                if amr is not None
+                else [{"method": "password", "timestamp": issued_at - age}]
+            ),
+        }
         return {"Authorization": "Bearer " + self.signing_key.token(claims)}
 
     def delete_ledger(
@@ -573,6 +589,50 @@ def test_destructive_routes_require_recent_nonfuture_token(
     assert_error(response, 401, "recent_auth_required")
     assert ledger_rows(setup.engine, setup.ledger) == before
     assert setup.storage.calls == []
+
+
+@pytest.mark.parametrize("operation", ["ledger", "account", "membership"])
+@pytest.mark.parametrize(
+    "methods",
+    [
+        [("password", 300), ("token_refresh", 0)],
+        [("token_refresh", 0)],
+        [],
+    ],
+)
+def test_refreshed_token_is_not_recent_auth(
+    account_setup: AccountSetup, operation: str, methods: list[tuple[str, int]]
+) -> None:
+    """A freshly issued token proves a refresh, not that the user signed in again."""
+    setup = account_setup
+    issued_at = setup.claims["iat"]
+    assert isinstance(issued_at, int)
+    before = ledger_rows(setup.engine, setup.ledger)
+    path, body = {
+        "ledger": (f"/api/v1/ledgers/{setup.ledger}", {"confirmation": "Private"}),
+        "account": ("/api/v1/me", {"confirmation": "DELETE MY DATA"}),
+        "membership": (f"/api/v1/ledgers/{setup.ledger}/members/{setup.user}", None),
+    }[operation]
+    amr: list[dict[str, object]] = [
+        {"method": method, "timestamp": issued_at - age} for method, age in methods
+    ]
+    response = setup.client.request(
+        "DELETE", path, headers=setup.headers(amr=amr), json=body
+    )
+    assert_error(response, 401, "recent_auth_required")
+    assert ledger_rows(setup.engine, setup.ledger) == before
+    assert setup.storage.calls == []
+
+
+def test_recent_sign_in_survives_a_token_refresh(account_setup: AccountSetup) -> None:
+    issued_at = account_setup.claims["iat"]
+    assert isinstance(issued_at, int)
+    amr: list[dict[str, object]] = [
+        {"method": "password", "timestamp": issued_at - 299},
+        {"method": "token_refresh", "timestamp": issued_at},
+    ]
+    response = account_setup.delete_ledger(headers=account_setup.headers(amr=amr))
+    assert response.status_code == 204
 
 
 def test_recent_auth_299_seconds_is_allowed(account_setup: AccountSetup) -> None:

@@ -45,9 +45,13 @@ def test_signed_assurance_does_not_infer_enrollment_from_history(
         )
     assert response.status_code == 200
     assert response.json()["assurance_level"] == aal
-    assert datetime.fromisoformat(response.json()["issued_at"]) == datetime(
-        2030, 1, 1, tzinfo=UTC
-    )
+    authenticated_at = response.json()["authenticated_at"]
+    if methods:
+        assert datetime.fromisoformat(authenticated_at) == datetime(
+            2030, 1, 1, tzinfo=UTC
+        )
+    else:
+        assert authenticated_at is None
 
 
 @pytest.mark.parametrize(

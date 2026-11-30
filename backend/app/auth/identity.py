@@ -10,7 +10,8 @@ class ExternalIdentity(BaseModel):
     issuer: str
     subject: str = Field(min_length=1, max_length=255)
     expires_at: AwareDatetime
-    issued_at: AwareDatetime | None = None
+    # Last time a credential was presented; a token refresh does not move it.
+    authenticated_at: AwareDatetime | None = None
     assurance_level: Literal["aal1", "aal2"] = "aal1"
     email: str | None = Field(default=None, max_length=320)
     email_verified: bool = False

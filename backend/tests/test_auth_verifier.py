@@ -49,7 +49,7 @@ def test_valid_signed_identity_and_metadata(
                     "issuer",
                     "subject",
                     "expires_at",
-                    "issued_at",
+                    "authenticated_at",
                     "assurance_level",
                     "email",
                     "email_verified",
