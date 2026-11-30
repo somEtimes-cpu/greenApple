@@ -14,7 +14,7 @@ Next.js (App Router, strict TS, Tailwind) · FastAPI + Pydantic v2 + SQLAlchemy 
 Alembic · PostgreSQL 17 · Redis/RQ worker · S3-compatible storage (MinIO) ·
 Supabase Auth (JWT verified server-side) · Gemini for extraction/interpretation.
 
-Pinned toolchain: Node 25.9.0, pnpm 12.6.0, Python 3.12, uv 0.12.19.
+Pinned toolchain: Node 26.13.1, pnpm 12.6.0, Python 3.12, uv 0.12.19.
 
 ## Develop
 
