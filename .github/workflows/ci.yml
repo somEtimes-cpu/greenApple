@@ -1,17 +1,22 @@
 name: CI
 
 # Fast, deterministic gates only. Browser suites run locally: `make test-e2e`.
+# The weekly run also scans every production image for newly published,
+# fixable vulnerabilities; a failed scheduled run emails the repository owner.
 on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    - cron: '23 6 * * 1'
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # A push to main must not cancel the weekly scan.
+  group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -88,3 +93,17 @@ jobs:
       - run: pnpm install --frozen-lockfile --ignore-scripts
       - name: Audit locked production dependencies
         run: bash scripts/audit-dependencies.sh
+
+  image-scan:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
+        with:
+          version: v0.76.2
+      - name: Scan production images for fixable vulnerabilities
+        run: bash scripts/scan-images.sh
