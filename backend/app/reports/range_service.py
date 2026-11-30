@@ -1,8 +1,9 @@
 """Two report views over the same authorized, read-only financial snapshot."""
 
-from datetime import date
+from datetime import date, datetime, timedelta
 from decimal import Context, Decimal, localcontext
 from uuid import UUID
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import ValidationError
 from sqlalchemy import Connection, Numeric, and_, func, select, type_coerce
@@ -11,21 +12,28 @@ from sqlalchemy.sql.selectable import CTE
 
 from app.auth.ledger import LedgerAccess, require_minimum_role
 from app.db.transaction import db_transaction
-from app.models import Category, Merchant, Transaction, TransactionAllocation
+from app.models import Category, Ledger, Merchant, Transaction, TransactionAllocation
 from app.reports.attribution import Attribution, build_attribution
 from app.reports.contracts import (
     ReportStateConflict,
     ReportUnavailable,
     format_report_money,
+    month_bounds,
 )
 from app.reports.queries import report_parents, validate_parents
 from app.reports.range_contracts import (
     ADJUSTMENT_LIMIT,
+    GLANCE_CATEGORY_LIMIT,
     MERCHANT_LIMIT,
     CashCurrency,
     CashFlowReport,
     CashMonth,
     CashTotals,
+    GlanceCategory,
+    GlanceCurrency,
+    GlanceMonth,
+    GlanceReport,
+    GlanceSpending,
     MerchantCurrency,
     MerchantSpendingReport,
     PersonalSpendingReport,
@@ -439,6 +447,211 @@ def get_merchant_spending_report(
                     )
             result = MerchantSpendingReport(
                 date_from=first, date_to=last, currencies=list(currencies.values())
+            )
+    except ValidationError:
+        raise ReportStateConflict from None
+    return result
+
+
+def _month_key(year: int, month: int) -> str:
+    return f"{year:04d}-{month:02d}"
+
+
+def _glance_categories(
+    *,
+    connection: Connection,
+    parents: CTE,
+    ledger_id: UUID,
+    first: date,
+    last: date,
+) -> dict[str, list[GlanceCategory]]:
+    """The largest outflow categories per currency between two dates, inclusive."""
+    p = parents.c
+    allocation = TransactionAllocation.__table__.c
+    category = Category.__table__.c
+    spent = func.sum(allocation.amount)
+    ranked = (
+        select(
+            p.currency,
+            category.id,
+            category.name,
+            category.is_system,
+            type_coerce(spent, Numeric()).label("outflows"),
+            func.row_number()
+            .over(
+                partition_by=p.currency,
+                order_by=(spent.desc(), category.name, category.id),
+            )
+            .label("rank"),
+        )
+        .select_from(parents)
+        .join(
+            TransactionAllocation,
+            and_(
+                allocation.ledger_id == ledger_id,
+                allocation.transaction_id == p.id,
+            ),
+        )
+        .join(
+            Category,
+            and_(
+                category.ledger_id == ledger_id,
+                category.id == allocation.category_id,
+            ),
+        )
+        .where(p.direction == "outflow", p.occurred_on.between(first, last))
+        .group_by(p.currency, category.id, category.name, category.is_system)
+        .subquery("glance_categories")
+    )
+    categories: dict[str, list[GlanceCategory]] = {}
+    for row in connection.execute(
+        select(ranked)
+        .where(ranked.c.rank <= GLANCE_CATEGORY_LIMIT)
+        .order_by(ranked.c.currency, ranked.c.rank)
+    ).mappings():
+        categories.setdefault(row["currency"], []).append(
+            GlanceCategory(
+                category_id=str(row["id"]),
+                name=row["name"],
+                is_unclassified=row["is_system"],
+                outflows=format_report_money(row["outflows"]),
+            )
+        )
+    return categories
+
+
+def get_glance_report(
+    *, access: LedgerAccess, session: Session, now: datetime
+) -> GlanceReport:
+    """Money out today, this week and this month in one snapshot, without transfers."""
+    require_minimum_role(access=access, minimum_role="viewer")
+    if now.utcoffset() is None:
+        raise ValueError("now must be timezone-aware")
+    try:
+        with (
+            db_transaction(
+                session=session,
+                isolation="REPEATABLE READ",
+                read_only=True,
+                unavailable=ReportUnavailable,
+            ) as connection,
+            localcontext(Context(prec=38)),
+        ):
+            ledger = connection.execute(
+                select(Ledger.timezone, Ledger.base_currency).where(
+                    Ledger.id == access.ledger_id
+                )
+            ).one_or_none()
+            if ledger is None:
+                raise ReportStateConflict
+            try:
+                today = now.astimezone(ZoneInfo(ledger.timezone)).date()
+            except (ValueError, ZoneInfoNotFoundError):
+                raise ReportStateConflict from None
+            week_from = today - timedelta(days=today.weekday())
+            week_to = week_from + timedelta(days=6)
+            month = _month_key(today.year, today.month)
+            year, index = divmod(today.year * 12 + today.month - 2, 12)
+            previous_month = _month_key(year, index + 1)
+            month_from, month_to = month_bounds(month)
+            previous_from, previous_to = month_bounds(previous_month)
+            parents = report_parents(
+                ledger_id=access.ledger_id,
+                first=previous_from,
+                last=max(month_to, week_to),
+            )
+            validate_parents(
+                connection=connection, parents=parents, ledger_id=access.ledger_id
+            )
+            p = parents.c
+            outflow = p.direction == "outflow"
+            periods = {
+                "today": (today, today),
+                "week": (week_from, week_to),
+                "month": (month_from, month_to),
+            }
+            sums = {
+                **{
+                    key: and_(outflow, p.occurred_on.between(first, last))
+                    for key, (first, last) in periods.items()
+                },
+                "inflows": and_(
+                    p.direction == "inflow", p.occurred_on.between(month_from, month_to)
+                ),
+                "previous": and_(
+                    outflow, p.occurred_on.between(previous_from, previous_to)
+                ),
+            }
+            totals = {
+                row["currency"]: {key: row[key] for key in sums}
+                for row in connection.execute(
+                    select(
+                        p.currency,
+                        *(
+                            type_coerce(
+                                func.coalesce(
+                                    func.sum(p.amount).filter(condition), Decimal(0)
+                                ),
+                                Numeric(),
+                            ).label(key)
+                            for key, condition in sums.items()
+                        ),
+                    ).group_by(p.currency)
+                ).mappings()
+            }
+            categories = {
+                key: _glance_categories(
+                    connection=connection,
+                    parents=parents,
+                    ledger_id=access.ledger_id,
+                    first=first,
+                    last=last,
+                )
+                for key, (first, last) in periods.items()
+            }
+            zero = dict.fromkeys(sums, Decimal(0))
+            order = [
+                ledger.base_currency,
+                *sorted(totals.keys() - {ledger.base_currency}),
+            ]
+            currencies = []
+            for currency in order:
+                values = totals.get(currency, zero)
+                spent = {
+                    key: GlanceSpending(
+                        outflows=format_report_money(values[key]),
+                        top_categories=categories[key].get(currency, []),
+                    )
+                    for key in periods
+                }
+                currencies.append(
+                    GlanceCurrency(
+                        currency=currency,
+                        today=spent["today"],
+                        week=spent["week"],
+                        month=GlanceMonth(
+                            outflows=spent["month"].outflows,
+                            top_categories=spent["month"].top_categories,
+                            inflows=format_report_money(values["inflows"]),
+                            net=format_report_money(
+                                values["inflows"] - values["month"], signed=True
+                            ),
+                            previous_outflows=format_report_money(values["previous"]),
+                            change=format_report_money(
+                                values["month"] - values["previous"], signed=True
+                            ),
+                        ),
+                    )
+                )
+            result = GlanceReport(
+                today=today,
+                week_from=week_from,
+                week_to=week_to,
+                month=month,
+                month_from=month_from,
+                month_to=month_to,
+                previous_month=previous_month,
+                currencies=currencies,
             )
     except ValidationError:
         raise ReportStateConflict from None

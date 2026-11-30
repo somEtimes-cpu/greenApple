@@ -45,7 +45,10 @@ test("one no-store read feeds both nav links, and zero/failure hides the chip", 
   }
   render(<Shell />);
   await act(async () => {});
-  expect(screen.getAllByRole("link", { name: "Receipts, 3 to review" })).toHaveLength(2);
+  // The desktop sidebar says Receipts; the phone tab says Add receipt.
+  expect(
+    screen.getAllByRole("link", { name: /^(Receipts|Add receipt), 3 to review$/ }),
+  ).toHaveLength(2);
   expect(control.env.request).toHaveBeenCalledTimes(1);
   expect(control.env.request.mock.calls[0][0]).toMatchObject({
     path: `/api/v1/ledgers/${ledger.id}/evidence/review-count`,
@@ -54,7 +57,11 @@ test("one no-store read feeds both nav links, and zero/failure hides the chip", 
   control.env.request.mockResolvedValue({ count: 0 });
   await act(async () => notifyEvidenceReviewSettled());
   expect(screen.queryByText(/to review/)).toBeNull();
-  expect(screen.getAllByRole("link", { name: "Receipts" })).toHaveLength(2);
+  expect(
+    document.querySelectorAll(
+      '.desktop-navigation a[href="/evidence"], .tab-bar a[href="/evidence"]',
+    ),
+  ).toHaveLength(2);
   control.env.request.mockResolvedValue({ count: 2 });
   await act(async () => notifyEvidenceReviewSettled());
   control.env.request.mockRejectedValue(new Error("private failure"));

@@ -47,6 +47,8 @@ enum DemoMode {
                 body = ["categories": Self.categories.map {
                     ["id": $0.id, "name": $0.name, "direction_scope": "both", "is_active": true]
                 }]
+            case ("GET", _) where path.hasSuffix("/reports/glance"):
+                body = Self.glance
             case ("POST", _) where path.hasSuffix("/transactions"):
                 body = rows[0]
             case ("POST", _) where path.hasSuffix("/bundles"):
@@ -72,6 +74,45 @@ enum DemoMode {
         }
 
         private let ledger = "7f0c3a52-1d2e-4b7a-9c11-2f6b8a1e4d90"
+
+        /// A month of made-up totals in the backend's shape, dated around today.
+        private static var glance: [String: Any] {
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = .current
+            let today = Date()
+            let month = calendar.dateInterval(of: .month, for: today)!
+            let previous = calendar.date(byAdding: .month, value: -1, to: today)!
+            let week = calendar.dateComponents([.weekday], from: today).weekday!
+            let monday = calendar.date(byAdding: .day, value: -((week + 5) % 7), to: today)!
+            func day(_ date: Date) -> String { BusinessDate.string(for: date, timeZone: TimeZone.current.identifier) }
+            func key(_ date: Date) -> String { String(day(date).prefix(7)) }
+            func top(_ spent: [(String, String)]) -> [[String: Any]] {
+                spent.map { name, amount in
+                    ["category_id": categories.first { $0.name == name }!.id,
+                     "name": name, "is_unclassified": name == "Unclassified", "outflows": amount]
+                }
+            }
+            return [
+                "today": day(today), "week_from": day(monday),
+                "week_to": day(calendar.date(byAdding: .day, value: 6, to: monday)!),
+                "month": key(today), "month_from": day(month.start),
+                "month_to": day(calendar.date(byAdding: .day, value: -1, to: month.end)!),
+                "previous_month": key(previous),
+                "currencies": [[
+                    "currency": "USD",
+                    "today": ["outflows": "48.6800",
+                              "top_categories": top([("Groceries", "36.1800"), ("Transport", "12.5000")])],
+                    "week": ["outflows": "177.0800",
+                             "top_categories": top([("Groceries", "98.3300"), ("Dining", "54.2500"),
+                                                    ("Transport", "18.0000"), ("Unclassified", "6.5000")])],
+                    "month": ["outflows": "468.8800", "inflows": "2469.9900", "net": "2001.1100",
+                              "previous_outflows": "555.1200", "change": "-86.2400",
+                              "top_categories": top([("Groceries", "212.4800"), ("Home", "128.4000"),
+                                                     ("Dining", "86.2500"), ("Unclassified", "23.7500"),
+                                                     ("Transport", "18.0000")])],
+                ]],
+            ]
+        }
 
         private static let polls = Mutex<[String: Int]>([:])
 

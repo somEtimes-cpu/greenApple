@@ -253,6 +253,12 @@ function UploadCard({
         ))}
       </div>
       {count === 0 && <p className="field-help">JPEG, PNG, WEBP or PDF · up to 20 files</p>}
+      {count === 0 && (
+        <Link className="ui-button ui-button-quiet ui-button-lg" href="/transactions/new">
+          <Icon name="plus" />
+          Type it in instead
+        </Link>
+      )}
       {pending && (
         <>
           <div className="evidence-progress" role="status">

@@ -7,6 +7,8 @@ import SwiftUI
 struct HistoryView: View {
     let api: APIClient
     let ledger: Ledger
+    /// Set by Reports to open History on a filter; taken and cleared here.
+    @Binding var requested: HistoryFilter?
     @State private var transactions: [TransactionSummary] = []
     @State private var nextCursor: String?
     @State private var loaded = false
@@ -74,6 +76,9 @@ struct HistoryView: View {
             }
             .sheet(item: $opened) { row in
                 ReceiptSheet(api: api, ledger: ledger, summary: row, categories: categories)
+            }
+            .onChange(of: requested, initial: true) {
+                if let requested { (filter, self.requested) = (requested, nil) }
             }
             .refreshable { await reload() }
             // Loads once per filter, not on every return to the tab.

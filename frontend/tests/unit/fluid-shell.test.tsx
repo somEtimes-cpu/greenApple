@@ -20,6 +20,7 @@ const routes = [
   "/targets",
   "/learned",
 ];
+const phoneTabs = ["/evidence", "/transactions", "/reports", "/account"];
 
 test("all tab pairs follow the approved order, including nested routes and neutral same-tab links", () => {
   for (const [from, path] of routes.entries()) {
@@ -52,12 +53,13 @@ test.each(routes)(
       within(phone)
         .getAllByRole("link")
         .map((a) => a.getAttribute("href")),
-    ).toEqual(routes.slice(0, 4));
+    ).toEqual(phoneTabs);
     for (const surface of [desktop, phone]) {
-      expect(within(surface).getByRole("link", { name: "Receipts, 3 to review" })).toBeTruthy();
+      const receipts = surface === phone ? "Add receipt" : "Receipts";
+      expect(within(surface).getByRole("link", { name: `${receipts}, 3 to review` })).toBeTruthy();
       const active = surface.querySelector('[aria-current="page"]');
       expect(active?.getAttribute("href") ?? null).toBe(
-        surface === phone && !routes.slice(0, 4).includes(activePath) ? null : activePath,
+        surface === phone && !phoneTabs.includes(activePath) ? null : activePath,
       );
       expect(surface.querySelectorAll(".navigation-lens")).toHaveLength(active ? 1 : 0);
       expect(active?.querySelector(".navigation-lens")?.getAttribute("aria-hidden") ?? null).toBe(

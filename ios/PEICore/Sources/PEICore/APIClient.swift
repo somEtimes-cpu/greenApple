@@ -80,6 +80,16 @@ public struct APIClient: Sendable {
         )
     }
 
+    /// Today, this week and this month for the phone Reports page.
+    public func glance(ledger: UUID) async throws -> Glance {
+        try await send(.get, "api/v1/ledgers/\(ledger)/reports/glance", as: Glance.self)
+    }
+
+    /// The web's full Reports page, which the API origin also serves.
+    public var fullReportURL: URL {
+        origin.appending(path: "reports").appending(queryItems: [URLQueryItem(name: "view", value: "cash-flow")])
+    }
+
     enum Method: String { case get = "GET", post = "POST" }
 
     private func send<T: Decodable>(

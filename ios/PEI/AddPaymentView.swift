@@ -14,6 +14,7 @@ struct AddPaymentView: View {
     @State private var status: String?
     @State private var error: String?
     @State private var working = false
+    @Environment(\.dismiss) private var dismiss
 
     private var normalized: String? { Money.normalize(amount) }
 
@@ -70,6 +71,12 @@ struct AddPaymentView: View {
                 .frame(maxWidth: 640)
                 .frame(maxWidth: .infinity)
                 .background(Palette.canvas)
+            }
+            // Opened from Add receipt as a sheet; Close takes you back there.
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close") { dismiss() }.tint(Palette.ink)
+                }
             }
             .onChange(of: kind) { _, _ in
                 if !choices.contains(category) { category = .unclassified }

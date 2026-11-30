@@ -1,14 +1,17 @@
 import PEICore
 import SwiftUI
 
-/// The phone tabs. Capturing a receipt is the main job, so the app opens there
-/// (viewers, who can't add, open on History). Active tabs take the web's leaf-ink color.
+/// The phone tabs, the same four as the web at phone width. Capturing a receipt is the
+/// main job, so the app opens there (viewers, who can't add, open on History); typing a
+/// payment in is offered from Add receipt. Active tabs take the web's leaf-ink color.
 struct MainView: View {
-    enum Section: Hashable { case receipt, payment, history, account }
+    enum Section: Hashable { case receipt, history, reports, account }
 
     @Environment(AppModel.self) private var model
     let me: Me
     @State private var section: Section?
+    /// A filter Reports asks History to show, such as one category this month.
+    @State private var historyRequest: HistoryFilter?
 
     var body: some View {
         if let ledger = model.ledger, let api = model.api {
@@ -19,11 +22,14 @@ struct MainView: View {
                 Tab("Add receipt", systemImage: "camera", value: .receipt) {
                     ScanView(api: api, ledger: ledger)
                 }
-                Tab("Add payment", systemImage: "plus", value: .payment) {
-                    AddPaymentView(api: api, ledger: ledger)
-                }
                 Tab("History", systemImage: "list.bullet", value: .history) {
-                    HistoryView(api: api, ledger: ledger)
+                    HistoryView(api: api, ledger: ledger, requested: $historyRequest)
+                }
+                Tab("Reports", systemImage: "chart.bar", value: .reports) {
+                    ReportsView(api: api, ledger: ledger) { filter in
+                        historyRequest = filter
+                        section = .history
+                    }
                 }
                 Tab("Account", systemImage: "person", value: Section.account) {
                     AccountView(me: me, ledger: ledger)
@@ -53,7 +59,7 @@ struct AccountView: View {
                     Text("Ledger").font(Typography.label).foregroundStyle(Palette.inkMuted)
                     LedgerList(ledgers: me.ledgers)
                 }
-                Notice(kind: .info, text: "Reports, targets, claims and settings are in the web app.")
+                Notice(kind: .info, text: "The full report, targets, claims and settings are in the web app.")
                 Button("Sign out") { Task { await model.signOut() } }
                     .buttonStyle(.pill(.secondary, fullWidth: true))
             }

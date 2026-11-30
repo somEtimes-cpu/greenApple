@@ -322,10 +322,12 @@ struct Segmented<Option: Hashable & Identifiable>: View {
     let options: [Option]
     @Binding var selection: Option
     let title: (Option) -> String
+    /// Hide the label when the options name themselves; VoiceOver still reads it.
+    var showsLabel = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(label).font(Typography.label).foregroundStyle(Palette.inkMuted)
+            if showsLabel { Text(label).font(Typography.label).foregroundStyle(Palette.inkMuted) }
             // One row when every option fits whole, then two per row, then one per row
             // (wrapping at the largest text sizes). Never truncated.
             ViewThatFits(in: .horizontal) {

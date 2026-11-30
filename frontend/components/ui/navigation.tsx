@@ -11,8 +11,8 @@ type NavigationProps = {
   readOnly?: boolean;
   reviewCount?: number | null;
 };
-// Ordered as the sidebar reads. The first four are the everyday places: phone tabs and
-// the top of the sidebar. The rest are visited now and then and sit under "More".
+// Ordered as the sidebar reads. The first four are the everyday places at the top of
+// the sidebar. The rest are visited now and then and sit under "More".
 const destinations = [
   { href: "/", label: "Today", icon: "today" },
   { href: "/transactions", label: "History", icon: "list" },
@@ -24,6 +24,19 @@ const destinations = [
 ] as const;
 const everyday = destinations.slice(0, 4);
 const occasional = destinations.slice(4);
+// Phone tabs match the iPhone app: capture first (typing a payment in is offered there),
+// then History, Reports and Account. Today stays one tap away on the ledger button.
+const phoneTabs = [
+  { href: "/evidence", label: "Add receipt", icon: "camera" },
+  destinations[1],
+  destinations[2],
+  { href: "/account", label: "Account", icon: "account" },
+] as const;
+type Place = {
+  href: string;
+  label: string;
+  icon: (typeof phoneTabs)[number]["icon"] | (typeof destinations)[number]["icon"];
+};
 
 function tabIndex(path: string) {
   return destinations.findIndex(
@@ -83,20 +96,21 @@ function Destination({
   activePath,
   reviewCount,
 }: {
-  destination: (typeof destinations)[number];
+  destination: Place;
   activePath: string;
   reviewCount?: number | null;
 }) {
   const count =
     destination.href === "/evidence" && reviewCount && reviewCount > 0 ? reviewCount : null;
   const active =
-    tabIndex(activePath) === destinations.indexOf(destination) &&
+    (destination.href === activePath ||
+      (destination.href !== "/" && activePath.startsWith(`${destination.href}/`))) &&
     activePath !== "/transactions/new";
   return (
     <NavigationLink
       activePath={activePath}
       href={destination.href}
-      aria-label={count ? `Receipts, ${count} to review` : undefined}
+      aria-label={count ? `${destination.label}, ${count} to review` : undefined}
       aria-current={active ? "page" : undefined}
     >
       {active && <span className="navigation-lens" aria-hidden="true" />}
@@ -112,7 +126,7 @@ function Destination({
 }
 
 export function DesktopNavigation({ activePath, reviewCount }: NavigationProps) {
-  const link = (destination: (typeof destinations)[number]) => (
+  const link = (destination: Place) => (
     <Destination
       key={destination.href}
       destination={destination}
@@ -142,13 +156,13 @@ export function DesktopNavigation({ activePath, reviewCount }: NavigationProps) 
   );
 }
 
-export function TabBar({ activePath, readOnly, reviewCount }: NavigationProps) {
+export function TabBar({ activePath, reviewCount }: NavigationProps) {
   if (activePath === "/transactions/new" || /^\/transactions\/[^/]+\/edit$/.test(activePath))
     return null;
   return (
     <nav className="mobile-navigation" aria-label="Transactions">
-      <div className={`tab-bar glass${readOnly ? " tab-bar-readonly" : ""}`}>
-        {everyday.map((destination) => (
+      <div className="tab-bar glass">
+        {phoneTabs.map((destination) => (
           <Destination
             key={destination.href}
             destination={destination}
@@ -157,18 +171,6 @@ export function TabBar({ activePath, readOnly, reviewCount }: NavigationProps) {
           />
         ))}
       </div>
-      {!readOnly && (
-        <NavigationLink
-          activePath={activePath}
-          className="tab-capture glass"
-          href="/evidence"
-          aria-label="Add receipt"
-        >
-          <span>
-            <Icon name="camera" />
-          </span>
-        </NavigationLink>
-      )}
     </nav>
   );
 }

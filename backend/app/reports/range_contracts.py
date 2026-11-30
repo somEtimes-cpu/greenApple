@@ -120,3 +120,52 @@ class MerchantSpendingReport(_PrivateReport):
     date_from: date
     date_to: date
     currencies: list[MerchantCurrency]
+
+
+GLANCE_CATEGORY_LIMIT = 5
+
+
+class GlanceCategory(_PrivateReport):
+    category_id: ReportCategoryId
+    name: str = Field(min_length=1, max_length=100)
+    is_unclassified: StrictBool
+    outflows: AggregateMagnitude
+
+
+class GlanceSpending(_PrivateReport):
+    """Money out in one period and the categories it went to, largest first."""
+
+    outflows: AggregateMagnitude
+    top_categories: list[GlanceCategory] = Field(max_length=GLANCE_CATEGORY_LIMIT)
+
+
+class GlanceMonth(GlanceSpending):
+    """The month adds money in, net, and money out against all of last month."""
+
+    inflows: AggregateMagnitude
+    net: AggregateSignedMoney
+    previous_outflows: AggregateMagnitude
+    change: AggregateSignedMoney
+
+
+class GlanceCurrency(_PrivateReport):
+    currency: ReportCurrency
+    today: GlanceSpending
+    week: GlanceSpending
+    month: GlanceMonth
+
+
+class GlanceReport(_PrivateReport):
+    """Calendar periods in the ledger timezone; weeks run Monday to Sunday.
+
+    The ledger base currency always comes first, zero-filled when unused.
+    """
+
+    today: date
+    week_from: date
+    week_to: date
+    month: MonthString
+    month_from: date
+    month_to: date
+    previous_month: MonthString
+    currencies: list[GlanceCurrency] = Field(min_length=1)

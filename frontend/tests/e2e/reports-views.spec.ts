@@ -1,6 +1,6 @@
 import { actor, expect, test } from "./auth-support";
 import { startCapture } from "./transaction-support";
-import { reportResources } from "./report-support";
+import { openFullReport, reportResources } from "./report-support";
 import { claim, payment, paymentId } from "../reimbursement-fixtures";
 import { rangeFixtures, reportIds } from "../report-range-fixtures";
 
@@ -50,11 +50,7 @@ test("cash flow and personal spending retain exact server values across views an
     .getByRole("link", { name: "History", exact: true })
     .click();
   await expect(page.getByRole("heading", { name: "History", exact: true })).toBeVisible();
-  await page
-    .getByRole("navigation", { name: "Transactions", exact: true })
-    .filter({ visible: true })
-    .getByRole("link", { name: "Reports", exact: true })
-    .click();
+  await openFullReport(page);
   await expect(page.getByRole("heading", { name: "Monthly cash flow", exact: true })).toBeVisible();
   const cash = page.getByRole("table", { name: "USD cash flow: actual payment dates" });
   await expect(cash.getByRole("cell", { name: "$600.1233", exact: true })).toBeVisible();

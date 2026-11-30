@@ -223,7 +223,9 @@ export function AuthView({
     }
   }, [destination, getSnapshot, router, state]);
   useEffect(() => {
-    // Tall route content must not scroll its heading behind the floating bar on focus.
+    // A page that focused its own heading on arrival keeps it, e.g. after moving between
+    // sections. Tall route content must not scroll its heading behind the floating bar.
+    if (status.current?.contains(document.activeElement)) return;
     status.current?.focus({ preventScroll: true });
   }, [state.tag]);
 

@@ -182,6 +182,83 @@ public struct Category: Decodable, Sendable, Equatable, Identifiable, Hashable {
 
 struct CategoryList: Decodable { let categories: [Category] }
 
+/// The phone Reports page, as the web shows it. The backend computes every total and
+/// every period in the ledger's timezone (weeks run Monday to Sunday); the app only
+/// formats them. The ledger's own currency comes first.
+public struct Glance: Decodable, Sendable, Equatable {
+    public let today: String
+    public let weekFrom: String
+    public let weekTo: String
+    public let month: String
+    public let monthFrom: String
+    public let monthTo: String
+    public let previousMonth: String
+    public let currencies: [Currency]
+
+    /// The periods Reports switches between; the backend sends each one's totals.
+    public enum Period: String, CaseIterable, Sendable, Identifiable {
+        case today, week, month
+        public var id: Self { self }
+    }
+
+    public struct Currency: Decodable, Sendable, Equatable {
+        public let currency: String
+        public let today: Spending
+        public let week: Spending
+        public let month: Month
+
+        public func spending(_ period: Period) -> Spending {
+            switch period {
+            case .today: today
+            case .week: week
+            case .month: Spending(outflows: month.outflows, topCategories: month.topCategories)
+            }
+        }
+    }
+
+    /// Money out in one period and where it went, largest first.
+    public struct Spending: Decodable, Sendable, Equatable {
+        public let outflows: String
+        public let topCategories: [TopCategory]
+    }
+
+    public struct Month: Decodable, Sendable, Equatable {
+        public let outflows: String
+        public let topCategories: [TopCategory]
+        public let inflows: String
+        public let net: String
+        public let previousOutflows: String
+        /// This month's money out minus all of last month's; negative is less.
+        public let change: String
+    }
+
+    public struct TopCategory: Decodable, Sendable, Equatable, Identifiable {
+        public let categoryId: UUID
+        public let name: String
+        public let isUnclassified: Bool
+        public let outflows: String
+
+        public var id: UUID { categoryId }
+    }
+
+    /// The backend's dates for a period, so the app never works them out.
+    public func dates(_ period: Period) -> (from: String, to: String) {
+        switch period {
+        case .today: (today, today)
+        case .week: (weekFrom, weekTo)
+        case .month: (monthFrom, monthTo)
+        }
+    }
+
+    /// History showing one category's payments in a period.
+    public func history(for category: UUID, in period: Period) -> HistoryFilter {
+        var filter = HistoryFilter()
+        filter.categoryIDs = [category]
+        (filter.dateFrom, filter.dateTo) = dates(period)
+        return filter
+    }
+}
+
 public struct UploadedBundle: Decodable, Sendable, Equatable {
     public let id: UUID
 }

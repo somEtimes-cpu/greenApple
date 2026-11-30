@@ -8,6 +8,7 @@ import {
   provider,
   signOutFromAccount,
   test,
+  receiptsLink,
 } from "./auth-support";
 import { financialResources } from "./transaction-support";
 
@@ -120,12 +121,13 @@ test("responsive shell exposes navigation and account actions in both themes", a
     for (const width of [320, 768, 1024, 1440]) {
       await page.setViewportSize({ width, height: 900 });
       await expect(navigation.getByRole("link", { name: "History", exact: true })).toBeVisible();
-      await expect(
-        page.locator(".top-bar").getByRole("link", {
-          name: "Add payment",
-          exact: true,
-        }),
-      ).toBeVisible();
+      // Phones type a payment in from Add receipt, so the top bar keeps it to desktop.
+      const addPayment = page.locator(".top-bar").getByRole("link", {
+        name: "Add payment",
+        exact: true,
+      });
+      if (width < 1024) await expect(addPayment).toBeHidden();
+      else await expect(addPayment).toBeVisible();
       await expect(page.locator(width < 1024 ? ".tab-bar" : ".desktop-navigation")).toBeVisible();
       const skip = page.getByRole("link", { name: "Skip to content", exact: true });
       await expect(skip).toHaveCSS("clip-path", "inset(50%)");
@@ -135,15 +137,6 @@ test("responsive shell exposes navigation and account actions in both themes", a
       await navigation.getByRole("link", { name: "History", exact: true }).focus();
       await expect(skip).toHaveCSS("clip-path", "inset(50%)");
       if (width < 1024) {
-        const plus = page.locator(".tab-capture svg");
-        await expect(plus).toBeVisible();
-        expect(
-          await plus.evaluate(
-            (element) =>
-              getComputedStyle(element).color !==
-              getComputedStyle(element.parentElement!).backgroundColor,
-          ),
-        ).toBe(true);
         const title = page.locator(".top-bar-title > span:first-child");
         await expect(title).toHaveCSS("white-space", "nowrap");
         await expect(title).toHaveCSS("text-overflow", "ellipsis");
@@ -198,7 +191,7 @@ test("Receipts preserves navigation labels and compact-title reduced-motion fall
   const nav = page.locator(page.viewportSize()!.width < 1024 ? ".tab-bar" : ".desktop-navigation");
   // The fixture has a pending proposal, so the review count joins the link name.
   await expect(nav.locator('a[href="/evidence"]').first()).toHaveAccessibleName(
-    /^Receipts(, \d+ to review)?$/,
+    /^(Receipts|Add receipt)(, \d+ to review)?$/,
   );
   await expect(page.locator(".top-bar-compact-title")).toHaveText("Receipts");
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -243,7 +236,7 @@ test("Receipts review count is shared by nav surfaces, refreshes across routes, 
   await page.goto("/login");
   await login(page);
   await page.getByRole("link", { name: "History", exact: true }).filter({ visible: true }).click();
-  const link = page.getByRole("link", { name: "Receipts, 3 to review", exact: true });
+  const link = receiptsLink(page, 3);
   await expect(link).toBeVisible();
   for (const width of [320, 430, 1440]) {
     await page.setViewportSize({ width, height: 800 });
@@ -264,20 +257,16 @@ test("Receipts review count is shared by nav surfaces, refreshes across routes, 
   }
   count = 2;
   await link.click();
-  await expect(
-    page.getByRole("link", { name: "Receipts, 2 to review", exact: true }),
-  ).toBeVisible();
+  await expect(receiptsLink(page, 2)).toBeVisible();
   count = 0;
   await page.getByRole("link", { name: "History", exact: true }).click();
-  await expect(page.getByRole("link", { name: "Receipts", exact: true })).toBeVisible();
+  await expect(receiptsLink(page)).toBeVisible();
   count = 1;
-  await page.getByRole("link", { name: "Receipts", exact: true }).click();
-  await expect(
-    page.getByRole("link", { name: "Receipts, 1 to review", exact: true }),
-  ).toBeVisible();
+  await receiptsLink(page).click();
+  await expect(receiptsLink(page, 1)).toBeVisible();
   status = 503;
   await page.getByRole("link", { name: "History", exact: true }).click();
-  await expect(page.getByRole("link", { name: "Receipts", exact: true })).toBeVisible();
+  await expect(receiptsLink(page)).toBeVisible();
   await expect(page.getByText("private-count-error")).toHaveCount(0);
   expect(
     requests.every(

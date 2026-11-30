@@ -52,7 +52,7 @@ export function AppShell({
         <main id="main-content" className="app-content">
           {children}
         </main>
-        <TabBar readOnly={readOnly} activePath={activePath} reviewCount={reviewCount} />
+        <TabBar activePath={activePath} reviewCount={reviewCount} />
       </div>
     </div>
   );

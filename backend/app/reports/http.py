@@ -1,6 +1,6 @@
 """Authorized monthly report transport with fixed, private failure envelopes."""
 
-from datetime import date
+from datetime import UTC, date, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request
@@ -21,12 +21,14 @@ from app.reports.contracts import (
 )
 from app.reports.range_contracts import (
     CashFlowReport,
+    GlanceReport,
     MerchantSpendingReport,
     PersonalSpendingReport,
     report_range,
 )
 from app.reports.range_service import (
     get_cash_flow_report,
+    get_glance_report,
     get_merchant_spending_report,
     get_personal_spending_report,
 )
@@ -199,5 +201,27 @@ async def get_merchant_spending_response(
             date_to=last,
         ),
         _RANGE_ERRORS,
+    )
+    return json_response(result)
+
+
+_GLANCE_INVALID = (422, "validation_error", "Invalid report request.")
+
+
+@router.get("/glance", response_model=GlanceReport)
+async def get_glance_response(
+    request: Request,
+    access: Annotated[LedgerAccess, Depends(require_ledger_role("viewer"))],
+) -> Response:
+    """Today, this week and this month in the ledger timezone (weeks start Monday)."""
+    query_values(
+        request, set(), invalid=_GLANCE_INVALID, max_bytes=MAX_REPORT_QUERY_BYTES
+    )
+    await read_empty_body(request, invalid=_GLANCE_INVALID)
+    now = datetime.now(UTC)
+    result = await run_in_session(
+        request,
+        lambda session: get_glance_report(access=access, session=session, now=now),
+        {**_RANGE_ERRORS, InvalidReportRequest: _GLANCE_INVALID},
     )
     return json_response(result)

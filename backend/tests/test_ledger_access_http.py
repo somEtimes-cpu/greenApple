@@ -723,6 +723,7 @@ def test_probes_are_absent_from_production_routes_and_openapi(
         "/api/v1/ledgers/{ledger_id}/proposals/{proposal_id}/reject",
         "/api/v1/ledgers/{ledger_id}/reports/monthly",
         "/api/v1/ledgers/{ledger_id}/reports/cash-flow",
+        "/api/v1/ledgers/{ledger_id}/reports/glance",
         "/api/v1/ledgers/{ledger_id}/reports/personal-spending",
         "/api/v1/ledgers/{ledger_id}/reports/merchants",
         "/api/v1/ledgers/{ledger_id}/monthly-targets",

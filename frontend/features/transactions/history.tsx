@@ -17,6 +17,7 @@ import { ReceiptDetail } from "./receipt-detail";
 import { InstrumentPanel } from "../../components/ui/instrument-panel";
 import { otherCurrenciesLabel, useMonthSummary } from "../reports/use-month-summary";
 import { useNavigationTransition, withViewTransition } from "../../lib/navigation-transition";
+import { useWideLayout } from "../../lib/use-wide-layout";
 import { historyCapture } from "./history-motion";
 import { TransactionForm } from "./transaction-form";
 
@@ -37,6 +38,7 @@ function usePhoneWidth() {
 
 export function TransactionHistory() {
   const navigate = useNavigationTransition();
+  const wide = useWideLayout();
   useHistoryUrl();
   const {
     state,
@@ -184,7 +186,10 @@ export function TransactionHistory() {
           Filter
         </Button>
       </div>
-      {history.tag !== "idle" && <HistoryMonthSummary currency={state.ledger.base_currency} />}
+      {/* Phones keep History for finding a payment; totals live in Reports. */}
+      {history.tag !== "idle" && wide && (
+        <HistoryMonthSummary currency={state.ledger.base_currency} />
+      )}
       <div className="history-filter-bar">{!filtersOpen && filterForm}</div>
       {filtersOpen && (
         <Sheet

@@ -5,7 +5,7 @@ import {
   financialValuesAbsentFromPersistence,
   startCapture,
 } from "./transaction-support";
-import { reportGold, reportResources, reportZero } from "./report-support";
+import { openFullReport, reportGold, reportResources, reportZero } from "./report-support";
 
 async function startReport(page: Page, context: BrowserContext) {
   await page.clock.install({ time: new Date("2026-09-15T12:00:00Z") });
@@ -16,8 +16,8 @@ async function startReport(page: Page, context: BrowserContext) {
     .locator(".transaction-breadcrumb")
     .getByRole("link", { name: "History", exact: true })
     .click();
-  await expect(page.locator(".instrument")).toBeVisible();
-  await page.getByRole("link", { name: "Reports", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "History", exact: true })).toBeVisible();
+  await openFullReport(page);
   const view = page.getByRole("region", { name: "Cash flow report", exact: true });
   await expect(view.getByRole("status")).toContainText("Report ready");
   return {
@@ -146,7 +146,7 @@ test("cooldown guards all actions, retains focus and waits for one explicit retr
   const summaryReads = () =>
     reports.months.slice(count).filter((month) => month === "2026-09").length;
   await page.getByRole("link", { name: "History", exact: true }).click();
-  await page.getByRole("link", { name: "Reports", exact: true }).click();
+  await openFullReport(page);
   await expect(view.getByRole("button", { name: "Retry", exact: true })).toHaveAttribute(
     "aria-disabled",
     "true",
@@ -193,7 +193,7 @@ test("superseded and navigation-aborted gated report responses cannot publish st
   await expect.poll(() => reports.calls).toBe(initialCalls + 3);
   await page.getByRole("link", { name: "History", exact: true }).click();
   navigation.open();
-  await page.getByRole("link", { name: "Reports", exact: true }).click();
+  await openFullReport(page);
   await expect(view.getByRole("status")).toContainText("Report ready");
   await expect(
     view
@@ -219,7 +219,7 @@ test("Reports navigation preserves a financial draft and scope loss removes priv
     .locator(".transaction-breadcrumb")
     .getByRole("link", { name: "History", exact: true })
     .click();
-  await page.getByRole("link", { name: "Reports", exact: true }).click();
+  await openFullReport(page);
   const view = page.getByRole("region", { name: "Cash flow report", exact: true });
   await expect(view.getByText("+$0.8001", { exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Resume draft", exact: true }).click();
@@ -230,7 +230,7 @@ test("Reports navigation preserves a financial draft and scope loss removes priv
     .locator(".transaction-breadcrumb")
     .getByRole("link", { name: "History", exact: true })
     .click();
-  await page.getByRole("link", { name: "Reports", exact: true }).click();
+  await openFullReport(page);
   await expect(view.getByRole("status")).toContainText("Report ready");
   reports.queue.push({ status: 404, code: "not_found" });
   await view.getByRole("button", { name: "Refresh", exact: true }).click();
@@ -259,6 +259,8 @@ test("long exact report values fit narrow and desktop widths without page overfl
   page,
   context,
 }) => {
+  // Open the full report from a phone width, so its URL keeps it at every width below.
+  await page.setViewportSize({ width: 320, height: 900 });
   const { reports, form, view } = await startReport(page, context);
   const large = reportGold("2026-09");
   large.currencies[1].net = "-9999999999999999999999999999999999.9999";
@@ -414,6 +416,8 @@ test("sticky report controls and currency titles leave the first row visible wit
   page,
   context,
 }) => {
+  // Open the full report from a phone width, so its URL keeps it at every width below.
+  await page.setViewportSize({ width: 320, height: 640 });
   const { reports, form, view } = await startReport(page, context);
   const wire = reportGold("2026-09");
   wire.currencies = [wire.currencies[1]];
@@ -524,6 +528,8 @@ test("every currency keeps Net visible in DOM order at phone widths with exact 3
   context,
 }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
+  // Open the full report from a phone width, so its URL keeps it at every width below.
+  await page.setViewportSize({ width: 320, height: 900 });
   const { view, reports, form } = await startReport(page, context);
   const wire = reportGold("2026-09");
   for (const currency of wire.currencies) {

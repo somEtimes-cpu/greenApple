@@ -471,7 +471,7 @@ test("upload has pending, known rejection and unknown-outcome states without exp
   expect(screen.getByRole("alert").textContent).toContain("could not be read");
 });
 
-test("read-only has four destinations and no upload; writable navigation has five balanced slots", async () => {
+test("read-only has four tabs and no upload; writable navigation has the same four", async () => {
   control.env = evidenceEnvironment("viewer");
   const root = await mount();
   expect(screen.queryByLabelText("Upload files")).toBeNull();
@@ -484,11 +484,13 @@ test("read-only has four destinations and no upload; writable navigation has fiv
   const mounted = render(shell(false));
   expect(
     Array.from(document.querySelectorAll(".tab-bar > a")).map((link) => link.textContent),
-  ).toEqual(["Today", "History", "Reports", "Receipts"]);
+  ).toEqual(["Add receipt", "History", "Reports", "Account"]);
   expect(
-    screen
-      .getAllByRole("link", { name: "Receipts" })
-      .every((link) => link.getAttribute("aria-current") === "page"),
+    Array.from(
+      document.querySelectorAll(
+        '.desktop-navigation a[href="/evidence"], .tab-bar a[href="/evidence"]',
+      ),
+    ).every((link) => link.getAttribute("aria-current") === "page"),
   ).toBe(true);
   mounted.rerender(shell(true));
   expect(document.querySelectorAll(".tab-bar > a")).toHaveLength(4);

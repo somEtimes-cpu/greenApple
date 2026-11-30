@@ -9,6 +9,7 @@ import {
   mockMe,
   observeErrors,
   provider,
+  receiptsLink,
   test,
 } from "./auth-support";
 import {
@@ -30,7 +31,7 @@ import {
   privateNote,
   saved,
   startCapture,
-  newTransactionLink,
+  openNewTransaction,
 } from "./transaction-support";
 
 test("history filters keep inclusive dates, whole split amounts and applied paging while drafts change", async ({
@@ -204,7 +205,7 @@ test("confirmed save and void return to the applied history without changing its
   await openHistoryFilters(page);
   await page.getByLabel("From date", { exact: true }).fill("2099-01-01");
   await closeHistoryFilters(page);
-  await newTransactionLink(page).click();
+  await openNewTransaction(page);
   await enterPurchase(page);
   await page.getByLabel("Merchant", { exact: true }).fill("Excluded new purchase");
   await page.getByRole("button", { name: "Save", exact: true }).click();
@@ -307,7 +308,7 @@ test("history retains a selected category through a reference failure and explic
   await filters.getByRole("button", { name: "Apply filters", exact: true }).click();
   await expect(page.locator(".history-result-status")).toContainText("1 matching transaction");
   await closeHistoryFilters(page);
-  await newTransactionLink(page).click();
+  await openNewTransaction(page);
   resources.categoriesStatus = 503;
   await page.getByRole("button", { name: "Refresh categories", exact: true }).click();
   await expect(page.getByText(/Couldn’t load categories/)).toBeVisible();
@@ -409,7 +410,8 @@ test("route changes focus the page heading once and confirmed void uses that hea
   const reads = resources.reads.history;
   const pending = gate();
   resources.readGate = pending;
-  const navigation = newTransactionLink(page);
+  // A navigation link outside History keeps focus while the list refreshes.
+  const navigation = receiptsLink(page);
   try {
     await refresh.click();
     await expect.poll(() => resources.reads.history).toBe(reads + 1);
@@ -531,7 +533,7 @@ test("maximum exact money, compatible kinds, zero and nullable timestamp are del
       !Object.hasOwn(resources.writes[1].json!, "allocations"),
   ).toBe(true);
   for (const kind of ["income", "refund", "reimbursement", "transfer", "adjustment"]) {
-    await newTransactionLink(page).click();
+    await openNewTransaction(page);
     await page.getByLabel("In", { exact: true }).check();
     await moreDetails(page);
     await page.getByLabel("Kind", { exact: true }).selectOption(kind);
@@ -590,7 +592,7 @@ test("Category initial/refresh failures and optional method failure recover with
   await login(page);
   await expect(page.getByRole("heading", { name: "Today", level: 1 })).toBeVisible();
   await page.getByRole("link", { name: "History", exact: true }).filter({ visible: true }).click();
-  await newTransactionLink(page).click();
+  await openNewTransaction(page);
   await page.getByLabel("Amount", { exact: true }).fill("2");
   await moreDetails(page);
   await page.getByLabel("Notes", { exact: true }).fill(privateNote);
@@ -924,7 +926,7 @@ test("inactive references preserve history and an ordinary complete set works wi
   expect(JSON.stringify(resources.writes.at(-1)!.json) === '{"notes":"Metadata only"}').toBe(true);
   resources.categories[0].is_active = true;
   resources.categories = resources.categories.filter((row) => !row.is_system);
-  await newTransactionLink(page).click();
+  await openNewTransaction(page);
   await page.getByRole("button", { name: "Refresh categories", exact: true }).click();
   await expect(
     page.getByText("Unclassified is missing from this ledger. Ask the ledger owner to check it.", {
@@ -1335,7 +1337,8 @@ test("restyled entry keeps exact split balance, accessible errors and responsive
   ]);
 });
 
-test("History shows the month summary from the report", async ({ page, context }) => {
+test("History shows the month summary from the report on desktop", async ({ page, context }) => {
+  test.skip(page.viewportSize()!.width < 1024, "History month summary is desktop-only");
   await page.emulateMedia({ reducedMotion: "reduce" });
   await startCapture(page, context);
   await page.getByRole("button", { name: "Discard", exact: true }).click();
@@ -1344,7 +1347,8 @@ test("History shows the month summary from the report", async ({ page, context }
     await expect(summary.getByText(amount, { exact: true })).toHaveText(amount);
 });
 
-test("History survives an unavailable summary", async ({ page, context }) => {
+test("History survives an unavailable summary on desktop", async ({ page, context }) => {
+  test.skip(page.viewportSize()!.width < 1024, "History month summary is desktop-only");
   const { resources } = await startCapture(page, context);
   resources.reportStatus = 500;
   resources.records.push(saved());
@@ -1363,9 +1367,8 @@ test("phone History keeps sticky day titles below the glass bar and collapses th
   resources.records.push(...Array.from({ length: 40 }, () => saved()));
   await page.getByRole("button", { name: "Discard", exact: true }).click();
   await expect(page.locator(".history-day li")).toHaveCount(40);
-  const readouts = page.locator(".instrument-readouts");
-  await expect(readouts).toHaveCSS("display", "grid");
-  await expect(readouts.getByText("Net", { exact: true })).toBeInViewport();
+  // Phone History leaves the month totals to Reports.
+  await expect(page.locator(".instrument")).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   await page.evaluate(() => window.scrollTo(0, 400));
   const title = page.locator(".history-day h2").first();
@@ -1394,6 +1397,8 @@ test("History Net stays visible without sideways navigation and preserves 34-dig
   page,
   context,
 }) => {
+  // Phones keep History for finding payments; the month totals live in Reports there.
+  test.skip(page.viewportSize()!.width < 1024, "History month summary is desktop-only");
   await page.emulateMedia({ reducedMotion: "reduce" });
   await startCapture(page, context);
   await context.route("**/reports/monthly?**", (route) =>
@@ -1420,7 +1425,7 @@ test("History Net stays visible without sideways navigation and preserves 34-dig
   await expect(summary.getByRole("definition").last()).toHaveText(
     "-$9,999,999,999,999,999,999,999,999,999,999,999.9998",
   );
-  for (const width of [320, 375, 390, 430, 1440]) {
+  for (const width of [1024, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     await summary.scrollIntoViewIfNeeded();
     await expect(summary.getByRole("term")).toHaveText(["Money out", "Money in", "Net"]);

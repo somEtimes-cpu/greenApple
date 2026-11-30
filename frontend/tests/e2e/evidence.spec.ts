@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { syntheticJpeg, syntheticPng } from "./evidence-support";
-import { expect, login, mockMe, observeErrors, provider, test } from "./auth-support";
+import { expect, login, mockMe, observeErrors, provider, receiptsLink, test } from "./auth-support";
 import { financialResources } from "./transaction-support";
 
 test("429 upload explains the pause and does not replay", async ({ page, context }) => {
@@ -28,11 +28,7 @@ test("429 upload explains the pause and does not replay", async ({ page, context
   await page.goto("/login");
   await login(page);
   await page.getByRole("link", { name: "History", exact: true }).filter({ visible: true }).click();
-  await page
-    .getByRole("navigation", { name: "Transactions" })
-    .filter({ visible: true })
-    .getByRole("link", { name: "Receipts", exact: true })
-    .click();
+  await receiptsLink(page).click();
   await page.getByLabel("Upload files", { exact: true }).setInputFiles({
     name: "synthetic.png",
     mimeType: "image/png",
@@ -117,7 +113,7 @@ test("failed evidence retries processing and reaches a processed preview", async
   await login(page);
   await page.getByRole("link", { name: "History", exact: true }).filter({ visible: true }).click();
   await expect(page.getByRole("heading", { name: "History", exact: true })).toBeVisible();
-  await page.getByRole("link", { name: "Receipts", exact: true }).click();
+  await receiptsLink(page).click();
   await page.getByRole("button", { name: "Open Retry evidence", exact: true }).click();
   await expect(page.getByRole("link", { name: "Enter it manually", exact: true })).toHaveAttribute(
     "href",
@@ -281,7 +277,7 @@ test("three synthetic images reorder persistently with responsive keyboard viewi
   await login(page);
   await page.getByRole("link", { name: "History", exact: true }).filter({ visible: true }).click();
   await expect(page.getByRole("heading", { name: "History", exact: true })).toBeVisible();
-  await page.getByRole("link", { name: "Receipts", exact: true }).click();
+  await receiptsLink(page).click();
   await expect(
     page.getByText("No receipts yet. Take a photo or upload a file to start.", { exact: true }),
   ).toBeVisible();
@@ -380,9 +376,7 @@ for (const outcome of ["accepted", "rejected"] as const) {
   }) => {
     const { reviewEnvironment } = await import("./proposal-support");
     const e = await reviewEnvironment(page, context);
-    await expect(
-      page.getByRole("link", { name: "Receipts, 1 to review", exact: true }),
-    ).toBeVisible();
+    await expect(receiptsLink(page, 1)).toBeVisible();
     const before = e.controls.reviewCountReads;
     await e.open();
     if (outcome === "accepted") {
@@ -397,7 +391,7 @@ for (const outcome of ["accepted", "rejected"] as const) {
       await expect(page.getByText("Draft rejected.", { exact: true })).toBeVisible();
     }
     await expect.poll(() => e.controls.reviewCountReads).toBeGreaterThan(before);
-    await expect(page.getByRole("link", { name: "Receipts", exact: true })).toBeVisible();
+    await expect(receiptsLink(page)).toBeVisible();
     await expect(page.locator(".review-count-chip")).toHaveCount(0);
     expect(e.controls.proposalReads).toBe(1);
     expect(e.errors).toEqual({ page: 0, csp: 0, sensitive: false });
@@ -489,7 +483,7 @@ test("a saved receipt lists its items under the picture and links to its transac
   await page.goto("/login");
   await login(page);
   await page.getByRole("link", { name: "History", exact: true }).filter({ visible: true }).click();
-  await page.getByRole("link", { name: "Receipts", exact: true }).click();
+  await receiptsLink(page).click();
   await page.getByRole("button", { name: "Open Itemized receipt", exact: true }).click();
   await expect(page.getByRole("button", { name: "Open file 1", exact: true })).toBeVisible();
   const items = page.getByRole("list", { name: "Receipt items" }).getByRole("listitem");
@@ -572,7 +566,7 @@ test("deleting a receipt asks first, then returns to the list without it", async
   await page.goto("/login");
   await login(page);
   await page.getByRole("link", { name: "History", exact: true }).filter({ visible: true }).click();
-  await page.getByRole("link", { name: "Receipts", exact: true }).click();
+  await receiptsLink(page).click();
   await page.getByRole("button", { name: "Open Synthetic receipt", exact: true }).click();
   const tile = page.getByRole("button", { name: "Open file 1", exact: true });
   await expect(tile).toBeVisible();
@@ -665,7 +659,7 @@ test("a receipt being read can be cancelled from its card, waiting out photo pre
   await page.goto("/login");
   await login(page);
   await page.getByRole("link", { name: "History", exact: true }).filter({ visible: true }).click();
-  await page.getByRole("link", { name: "Receipts", exact: true }).click();
+  await receiptsLink(page).click();
   const cancel = page.getByRole("button", { name: "Cancel Synthetic receipt", exact: true });
   await cancel.click();
   const dialog = page.getByRole("dialog", { name: "Cancel this receipt?" });
@@ -714,7 +708,7 @@ test("an upload in progress can be cancelled and the photos stay ready to resend
   await page.goto("/login");
   await login(page);
   await page.getByRole("link", { name: "History", exact: true }).filter({ visible: true }).click();
-  await page.getByRole("link", { name: "Receipts", exact: true }).click();
+  await receiptsLink(page).click();
   const chooser = page.waitForEvent("filechooser");
   await page.getByRole("button", { name: "Take a photo", exact: true }).click();
   await (

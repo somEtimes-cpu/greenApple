@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
-import { expect, test } from "./auth-support";
+import { expect, test, todayLink } from "./auth-support";
 import { proposalFixture, proposalId, receiptId, reviewEnvironment } from "./proposal-support";
-import { newTransactionLink } from "./transaction-support";
+import { openNewTransaction } from "./transaction-support";
 
 type Named = { name: string; tag: string; text: string; top: number };
 type Capture = {
@@ -397,12 +397,8 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
           json: proposal,
         });
       });
-      if (destination === "Today")
-        await page
-          .getByRole("link", { name: "Today", exact: true })
-          .filter({ visible: true })
-          .click();
-      else await newTransactionLink(page).click();
+      if (destination === "Today") await todayLink(page).click();
+      else await openNewTransaction(page);
       const composer = page.getByRole("form", { name: "Describe a transaction" });
       await composer
         .getByLabel("Quick add", { exact: true })

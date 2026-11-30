@@ -4,9 +4,11 @@ import { useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject
 import { useSearchParams } from "next/navigation";
 import { SegmentedControl } from "../../components/ui/segmented-control";
 import { MonthSwitcher } from "../../components/ui/month-switcher";
+import { useWideLayout } from "../../lib/use-wide-layout";
 import { useWorkspaceScope } from "../transactions/workspace";
 import { MonthStringSchema, monthForLedger } from "./contracts";
 import { MonthlyReportView } from "./monthly-report";
+import { PhoneReports } from "./phone-reports";
 import { useMonthlyReport } from "./provider";
 import { RangeReport } from "./range-report";
 import {
@@ -152,7 +154,11 @@ export function ReportsView() {
   const source = useWorkspaceScope();
   const scope = useSyncExternalStore(source.subscribe, source.getSnapshot, source.getSnapshot);
   const monthly = useMonthlyReport();
+  const wide = useWideLayout();
   if (scope.tag !== "ready") return <p role="status">Choose a ledger to see its reports.</p>;
+  const scopeKey = `${scope.epoch}:${scope.userId}:${scope.ledgerId}`;
+  // Phones open on a short summary; "See full report" adds a query and shows the rest.
+  if (!wide && query.size === 0) return <PhoneReports key={scopeKey} />;
   let fallback = monthly.state.appliedMonth ?? "";
   if (!fallback) {
     try {
@@ -161,7 +167,6 @@ export function ReportsView() {
       return <MonthlyReportView />;
     }
   }
-  const scopeKey = `${scope.epoch}:${scope.userId}:${scope.ledgerId}`;
   return <ReadyReportsView key={scopeKey} query={query.toString()} fallbackMonth={fallback} />;
 }
 
