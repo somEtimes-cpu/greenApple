@@ -3,7 +3,8 @@ import Foundation
 /// The app's calls to the backend. Every ledger-scoped call names the ledger; the
 /// backend checks membership on each request, so the app never decides access.
 public struct APIClient: Sendable {
-    private let origin: URL
+    /// Also the web app's origin: the same Serve URL answers both.
+    public let origin: URL
     private let transport: HTTPTransport
     private let sessions: SessionManager
 
@@ -53,29 +54,63 @@ public struct APIClient: Sendable {
         try await send(.get, "api/v1/ledgers/\(ledger)/evidence/bundles/\(id)", as: ReceiptProgress.self)
     }
 
+    /// One payment in full: its category split and the items read from its receipt.
+    public func transaction(_ id: UUID, ledger: UUID) async throws -> TransactionDetail {
+        try await send(.get, "api/v1/ledgers/\(ledger)/transactions/\(id)", as: TransactionDetail.self)
+    }
+
+    /// The receipts attached to a payment: titles and file counts, no image bytes.
+    public func receipts(for transaction: UUID, ledger: UUID) async throws -> [AttachedReceipt] {
+        try await send(
+            .get, "api/v1/ledgers/\(ledger)/transactions/\(transaction)/evidence",
+            query: [URLQueryItem(name: "limit", value: "20")], as: AttachedReceiptPage.self
+        ).items
+    }
+
+    /// The files of one receipt, in page order.
+    public func receiptFiles(_ id: UUID, ledger: UUID) async throws -> [ReceiptFile] {
+        try await send(.get, "api/v1/ledgers/\(ledger)/evidence/bundles/\(id)", as: ReceiptFiles.self).files
+    }
+
+    /// A receipt photo's bytes, fetched on demand and never cached to disk.
+    public func photo(_ file: UUID, ledger: UUID, full: Bool = false) async throws -> Data {
+        try await fetch(
+            .get, "api/v1/ledgers/\(ledger)/evidence/files/\(file)/download",
+            query: [URLQueryItem(name: "variant", value: full ? "archival" : "thumbnail")], accept: "image/*"
+        )
+    }
+
     enum Method: String { case get = "GET", post = "POST" }
 
     private func send<T: Decodable>(
         _ method: Method, _ path: String, query: [URLQueryItem] = [],
         body: (Data, String)? = nil, as type: T.Type
     ) async throws -> T {
+        let data = try await fetch(method, path, query: query, body: body)
+        do { return try Wire.decoder.decode(T.self, from: data) } catch { throw PEIError.invalidResponse }
+    }
+
+    private func fetch(
+        _ method: Method, _ path: String, query: [URLQueryItem] = [],
+        body: (Data, String)? = nil, accept: String = "application/json"
+    ) async throws -> Data {
         var components = URLComponents(url: origin.appending(path: path), resolvingAgainstBaseURL: false)!
         components.queryItems = query.isEmpty ? nil : query
         var request = URLRequest(url: components.url!)
         request.httpMethod = method.rawValue
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue(accept, forHTTPHeaderField: "Accept")
         if let (data, contentType) = body {
             request.httpBody = data
             request.setValue(contentType, forHTTPHeaderField: "Content-Type")
         }
         request.setValue("Bearer \(try await sessions.accessToken())", forHTTPHeaderField: "Authorization")
         do {
-            return try await Wire.exchange(request, with: transport, as: T.self)
+            return try await Wire.body(request, with: transport)
         } catch PEIError.http(401, let code) where code == "invalid_token" || code == "authentication_required" {
             // The token was rejected before it expired (revoked, clock skew): refresh once.
             let fresh = try await sessions.refreshed()
             request.setValue("Bearer \(fresh.accessToken)", forHTTPHeaderField: "Authorization")
-            return try await Wire.exchange(request, with: transport, as: T.self)
+            return try await Wire.body(request, with: transport)
         }
     }
 }

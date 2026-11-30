@@ -15,6 +15,7 @@ import {
   openHistoryFilters,
   closeHistoryFilters,
   closeDetailPanel,
+  detailHeading,
   cardId,
   cashId,
   categoryId,
@@ -221,7 +222,7 @@ test("confirmed save and void return to the applied history without changing its
     .getByRole("button", { name: "Void transaction", exact: true })
     .click();
   await expect(
-    page.locator(".transaction-detail").getByText("Voided", { exact: true }),
+    page.locator(".transaction-detail, .receipt-detail").getByText("Voided", { exact: true }),
   ).toBeVisible();
   await page.getByRole("link", { name: "Back to history", exact: true }).click();
   await expect(page.getByText("Voided", { exact: true }).filter({ visible: true })).toBeVisible();
@@ -353,7 +354,7 @@ test("initial voided Edit offers keyboard-reachable read-only Detail without a m
   ).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(
-    page.locator(".transaction-detail").getByText("Voided", { exact: true }),
+    page.locator(".transaction-detail, .receipt-detail").getByText("Voided", { exact: true }),
   ).toBeVisible();
   expect(resources.writes.length === 0).toBe(true);
 });
@@ -421,16 +422,17 @@ test("route changes focus the page heading once and confirmed void uses that hea
     resources.readGate = undefined;
   }
   await page.locator(".history-day .ui-list-leading a").first().click();
-  await expect(page.getByRole("heading", { name: "Transaction", exact: true })).toBeFocused();
+  const heading = detailHeading(page);
+  await expect(heading).toBeFocused();
   await page.getByRole("button", { name: "Void transaction", exact: true }).click();
   await page
     .getByRole("dialog", { name: "Void this transaction?", exact: true })
     .getByRole("button", { name: "Void transaction", exact: true })
     .click();
   await expect(
-    page.locator(".transaction-detail").getByText("Voided", { exact: true }),
+    page.locator(".transaction-detail, .receipt-detail").getByText("Voided", { exact: true }),
   ).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Transaction", exact: true })).toBeFocused();
+  await expect(heading).toBeFocused();
 });
 
 test("purchase create, metadata and split edits, void and retained history work with exact strings", async ({
@@ -479,7 +481,7 @@ test("purchase create, metadata and split edits, void and retained history work 
     .getByRole("button", { name: "Void transaction", exact: true })
     .click();
   await expect(
-    page.locator(".transaction-detail").getByText("Voided", { exact: true }),
+    page.locator(".transaction-detail, .receipt-detail").getByText("Voided", { exact: true }),
   ).toBeVisible();
   expect(
     resources.writes.length === 4 &&
@@ -688,7 +690,7 @@ for (const failure of ["abort", "malformed", "500", "503"])
     await expect(page.locator(".history-day li")).toHaveCount(50);
     const visibleLink = page.locator(".history-day .ui-list-leading a").first();
     await visibleLink.click();
-    await expect(page.getByRole("heading", { name: "Transaction", exact: true })).toBeVisible();
+    await expect(detailHeading(page)).toBeVisible();
     await closeDetailPanel(page);
     await page.getByRole("link", { name: "Resume draft", exact: true }).click();
     await moreDetails(page);
@@ -899,7 +901,7 @@ test("inactive references preserve history and an ordinary complete set works wi
   await page.getByRole("button", { name: "Refresh", exact: true }).click();
   await page.locator(".history-day .ui-list-leading a").first().click();
   // The current dictionary is explicitly refreshed by a full document entry.
-  await expect(page.getByRole("heading", { name: "Transaction", exact: true })).toBeVisible();
+  await expect(detailHeading(page)).toBeVisible();
   await page.goto(`/transactions/${record.id}`);
   await expect(page.getByText("Ordinary, Inactive", { exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Edit transaction", exact: true }).click();
@@ -1213,6 +1215,21 @@ test("restyled History preserves the scroll surface while appending and opens re
   const href = await first.getAttribute("href");
   await first.click();
   const detail = page.locator(".transaction-detail");
+  if (page.viewportSize()!.width < 768) {
+    // A phone keeps History beneath the receipt sheet, as the iPhone app does.
+    const sheet = page.getByRole("dialog", { name: "Transaction detail", exact: true });
+    await expect(sheet.locator(".receipt-amount")).toHaveText("$2.0001");
+    await expect(rows).toHaveCount(55);
+    await expect(sheet.getByRole("link", { name: "All details", exact: true })).toHaveAttribute(
+      "href",
+      href!,
+    );
+    await page.keyboard.press("Escape");
+    await expect(sheet).toHaveCount(0);
+    await expect(first).toBeFocused();
+    expect(resources.writes).toHaveLength(0);
+    return;
+  }
   await expect(detail.locator(".detail-hero .money")).toHaveText("$2.0001");
   await expect(detail.getByText("Exact time (UTC)", { exact: true })).toHaveCount(0);
   if (page.viewportSize()!.width >= 1024) {

@@ -477,7 +477,7 @@ test("a stale filter completion cannot close a reopened mobile sheet", async () 
 });
 
 test("desktop detail reuses a Sheet; void and closing restore focus within the correct surface", async () => {
-  vi.stubGlobal("matchMedia", () => ({ matches: true }));
+  vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("min-width") }));
   Object.defineProperty(HTMLDialogElement.prototype, "showModal", {
     configurable: true,
     value: function (this: HTMLDialogElement) {
@@ -797,7 +797,7 @@ test("HistoryGroups skips an active snapshot when reduced motion is enabled", as
 });
 
 test("inline editing preserves uncertain recovery and lets View history retain the draft", async () => {
-  vi.stubGlobal("matchMedia", () => ({ matches: true }));
+  vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("min-width") }));
   const detail = {
     ...row,
     status: "confirmed",
@@ -853,7 +853,7 @@ test("inline editing preserves uncertain recovery and lets View history retain t
 });
 
 test("closing detail falls back to History when the originating row disappeared", async () => {
-  vi.stubGlobal("matchMedia", () => ({ matches: true }));
+  vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("min-width") }));
   const detail = { ...row, merchant_display_name: "Market", notes: null, allocations: [] };
   let present = true;
   control.request.mockImplementation(async (options: ApiRequest<unknown>) => {

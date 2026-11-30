@@ -4,7 +4,8 @@ import { AddToClaim } from "../reimbursements/add-to-claim";
 import { TransactionLink } from "./transaction-link";
 import { TransactionEvidenceSection } from "../evidence/transaction-evidence";
 import { Money } from "../../components/ui/money";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import type { TransactionDetail } from "./contracts";
 import { washSavedTransaction } from "./saved-wash";
 import { useReadCooldown, useTransactionWorkspace } from "./workspace";
 import { ConfirmDialog } from "./confirm-dialog";
@@ -22,10 +23,40 @@ type DetailProps = {
   onEdit?: () => void;
 };
 
-export function TransactionDetailView(props: DetailProps) {
+/** Loads a transaction into the workspace for a detail surface: the morph target, ready once
+    its read lands, washed when the controller has just saved it. Spread onto the surface. */
+export function useDetailSurface(transactionId: string) {
   const { state, loadDetail } = useTransactionWorkspace();
   const ledgerId = state.ledger?.id;
   const [loaded, setLoaded] = useState<string | null>(null);
+  useEffect(() => {
+    let current = true;
+    if (state.tag === "ready" && ledgerId)
+      void loadDetail(transactionId).then(() => {
+        if (current) setLoaded(`${ledgerId}/${transactionId}`);
+      });
+    return () => {
+      current = false;
+    };
+  }, [state.tag, ledgerId, transactionId, loadDetail]);
+  const ready = loaded === `${ledgerId}/${transactionId}`;
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (
+      ready &&
+      state.ledger &&
+      state.detail.tag === "ready" &&
+      state.detail.data.id === transactionId &&
+      ref.current
+    )
+      return washSavedTransaction(state.ledger.id, transactionId, ref.current);
+  }, [state.ledger, state.detail, transactionId, ready]);
+  return { ref, "data-transaction-surface": transactionId, "data-transition-ready": ready };
+}
+
+export function TransactionDetailView(props: DetailProps) {
+  const { state, loadDetail } = useTransactionWorkspace();
+  const ledgerId = state.ledger?.id;
   const [suggestionStatus, setSuggestionStatus] = useState<{ key: string; message: string } | null>(
     null,
   );
@@ -37,34 +68,9 @@ export function TransactionDetailView(props: DetailProps) {
       focusSuggestion.current = false;
     }
   }, [suggestionStatus, state.detail]);
-  useEffect(() => {
-    let current = true;
-    if (state.tag === "ready" && ledgerId)
-      void loadDetail(props.transactionId).then(() => {
-        if (current) setLoaded(`${ledgerId}/${props.transactionId}`);
-      });
-    return () => {
-      current = false;
-    };
-  }, [state.tag, ledgerId, props.transactionId, loadDetail]);
-  const surface = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    if (
-      loaded === `${ledgerId}/${props.transactionId}` &&
-      state.ledger &&
-      state.detail.tag === "ready" &&
-      state.detail.data.id === props.transactionId &&
-      surface.current
-    )
-      return washSavedTransaction(state.ledger.id, props.transactionId, surface.current);
-  }, [state.ledger, state.detail, props.transactionId, loaded, ledgerId]);
+  const surface = useDetailSurface(props.transactionId);
   return (
-    <div
-      ref={surface}
-      data-transaction-surface={props.transactionId}
-      data-transition-ready={loaded === `${ledgerId}/${props.transactionId}`}
-      className={props.onBack ? undefined : "detail-standalone glass glass-strong"}
-    >
+    <div {...surface} className={props.onBack ? undefined : "detail-standalone glass glass-strong"}>
       <p ref={suggestionNotice} tabIndex={-1} role="status" aria-live="polite">
         {suggestionStatus?.key === `${ledgerId}/${props.transactionId}`
           ? suggestionStatus.message
@@ -88,12 +94,7 @@ function DetailContent({
   onEdit,
   onSuggestionChanged,
 }: DetailProps & { onSuggestionChanged: (message: string) => Promise<void> }) {
-  const { state, loadDetail, voidDetail, updateItem, removeItem } = useTransactionWorkspace();
-  const [confirm, setConfirm] = useState(false);
-  const [trigger, setTrigger] = useState<{
-    button: HTMLElement;
-    heading: HTMLElement | null;
-  } | null>(null);
+  const { state, loadDetail, updateItem, removeItem } = useTransactionWorkspace();
   const ledgerId = state.ledger?.id;
   const cooling = useReadCooldown(state.detail.tag === "failed" ? state.detail.retryAt : 0);
   if (state.tag !== "ready" || !state.ledger)
@@ -290,13 +291,7 @@ function DetailContent({
             This transaction is voided. It stays in your history but can’t be edited or restored.
           </p>
         )}
-        {attempt.error && <p role="alert">{attempt.error}</p>}
-        {attempt.tag === "uncertain" && (
-          <p role="alert">
-            We couldn’t confirm whether it was voided. Check the latest saved version before trying
-            again.
-          </p>
-        )}
+        <VoidNotices transactionId={transactionId} />
         <button
           className="text-button"
           type="button"
@@ -308,6 +303,53 @@ function DetailContent({
           Check latest saved version
         </button>
       </div>
+      <DetailActions detail={detail} onEdit={onEdit} onBack={onBack} />
+    </section>
+  );
+}
+
+/** The void outcome a detail view must show, wherever its actions sit. */
+export function VoidNotices({ transactionId }: { transactionId: string }) {
+  const { state } = useTransactionWorkspace();
+  const attempt = state.voidAttempt.transactionId === transactionId ? state.voidAttempt : null;
+  if (!attempt) return null;
+  return (
+    <>
+      {attempt.error && <p role="alert">{attempt.error}</p>}
+      {attempt.tag === "uncertain" && (
+        <p role="alert">
+          We couldn’t confirm whether it was voided. Check the latest saved version before trying
+          again.
+        </p>
+      )}
+    </>
+  );
+}
+
+/** Edit, add to a claim, void and back: the one set of detail actions, shared by the full
+    detail and the phone receipt sheet. */
+export function DetailActions({
+  detail,
+  onEdit,
+  onBack,
+  children,
+}: {
+  detail: TransactionDetail;
+  onEdit?: () => void;
+  onBack?: () => void;
+  children?: ReactNode;
+}) {
+  const { state, voidDetail } = useTransactionWorkspace();
+  const [confirm, setConfirm] = useState(false);
+  const [trigger, setTrigger] = useState<{
+    button: HTMLElement;
+    heading: HTMLElement | null;
+  } | null>(null);
+  const transactionId = detail.id;
+  const attempt: typeof state.voidAttempt =
+    state.voidAttempt.transactionId === transactionId ? state.voidAttempt : { tag: "idle" };
+  return (
+    <>
       <ConfirmDialog
         open={confirm}
         intent="void"
@@ -381,7 +423,8 @@ function DetailContent({
         >
           Back to history
         </TransactionLink>
+        {children}
       </footer>
-    </section>
+    </>
   );
 }

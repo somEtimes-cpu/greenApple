@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { useReadCooldown, useTransactionWorkspace } from "./workspace";
 import type { TransactionSummary } from "./contracts";
 import { historyFilterDraft, selectedHistoryIds, type HistoryFilterField } from "./history-filters";
@@ -13,6 +13,7 @@ import { EmptyState } from "../../components/ui/empty-state";
 import { HistoryGroups } from "./history-groups";
 import { Sheet } from "../../components/ui/dialog";
 import { TransactionDetailView } from "./detail";
+import { ReceiptDetail } from "./receipt-detail";
 import { InstrumentPanel } from "../../components/ui/instrument-panel";
 import { otherCurrenciesLabel, useMonthSummary } from "../reports/use-month-summary";
 import { useNavigationTransition, withViewTransition } from "../../lib/navigation-transition";
@@ -20,6 +21,19 @@ import { historyCapture } from "./history-motion";
 import { TransactionForm } from "./transaction-form";
 
 const noRows: TransactionSummary[] = [];
+const phoneWidth = "(max-width: 767px)";
+/** History's phone layout, shared with the iPhone app: slips that open as a receipt. */
+function usePhoneWidth() {
+  return useSyncExternalStore(
+    (changed) => {
+      const query = window.matchMedia?.(phoneWidth);
+      query?.addEventListener?.("change", changed);
+      return () => query?.removeEventListener?.("change", changed);
+    },
+    () => !!window.matchMedia?.(phoneWidth).matches,
+    () => false,
+  );
+}
 
 export function TransactionHistory() {
   const navigate = useNavigationTransition();
@@ -35,6 +49,7 @@ export function TransactionHistory() {
     closeDetail,
   } = useTransactionWorkspace();
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const phone = usePhoneWidth();
   const [selected, setSelected] = useState<{
     id: string;
     ledgerId: string;
@@ -115,6 +130,13 @@ export function TransactionHistory() {
       [field]: Array.isArray(current) ? current.filter((id) => id !== value) : "",
     });
     await applyHistoryFilters();
+  }
+  function editSelected() {
+    if (!selected) return;
+    withViewTransition(
+      () => setSelected({ ...selected, editing: true }),
+      historyCapture({ id: selected.id, destination: "surface" }),
+    );
   }
   function closePanel() {
     if (!selected) return;
@@ -235,6 +257,7 @@ export function TransactionHistory() {
             : undefined
         }
         selectedId={selected && selected.ledgerId === ledgerId ? selected.id : undefined}
+        washes={!(phone && selected)}
         payment={payment}
         onOpen={(event, id) => {
           if (
@@ -244,7 +267,7 @@ export function TransactionHistory() {
             !event.shiftKey &&
             !event.altKey
           ) {
-            if (window.matchMedia("(min-width: 1024px)").matches) {
+            if (phone || window.matchMedia("(min-width: 1024px)").matches) {
               event.preventDefault();
               withViewTransition(
                 () => setSelected({ id, ledgerId: state.ledger!.id }),
@@ -331,7 +354,7 @@ export function TransactionHistory() {
           open
           hideTitle
           title={selected.editing ? "Edit transaction" : "Transaction detail"}
-          className="transaction-sheet glass glass-strong"
+          className={`transaction-sheet ${phone && !selected.editing ? "receipt-sheet" : "glass glass-strong"}`}
           onClose={closePanel}
           fallbackFocus={document.getElementById("history-heading")}
         >
@@ -363,16 +386,13 @@ export function TransactionHistory() {
                 }}
               />
             </>
+          ) : phone ? (
+            <ReceiptDetail transactionId={selected.id} onBack={closePanel} onEdit={editSelected} />
           ) : (
             <TransactionDetailView
               transactionId={selected.id}
               onBack={closePanel}
-              onEdit={() =>
-                withViewTransition(
-                  () => setSelected({ ...selected, editing: true }),
-                  historyCapture({ id: selected.id, destination: "surface" }),
-                )
-              }
+              onEdit={editSelected}
             />
           )}
         </Sheet>
