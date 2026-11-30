@@ -1,5 +1,6 @@
 import type { BrowserContext, Page } from "@playwright/test";
 import {
+  accountMenu,
   clickSidebarLink,
   signOutFromAccount,
   expect,
@@ -23,7 +24,7 @@ import { targetResources } from "./target-support";
 async function openTargets(page: Page) {
   // Today also links to Targets from its target card, so open it from the navigation.
   if (page.viewportSize()!.width < 1024) {
-    await page.getByRole("button", { name: "Account", exact: true }).click();
+    await accountMenu(page).click();
     await page.locator(".account-menu").getByRole("link", { name: "Targets", exact: true }).click();
   } else await clickSidebarLink(page, "Targets");
 }

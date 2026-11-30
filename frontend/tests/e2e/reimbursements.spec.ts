@@ -1,5 +1,6 @@
 import type { BrowserContext, Locator, Page } from "@playwright/test";
 import {
+  accountMenu,
   actor,
   clickSidebarLink,
   expect,
@@ -150,7 +151,7 @@ async function start(page: Page, context: BrowserContext, initial: GroupDetail |
 }
 async function openClaims(page: Page) {
   if (page.viewportSize()!.width < 1024) {
-    await page.getByRole("button", { name: "Account", exact: true }).click();
+    await accountMenu(page).click();
     await page.locator(".account-menu").getByRole("link", { name: "Claims", exact: true }).click();
   } else await clickSidebarLink(page, "Claims");
   await expect(page.getByRole("heading", { name: "Claims", exact: true })).toBeVisible();

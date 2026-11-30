@@ -1,6 +1,7 @@
 import {
   test,
   expect,
+  accountMenu,
   actor,
   login,
   mockMe,
@@ -89,9 +90,9 @@ test("security sheet enrolls and removes an authenticator through fresh verifica
   await mockMe(context, auth);
   await page.goto("/login");
   await login(page);
-  await expect(page.getByRole("button", { name: "Account", exact: true })).toBeVisible();
+  await expect(accountMenu(page)).toBeVisible();
   await page.goto("/?ledgers");
-  await page.getByRole("button", { name: "Account", exact: true }).click();
+  await accountMenu(page).click();
   await page.getByRole("button", { name: "Security", exact: true }).click();
   await page.getByRole("button", { name: "Add authenticator" }).click();
   await expect.poll(() => auth.mfa.enroll).toBe(1);
@@ -148,9 +149,9 @@ test("ledger deletion confirms exact name, explains errors, reauthenticates and 
   });
   await page.goto("/login");
   await login(page);
-  await expect(page.getByRole("button", { name: "Account", exact: true })).toBeVisible();
+  await expect(accountMenu(page)).toBeVisible();
   await page.goto("/?ledgers");
-  await page.getByRole("button", { name: "Account", exact: true }).click();
+  await accountMenu(page).click();
   await page.getByRole("button", { name: "Data & account" }).click();
   await expect(page.getByRole("button", { name: "Export", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Export", exact: true })).toHaveCount(1);
@@ -198,9 +199,9 @@ test("delete my data explains retained shared ledgers and separate provider dele
   await login(page);
   await page.getByRole("textbox", { name: "Authenticator code", exact: true }).fill("123456");
   await page.getByRole("button", { name: "Verify and continue" }).click();
-  await expect(page.getByRole("button", { name: "Account", exact: true })).toBeVisible();
+  await expect(accountMenu(page)).toBeVisible();
   await page.goto("/?ledgers");
-  await page.getByRole("button", { name: "Account", exact: true }).click();
+  await accountMenu(page).click();
   await page.getByRole("button", { name: "Data & account" }).click();
   await page.getByRole("button", { name: "Delete my data", exact: true }).click();
   const form = page.getByRole("form", { name: "Delete my data" });

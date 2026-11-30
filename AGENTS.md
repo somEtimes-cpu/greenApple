@@ -35,8 +35,9 @@ Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) before changing behavior, and
   rewrites user financial data. Backfills are explicit and idempotent.
 - UTC timestamps internally. The ledger timezone is stored separately.
 - Never commit secrets or a production `.env`. `.env.example` holds names only.
-- Don't add infrastructure without a concrete need. No Kubernetes, and nothing that
-  requires public Internet exposure.
+- Don't add infrastructure without a concrete need. No Kubernetes, no open ports
+  and no Tailscale Funnel. The only public path is the outbound Cloudflare tunnel
+  behind Cloudflare Access (docs/OPERATIONS.md section 8).
 
 ## Code
 

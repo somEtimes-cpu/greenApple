@@ -253,6 +253,10 @@
   }
   .account-menu-label {
     display: inline;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .account-menu-content {
     top: auto;

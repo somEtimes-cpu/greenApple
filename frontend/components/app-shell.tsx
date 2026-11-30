@@ -18,6 +18,7 @@ export function AppShell({
   ledgerName,
   readOnly,
   activePath,
+  accountEmail,
   accountAction,
   topBarAction,
   reviewCount,
@@ -26,6 +27,7 @@ export function AppShell({
   ledgerName?: string;
   readOnly?: boolean;
   activePath: string;
+  accountEmail?: string | null;
   accountAction: ReactNode;
   topBarAction?: ReactNode;
   reviewCount?: number | null;
@@ -40,6 +42,7 @@ export function AppShell({
         <TopBar
           ledgerName={ledgerName}
           readOnly={readOnly}
+          accountEmail={accountEmail}
           accountAction={accountAction}
           action={topBarAction}
           compactTitle={compactTitles[activePath]}
