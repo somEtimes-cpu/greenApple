@@ -183,6 +183,11 @@ test.each(["Receipt photo", "Upload files"])(
     fireEvent.change(screen.getByLabelText(label), {
       target: { files: [new File(["synthetic"], "synthetic.png", { type: "image/png" })] },
     });
+    if (label === "Receipt photo") {
+      await act(flush);
+      expect(uploadedNow).toBe(false);
+      fireEvent.click(screen.getByRole("button", { name: "Upload receipt" }));
+    }
     await act(flush);
     expect(start).toHaveBeenCalledOnce();
     const origin = screen.getByRole("button", {
@@ -440,6 +445,8 @@ test.each(["all", "failed"] as const)(
     fireEvent.change(screen.getByLabelText("Receipt photo"), {
       target: { files: [new File(["synthetic"], "synthetic.png", { type: "image/png" })] },
     });
+    await act(flush);
+    fireEvent.click(screen.getByRole("button", { name: "Upload receipt" }));
     await act(flush);
     await commit();
     expect((screen.getByRole("radio", { name: /^All/ }) as HTMLInputElement).checked).toBe(true);
