@@ -7,6 +7,10 @@ public struct AuthSession: Codable, Sendable, Equatable {
     public var refreshToken: String
     public var expiresAt: Date
 
+    public init(accessToken: String, refreshToken: String, expiresAt: Date) {
+        (self.accessToken, self.refreshToken, self.expiresAt) = (accessToken, refreshToken, expiresAt)
+    }
+
     public var assuranceLevel: String? { Self.claim("aal", in: accessToken) }
 
     static func claim(_ name: String, in token: String) -> String? {

@@ -8,7 +8,7 @@ struct AddPaymentView: View {
     @State private var amount = ""
     @State private var merchant = ""
     @State private var day = Date()
-    @State private var categoryID: UUID?
+    @State private var category = CategoryChoice.unclassified
     @State private var notes = ""
     @State private var categories: [PEICore.Category] = []
     @State private var status: String?
@@ -16,50 +16,54 @@ struct AddPaymentView: View {
     @State private var working = false
 
     private var normalized: String? { Money.normalize(amount) }
-    private var choices: [PEICore.Category] {
-        categories.filter { $0.isActive && $0.applies(to: kind.direction) }
+
+    private var choices: [CategoryChoice] {
+        [.unclassified] + categories
+            .filter { $0.isActive && $0.applies(to: kind.direction) }
+            .map(CategoryChoice.category)
     }
 
     var body: some View {
         NavigationStack {
-            Form {
+            Page(title: "Add payment") {
                 if !ledger.canEdit {
-                    Text("You can view this ledger but not add to it.").foregroundStyle(.secondary)
+                    Notice(kind: .info, text: "You can view this ledger but not add to it.")
                 }
-                Picker("Type", selection: $kind) {
-                    ForEach(QuickAddKind.allCases) { Text($0.label).tag($0) }
+                if let status { Notice(kind: .info, text: status) }
+                if let error { Notice(kind: .danger, text: error) }
+                Card {
+                    Segmented(label: "Type", options: QuickAddKind.allCases, selection: $kind) { $0.label }
+                    Field(
+                        label: "Amount (\(ledger.baseCurrency))",
+                        error: !amount.isEmpty && normalized == nil
+                            ? "Enter an amount above zero with up to four decimals." : nil
+                    ) {
+                        TextField("", text: $amount)
+                            .keyboardType(.decimalPad)
+                            .font(.largeTitle.monospacedDigit())
+                            .multilineTextAlignment(.trailing)
+                    }
+                    Field(label: kind == .purchase ? "Merchant" : "From") {
+                        TextField("", text: $merchant)
+                    }
+                    Field(label: "Date") {
+                        DatePicker("", selection: $day, in: ...Date(), displayedComponents: .date)
+                            .labelsHidden()
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    ChoiceField(label: "Category", options: choices, selection: $category) { $0.title }
+                    Field(label: "Notes") {
+                        TextField("", text: $notes, axis: .vertical).lineLimit(2...5)
+                    }
                 }
-                .pickerStyle(.segmented)
-                Section {
-                    TextField("Amount (\(ledger.baseCurrency))", text: $amount)
-                        .keyboardType(.decimalPad)
-                    TextField(kind == .purchase ? "Merchant" : "From", text: $merchant)
-                    DatePicker("Date", selection: $day, in: ...Date(), displayedComponents: .date)
-                    Picker("Category", selection: $categoryID) {
-                        Text("Unclassified").tag(UUID?.none)
-                        ForEach(choices) { Text($0.name).tag(Optional($0.id)) }
-                    }
-                    TextField("Notes", text: $notes, axis: .vertical)
-                } footer: {
-                    if !amount.isEmpty && normalized == nil {
-                        Text("Enter an amount above zero with up to four decimals.").foregroundStyle(.red)
-                    }
-                }
-                Section {
-                    Button(action: save) {
-                        if working { ProgressView() } else { Text("Save payment") }
-                    }
+                Button(working ? "Saving…" : "Save payment", action: save)
+                    .buttonStyle(.pill(.primary, fullWidth: true))
                     .disabled(working || normalized == nil || !ledger.canEdit)
-                } footer: {
-                    if let error { Text(error).foregroundStyle(.red) }
-                    if let status { Text(status) }
-                }
             }
             .onChange(of: kind) { _, _ in
-                if let id = categoryID, !choices.contains(where: { $0.id == id }) { categoryID = nil }
+                if !choices.contains(category) { category = .unclassified }
             }
             .task { await loadCategories() }
-            .navigationTitle("Add payment")
         }
     }
 
@@ -79,17 +83,35 @@ struct AddPaymentView: View {
             occurredOn: BusinessDate.string(for: day, timeZone: ledger.timezone),
             merchant: merchant,
             notes: notes,
-            category: categoryID
+            category: category.id
         )
         Task {
             do {
                 _ = try await api.create(body, ledger: ledger.id)
                 status = "Saved \(Money.display(value, currency: ledger.baseCurrency))."
-                (amount, merchant, notes, categoryID, day) = ("", "", "", nil, Date())
+                (amount, merchant, notes, category, day) = ("", "", "", .unclassified, Date())
             } catch {
-                self.error = AppModel.message(for: error)
+                self.error = (error as? PEIError) == .network
+                    ? AppModel.message(for: error)
+                    : "Couldn’t save this payment. " + AppModel.message(for: error)
             }
             working = false
         }
+    }
+}
+
+/// A category, or none: the payment is then saved as Unclassified.
+enum CategoryChoice: Hashable, Identifiable {
+    case unclassified
+    case category(PEICore.Category)
+
+    var id: UUID? {
+        if case .category(let category) = self { return category.id }
+        return nil
+    }
+
+    var title: String {
+        if case .category(let category) = self { return category.name }
+        return "Unclassified"
     }
 }

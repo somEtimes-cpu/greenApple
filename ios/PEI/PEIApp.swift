@@ -12,6 +12,7 @@ struct PEIApp: App {
                 .environment(model)
                 // Keep financial data out of the app switcher snapshot.
                 .overlay { if scenePhase != .active { PrivacyCover() } }
+                .tint(Palette.ink)
                 .task { await model.start() }
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .background { model.lock() }
@@ -31,7 +32,7 @@ struct RootView: View {
                 message: "Copy ios/Config.example.plist to ios/PEI/Config.plist, fill it in, then build again."
             )
         case .starting:
-            ProgressView("Connecting securely…")
+            ConnectingView()
         case .signedOut:
             SignInView()
         case .needsCode(let factorID):
@@ -39,10 +40,12 @@ struct RootView: View {
         case .locked:
             LockView()
         case .failed(let message):
-            MessageView(title: "Can’t open your expenses", message: message, retry: true)
+            MessageView(title: "Couldn’t open your account", message: message, retry: true)
         case .ready(let me):
             if model.ledger == nil {
-                NavigationStack { LedgerPicker(ledgers: me.ledgers).navigationTitle("Choose ledger") }
+                NavigationStack {
+                    Page(title: "Choose ledger") { LedgerList(ledgers: me.ledgers) }
+                }
             } else {
                 MainView(me: me)
             }
@@ -53,8 +56,8 @@ struct RootView: View {
 struct PrivacyCover: View {
     var body: some View {
         ZStack {
-            Rectangle().fill(.background)
-            Image(systemName: "lock.fill").font(.largeTitle).foregroundStyle(.secondary)
+            Palette.canvas
+            BrandMark()
         }
         .ignoresSafeArea()
         .accessibilityHidden(true)

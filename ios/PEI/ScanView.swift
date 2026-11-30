@@ -14,29 +14,35 @@ struct ScanView: View {
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 16) {
-                Image(systemName: "doc.viewfinder").font(.system(size: 56)).foregroundStyle(.secondary)
-                Text("Scan a receipt and it’s read and filed for you. Check it in Receipts on the web.")
-                    .multilineTextAlignment(.center)
-                    .foregroundStyle(.secondary)
-                if VNDocumentCameraViewController.isSupported {
-                    Button("Scan receipt") { scanning = true }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(working || !ledger.canEdit)
-                }
-                PhotosPicker(
-                    "Choose photos", selection: $picked, maxSelectionCount: 20, matching: .images
-                )
-                .disabled(working || !ledger.canEdit)
-                if working { ProgressView("Uploading…") }
-                if let status { Text(status) }
-                if let error { Text(error).foregroundStyle(.red) }
+            Page(title: "Add receipt") {
                 if !ledger.canEdit {
-                    Text("You can view this ledger but not add to it.").foregroundStyle(.secondary)
+                    Notice(kind: .info, text: "You can view this ledger but not add to it.")
+                }
+                if let status { Notice(kind: .info, text: status) }
+                if let error { Notice(kind: .danger, text: error) }
+                Card {
+                    Text("Scan a receipt and it’s read and filed for you. Review it in Receipts on the web.")
+                        .font(Typography.body).foregroundStyle(Palette.ink)
+                    if VNDocumentCameraViewController.isSupported {
+                        Button { scanning = true } label: {
+                            Label("Scan receipt", systemImage: "camera")
+                        }
+                        .buttonStyle(.pill(.capture, fullWidth: true))
+                        .disabled(working || !ledger.canEdit)
+                    }
+                    PhotosPicker(selection: $picked, maxSelectionCount: 20, matching: .images) {
+                        Label("Choose photos", systemImage: "photo.on.rectangle")
+                    }
+                    .buttonStyle(.pill(.secondary, fullWidth: true))
+                    .disabled(working || !ledger.canEdit)
+                    if working {
+                        HStack(spacing: 8) {
+                            ProgressView().tint(Palette.inkMuted)
+                            Text("Uploading…").font(Typography.body).foregroundStyle(Palette.inkMuted)
+                        }
+                    }
                 }
             }
-            .padding()
-            .navigationTitle("Scan")
             .fullScreenCover(isPresented: $scanning) {
                 DocumentScanner { pages in
                     scanning = false
@@ -62,15 +68,17 @@ struct ScanView: View {
     }
 
     private func upload(_ pages: [Data]) {
-        guard !pages.isEmpty else { return error = "Those images couldn’t be read. Try again." }
+        guard !pages.isEmpty else { return error = "Couldn’t read those images. Try again." }
         working = true
         (status, error) = (nil, nil)
         Task {
             do {
                 _ = try await api.uploadReceipt(pages: pages, ledger: ledger.id)
-                status = pages.count == 1 ? "Receipt sent." : "Receipt sent (\(pages.count) pages)."
+                status = pages.count == 1 ? "Receipt added." : "Receipt added (\(pages.count) pages)."
             } catch {
-                self.error = AppModel.message(for: error)
+                self.error = (error as? PEIError) == .network
+                    ? AppModel.message(for: error)
+                    : "Couldn’t add this receipt. " + AppModel.message(for: error)
             }
             working = false
         }

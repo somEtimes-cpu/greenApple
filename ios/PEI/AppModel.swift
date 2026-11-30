@@ -26,17 +26,21 @@ final class AppModel {
     let api: APIClient?
 
     init(bundle: Bundle = .main) {
-        guard let url = bundle.url(forResource: "Config", withExtension: "plist"),
-              let plist = NSDictionary(contentsOf: url) as? [String: Any],
-              let config = try? AppConfig(plist: plist)
-        else {
+        var transport: HTTPTransport = URLSessionTransport()
+        var store: SessionStore = KeychainSessionStore()
+        var loaded = bundle.url(forResource: "Config", withExtension: "plist")
+            .flatMap { NSDictionary(contentsOf: $0) as? [String: Any] }
+            .flatMap { try? AppConfig(plist: $0) }
+        #if DEBUG
+        if DemoMode.enabled { (loaded, transport, store) = (DemoMode.config, DemoMode.Transport(), DemoMode.Store()) }
+        #endif
+        guard let config = loaded else {
             (auth, sessions, api) = (nil, nil, nil)
             phase = .unconfigured
             return
         }
-        let transport = URLSessionTransport()
         let auth = AuthClient(config: config, transport: transport)
-        let sessions = SessionManager(auth: auth, store: KeychainSessionStore())
+        let sessions = SessionManager(auth: auth, store: store)
         (self.auth, self.sessions) = (auth, sessions)
         api = APIClient(origin: config.apiOrigin, transport: transport, sessions: sessions)
         ledgerID = UserDefaults.standard.string(forKey: "ledger").flatMap(UUID.init)
@@ -63,6 +67,9 @@ final class AppModel {
     }
 
     func unlock() async {
+        #if DEBUG
+        if DemoMode.enabled { return await loadAccount() }
+        #endif
         let context = LAContext()
         if context.canEvaluatePolicy(.deviceOwnerAuthentication, error: nil) {
             let passed = (try? await context.evaluatePolicy(
@@ -124,7 +131,7 @@ final class AppModel {
             if let factor = try await auth.verifiedTOTPFactors(held).first {
                 phase = .needsCode(factorID: factor)
             } else {
-                phase = .failed("This account needs an authenticator app. Set one up on the web under Account → Security.")
+                phase = .failed("No supported authenticator is set up. Ask the person who runs this app for help.")
             }
         } catch {
             phase = .failed(Self.message(for: error))
@@ -136,7 +143,7 @@ final class AppModel {
         guard let error = error as? PEIError else { return "Something went wrong. Try again." }
         switch error {
         case .network:
-            return "Can’t reach the server. Check that Tailscale is on, then try again."
+            return "Couldn’t reach the server. Check that Tailscale is on, then try again."
         case .signedOut:
             return "Please sign in again."
         case .invalidResponse:
@@ -146,7 +153,7 @@ final class AppModel {
             case "invalid_credentials", "invalid_grant":
                 return "That email and password don’t match. Try again."
             case "mfa_verification_failed", "invalid_code":
-                return "That code didn’t work. Enter the current code from your authenticator app."
+                return "That code didn’t work. Enter a fresh one from your authenticator app."
             case "not_invited":
                 return "This account isn’t set up here yet. Ask the person who runs this app."
             case "account_deleted":
