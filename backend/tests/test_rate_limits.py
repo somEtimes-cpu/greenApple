@@ -358,10 +358,14 @@ def test_proxy_setting_and_launch_configuration(
     with pytest.raises(ValueError, match="Invalid trusted proxy"):
         rate_limits.trusted_proxy_enabled()
     root = Path(__file__).parents[2]
-    assert (
-        "header_up X-Forwarded-For {http.request.remote.host}"
-        in (root / "deploy/Caddyfile").read_text()
-    )
+    caddy = (root / "deploy/Caddyfile").read_text()
+    assert "header_up X-Forwarded-For {args[0]}" in caddy
+    # Tailscale traffic keys on the peer; tunnel traffic on Cloudflare's client IP,
+    # which only the unpublished tunnel listener accepts.
+    assert ":80 {\n\timport app {http.request.remote.host}\n}" in caddy
+    assert ":8081 {\n\timport app {http.request.header.Cf-Connecting-Ip}\n}" in caddy
+    compose = (root / "deploy/docker-compose.prod.yml").read_text()
+    assert ':80"' in compose and "8081" not in compose
     assert (
         'TRUSTED_PROXY: "true"' in (root / "deploy/docker-compose.prod.yml").read_text()
     )

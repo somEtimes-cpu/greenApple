@@ -1,7 +1,8 @@
 # Operations
 
 Production runs on one private host (a Dell XPS running Ubuntu LTS) with Docker
-Compose, reachable only over Tailscale. This file is also baked into the backup
+Compose, reachable over Tailscale and, optionally, through Cloudflare Access for
+invited people (section 8). Nothing listens on a public port. This file is also baked into the backup
 image as the recovery runbook, so it has to stand on its own.
 
 Never print interpolated Compose config, env files, tokens or logs that contain
@@ -199,3 +200,47 @@ it regularly:
 docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.env.prod \
   exec -T backend python /app/scripts/purge_orphaned_evidence.py --dry-run   # then --delete
 ```
+
+## 8. Public access for invited people (Cloudflare)
+
+Friends reach the app at a hostname on your Cloudflare domain without Tailscale.
+Cloudflare Access checks their email with a one-time code before any request
+reaches the host. The `tunnel` container only dials out, so no port opens. Supabase
+sign-in, TOTP and `SIGNUP_POLICY=invite_only` still apply behind it. Keep using the
+Tailscale URL for the iPhone app: Access would turn its API calls into a login page.
+
+Do these in order, so the hostname is never reachable without Access:
+
+1. **Zero Trust.** In the Cloudflare dashboard open Zero Trust and pick a team name
+   (the free plan covers 50 users). Under Settings → Authentication, add the
+   One-time PIN login method.
+2. **Access application.** Access → Applications → Add → Self-hosted. Use a
+   non-sensitive hostname such as `pei.<domain>`. Add one policy, action Allow,
+   Include → Emails, listing exactly the invited addresses. Set the session duration
+   (24 hours by default; a week is reasonable). No other policies.
+3. **Tunnel.** Networks → Tunnels → Create a tunnel → Cloudflared, name it, choose
+   Docker and copy only the token (the value after `--token`). In
+   `deploy/.env.prod` set `COMPOSE_PROFILES=tunnel` and `CLOUDFLARE_TUNNEL_TOKEN`.
+   The token is a secret: never paste it into chat, a commit or a command line.
+4. **Route.** In the tunnel, add a public hostname: the same `pei.<domain>`,
+   service type HTTP, URL `reverse_proxy:8081`. That listener is unpublished and
+   takes the client IP from Cloudflare, so rate limits stay per person.
+5. **Domain settings.** Keep Rocket Loader, Email Address Obfuscation and other
+   script-injecting features off for the zone; the frontend's CSP blocks them anyway.
+6. **Supabase.** Under URL Configuration, set the Site URL to `https://pei.<domain>`
+   and allow that origin and its `/login`, keeping the Tailscale origin entries.
+7. **Start it.** Run `make prod-up`, then check that
+   `docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.env.prod logs --tail 20 tunnel`
+   shows registered connections. Rerun `bash scripts/check-exposure.sh`.
+8. **Verify** from a phone with Tailscale off: an allowed email gets a code and then
+   the app's sign-in; any other email is refused by Access; an allowed person who is
+   not in `SIGNUP_ALLOWLIST` cannot get past `/me`.
+
+To add a person, add their email to the Access policy and invite them as in section
+2. To remove one, remove both. Turn public access off without touching data by
+deleting the public hostname in the tunnel, or clear `COMPOSE_PROFILES` and run
+`docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.env.prod stop tunnel`.
+
+Limits: Cloudflare's free plan caps a request body at 100 MB (just under the app's
+100 MiB receipt bundle) and waits about 100 seconds for a response, so very large
+uploads or slow exports may fail through the tunnel. Use Tailscale for those.
