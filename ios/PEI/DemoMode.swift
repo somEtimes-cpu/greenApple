@@ -75,13 +75,6 @@ enum DemoMode {
 
         private let ledger = "7f0c3a52-1d2e-4b7a-9c11-2f6b8a1e4d90"
 
-        private static let categories = [
-            (id: "1b6f0c2e-4a51-4c8e-9f0a-3d2b7e5a9c01", name: "Groceries"),
-            (id: "2c7a1d3f-5b62-4d9f-8a1b-4e3c8f6b0d12", name: "Dining"),
-            (id: "3d8b2e4a-6c73-4ea0-9b2c-5f4d9a7c1e23", name: "Transport"),
-            (id: "4e9c3f5b-7d84-4fb1-8c3d-6a5e0b8d2f34", name: "Home"),
-        ]
-
         /// A month of made-up totals in the backend's shape, dated around today.
         private static var glance: [String: Any] {
             var calendar = Calendar(identifier: .gregorian)
@@ -95,7 +88,7 @@ enum DemoMode {
             func key(_ date: Date) -> String { String(day(date).prefix(7)) }
             func top(_ spent: [(String, String)]) -> [[String: Any]] {
                 spent.map { name, amount in
-                    ["category_id": categories.first { $0.name == name }?.id ?? "5fad4a6c-8e95-4ac2-9d4e-7b6f1c9e3a45",
+                    ["category_id": categories.first { $0.name == name }!.id,
                      "name": name, "is_unclassified": name == "Unclassified", "outflows": amount]
                 }
             }
