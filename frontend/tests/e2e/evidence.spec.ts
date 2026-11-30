@@ -599,3 +599,137 @@ test("deleting a receipt asks first, then returns to the list without it", async
   expect(errors.page + errors.csp).toBe(0);
   expect(errors.sensitive).toBe(false);
 });
+
+test("a receipt being read can be cancelled from its card, waiting out photo preparation", async ({
+  page,
+  context,
+}) => {
+  const auth = await provider(context);
+  await mockMe(context, auth);
+  await financialResources(context, auth);
+  const bundleId = "00000000-0000-4000-8000-000000000321";
+  const file = {
+    id: "00000000-0000-4000-8000-000000000322",
+    file_order: 0,
+    media_type: "image/png",
+    state: "not_processed",
+  };
+  const bundle = {
+    id: bundleId,
+    title: "Synthetic receipt",
+    created_at: "2026-10-18T12:00:00Z",
+    status: "preprocessing",
+    pending_proposal_id: null,
+  };
+  const errors = observeErrors(page);
+  const deletes: string[] = [];
+  let gone = false;
+  await context.route(/\/api\/v1\/ledgers\/[^/]+\/evidence\//, async (route) => {
+    const url = new URL(route.request().url());
+    const headers = { "cache-control": "no-store", "x-content-type-options": "nosniff" };
+    if (route.request().method() === "DELETE") {
+      deletes.push(url.pathname);
+      // Photo preparation cannot be interrupted, so the first attempt is refused.
+      if (deletes.length === 1)
+        return route.fulfill({
+          status: 409,
+          headers,
+          json: {
+            error: {
+              code: "evidence_bundle_busy",
+              message: "This receipt is being read. Try again when it finishes.",
+              details: {},
+            },
+          },
+        });
+      gone = true;
+      return route.fulfill({ status: 204, headers });
+    }
+    if (url.pathname.endsWith("/counts"))
+      return route.fulfill({
+        headers,
+        json: { all: gone ? 0 : 1, review: 0, processing: gone ? 0 : 1, failed: 0, saved: 0 },
+      });
+    if (url.pathname.endsWith("review-count"))
+      return route.fulfill({ headers, json: { count: 0 } });
+    if (url.pathname.endsWith(bundleId))
+      return route.fulfill({ headers, json: { ...bundle, files: [file], next_file_order: null } });
+    return route.fulfill({
+      headers,
+      json: {
+        items: gone ? [] : [{ ...bundle, file_count: 1, first_file: file }],
+        next_cursor: null,
+      },
+    });
+  });
+  await page.goto("/login");
+  await login(page);
+  await page.getByRole("link", { name: "History", exact: true }).filter({ visible: true }).click();
+  await page.getByRole("link", { name: "Receipts", exact: true }).click();
+  const cancel = page.getByRole("button", { name: "Cancel Synthetic receipt", exact: true });
+  await cancel.click();
+  const dialog = page.getByRole("dialog", { name: "Cancel this receipt?" });
+  await dialog.getByRole("button", { name: "Keep it", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  expect(deletes).toEqual([]);
+
+  await cancel.click();
+  await dialog.getByRole("button", { name: "Cancel receipt", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Cancelling Synthetic receipt", exact: true }),
+  ).toBeDisabled();
+  await expect(page.getByRole("status").filter({ hasText: "Receipt cancelled." })).toHaveCount(1);
+  expect(deletes).toHaveLength(2);
+  await expect(
+    page.getByRole("button", { name: "Open Synthetic receipt", exact: true }),
+  ).toHaveCount(0);
+  await expect(page.locator("#receipts-heading")).toBeFocused();
+  expect(errors.page + errors.csp).toBe(0);
+});
+
+test("an upload in progress can be cancelled and the photos stay ready to resend", async ({
+  page,
+  context,
+}) => {
+  const auth = await provider(context);
+  await mockMe(context, auth);
+  await financialResources(context, auth);
+  let posts = 0;
+  await context.route(/\/api\/v1\/ledgers\/[^/]+\/evidence\//, async (route) => {
+    const url = new URL(route.request().url());
+    const headers = { "cache-control": "no-store", "x-content-type-options": "nosniff" };
+    if (route.request().method() === "POST") {
+      posts += 1;
+      return; // Never answered: the upload stays in flight until cancelled.
+    }
+    if (url.pathname.endsWith("/counts"))
+      return route.fulfill({
+        headers,
+        json: { all: 0, review: 0, processing: 0, failed: 0, saved: 0 },
+      });
+    if (url.pathname.endsWith("review-count"))
+      return route.fulfill({ headers, json: { count: 0 } });
+    return route.fulfill({ headers, json: { items: [], next_cursor: null } });
+  });
+  await page.goto("/login");
+  await login(page);
+  await page.getByRole("link", { name: "History", exact: true }).filter({ visible: true }).click();
+  await page.getByRole("link", { name: "Receipts", exact: true }).click();
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Take a photo", exact: true }).click();
+  await (
+    await chooser
+  ).setFiles({ name: "synthetic.png", mimeType: "image/png", buffer: syntheticPng(47, 93, 80) });
+  await page.getByRole("button", { name: "Upload receipt", exact: true }).click();
+  await expect(page.getByText("Uploading files…", { exact: true })).toBeVisible();
+  expect(posts).toBe(1);
+  await page.getByRole("button", { name: "Cancel upload", exact: true }).click();
+  await expect(
+    page.getByText("Upload cancelled. If the receipt still appears below, cancel it there.", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(page.getByText("Uploading files…", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("img", { name: "Photo 1", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Upload receipt", exact: true })).toBeEnabled();
+});

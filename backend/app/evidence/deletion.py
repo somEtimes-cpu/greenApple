@@ -29,8 +29,10 @@ from app.models import (
 from app.models import EvidenceBundleStatus as S
 from app.transactions.service import void_locked_transaction
 
-# A running job may still write objects for these; deleting now would orphan them.
-_BUSY = frozenset({S.PREPROCESSING, S.EXTRACTING, S.INTERPRETING})
+# Preparing writes image objects that deleting now would orphan. Reading and
+# interpreting write only rows fenced by the processing run, so a job whose
+# receipt is cancelled mid-way finds it gone and saves nothing.
+_BUSY = frozenset({S.PREPROCESSING})
 
 
 def delete_evidence_bundle_for_ledger(

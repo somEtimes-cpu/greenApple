@@ -47,7 +47,8 @@ export type EvidenceState = {
   attachedIds: string[];
   reorder: { pending: boolean; announcement: string };
   processing: { pending: boolean; stalled: boolean; version: number };
-  deleting: boolean;
+  /** The receipt being deleted or cancelled, if any. */
+  deleting: string | null;
 };
 export const closedEvidence: EvidenceState = {
   tag: "closed",
@@ -69,9 +70,17 @@ export const closedEvidence: EvidenceState = {
   attachedIds: [],
   reorder: { pending: false, announcement: "" },
   processing: { pending: false, stalled: false, version: 0 },
-  deleting: false,
+  deleting: null,
 };
 type ReadyScope = Extract<WorkspaceScope, { tag: "ready" }>;
+// About two minutes of waiting for photo preparation to finish before giving up.
+const CANCEL_ATTEMPTS = 60;
+function pause(ms: number, signal: AbortSignal) {
+  return new Promise<void>((resolve) => {
+    const timer = setTimeout(resolve, ms);
+    signal.addEventListener("abort", () => (clearTimeout(timer), resolve()), { once: true });
+  });
+}
 export function imageKey(fileId: string, variant: EvidenceVariant) {
   return `${fileId}/${variant}`;
 }
@@ -570,50 +579,89 @@ export function createEvidenceController(
       operations.finish("process", operation);
     }
   }
-  async function deleteBundle() {
+  function deleteBundle() {
+    return store.snapshot.bundle.tag === "ready"
+      ? removeBundle(store.snapshot.bundle.data.id, false)
+      : Promise.resolve(false);
+  }
+  /** Stop a receipt that is still uploading or being read, and remove it. */
+  function cancelReceipt(bundleId: string) {
+    return removeBundle(bundleId, true);
+  }
+  async function removeBundle(bundleId: string, cancelling: boolean) {
     if (
       store.snapshot.readOnly ||
       store.snapshot.deleting ||
       store.snapshot.retryAll.pending ||
       store.snapshot.processing.pending ||
       store.snapshot.reorder.pending ||
-      store.snapshot.upload.tag === "pending" ||
-      store.snapshot.bundle.tag !== "ready"
+      store.snapshot.upload.tag === "pending"
     )
       return false;
-    const bundleId = store.snapshot.bundle.data.id;
     const operation = begin("delete");
     if (!operation) return false;
-    cancel("poll");
-    publish({ ...store.snapshot, deleting: true, error: null });
+    const opened = () =>
+      store.snapshot.bundle.tag === "ready" && store.snapshot.bundle.data.id === bundleId;
+    if (opened()) cancel("poll");
+    publish({ ...store.snapshot, deleting: bundleId, error: null });
     try {
-      await deleteEvidence(
-        auth.request,
-        operation.scope.ledgerId,
-        bundleId,
-        operation.controller.signal,
-      );
+      // Preparing photos takes seconds and cannot be interrupted: wait it out.
+      for (let attempt = 1; ; attempt += 1) {
+        try {
+          await deleteEvidence(
+            auth.request,
+            operation.scope.ledgerId,
+            bundleId,
+            operation.controller.signal,
+          );
+          break;
+        } catch (error) {
+          if (!(error instanceof ApiFailure)) throw error;
+          if (cancelling && error.status === 404) break;
+          if (!cancelling || error.code !== "evidence_bundle_busy" || attempt >= CANCEL_ATTEMPTS)
+            throw error;
+          await pause(2000, operation.controller.signal);
+          if (!current("delete", operation)) return false;
+        }
+      }
       if (!current("delete", operation)) return false;
-      closeBundle();
-      publish({ ...store.snapshot, deleting: false });
+      if (opened()) closeBundle();
+      publish({ ...store.snapshot, deleting: null });
       await refresh();
       return true;
     } catch (error) {
       if (!current("delete", operation) || reject(error, operation)) return false;
       publish({
         ...store.snapshot,
-        deleting: false,
+        deleting: null,
         error:
           error instanceof ApiFailure && error.code === "evidence_bundle_busy"
-            ? "This receipt is being read. Delete it when reading finishes."
+            ? cancelling
+              ? "This receipt is still being prepared. Try cancelling again in a moment."
+              : "This receipt is being read. Delete it when reading finishes."
             : error instanceof ApiFailure && error.status === 404
               ? "This receipt was already deleted. Refresh the page."
-              : "Couldn’t delete this receipt. Try again.",
+              : cancelling
+                ? "Couldn’t cancel this receipt. Try again."
+                : "Couldn’t delete this receipt. Try again.",
       });
       return false;
     } finally {
       operations.finish("delete", operation);
     }
+  }
+  /** Stop sending files. The server may already have saved them, so look again. */
+  function cancelUpload() {
+    if (store.snapshot.upload.tag !== "pending") return;
+    cancel("upload");
+    publish({
+      ...store.snapshot,
+      upload: {
+        tag: "uncertain",
+        error: "Upload cancelled. If the receipt still appears below, cancel it there.",
+      },
+    });
+    void refresh();
   }
   function closeBundle() {
     cancel("poll");
@@ -963,5 +1011,7 @@ export function createEvidenceController(
     processingStalled,
     closeBundle,
     deleteBundle,
+    cancelReceipt,
+    cancelUpload,
   };
 }

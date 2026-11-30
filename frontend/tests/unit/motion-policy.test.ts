@@ -10,6 +10,7 @@ const hardcodedMotion = [
 ];
 // Timers here are for polling, request deadlines and the navigation watchdog, not movement.
 const timerFiles = new Set([
+  "features/evidence/controller.ts",
   "features/evidence/provider.tsx",
   "features/exports/export-action.tsx",
   "features/transactions/workspace.tsx",
