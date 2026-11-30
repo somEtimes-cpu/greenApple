@@ -84,7 +84,7 @@ struct Page<Content: View>: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) { content }
                 .padding(16)
-                .frame(maxWidth: 640)
+                .frame(maxWidth: 640, alignment: .leading)
                 .frame(maxWidth: .infinity)
         }
         .scrollDismissesKeyboard(.interactively)
@@ -230,6 +230,41 @@ struct PillButtonStyle: ButtonStyle {
         case .secondary: pressed ? Palette.sunken : Palette.surface
         case .quiet: pressed ? Palette.sunken : .clear
         }
+    }
+}
+
+/// The one big action on a capture screen: a tall leaf tile, placed low for one-handed use.
+struct CaptureTileStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 28, style: .continuous)
+        configuration.label
+            .foregroundStyle(Palette.onLeaf)
+            .frame(maxWidth: .infinity, minHeight: 168)
+            .padding(16)
+            .background(configuration.isPressed ? Palette.leaf.opacity(0.8) : Palette.leaf, in: shape)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.98 : 1)
+            .animation(.snappy(duration: 0.15), value: configuration.isPressed)
+            .opacity(enabled ? 1 : 0.45)
+            .contentShape(shape)
+    }
+}
+
+struct CaptureTileLabel: View {
+    let title: String
+    let detail: String
+    let systemImage: String
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Image(systemName: systemImage).font(.largeTitle).accessibilityHidden(true)
+            Text(title).font(.title3.weight(.semibold))
+            Text(detail).font(.footnote).opacity(0.8)
+        }
+        .multilineTextAlignment(.center)
+        .accessibilityElement(children: .combine)
     }
 }
 

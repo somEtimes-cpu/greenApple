@@ -12,37 +12,50 @@ struct ScanView: View {
     @State private var status: String?
     @State private var error: String?
 
+    private var canScan: Bool { VNDocumentCameraViewController.isSupported }
+
     var body: some View {
         NavigationStack {
             Page(title: "Add receipt") {
-                if !ledger.canEdit {
-                    Notice(kind: .info, text: "You can view this ledger but not add to it.")
-                }
-                if let status { Notice(kind: .info, text: status) }
-                if let error { Notice(kind: .danger, text: error) }
-                Card {
-                    Text("Scan a receipt and it’s read and filed for you. Review it in Receipts on the web.")
-                        .font(Typography.body).foregroundStyle(Palette.ink)
-                    if VNDocumentCameraViewController.isSupported {
-                        Button { scanning = true } label: {
-                            Label("Scan receipt", systemImage: "camera")
-                        }
-                        .buttonStyle(.pill(.capture, fullWidth: true))
-                        .disabled(working || !ledger.canEdit)
+                Text("Scan a receipt and it’s read and filed for you. Review it in Receipts on the web.")
+                    .font(Typography.body).foregroundStyle(Palette.inkMuted)
+            }
+            // The actions sit at the bottom, in thumb reach, with feedback just above them.
+            .safeAreaInset(edge: .bottom) {
+                VStack(spacing: 12) {
+                    if !ledger.canEdit {
+                        Notice(kind: .info, text: "You can view this ledger but not add to it.")
                     }
-                    PhotosPicker(selection: $picked, maxSelectionCount: 20, matching: .images) {
-                        Label("Choose photos", systemImage: "photo.on.rectangle")
-                    }
-                    .buttonStyle(.pill(.secondary, fullWidth: true))
-                    .disabled(working || !ledger.canEdit)
                     if working {
                         HStack(spacing: 8) {
                             ProgressView().tint(Palette.inkMuted)
                             Text("Uploading…").font(Typography.body).foregroundStyle(Palette.inkMuted)
                         }
                     }
+                    if let status { Notice(kind: .info, text: status) }
+                    if let error { Notice(kind: .danger, text: error) }
+                    if canScan {
+                        Button { scanning = true } label: {
+                            CaptureTileLabel(title: "Scan receipt", detail: "Up to 20 pages", systemImage: "camera.fill")
+                        }
+                        .buttonStyle(CaptureTileStyle())
+                        photos {
+                            Label("Choose photos", systemImage: "photo.on.rectangle").padding(.vertical, 6)
+                        }
+                        .buttonStyle(.pill(.secondary, fullWidth: true))
+                    } else {
+                        photos {
+                            CaptureTileLabel(title: "Choose photos", detail: "Up to 20 photos", systemImage: "photo.on.rectangle")
+                        }
+                        .buttonStyle(CaptureTileStyle())
+                    }
                 }
+                .disabled(working || !ledger.canEdit)
+                .padding(.horizontal, 16)
+                .padding(.bottom, 12)
+                .frame(maxWidth: 640)
             }
+            .sensoryFeedback(.success, trigger: status) { _, new in new != nil }
             .fullScreenCover(isPresented: $scanning) {
                 DocumentScanner { pages in
                     scanning = false
@@ -65,6 +78,10 @@ struct ScanView: View {
                 }
             }
         }
+    }
+
+    private func photos<Label: View>(@ViewBuilder label: () -> Label) -> some View {
+        PhotosPicker(selection: $picked, maxSelectionCount: 20, matching: .images, label: label)
     }
 
     private func upload(_ pages: [Data]) {
