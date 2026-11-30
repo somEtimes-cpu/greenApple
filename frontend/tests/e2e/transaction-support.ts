@@ -374,9 +374,8 @@ export async function enterPurchase(page: Page, amount = "1.0000") {
   await page.getByLabel("Category", { exact: true }).selectOption(categoryId);
 }
 export async function moreDetails(page: Page) {
-  const details = page
-    .locator("details")
-    .filter({ has: page.locator("summary", { hasText: /^More$/ }) });
+  // The form's own "More" section, not the sidebar's "More" menu.
+  const details = page.locator("details.more-details");
   if (!(await details.evaluate((element) => (element as HTMLDetailsElement).open)))
     await details.locator("summary").click();
 }
