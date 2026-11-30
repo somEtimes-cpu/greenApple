@@ -354,7 +354,8 @@ for (const width of [1440, 390, 320]) {
       };
     });
     expect(surface.fill).toBe("rgb(255, 255, 255)");
-    expect(surface.card).toBe("#ffffff");
+    // The production build minifies the token's #ffffff to #fff.
+    expect(surface.card).toBe("#fff");
     expect(surface.border).toBe("0px");
     expect(surface.shadow).toBe("none");
     expect(surface.radius).toBe("0px");

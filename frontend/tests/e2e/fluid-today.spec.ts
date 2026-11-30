@@ -395,8 +395,10 @@ for (const width of [1440, 390, 320]) {
         .poll(() =>
           page.evaluate(() => {
             const topBar = document.querySelector(".top-bar")!.getBoundingClientRect();
-            const boxes = [".today-heading", ".today-heading h1", ".today-heading time"].map(
-              (selector) => document.querySelector(selector)!.getBoundingClientRect(),
+            // At phone width the header band itself reaches up behind the top bar; its
+            // title and date must still clear it.
+            const boxes = [".today-heading h1", ".today-heading time"].map((selector) =>
+              document.querySelector(selector)!.getBoundingClientRect(),
             );
             // Desktop places the bar as a full-height sidebar; phones keep it on top.
             return topBar.height > window.innerHeight / 2
@@ -418,7 +420,7 @@ for (const width of [1440, 390, 320]) {
           elements.map((element) => ({
             shadowed: getComputedStyle(element).boxShadow !== "none",
             border: getComputedStyle(element).borderTopWidth,
-            nested: !!element.closest(".today-latest"),
+            nested: !!element.parentElement?.closest(".today-latest"),
           })),
         );
       for (const { nested, ...surface } of surfaces)

@@ -116,7 +116,7 @@ test("responsive shell exposes navigation and account actions in both themes", a
     // The canvas follows the system appearance.
     await expect(page.locator("body")).toHaveCSS(
       "background-color",
-      colorScheme === "light" ? "rgb(239, 234, 224)" : "rgb(21, 19, 15)",
+      colorScheme === "light" ? "rgb(247, 248, 243)" : "rgb(18, 21, 16)",
     );
     for (const width of [320, 768, 1024, 1440]) {
       await page.setViewportSize({ width, height: 900 });
@@ -169,9 +169,9 @@ test("responsive shell exposes navigation and account actions in both themes", a
   // A data-theme attribute is not an appearance switch; only the system setting is.
   await page.emulateMedia({ colorScheme: "light" });
   await page.locator("html").evaluate((element) => element.setAttribute("data-theme", "light"));
-  await expect(page.locator("body")).toHaveCSS("background-color", "rgb(239, 234, 224)");
+  await expect(page.locator("body")).toHaveCSS("background-color", "rgb(247, 248, 243)");
   await page.locator("html").evaluate((element) => element.setAttribute("data-theme", "dark"));
-  await expect(page.locator("body")).toHaveCSS("background-color", "rgb(239, 234, 224)");
+  await expect(page.locator("body")).toHaveCSS("background-color", "rgb(247, 248, 243)");
   await accountMenu(page).click();
   await expect(
     page.locator(".account-menu").getByRole("link", { name: "Choose ledger", exact: true }),

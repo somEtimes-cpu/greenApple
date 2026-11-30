@@ -714,7 +714,10 @@ main .text-button:hover:not(:disabled) {
   color: var(--ink-muted);
 }
 @media (max-width: 1023px) {
-  .app-content:has(.transaction-form) {
+  /* Room below the form so its last field scrolls clear of the fixed Save bar, on the
+     page and in the History sheet alike. */
+  .app-content:has(.transaction-form),
+  .ui-sheet:has(.transaction-form) {
     padding-bottom: calc(48px + 80px + env(safe-area-inset-bottom));
   }
 }
@@ -3617,6 +3620,13 @@ html[data-navigation-transition]::view-transition-new(page) {
   .page-band h1 {
     margin: 0;
     color: var(--leaf-ink);
+  }
+  /* A draft notice above the page keeps its place: the band starts below it instead of
+     reaching up behind the top bar, where it would cover the notice. */
+  :has(> .draft-notice) .page-band {
+    margin-top: 0;
+    padding-top: 20px;
+    border-radius: 28px 28px 0 0;
   }
   .page-band:has(+ .band-straddle) {
     margin-bottom: calc(-1 * var(--band-gap, 0px));
