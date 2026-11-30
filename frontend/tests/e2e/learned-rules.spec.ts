@@ -1,5 +1,6 @@
 import type { BrowserContext, Page } from "@playwright/test";
 import {
+  accountMenu,
   clickSidebarLink,
   expect,
   login,
@@ -86,7 +87,7 @@ async function start(page: Page, context: BrowserContext) {
   if (await sidebar.isVisible()) {
     await clickSidebarLink(page, "Learned");
   } else {
-    await page.getByRole("button", { name: "Account", exact: true }).click();
+    await accountMenu(page).click();
     await page.locator(".account-menu").getByRole("link", { name: "Learned", exact: true }).click();
   }
   await expect(page.getByRole("heading", { name: "Learned from you", exact: true })).toBeVisible();
