@@ -1,6 +1,10 @@
 # Image and action pins only move when someone moves them. These monthly pull
 # requests keep the digest-pinned images on supported patch releases. Package
 # locks stay manual: scripts/audit-dependencies.sh gates them in CI.
+#
+# Images get patch updates only. A new minor or major line (Python 3.13,
+# PostgreSQL 18, Redis 8, ...) changes the runtime or the on-disk data format
+# and needs a planned upgrade, so Dependabot must never propose one.
 version: 2
 updates:
   - package-ecosystem: docker
@@ -14,6 +18,9 @@ updates:
     groups:
       images:
         patterns: ["*"]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
   - package-ecosystem: docker-compose
     directories:
       - /
@@ -23,6 +30,9 @@ updates:
     groups:
       compose-images:
         patterns: ["*"]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
