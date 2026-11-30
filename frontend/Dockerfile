@@ -1,4 +1,4 @@
-FROM node:25.9.0-bookworm-slim AS builder
+FROM node:26.13.1-bookworm-slim@sha256:0042e17d232a87a2cd485be1da7900fca4d10a4ad11b29e9285da1d2e54798c9 AS builder
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
 RUN npm install --global pnpm@12.6.0
@@ -11,7 +11,7 @@ ARG NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
 # Next validates/serializes rewrites at build time; this internal address is fixed.
 RUN PEI_BACKEND_ORIGIN=http://backend:8000 pnpm --filter frontend build
 
-FROM node:25.9.0-bookworm-slim AS runtime
+FROM node:26.13.1-bookworm-slim@sha256:0042e17d232a87a2cd485be1da7900fca4d10a4ad11b29e9285da1d2e54798c9 AS runtime
 WORKDIR /app
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 HOSTNAME=0.0.0.0 PORT=3000
 COPY --from=builder --chown=node:node /app/frontend/.next/standalone ./
