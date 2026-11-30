@@ -14,6 +14,31 @@ import {
   MonthStringSchema,
 } from "./contracts";
 
+const GlanceSpendingSchema = z.strictObject({
+  outflows: magnitude,
+  top_categories: z
+    .array(
+      z.strictObject({
+        category_id: UUIDSchema,
+        name: z.string().min(1).max(100),
+        is_unclassified: z.boolean(),
+        outflows: magnitude,
+      }),
+    )
+    .max(5),
+});
+const GlanceCurrencySchema = z.strictObject({
+  currency: CurrencyReportSchema.shape.currency,
+  today: GlanceSpendingSchema,
+  week: GlanceSpendingSchema,
+  month: GlanceSpendingSchema.extend({
+    inflows: magnitude,
+    net: signed,
+    previous_outflows: magnitude,
+    change: signed,
+  }),
+});
+
 // The phone Reports page. The backend owns every total and every period boundary:
 // today, the Monday-to-Sunday week and the month, all in the ledger's timezone.
 export const GlanceSchema = z.strictObject({
@@ -24,31 +49,9 @@ export const GlanceSchema = z.strictObject({
   month_from: BusinessDateSchema,
   month_to: BusinessDateSchema,
   previous_month: MonthStringSchema,
-  currencies: z
-    .array(
-      z.strictObject({
-        currency: CurrencyReportSchema.shape.currency,
-        today_outflows: magnitude,
-        week_outflows: magnitude,
-        month_inflows: magnitude,
-        month_outflows: magnitude,
-        month_net: signed,
-        previous_month_outflows: magnitude,
-        month_change: signed,
-        top_categories: z
-          .array(
-            z.strictObject({
-              category_id: UUIDSchema,
-              name: z.string().min(1).max(100),
-              is_unclassified: z.boolean(),
-              outflows: magnitude,
-            }),
-          )
-          .max(5),
-      }),
-    )
-    .min(1),
+  currencies: z.array(GlanceCurrencySchema).min(1),
 });
+
 export type Glance = z.infer<typeof GlanceSchema>;
 
 export function loadGlance(request: ReportRequest, ledgerId: string, signal: AbortSignal) {

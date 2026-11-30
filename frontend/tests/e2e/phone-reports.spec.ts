@@ -1,7 +1,7 @@
 import type { BrowserContext, Page } from "@playwright/test";
 import { actor, expect, login, mockMe, observeErrors, provider, test } from "./auth-support";
 import { glanceGold, reportResources } from "./report-support";
-import { categoryId, financialResources } from "./transaction-support";
+import { categoryId, fallbackId, financialResources } from "./transaction-support";
 
 const phone = (page: Page) => page.viewportSize()!.width < 1024;
 
@@ -21,7 +21,7 @@ async function signIn(page: Page, context: BrowserContext) {
   return { resources, reports, glanceReads };
 }
 
-test("phone Reports shows today, this week and this month from the backend", async ({
+test("phone Reports switches one summary between today, this week and this month", async ({
   page,
   context,
 }) => {
@@ -30,15 +30,16 @@ test("phone Reports shows today, this week and this month from the backend", asy
   const { glanceReads } = await signIn(page, context);
   const tabs = page.locator(".tab-bar > a");
   await expect(tabs).toHaveText(["Add receipt", "History", "Reports", "Account"]);
-  await tabs.filter({ hasText: "Reports" }).click();
+  const reportsTab = page.locator(".tab-bar").getByRole("link", { name: "Reports", exact: true });
+  await reportsTab.click();
   await expect(page.getByRole("heading", { name: "Reports", level: 1 })).toBeVisible();
-  const spent = page.getByRole("region", { name: "Money spent", exact: true });
-  await expect(spent.locator("dt")).toHaveText(["Today", "This week"]);
-  await expect(spent.locator("dd")).toHaveText(["$0.0001", "$12.5001"]);
-  const month = page.locator(".phone-report-month");
-  await expect(month.getByText("September", { exact: true })).toBeVisible();
+  const period = page.getByRole("group", { name: "Period", exact: true });
+  await expect(period.getByRole("radio")).toHaveCount(3);
+  // Month is the default, with money in, net and the comparison with last month.
+  await expect(period.getByRole("radio", { name: "Month", exact: true })).toBeChecked();
+  const month = page.getByRole("region", { name: "September", exact: true });
+  await expect(month.locator(".phone-report-figure")).toHaveText("$40.1235");
   await expect(month.locator(".ui-list-row")).toHaveText([
-    /Money out\s*\$40\.1235/,
     /Money in\s*\+\$5\.00/,
     /Net\s*-\$35\.1235/,
   ]);
@@ -47,27 +48,47 @@ test("phone Reports shows today, this week and this month from the backend", asy
   await expect(top.getByRole("listitem")).toHaveCount(2);
   await expect(top.getByRole("listitem").first()).toContainText("$30.0001");
   await expect(page.getByText("1 more currency in the full report", { exact: true })).toBeVisible();
-  // Every total comes from one backend summary, asked for without any dates.
-  expect(glanceReads.length).toBeGreaterThan(0);
+
+  const reads = glanceReads.length;
+  // Week and Today swap the one card and the category list; only the month compares.
+  await period.getByText("Week", { exact: true }).click();
+  const week = page.getByRole("region", { name: "This week", exact: true });
+  await expect(week.locator(".phone-report-figure")).toHaveText("$12.5001");
+  await expect(week.locator(".ui-list-row")).toHaveCount(0);
+  await expect(page.getByText(/than August/)).toHaveCount(0);
+  const weekTop = page.getByRole("list", { name: "Top spending categories this week" });
+  await expect(weekTop.getByRole("listitem")).toHaveCount(1);
+  await period.getByText("Today", { exact: true }).click();
+  const today = page.getByRole("region", { name: "Today", exact: true });
+  await expect(today.locator(".phone-report-figure")).toHaveText("$0.00");
+  await expect(page.getByText("No spending today yet.", { exact: true })).toBeVisible();
+  // Every total and date comes from one backend summary, asked for without any dates;
+  // switching periods asks for nothing more.
+  expect(glanceReads.length).toBe(reads);
   expect(glanceReads.every((url) => new URL(url).search === "")).toBe(true);
   // No sideways scroll at the smallest phone width either.
   await page.setViewportSize({ width: 320, height: 800 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 
-  // A category opens History filtered to it for this month.
+  // A category opens History filtered to it for the chosen period.
+  const filter = () => {
+    const query = new URL(page.url()).searchParams;
+    return [query.get("category_id"), query.get("date_from"), query.get("date_to")];
+  };
+  await period.getByText("Month", { exact: true }).click();
   await top.getByRole("link", { name: "Groceries, see September in History" }).click();
   await expect(page).toHaveURL(/\/transactions\?/);
-  const filter = new URL(page.url()).searchParams;
-  expect([filter.get("category_id"), filter.get("date_from"), filter.get("date_to")]).toEqual([
-    categoryId,
-    "2026-09-01",
-    "2026-09-30",
-  ]);
+  expect(filter()).toEqual([categoryId, "2026-09-01", "2026-09-30"]);
   await expect(page.getByRole("heading", { name: "History", exact: true })).toBeVisible();
   await expect(page.locator(".instrument")).toHaveCount(0);
+  await reportsTab.click();
+  await period.getByText("Week", { exact: true }).click();
+  await weekTop.getByRole("link", { name: "Unclassified, see this week in History" }).click();
+  await expect(page).toHaveURL(/\/transactions\?/);
+  expect(filter()).toEqual([fallbackId, "2026-09-14", "2026-09-20"]);
 
   // The full report is still there at phone width.
-  await page.locator(".tab-bar").getByRole("link", { name: "Reports", exact: true }).click();
+  await reportsTab.click();
   await page.getByRole("link", { name: "See full report", exact: true }).click();
   await expect(page).toHaveURL("/reports?view=cash-flow");
   await expect(
@@ -98,7 +119,7 @@ test("phone Reports shows a retry when totals fail, and still links the full rep
   await expect(page.getByRole("link", { name: "See full report", exact: true })).toBeVisible();
   fail = false;
   await page.getByRole("button", { name: "Retry", exact: true }).click();
-  await expect(page.getByRole("region", { name: "Money spent", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "September", exact: true })).toBeVisible();
 });
 
 test("desktop keeps the full Reports page and the History month summary", async ({
@@ -113,7 +134,7 @@ test("desktop keeps the full Reports page and the History month summary", async 
   await expect(
     page.getByRole("region", { name: "Cash flow report", exact: true }).getByRole("status"),
   ).toContainText("Report ready");
-  await expect(page.getByRole("region", { name: "Money spent", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("group", { name: "Period", exact: true })).toHaveCount(0);
   expect(glanceReads).toEqual([]);
 });
 

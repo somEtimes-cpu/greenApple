@@ -1,15 +1,16 @@
 import PEICore
 import SwiftUI
 
-/// The web's Reports at phone width: money spent today and this week, this month against
-/// last month, and the month's top categories. Every number and date comes from the
-/// backend; tapping a category opens History filtered to it for this month.
+/// The web's Reports at phone width: one summary for today, this week or this month,
+/// and that period's top categories. Every number and date comes from the backend;
+/// tapping a category opens History filtered to it for the chosen period.
 struct ReportsView: View {
     let api: APIClient
     let ledger: Ledger
     let showHistory: (HistoryFilter) -> Void
     @State private var glance: Glance?
     @State private var error: String?
+    @State private var period = Glance.Period.month
 
     var body: some View {
         NavigationStack {
@@ -34,33 +35,44 @@ struct ReportsView: View {
     private func content(_ glance: Glance, _ summary: Glance.Currency) -> some View {
         let currency = summary.currency
         let month = MonthName.text(glance.month)
-        Instrument(label: "Money spent", readouts: [
-            ("Today", Money.display(summary.todayOutflows, currency: currency)),
-            ("This week", Money.display(summary.weekOutflows, currency: currency)),
-        ])
-        Card {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("This month").font(.headline).foregroundStyle(Palette.ink)
-                    .accessibilityAddTraits(.isHeader)
-                Text(month).font(Typography.body).foregroundStyle(Palette.inkMuted)
-            }
-            VStack(spacing: 0) {
-                TotalRow(title: "Money out", amount: Money.display(summary.monthOutflows, currency: currency))
-                DashedDivider()
-                TotalRow(title: "Money in", amount: Signed.text(summary.monthInflows, currency: currency))
-                DashedDivider()
-                TotalRow(title: "Net", amount: Signed.text(summary.monthNet, currency: currency))
-            }
-            Text(Comparison.text(summary.monthChange, currency: currency, previousMonth: glance.previousMonth))
-                .font(Typography.body).foregroundStyle(Palette.inkMuted)
+        let spending = summary.spending(period)
+        let title = switch period {
+        case .today: "Today"
+        case .week: "This week"
+        case .month: month
         }
-        Text("Top spending in \(month)").font(.headline).foregroundStyle(Palette.ink)
+        // "Top spending today", "… this week", "… in November".
+        let scope = period == .month ? "in \(month)" : title.lowercased()
+        Segmented(label: "Period", options: Glance.Period.allCases, selection: $period,
+                  title: { $0.title }, showsLabel: false)
+        Card {
+            Text(title).font(.headline).foregroundStyle(Palette.ink)
+                .accessibilityAddTraits(.isHeader)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Money out").font(Typography.label).foregroundStyle(Palette.inkMuted)
+                Text(Money.display(spending.outflows, currency: currency))
+                    .font(.largeTitle.weight(.bold).monospacedDigit()).foregroundStyle(Palette.ink)
+                    .minimumScaleFactor(0.5).lineLimit(1)
+            }
+            .accessibilityElement(children: .combine)
+            if period == .month {
+                VStack(spacing: 0) {
+                    TotalRow(title: "Money in", amount: Signed.text(summary.month.inflows, currency: currency))
+                    DashedDivider()
+                    TotalRow(title: "Net", amount: Signed.text(summary.month.net, currency: currency))
+                }
+                Text(Comparison.text(summary.month.change, currency: currency, previousMonth: glance.previousMonth))
+                    .font(Typography.body).foregroundStyle(Palette.inkMuted)
+            }
+        }
+        Text("Top spending \(scope)").font(.headline).foregroundStyle(Palette.ink)
             .accessibilityAddTraits(.isHeader)
-        if summary.topCategories.isEmpty {
-            Text("No spending in \(month) yet.").font(Typography.body).foregroundStyle(Palette.inkMuted)
+        if spending.topCategories.isEmpty {
+            Text("No spending \(scope) yet.").font(Typography.body).foregroundStyle(Palette.inkMuted)
         } else {
-            CategoryBars(categories: summary.topCategories, currency: currency, month: month) {
-                showHistory(glance.history(for: $0))
+            CategoryBars(categories: spending.topCategories, currency: currency,
+                         scope: period == .month ? month : title.lowercased()) {
+                showHistory(glance.history(for: $0, in: period))
             }
         }
         if glance.currencies.count > 1 {
@@ -84,38 +96,6 @@ struct ReportsView: View {
                 ? "Some saved transactions need fixing before this report can load."
                 : "Couldn’t load your totals. " + AppModel.message(for: error)
         }
-    }
-}
-
-/// `.instrument`: the dark summary panel with mono, uppercase labels.
-struct Instrument: View {
-    let label: String
-    let readouts: [(String, String)]
-    @Environment(\.dynamicTypeSize) private var typeSize
-
-    var body: some View {
-        let layout = typeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 16))
-            : AnyLayout(HStackLayout(alignment: .top, spacing: 20))
-        layout {
-            ForEach(readouts, id: \.0) { title, amount in
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(title.uppercased())
-                        .font(.caption2.monospaced().weight(.medium)).tracking(0.7)
-                        .foregroundStyle(Palette.instrumentLabel)
-                    Text(amount).font(.title.weight(.semibold).monospacedDigit())
-                        .foregroundStyle(Palette.instrumentInk)
-                        .minimumScaleFactor(0.6)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityElement(children: .combine)
-            }
-        }
-        .padding(20)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Palette.instrument, in: .rect(cornerRadius: 24))
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(label)
     }
 }
 
@@ -146,7 +126,8 @@ private struct TotalRow: View {
 private struct CategoryBars: View {
     let categories: [Glance.TopCategory]
     let currency: String
-    let month: String
+    /// "November", "this week" or "today", for the VoiceOver hint.
+    let scope: String
     let open: (UUID) -> Void
 
     var body: some View {
@@ -177,7 +158,7 @@ private struct CategoryBars: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityElement(children: .combine)
-                    .accessibilityHint("Shows \(month)’s payments in History")
+                    .accessibilityHint("Shows \(scope) in History")
                 }
             }
         }
@@ -230,5 +211,15 @@ enum Comparison {
         let magnitude = negative ? String(change.dropFirst()) : change
         if Decimal(string: magnitude) == 0 { return "Same as \(name)" }
         return "\(Money.display(magnitude, currency: currency)) \(negative ? "less" : "more") than \(name)"
+    }
+}
+
+extension Glance.Period {
+    var title: String {
+        switch self {
+        case .today: "Today"
+        case .week: "Week"
+        case .month: "Month"
+        }
     }
 }

@@ -132,21 +132,27 @@ class GlanceCategory(_PrivateReport):
     outflows: AggregateMagnitude
 
 
-class GlanceCurrency(_PrivateReport):
-    """Money out for the current day, week and month, and the month against last month.
+class GlanceSpending(_PrivateReport):
+    """Money out in one period and the categories it went to, largest first."""
 
-    `month_change` is this month's money out minus all of last month's.
-    """
-
-    currency: ReportCurrency
-    today_outflows: AggregateMagnitude
-    week_outflows: AggregateMagnitude
-    month_inflows: AggregateMagnitude
-    month_outflows: AggregateMagnitude
-    month_net: AggregateSignedMoney
-    previous_month_outflows: AggregateMagnitude
-    month_change: AggregateSignedMoney
+    outflows: AggregateMagnitude
     top_categories: list[GlanceCategory] = Field(max_length=GLANCE_CATEGORY_LIMIT)
+
+
+class GlanceMonth(GlanceSpending):
+    """The month adds money in, net, and money out against all of last month."""
+
+    inflows: AggregateMagnitude
+    net: AggregateSignedMoney
+    previous_outflows: AggregateMagnitude
+    change: AggregateSignedMoney
+
+
+class GlanceCurrency(_PrivateReport):
+    currency: ReportCurrency
+    today: GlanceSpending
+    week: GlanceSpending
+    month: GlanceMonth
 
 
 class GlanceReport(_PrivateReport):

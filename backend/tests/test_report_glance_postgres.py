@@ -102,36 +102,48 @@ def test_glance_periods_precision_unclassified_and_transfers(
         "previous_month": "2026-10",
     }
     usd, eur = body["currencies"]
+    shared_spend = {
+        "category_id": str(shared),
+        "name": "Private shared category",
+        "is_unclassified": False,
+    }
     assert usd == {
         "currency": "USD",
-        "today_outflows": "0.0001",
-        "week_outflows": "2.5001",
-        "month_inflows": "5.0000",
-        "month_outflows": "10.1235",
-        "month_net": "-5.1235",
-        "previous_month_outflows": "20.0000",
-        "month_change": "-9.8765",
-        "top_categories": [
-            {
-                "category_id": str(unclassified),
-                "name": "Unclassified",
-                "is_unclassified": True,
-                "outflows": "10.1234",
-            },
-            {
-                "category_id": str(shared),
-                "name": "Private shared category",
-                "is_unclassified": False,
-                "outflows": "0.0001",
-            },
-        ],
+        "today": {
+            "outflows": "0.0001",
+            "top_categories": [{**shared_spend, "outflows": "0.0001"}],
+        },
+        # The week runs into December, so it has its own categories.
+        "week": {
+            "outflows": "2.5001",
+            "top_categories": [{**shared_spend, "outflows": "2.5001"}],
+        },
+        "month": {
+            "outflows": "10.1235",
+            "top_categories": [
+                {
+                    "category_id": str(unclassified),
+                    "name": "Unclassified",
+                    "is_unclassified": True,
+                    "outflows": "10.1234",
+                },
+                {**shared_spend, "outflows": "0.0001"},
+            ],
+            "inflows": "5.0000",
+            "net": "-5.1235",
+            "previous_outflows": "20.0000",
+            "change": "-9.8765",
+        },
     }
-    assert (eur["currency"], eur["month_outflows"], eur["month_change"]) == (
+    assert (eur["currency"], eur["month"]["outflows"], eur["month"]["change"]) == (
         "EUR",
         "7.0000",
         "7.0000",
     )
-    assert inflow not in {UUID(c["category_id"]) for c in usd["top_categories"]}
+    assert eur["today"] == {"outflows": "0.0000", "top_categories": []}
+    assert inflow not in {
+        UUID(c["category_id"]) for c in usd["month"]["top_categories"]
+    }
 
     # In UTC the same instant is already 1 December: a new month, the same week.
     set_ledger(s, timezone="UTC")
@@ -141,9 +153,10 @@ def test_glance_periods_precision_unclassified_and_transfers(
         "2026-12",
         "2026-11",
     )
-    assert utc["currencies"][0]["week_outflows"] == "2.5001"
-    assert utc["currencies"][0]["today_outflows"] == "0.0000"
-    assert utc["currencies"][0]["month_change"] == "-7.6235"
+    usd = utc["currencies"][0]
+    assert (usd["week"]["outflows"], usd["today"]["outflows"]) == ("2.5001", "0.0000")
+    assert (usd["month"]["outflows"], usd["month"]["change"]) == ("2.5000", "-7.6235")
+    assert usd["month"]["top_categories"] == [{**shared_spend, "outflows": "2.5000"}]
 
 
 def test_glance_base_currency_first_zero_filled_and_year_boundary(
@@ -159,23 +172,20 @@ def test_glance_base_currency_first_zero_filled_and_year_boundary(
         "2025-12-29",
     )
     gbp, usd = body["currencies"]
+    empty = {"outflows": "0.0000", "top_categories": []}
     assert gbp == {
         "currency": "GBP",
-        **dict.fromkeys(
-            (
-                "today_outflows",
-                "week_outflows",
-                "month_inflows",
-                "month_outflows",
-                "month_net",
-                "previous_month_outflows",
-                "month_change",
+        "today": empty,
+        "week": empty,
+        "month": {
+            **empty,
+            **dict.fromkeys(
+                ("inflows", "net", "previous_outflows", "change"), "0.0000"
             ),
-            "0.0000",
-        ),
-        "top_categories": [],
+        },
     }
-    assert (usd["week_outflows"], usd["month_change"]) == ("3.0000", "-3.0000")
+    assert (usd["week"]["outflows"], usd["month"]["change"]) == ("3.0000", "-3.0000")
+    assert [c["outflows"] for c in usd["week"]["top_categories"]] == ["3.0000"]
 
 
 def test_glance_top_categories_cap_five_with_name_ties(
@@ -201,7 +211,8 @@ def test_glance_top_categories_cap_five_with_name_ties(
         )
     spend(s, "6", date(2026, 11, 21), category=3)
     body = glance(s, datetime(2026, 11, 25, tzinfo=UTC))
-    names = [c["name"] for c in body["currencies"][0]["top_categories"]]
+    usd = body["currencies"][0]
+    names = [c["name"] for c in usd["month"]["top_categories"]]
     assert names == [
         "Dining",
         "Unclassified",
@@ -209,6 +220,8 @@ def test_glance_top_categories_cap_five_with_name_ties(
         "Coffee",
         "Private shared category",
     ]
+    # Wednesday 25 November: the week began on the 23rd, after all of it.
+    assert usd["week"] == {"outflows": "0.0000", "top_categories": []}
 
 
 def test_glance_inconsistent_allocations_fail_closed(
@@ -237,7 +250,7 @@ def test_glance_tenancy_roles_and_validation(
         response = setup.client.get(path, headers=headers)
         assert response.status_code == 200, response.text
         assert response.headers["cache-control"] == "no-store"
-        assert response.json()["currencies"][0]["week_outflows"] == expected
+        assert response.json()["currencies"][0]["week"]["outflows"] == expected
         denied = setup.client.get(
             f"/api/v1/ledgers/{other.ledger_id}/reports/glance", headers=headers
         )

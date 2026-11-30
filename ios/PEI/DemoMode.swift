@@ -93,8 +93,12 @@ enum DemoMode {
             let monday = calendar.date(byAdding: .day, value: -((week + 5) % 7), to: today)!
             func day(_ date: Date) -> String { BusinessDate.string(for: date, timeZone: TimeZone.current.identifier) }
             func key(_ date: Date) -> String { String(day(date).prefix(7)) }
-            let spent = [("Groceries", "212.4800"), ("Home", "128.4000"), ("Dining", "86.2500"),
-                         ("Unclassified", "23.7500"), ("Transport", "18.0000")]
+            func top(_ spent: [(String, String)]) -> [[String: Any]] {
+                spent.map { name, amount in
+                    ["category_id": categories.first { $0.name == name }?.id ?? "5fad4a6c-8e95-4ac2-9d4e-7b6f1c9e3a45",
+                     "name": name, "is_unclassified": name == "Unclassified", "outflows": amount]
+                }
+            }
             return [
                 "today": day(today), "week_from": day(monday),
                 "week_to": day(calendar.date(byAdding: .day, value: 6, to: monday)!),
@@ -102,13 +106,17 @@ enum DemoMode {
                 "month_to": day(calendar.date(byAdding: .day, value: -1, to: month.end)!),
                 "previous_month": key(previous),
                 "currencies": [[
-                    "currency": "USD", "today_outflows": "48.6800", "week_outflows": "177.0800",
-                    "month_inflows": "2469.9900", "month_outflows": "468.8800", "month_net": "2001.1100",
-                    "previous_month_outflows": "555.1200", "month_change": "-86.2400",
-                    "top_categories": spent.map { name, amount in
-                        ["category_id": categories.first { $0.name == name }?.id ?? "5fad4a6c-8e95-4ac2-9d4e-7b6f1c9e3a45",
-                         "name": name, "is_unclassified": name == "Unclassified", "outflows": amount]
-                    },
+                    "currency": "USD",
+                    "today": ["outflows": "48.6800",
+                              "top_categories": top([("Groceries", "36.1800"), ("Transport", "12.5000")])],
+                    "week": ["outflows": "177.0800",
+                             "top_categories": top([("Groceries", "98.3300"), ("Dining", "54.2500"),
+                                                    ("Transport", "18.0000"), ("Unclassified", "6.5000")])],
+                    "month": ["outflows": "468.8800", "inflows": "2469.9900", "net": "2001.1100",
+                              "previous_outflows": "555.1200", "change": "-86.2400",
+                              "top_categories": top([("Groceries", "212.4800"), ("Home", "128.4000"),
+                                                     ("Dining", "86.2500"), ("Unclassified", "23.7500"),
+                                                     ("Transport", "18.0000")])],
                 ]],
             ]
         }

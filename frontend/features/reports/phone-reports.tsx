@@ -5,10 +5,10 @@ import { BarList } from "../../components/ui/bar-list";
 import { Button } from "../../components/ui/button";
 import { Card } from "../../components/ui/card";
 import { formatMoney, isZeroMoney } from "../../components/ui/format-money";
-import { InstrumentPanel } from "../../components/ui/instrument-panel";
 import { ListRow } from "../../components/ui/list-row";
 import { Money } from "../../components/ui/money";
 import { NavigationLink } from "../../components/ui/navigation";
+import { SegmentedControl } from "../../components/ui/segmented-control";
 import { historyFilterParams } from "../transactions/history-filters";
 import { useGlance, type Glance } from "./glance";
 
@@ -28,65 +28,82 @@ export function comparisonText(change: string, currency: string, previousMonth: 
   return `${amount} ${change.startsWith("-") ? "less" : "more"} than ${name}`;
 }
 
-export function categoryHistoryHref(glance: Glance, categoryId: string) {
-  const query = historyFilterParams({
-    category_id: categoryId,
-    date_from: glance.month_from,
-    date_to: glance.month_to,
-  });
-  return `/transactions?${query}`;
+export type GlancePeriod = "today" | "week" | "month";
+const periods = [
+  { value: "today", label: "Today" },
+  { value: "week", label: "Week" },
+  { value: "month", label: "Month" },
+] as const;
+
+/** The dates the backend gave for a period; clients never work them out. */
+export function periodDates(glance: Glance, period: GlancePeriod) {
+  return period === "today"
+    ? { from: glance.today, to: glance.today }
+    : period === "week"
+      ? { from: glance.week_from, to: glance.week_to }
+      : { from: glance.month_from, to: glance.month_to };
+}
+
+export function categoryHistoryHref(glance: Glance, period: GlancePeriod, categoryId: string) {
+  const { from, to } = periodDates(glance, period);
+  return `/transactions?${historyFilterParams({ category_id: categoryId, date_from: from, date_to: to })}`;
 }
 
 function Ready({ glance }: { glance: Glance }) {
+  const [period, setPeriod] = useState<GlancePeriod>("month");
   const [summary, ...others] = glance.currencies;
   const currency = summary.currency;
+  const spending = summary[period];
   const month = monthName(glance.month);
+  const title = period === "today" ? "Today" : period === "week" ? "This week" : month;
+  // "Top spending today", "… this week", "… in September".
+  const scope = period === "month" ? `in ${month}` : title.toLowerCase();
   return (
     <>
-      <InstrumentPanel
-        label="Money spent"
-        memoryKey="phone-reports"
-        readouts={[
-          { label: "Today", amount: summary.today_outflows, currency },
-          { label: "This week", amount: summary.week_outflows, currency },
-        ]}
+      <SegmentedControl
+        name="glance-period"
+        label="Period"
+        value={period}
+        options={periods}
+        onChange={setPeriod}
       />
-      <Card className="phone-report-month">
-        <h2 id="phone-report-month">This month</h2>
-        <p className="field-help">{month}</p>
-        <ListRow
-          title="Money out"
-          trailing={<Money amount={summary.month_outflows} currency={currency} />}
-        />
-        <ListRow
-          title="Money in"
-          trailing={<Money amount={summary.month_inflows} currency={currency} signed />}
-        />
-        <ListRow
-          title="Net"
-          trailing={<Money amount={summary.month_net} currency={currency} signed />}
-        />
-        <p className="phone-report-compare">
-          {comparisonText(summary.month_change, currency, glance.previous_month)}
-        </p>
+      <Card className="phone-report-summary" role="region" aria-labelledby="phone-report-period">
+        <h2 id="phone-report-period">{title}</h2>
+        <p className="phone-report-label">Money out</p>
+        <Money className="phone-report-figure" amount={spending.outflows} currency={currency} />
+        {period === "month" && (
+          <>
+            <ListRow
+              title="Money in"
+              trailing={<Money amount={summary.month.inflows} currency={currency} signed />}
+            />
+            <ListRow
+              title="Net"
+              trailing={<Money amount={summary.month.net} currency={currency} signed />}
+            />
+            <p className="phone-report-compare">
+              {comparisonText(summary.month.change, currency, glance.previous_month)}
+            </p>
+          </>
+        )}
       </Card>
       <section className="phone-report-categories" aria-labelledby="phone-report-top">
-        <h2 id="phone-report-top">Top spending in {month}</h2>
-        {summary.top_categories.length === 0 ? (
-          <p className="field-help">No spending in {month} yet.</p>
+        <h2 id="phone-report-top">Top spending {scope}</h2>
+        {spending.top_categories.length === 0 ? (
+          <p className="field-help">No spending {scope} yet.</p>
         ) : (
           <Card className="phone-report-bars">
             <BarList
-              label={`Top spending categories in ${month}`}
+              label={`Top spending categories ${scope}`}
               currency={currency}
-              items={summary.top_categories.map((category) => ({
+              items={spending.top_categories.map((category) => ({
                 id: category.category_id,
                 label: (
                   <NavigationLink
                     activePath="/reports"
                     className="phone-report-category"
-                    href={categoryHistoryHref(glance, category.category_id)}
-                    aria-label={`${category.name}, see ${month} in History`}
+                    href={categoryHistoryHref(glance, period, category.category_id)}
+                    aria-label={`${category.name}, see ${period === "month" ? month : title.toLowerCase()} in History`}
                   >
                     <span className={category.is_unclassified ? "unclassified" : undefined}>
                       {category.name}

@@ -116,38 +116,52 @@ export function glanceGold(): Glance {
     currencies: [
       {
         currency: "USD",
-        today_outflows: "0.0001",
-        week_outflows: "12.5001",
-        month_inflows: "5.0000",
-        month_outflows: "40.1235",
-        month_net: "-35.1235",
-        previous_month_outflows: "126.1235",
-        month_change: "-86.0000",
-        top_categories: [
-          {
-            category_id: "00000000-0000-4000-8000-000000000011",
-            name: "Groceries",
-            is_unclassified: false,
-            outflows: "30.0001",
-          },
-          {
-            category_id: "00000000-0000-4000-8000-000000000012",
-            name: "Unclassified",
-            is_unclassified: true,
-            outflows: "10.1234",
-          },
-        ],
+        today: { outflows: "0.0000", top_categories: [] },
+        week: {
+          outflows: "12.5001",
+          top_categories: [
+            {
+              category_id: "00000000-0000-4000-8000-000000000012",
+              name: "Unclassified",
+              is_unclassified: true,
+              outflows: "12.5001",
+            },
+          ],
+        },
+        month: {
+          outflows: "40.1235",
+          top_categories: [
+            {
+              category_id: "00000000-0000-4000-8000-000000000011",
+              name: "Groceries",
+              is_unclassified: false,
+              outflows: "30.0001",
+            },
+            {
+              category_id: "00000000-0000-4000-8000-000000000012",
+              name: "Unclassified",
+              is_unclassified: true,
+              outflows: "10.1234",
+            },
+          ],
+          inflows: "5.0000",
+          net: "-35.1235",
+          previous_outflows: "126.1235",
+          change: "-86.0000",
+        },
       },
       {
         currency: "EUR",
-        today_outflows: "0.0000",
-        week_outflows: "0.0000",
-        month_inflows: "0.0000",
-        month_outflows: "2.0000",
-        month_net: "-2.0000",
-        previous_month_outflows: "0.0000",
-        month_change: "2.0000",
-        top_categories: [],
+        today: { outflows: "0.0000", top_categories: [] },
+        week: { outflows: "0.0000", top_categories: [] },
+        month: {
+          outflows: "2.0000",
+          top_categories: [],
+          inflows: "0.0000",
+          net: "-2.0000",
+          previous_outflows: "0.0000",
+          change: "2.0000",
+        },
       },
     ],
   };

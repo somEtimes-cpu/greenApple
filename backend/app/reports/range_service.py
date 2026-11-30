@@ -31,7 +31,9 @@ from app.reports.range_contracts import (
     CashTotals,
     GlanceCategory,
     GlanceCurrency,
+    GlanceMonth,
     GlanceReport,
+    GlanceSpending,
     MerchantCurrency,
     MerchantSpendingReport,
     PersonalSpendingReport,
@@ -455,6 +457,69 @@ def _month_key(year: int, month: int) -> str:
     return f"{year:04d}-{month:02d}"
 
 
+def _glance_categories(
+    *,
+    connection: Connection,
+    parents: CTE,
+    ledger_id: UUID,
+    first: date,
+    last: date,
+) -> dict[str, list[GlanceCategory]]:
+    """The largest outflow categories per currency between two dates, inclusive."""
+    p = parents.c
+    allocation = TransactionAllocation.__table__.c
+    category = Category.__table__.c
+    spent = func.sum(allocation.amount)
+    ranked = (
+        select(
+            p.currency,
+            category.id,
+            category.name,
+            category.is_system,
+            type_coerce(spent, Numeric()).label("outflows"),
+            func.row_number()
+            .over(
+                partition_by=p.currency,
+                order_by=(spent.desc(), category.name, category.id),
+            )
+            .label("rank"),
+        )
+        .select_from(parents)
+        .join(
+            TransactionAllocation,
+            and_(
+                allocation.ledger_id == ledger_id,
+                allocation.transaction_id == p.id,
+            ),
+        )
+        .join(
+            Category,
+            and_(
+                category.ledger_id == ledger_id,
+                category.id == allocation.category_id,
+            ),
+        )
+        .where(p.direction == "outflow", p.occurred_on.between(first, last))
+        .group_by(p.currency, category.id, category.name, category.is_system)
+        .subquery("glance_categories")
+    )
+    categories: dict[str, list[GlanceCategory]] = {}
+    for row in connection.execute(
+        select(ranked)
+        .where(ranked.c.rank <= GLANCE_CATEGORY_LIMIT)
+        .order_by(ranked.c.currency, ranked.c.rank)
+    ).mappings():
+        categories.setdefault(row["currency"], []).append(
+            GlanceCategory(
+                category_id=str(row["id"]),
+                name=row["name"],
+                is_unclassified=row["is_system"],
+                outflows=format_report_money(row["outflows"]),
+            )
+        )
+    return categories
+
+
 def get_glance_report(
     *, access: LedgerAccess, session: Session, now: datetime
 ) -> GlanceReport:
@@ -500,15 +565,20 @@ def get_glance_report(
             )
             p = parents.c
             outflow = p.direction == "outflow"
-            in_month = p.occurred_on.between(month_from, month_to)
+            periods = {
+                "today": (today, today),
+                "week": (week_from, week_to),
+                "month": (month_from, month_to),
+            }
             sums = {
-                "today_outflows": and_(outflow, p.occurred_on == today),
-                "week_outflows": and_(
-                    outflow, p.occurred_on.between(week_from, week_to)
+                **{
+                    key: and_(outflow, p.occurred_on.between(first, last))
+                    for key, (first, last) in periods.items()
+                },
+                "inflows": and_(
+                    p.direction == "inflow", p.occurred_on.between(month_from, month_to)
                 ),
-                "month_inflows": and_(p.direction == "inflow", in_month),
-                "month_outflows": and_(outflow, in_month),
-                "previous_month_outflows": and_(
+                "previous": and_(
                     outflow, p.occurred_on.between(previous_from, previous_to)
                 ),
             }
@@ -529,56 +599,16 @@ def get_glance_report(
                     ).group_by(p.currency)
                 ).mappings()
             }
-            allocation = TransactionAllocation.__table__.c
-            category = Category.__table__.c
-            spent = func.sum(allocation.amount)
-            ranked = (
-                select(
-                    p.currency,
-                    category.id,
-                    category.name,
-                    category.is_system,
-                    type_coerce(spent, Numeric()).label("outflows"),
-                    func.row_number()
-                    .over(
-                        partition_by=p.currency,
-                        order_by=(spent.desc(), category.name, category.id),
-                    )
-                    .label("rank"),
+            categories = {
+                key: _glance_categories(
+                    connection=connection,
+                    parents=parents,
+                    ledger_id=access.ledger_id,
+                    first=first,
+                    last=last,
                 )
-                .select_from(parents)
-                .join(
-                    TransactionAllocation,
-                    and_(
-                        allocation.ledger_id == access.ledger_id,
-                        allocation.transaction_id == p.id,
-                    ),
-                )
-                .join(
-                    Category,
-                    and_(
-                        category.ledger_id == access.ledger_id,
-                        category.id == allocation.category_id,
-                    ),
-                )
-                .where(outflow, in_month)
-                .group_by(p.currency, category.id, category.name, category.is_system)
-                .subquery("glance_categories")
-            )
-            categories: dict[str, list[GlanceCategory]] = {}
-            for row in connection.execute(
-                select(ranked)
-                .where(ranked.c.rank <= GLANCE_CATEGORY_LIMIT)
-                .order_by(ranked.c.currency, ranked.c.rank)
-            ).mappings():
-                categories.setdefault(row["currency"], []).append(
-                    GlanceCategory(
-                        category_id=str(row["id"]),
-                        name=row["name"],
-                        is_unclassified=row["is_system"],
-                        outflows=format_report_money(row["outflows"]),
-                    )
-                )
+                for key, (first, last) in periods.items()
+            }
             zero = dict.fromkeys(sums, Decimal(0))
             order = [
                 ledger.base_currency,
@@ -587,23 +617,30 @@ def get_glance_report(
             currencies = []
             for currency in order:
                 values = totals.get(currency, zero)
+                spent = {
+                    key: GlanceSpending(
+                        outflows=format_report_money(values[key]),
+                        top_categories=categories[key].get(currency, []),
+                    )
+                    for key in periods
+                }
                 currencies.append(
                     GlanceCurrency(
                         currency=currency,
-                        **{
-                            key: format_report_money(value)
-                            for key, value in values.items()
-                        },
-                        month_net=format_report_money(
-                            values["month_inflows"] - values["month_outflows"],
-                            signed=True,
+                        today=spent["today"],
+                        week=spent["week"],
+                        month=GlanceMonth(
+                            outflows=spent["month"].outflows,
+                            top_categories=spent["month"].top_categories,
+                            inflows=format_report_money(values["inflows"]),
+                            net=format_report_money(
+                                values["inflows"] - values["month"], signed=True
+                            ),
+                            previous_outflows=format_report_money(values["previous"]),
+                            change=format_report_money(
+                                values["month"] - values["previous"], signed=True
+                            ),
                         ),
-                        month_change=format_report_money(
-                            values["month_outflows"]
-                            - values["previous_month_outflows"],
-                            signed=True,
-                        ),
-                        top_categories=categories.get(currency, []),
                     )
                 )
             result = GlanceReport(

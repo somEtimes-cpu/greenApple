@@ -270,19 +270,36 @@
   gap: 20px;
   min-width: 0;
 }
-.phone-reports .instrument-readouts {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
 .phone-reports h2 {
   margin: 0;
   font-size: 1.0625rem;
 }
-.phone-report-month {
+/* The three choices name themselves; the legend stays for screen readers. */
+.phone-reports .ui-segmented legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}
+.phone-report-summary {
   display: grid;
   gap: 4px;
+  min-width: 0;
 }
-.phone-report-month > .field-help {
-  margin: 0 0 8px;
+.phone-report-label {
+  margin: 8px 0 0;
+  color: var(--ink-muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+.phone-report-figure {
+  margin-bottom: 8px;
+  font-size: 2.25rem;
+  font-weight: 700;
+  line-height: 1.1;
+  overflow-wrap: anywhere;
 }
 .phone-report-compare {
   margin: 8px 0 0;
