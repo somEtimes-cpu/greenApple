@@ -2879,11 +2879,40 @@ main dialog::backdrop {
   border-radius: var(--radius-inner);
   background: var(--surface);
 }
+/* A small see-through remove control that sits on the photo in either theme;
+   an invisible ring keeps the tap target at 44px. */
 .capture-tray .ui-button-icon {
   position: absolute;
-  top: 4px;
-  right: 4px;
-  background: var(--surface);
+  top: 6px;
+  right: 6px;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  min-height: 26px;
+  border: 0;
+  background: rgb(0 0 0 / 0.45);
+  color: #fff;
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+.capture-tray .ui-button-icon:hover:not(:disabled) {
+  background: rgb(0 0 0 / 0.6);
+}
+.capture-tray .ui-button-icon::after {
+  content: "";
+  position: absolute;
+  inset: -9px;
+}
+.capture-tray .ui-button-icon .icon {
+  width: 14px;
+  height: 14px;
+}
+@media (prefers-reduced-transparency: reduce) {
+  .capture-tray .ui-button-icon {
+    background: rgb(0 0 0 / 0.75);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
 }
 /* One card holding receipt rows split by dashed rules. */
 .receipt-list {
