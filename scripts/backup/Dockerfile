@@ -4,7 +4,7 @@ RUN mkdir -p /pg/bin /pg/lib \
     && cp /usr/lib/postgresql/17/bin/pg_dump /usr/lib/postgresql/17/bin/pg_restore /pg/bin/ \
     && ldd /pg/bin/* | awk '/=> \// {print $3}' | sort -u | xargs -I '{}' cp -L '{}' /pg/lib/
 
-FROM restic/restic:0.18.1@sha256:39d9072fb5651c80d75c7a811612eb60b4c06b32ffe87c2e9f3c7222e1797e76 AS restic
+FROM restic/restic:0.20.0@sha256:93999df80d4ac6cb148e82d2ef1fe6a81996f17ff535e772723538211b31555a AS restic
 # Compose supplies the existing locked backend runtime as a build context.
 FROM backend_image
 USER root
