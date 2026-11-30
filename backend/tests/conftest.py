@@ -45,7 +45,7 @@ def synthetic_provisioning_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("SIGNUP_POLICY", "public")
     monkeypatch.delenv("SIGNUP_ALLOWLIST", raising=False)
     monkeypatch.setenv(
-        "DATABASE_URL", "postgresql+psycopg://localhost/pei_unreachable_test"
+        "DATABASE_URL", "postgresql+psycopg://localhost/greenapple_unreachable_test"
     )
     monkeypatch.setenv("DEFAULT_LEDGER_TIMEZONE", "America/Chicago")
 
@@ -56,10 +56,12 @@ def _checked_test_database_url(raw_url: str) -> str:
         url.get_backend_name() != "postgresql"
         or url.host not in {"127.0.0.1", "localhost"}
         or url.database is None
-        or not (url.database.startswith("pei_") and url.database.endswith("_test"))
+        or not (
+            url.database.startswith("greenapple_") and url.database.endswith("_test")
+        )
         or url.query
     ):
-        raise ValueError("PEI tests require a local PostgreSQL pei_*_test database")
+        raise ValueError("Tests require a local PostgreSQL greenapple_*_test database")
     return raw_url
 
 
@@ -74,7 +76,7 @@ def _require_empty_schema(connection: Connection) -> None:
         )
     ).scalar_one()
     if occupied:
-        raise ValueError("PEI PostgreSQL test database is not empty")
+        raise ValueError("The PostgreSQL test database is not empty")
 
 
 def migration_config(engine: Engine) -> Config:
@@ -88,10 +90,10 @@ def migration_config(engine: Engine) -> Config:
 
 @pytest.fixture(scope="session")
 def postgres_engine() -> Iterator[Engine]:
-    raw_url = os.environ.get("PEI_TEST_DATABASE_URL")
+    raw_url = os.environ.get("GREENAPPLE_TEST_DATABASE_URL")
     if raw_url is None:
         pytest.skip(
-            "PEI_TEST_DATABASE_URL is required for PostgreSQL integration tests"
+            "GREENAPPLE_TEST_DATABASE_URL is required for PostgreSQL integration tests"
         )
     engine = create_engine(_checked_test_database_url(raw_url))
     try:

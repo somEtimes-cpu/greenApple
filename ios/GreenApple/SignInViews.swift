@@ -1,4 +1,4 @@
-import PEICore
+import GreenAppleCore
 import SwiftUI
 
 /// `.auth-card`: the web's sign-in panel, centered on the canvas.
@@ -11,7 +11,7 @@ struct AuthCard<Content: View>: View {
             VStack(alignment: .leading, spacing: 24) {
                 HStack(spacing: 12) {
                     BrandMark()
-                    Text("Personal Expense Intelligence")
+                    Text("greenApple")
                         .font(Typography.button)
                         .foregroundStyle(Palette.ink)
                 }

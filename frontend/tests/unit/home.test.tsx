@@ -20,7 +20,7 @@ test("renders only the neutral account bootstrap before client session restorati
   expect(
     screen.getByRole("heading", {
       level: 1,
-      name: "Personal Expense Intelligence",
+      name: "greenApple",
     }),
   ).toBeDefined();
   expect(screen.getByRole("status").textContent).toBe("Connecting securely…");

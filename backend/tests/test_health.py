@@ -133,10 +133,10 @@ def test_readiness_with_real_postgres_and_redis(
     auth_settings: AuthSettings,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    database_url = os.environ.get("PEI_TEST_DATABASE_URL")
-    redis_url = os.environ.get("PEI_TEST_REDIS_URL")
+    database_url = os.environ.get("GREENAPPLE_TEST_DATABASE_URL")
+    redis_url = os.environ.get("GREENAPPLE_TEST_REDIS_URL")
     if not database_url or not redis_url:
-        pytest.skip("PEI_TEST_DATABASE_URL/REDIS_URL are required for readiness")
+        pytest.skip("GREENAPPLE_TEST_DATABASE_URL/REDIS_URL are required for readiness")
     parsed = urlsplit(redis_url)
     if parsed.hostname not in {"127.0.0.1", "localhost"} or parsed.path not in {
         "/12",

@@ -143,7 +143,8 @@ def test_isolation_failure_diagnostics_do_not_retain_foreign_ids(
         "    def record_foreign(*args, **kwargs):\n"
         "        key = insert(*args, **kwargs)\n"
         "        if kwargs['ledger_id'] == pair.b.ledger_id:\n"
-        "            Path(os.environ['PEI_CONTROL_ID_FILE']).write_text(str(key))\n"
+        "            Path(os.environ['GREENAPPLE_CONTROL_ID_FILE'])"
+        ".write_text(str(key))\n"
         "        return key\n"
         "    monkeypatch.setattr(scenario, 'insert_category', record_foreign)\n"
         "    original = inspect.getsource(category_service.list_categories)\n"
@@ -163,17 +164,20 @@ def test_isolation_failure_diagnostics_do_not_retain_foreign_ids(
     for artifact in (receipt, report):
         descriptor = os.open(artifact, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         os.close(descriptor)
-    database = "pei_020_isolation_control_" + uuid4().hex + "_test"
+    database = "greenapple_020_isolation_control_" + uuid4().hex + "_test"
     control_url = postgres_engine.url.set(database=database)
     environment = {
         **os.environ,
         "PYTHONPATH": str(Path(__file__).parent.resolve()),
-        "PEI_TEST_DATABASE_URL": control_url.render_as_string(hide_password=False),
-        "PEI_CONTROL_ID_FILE": str(receipt),
+        "GREENAPPLE_TEST_DATABASE_URL": control_url.render_as_string(
+            hide_password=False
+        ),
+        "GREENAPPLE_CONTROL_ID_FILE": str(receipt),
     }
     # The parent fixture already verified the local destructive-test target.
     # The child runs the unchanged empty-schema/migration guard on a newly created
-    # random pei_*_test database; only this exact, successfully created DB is dropped.
+    # random greenapple_*_test database; only this exact, successfully created DB
+    # is dropped.
     with psycopg.connect(
         postgres_engine.url.set(drivername="postgresql").render_as_string(
             hide_password=False

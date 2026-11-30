@@ -1,5 +1,5 @@
 # ============================================================
-# Personal Expense Intelligence
+# greenApple
 # Root .gitignore
 # ============================================================
 
@@ -228,9 +228,9 @@ Desktop.ini
 # iOS app
 # ------------------------------------------------------------
 
-ios/PEI/Config.plist
-ios/PEICore/.build/
-ios/PEICore/.swiftpm/
+ios/GreenApple/Config.plist
+ios/GreenAppleCore/.build/
+ios/GreenAppleCore/.swiftpm/
 ios/**/xcuserdata/
 ios/**/project.xcworkspace/
 DerivedData/

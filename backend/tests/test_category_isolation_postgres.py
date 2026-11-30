@@ -114,7 +114,7 @@ def state_report_failure(
         "                direction_scope='both')\n"
         "        foreign = key\n"
         "    before = snapshot(scenario)\n"
-        "    Path(os.environ['PEI_STATE_IDS']).write_text(json.dumps([\n"
+        "    Path(os.environ['GREENAPPLE_STATE_IDS']).write_text(json.dumps([\n"
         "        str(pair.b.user_id), str(pair.b.ledger_id), str(foreign)]))\n"
         "    with scenario.engine.begin() as connection:\n"
         "        connection.execute(update(Category).where(Category.id == foreign)\n"
@@ -144,7 +144,8 @@ def state_report_failure(
             "                Category.ledger_id == pair.b.ledger_id))\n"
             "            if key is None:\n"
             "                raise AssertionError('Control category missing')\n"
-            "            Path(os.environ['PEI_STATE_IDS']).write_text(json.dumps([\n"
+            "            Path(os.environ['GREENAPPLE_STATE_IDS'])"
+            ".write_text(json.dumps([\n"
             "                str(pair.b.user_id), str(pair.b.ledger_id), str(key)]))\n"
             "            connection.execute(update(Category)\n"
             "                .where(Category.id == key)\n"
@@ -169,7 +170,8 @@ def state_report_failure(
         "    outcome = yield\n"
         "    report = outcome.get_result()\n"
         "    if report.when == 'call':\n"
-        "        Path(os.environ['PEI_STATE_TRACE']).write_text(str(report.longrepr))\n"
+        "        Path(os.environ['GREENAPPLE_STATE_TRACE'])"
+        ".write_text(str(report.longrepr))\n"
     )
     plugin.chmod(0o600)
     receipt, trace, report = (
@@ -181,17 +183,17 @@ def state_report_failure(
     for artifact in artifacts:
         descriptor = os.open(artifact, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         os.close(descriptor)
-    database = "pei_020_state_control_" + uuid4().hex + "_test"
+    database = "greenapple_020_state_control_" + uuid4().hex + "_test"
     environment = {
         **os.environ,
         "PYTHONPATH": os.pathsep.join(
             (str(tmp_path), str(Path(__file__).parent.resolve()))
         ),
-        "PEI_TEST_DATABASE_URL": postgres_engine.url.set(
+        "GREENAPPLE_TEST_DATABASE_URL": postgres_engine.url.set(
             database=database
         ).render_as_string(hide_password=False),
-        "PEI_STATE_IDS": str(receipt),
-        "PEI_STATE_TRACE": str(trace),
+        "GREENAPPLE_STATE_IDS": str(receipt),
+        "GREENAPPLE_STATE_TRACE": str(trace),
     }
     created = False
     try:

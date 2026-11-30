@@ -1,12 +1,17 @@
 name: CI
 
-# Fast, deterministic gates only. Browser suites run locally: `make test-e2e`.
-# The weekly run also scans every production image for newly published,
+# The dependency audit runs when a lockfile or manifest changes and weekly, which also
+# catches newly published advisories. The weekly run scans every production image for
 # fixable vulnerabilities; a failed scheduled run emails the repository owner.
 on:
-  push:
-    branches: [main]
   pull_request:
+    paths:
+      - '**/package.json'
+      - 'pnpm-lock.yaml'
+      - '**/pyproject.toml'
+      - 'uv.lock'
+      - 'scripts/audit-dependencies.sh'
+      - '.github/workflows/ci.yml'
   schedule:
     - cron: '23 6 * * 1'
   workflow_dispatch:
@@ -15,68 +20,10 @@ permissions:
   contents: read
 
 concurrency:
-  # A push to main must not cancel the weekly scan.
   group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  backend:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    services:
-      postgres:
-        image: postgres:17.12-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7
-        env:
-          POSTGRES_HOST_AUTH_METHOD: trust
-          POSTGRES_DB: pei_ci_test
-        ports:
-          - 127.0.0.1:5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
-        with:
-          version: '0.12.19'
-          enable-cache: false
-      - run: uv lock --check
-      - run: uv sync --frozen --all-packages --group dev
-      # Pull requests run the SQLite smoke tests (~1 min); main and manual runs
-      # add the full PostgreSQL integration suite (~10 min). The variable must
-      # be absent, not empty, for the PostgreSQL tests to skip.
-      - name: Use PostgreSQL for the full suite
-        if: github.event_name != 'pull_request'
-        run: echo "PEI_TEST_DATABASE_URL=postgresql+psycopg://postgres@127.0.0.1:5432/pei_ci_test" >> "$GITHUB_ENV"
-      - name: Ruff, mypy and pytest
-        run: make check-backend
-      - name: Backup tool and Compose contract
-        run: make test-backup
-
-  frontend:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    env:
-      NEXT_TELEMETRY_DISABLED: '1'
-      NEXT_PUBLIC_SUPABASE_URL: https://synthetic.supabase.co
-      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_synthetic_test_only
-      PEI_BACKEND_ORIGIN: http://127.0.0.1:8103
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: .node-version
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - run: pnpm install --frozen-lockfile
-      - name: Prettier, ESLint, tsc, Vitest and build
-        run: make check-frontend
-
   dependency-audit:
     runs-on: ubuntu-24.04
     timeout-minutes: 10

@@ -1,8 +1,8 @@
-import PEICore
+import GreenAppleCore
 import SwiftUI
 
 @main
-struct PEIApp: App {
+struct GreenAppleApp: App {
     @State private var model = AppModel()
     @Environment(\.scenePhase) private var scenePhase
 
@@ -29,7 +29,7 @@ struct RootView: View {
         case .unconfigured:
             MessageView(
                 title: "Not set up",
-                message: "Copy ios/Config.example.plist to ios/PEI/Config.plist, fill it in, then build again."
+                message: "Copy ios/Config.example.plist to ios/GreenApple/Config.plist, fill it in, then build again."
             )
         case .starting:
             ConnectingView()

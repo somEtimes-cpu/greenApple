@@ -25,7 +25,7 @@ from sqlalchemy.orm import Session
 
 
 def seed():
-    if os.environ.get("PEI_BACKUP_SYNTHETIC") != "1":
+    if os.environ.get("GREENAPPLE_BACKUP_SYNTHETIC") != "1":
         raise ValueError("explicit_synthetic_environment_required")
     client, bucket = storage(), os.environ["S3_BUCKET"]
     engine = create_engine(os.environ["DATABASE_URL"])

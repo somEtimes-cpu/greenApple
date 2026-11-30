@@ -1,20 +1,20 @@
 import Foundation
 import Testing
-@testable import PEICore
+@testable import GreenAppleCore
 
 @Suite struct ConfigTests {
     @Test func acceptsHTTPSOriginsAndPublishableKey() throws {
         let parsed = try AppConfig(plist: [
-            "APIOrigin": "https://pei.example.ts.net/",
+            "APIOrigin": "https://greenapple.example.ts.net/",
             "SupabaseURL": "https://project.supabase.co",
             "SupabasePublishableKey": "sb_publishable_abc-123",
         ])
-        #expect(parsed.apiOrigin.absoluteString == "https://pei.example.ts.net")
+        #expect(parsed.apiOrigin.absoluteString == "https://greenapple.example.ts.net")
     }
 
     @Test(arguments: [
-        "http://pei.example.ts.net", "https://pei.example.ts.net/api", "https://user@pei.example.ts.net",
-        "https://pei.example.ts.net?x=1", "pei.example.ts.net",
+        "http://greenapple.example.ts.net", "https://greenapple.example.ts.net/api", "https://user@greenapple.example.ts.net",
+        "https://greenapple.example.ts.net?x=1", "greenapple.example.ts.net",
     ])
     func rejectsAnythingButAnHTTPSOrigin(origin: String) {
         #expect(throws: ConfigError.invalid("APIOrigin")) {

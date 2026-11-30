@@ -1,4 +1,4 @@
-import PEICore
+import GreenAppleCore
 import SwiftUI
 import UIKit
 
@@ -8,7 +8,7 @@ struct ReceiptSheet: View {
     let api: APIClient
     let ledger: Ledger
     let summary: TransactionSummary
-    let categories: [PEICore.Category]
+    let categories: [GreenAppleCore.Category]
 
     @State private var detail: TransactionDetail?
     @State private var failed = false

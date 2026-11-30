@@ -44,7 +44,7 @@ export function TopBar({
         title={ledgerName ?? "Choose ledger"}
       >
         <span className="ledger-mark" aria-hidden="true">
-          {ledgerName?.slice(0, 1) ?? "pe"}
+          {ledgerName?.slice(0, 1) ?? "ga"}
         </span>
         <span className="top-bar-title">
           <span>{ledgerName ?? "Choose ledger"}</span>

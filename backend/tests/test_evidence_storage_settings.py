@@ -8,7 +8,7 @@ def settings(**changes: object) -> EvidenceStorageSettings:
     return EvidenceStorageSettings.model_validate(
         {
             "endpoint_url": "http://minio:9000",
-            "bucket": "pei-evidence",
+            "bucket": "greenapple-evidence",
             "access_key_id": SecretStr("private-access-sentinel"),
             "secret_access_key": SecretStr("private-secret-sentinel"),
             **changes,
@@ -49,7 +49,7 @@ def test_storage_environment_wiring(monkeypatch: pytest.MonkeyPatch) -> None:
         EvidenceStorageSettings.from_environment()
     for name, value in {
         "S3_ENDPOINT_URL": "http://localhost:9000",
-        "S3_BUCKET": "pei-evidence",
+        "S3_BUCKET": "greenapple-evidence",
         "S3_ACCESS_KEY_ID": "private-access-sentinel",
         "S3_SECRET_ACCESS_KEY": "private-secret-sentinel",
         "S3_DOWNLOAD_TTL_SECONDS": "60",

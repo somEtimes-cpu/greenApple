@@ -4,7 +4,7 @@ requires-python = "==3.12.*"
 
 [manifest]
 members = [
-    "personal-expense-intelligence-backend",
+    "greenapple-backend",
 ]
 
 [[package]]
@@ -312,6 +312,67 @@ wheels = [
 ]
 
 [[package]]
+name = "greenapple-backend"
+version = "0.1.0"
+source = { editable = "backend" }
+dependencies = [
+    { name = "alembic" },
+    { name = "boto3" },
+    { name = "fastapi" },
+    { name = "google-genai" },
+    { name = "httpx" },
+    { name = "pillow" },
+    { name = "psycopg", extra = ["binary"] },
+    { name = "pydantic" },
+    { name = "pyjwt", extra = ["crypto"] },
+    { name = "pypdf" },
+    { name = "pypdfium2" },
+    { name = "python-multipart" },
+    { name = "redis" },
+    { name = "rq" },
+    { name = "sqlalchemy" },
+    { name = "tzdata" },
+    { name = "uvicorn" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "boto3-stubs", extra = ["s3"] },
+    { name = "mypy" },
+    { name = "pytest" },
+    { name = "ruff" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "alembic", specifier = "==1.16.5" },
+    { name = "boto3", specifier = "==1.43.26" },
+    { name = "fastapi", specifier = "==0.141.1" },
+    { name = "google-genai", specifier = "==2.32.0" },
+    { name = "httpx", specifier = "==0.28.1" },
+    { name = "pillow", specifier = "==13.0.0" },
+    { name = "psycopg", extras = ["binary"], specifier = "==3.2.10" },
+    { name = "pydantic", specifier = "==2.13.5" },
+    { name = "pyjwt", extras = ["crypto"], specifier = "==2.15.1" },
+    { name = "pypdf", specifier = "==6.21.4" },
+    { name = "pypdfium2", specifier = "==5.14.0" },
+    { name = "python-multipart", specifier = "==0.0.32" },
+    { name = "redis", specifier = "==8.1.0" },
+    { name = "rq", specifier = "==2.12.0" },
+    { name = "sqlalchemy", specifier = "==2.0.43" },
+    { name = "tzdata", specifier = "==2026.4" },
+    { name = "uvicorn", specifier = "==0.54.0" },
+]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "boto3-stubs", extras = ["s3"], specifier = "==1.43.26" },
+    { name = "mypy", specifier = "==1.18.2" },
+    { name = "pytest", specifier = "==9.0.3" },
+    { name = "ruff", specifier = "==0.13.2" },
+]
+
+[[package]]
 name = "greenlet"
 version = "3.5.6"
 source = { registry = "https://pypi.org/simple" }
@@ -476,67 +537,6 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/5a/82/42f767fc1c1143d6fd36efb827202a2d997a375e160a71eb2888a925aac1/pathspec-1.1.1.tar.gz", hash = "sha256:17db5ecd524104a120e173814c90367a96a98d07c45b2e10c2f3919fff91bf5a", size = 135180, upload-time = "2026-04-27T01:46:08.907Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/f1/d9/7fb5aa316bc299258e68c73ba3bddbc499654a07f151cba08f6153988714/pathspec-1.1.1-py3-none-any.whl", hash = "sha256:a00ce642f577bf7f473932318056212bc4f8bfdf53128c78bbd5af0b9b20b189", size = 57328, upload-time = "2026-04-27T01:46:07.06Z" },
-]
-
-[[package]]
-name = "personal-expense-intelligence-backend"
-version = "0.1.0"
-source = { editable = "backend" }
-dependencies = [
-    { name = "alembic" },
-    { name = "boto3" },
-    { name = "fastapi" },
-    { name = "google-genai" },
-    { name = "httpx" },
-    { name = "pillow" },
-    { name = "psycopg", extra = ["binary"] },
-    { name = "pydantic" },
-    { name = "pyjwt", extra = ["crypto"] },
-    { name = "pypdf" },
-    { name = "pypdfium2" },
-    { name = "python-multipart" },
-    { name = "redis" },
-    { name = "rq" },
-    { name = "sqlalchemy" },
-    { name = "tzdata" },
-    { name = "uvicorn" },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "boto3-stubs", extra = ["s3"] },
-    { name = "mypy" },
-    { name = "pytest" },
-    { name = "ruff" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "alembic", specifier = "==1.16.5" },
-    { name = "boto3", specifier = "==1.43.26" },
-    { name = "fastapi", specifier = "==0.141.1" },
-    { name = "google-genai", specifier = "==2.32.0" },
-    { name = "httpx", specifier = "==0.28.1" },
-    { name = "pillow", specifier = "==13.0.0" },
-    { name = "psycopg", extras = ["binary"], specifier = "==3.2.10" },
-    { name = "pydantic", specifier = "==2.13.5" },
-    { name = "pyjwt", extras = ["crypto"], specifier = "==2.15.1" },
-    { name = "pypdf", specifier = "==6.21.4" },
-    { name = "pypdfium2", specifier = "==5.14.0" },
-    { name = "python-multipart", specifier = "==0.0.32" },
-    { name = "redis", specifier = "==8.1.0" },
-    { name = "rq", specifier = "==2.12.0" },
-    { name = "sqlalchemy", specifier = "==2.0.43" },
-    { name = "tzdata", specifier = "==2026.4" },
-    { name = "uvicorn", specifier = "==0.54.0" },
-]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "boto3-stubs", extras = ["s3"], specifier = "==1.43.26" },
-    { name = "mypy", specifier = "==1.18.2" },
-    { name = "pytest", specifier = "==9.0.3" },
-    { name = "ruff", specifier = "==0.13.2" },
 ]
 
 [[package]]

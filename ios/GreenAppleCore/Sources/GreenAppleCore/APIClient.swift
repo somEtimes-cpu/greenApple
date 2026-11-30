@@ -97,7 +97,7 @@ public struct APIClient: Sendable {
         body: (Data, String)? = nil, as type: T.Type
     ) async throws -> T {
         let data = try await fetch(method, path, query: query, body: body)
-        do { return try Wire.decoder.decode(T.self, from: data) } catch { throw PEIError.invalidResponse }
+        do { return try Wire.decoder.decode(T.self, from: data) } catch { throw APIError.invalidResponse }
     }
 
     private func fetch(
@@ -116,7 +116,7 @@ public struct APIClient: Sendable {
         request.setValue("Bearer \(try await sessions.accessToken())", forHTTPHeaderField: "Authorization")
         do {
             return try await Wire.body(request, with: transport)
-        } catch PEIError.http(401, let code) where code == "invalid_token" || code == "authentication_required" {
+        } catch APIError.http(401, let code) where code == "invalid_token" || code == "authentication_required" {
             // The token was rejected before it expired (revoked, clock skew): refresh once.
             let fresh = try await sessions.refreshed()
             request.setValue("Bearer \(fresh.accessToken)", forHTTPHeaderField: "Authorization")
@@ -127,7 +127,7 @@ public struct APIClient: Sendable {
 
 enum Multipart {
     static func receipt(pages: [Data]) -> (body: Data, contentType: String) {
-        let boundary = "pei-\(UUID().uuidString)"
+        let boundary = "greenapple-\(UUID().uuidString)"
         var body = Data()
         func line(_ text: String) { body.append(Data((text + "\r\n").utf8)) }
         line("--\(boundary)")

@@ -43,7 +43,7 @@ beforeEach(() => {
   control.scope = { ...store, reject: vi.fn() };
   control.request.mockReset();
   control.request.mockImplementation(async (options: ApiRequest<unknown>) => {
-    const url = new URL(options.path, "https://pei.invalid");
+    const url = new URL(options.path, "https://greenapple.invalid");
     const fixture = rangeFixtures(
       url.searchParams.get("date_from")!,
       url.searchParams.get("date_to")!,

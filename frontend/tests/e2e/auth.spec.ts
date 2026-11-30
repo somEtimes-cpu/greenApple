@@ -38,7 +38,26 @@ test.beforeEach(async ({ context }) => {
 let upstream: Server;
 let sink: Server;
 let sinkCalls = 0;
+
+// The build fixes the backend at 127.0.0.1:8103, so this file's desktop and mobile
+// runs cannot hold the port at the same time: wait for the other worker to release it.
+async function listenWhenFree(server: Server, port: number) {
+  for (;;) {
+    const error = await new Promise<NodeJS.ErrnoException | undefined>((resolve) => {
+      server.once("error", resolve);
+      server.listen(port, "127.0.0.1", () => {
+        server.off("error", resolve);
+        resolve(undefined);
+      });
+    });
+    if (!error) return;
+    if (error.code !== "EADDRINUSE") throw error;
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+}
+
 test.beforeAll(async () => {
+  test.setTimeout(300_000);
   sink = createServer((_request, response) => {
     sinkCalls += 1;
     response.end();
@@ -67,7 +86,7 @@ test.beforeAll(async () => {
       );
     }
   });
-  await new Promise<void>((resolve) => upstream.listen(8103, "127.0.0.1", resolve));
+  await listenWhenFree(upstream, 8103);
 });
 test.afterAll(async () => {
   await Promise.all(
@@ -138,7 +157,7 @@ test("malformed native logout barrier fails closed across a persisted SDK reload
   await expect(page.locator(".top-bar-ledger")).toBeVisible();
   await page.evaluate(() =>
     window.localStorage.setItem(
-      "pei:logout:https://synthetic.supabase.co",
+      "greenapple:logout:https://synthetic.supabase.co",
       "malformed-private-error-sentinel",
     ),
   );
@@ -167,7 +186,7 @@ test("native barrier write failure hides the shell and cannot restore it", async
   await page.addInitScript(() => {
     const native = Storage.prototype.setItem;
     Storage.prototype.setItem = function (key, value) {
-      if (key.startsWith("pei:logout:"))
+      if (key.startsWith("greenapple:logout:"))
         throw new DOMException("storage-private-error-sentinel", "QuotaExceededError");
       return native.call(this, key, value);
     };
@@ -175,7 +194,7 @@ test("native barrier write failure hides the shell and cannot restore it", async
   await page.evaluate(() => {
     const native = Storage.prototype.setItem;
     Storage.prototype.setItem = function (key, value) {
-      if (key.startsWith("pei:logout:"))
+      if (key.startsWith("greenapple:logout:"))
         throw new DOMException("storage-private-error-sentinel", "QuotaExceededError");
       return native.call(this, key, value);
     };
@@ -208,11 +227,11 @@ test("startup probe cannot erase a concurrent logout with persisted SDK credenti
     Storage.prototype.setItem = function (key, data) {
       // Simulate the competing native storage write at the vulnerable boundary,
       // not an SDK/session injection or an application-state override.
-      if (!competing && key.startsWith("pei:logout:")) {
+      if (!competing && key.startsWith("greenapple:logout:")) {
         competing = true;
         native.call(
           this,
-          "pei:logout:https://synthetic.supabase.co",
+          "greenapple:logout:https://synthetic.supabase.co",
           JSON.stringify({ revision: "newer-startup-denial", blocked: true }),
         );
       }
@@ -223,7 +242,9 @@ test("startup probe cannot erase a concurrent logout with persisted SDK credenti
   await expect(restored.getByRole("button", { name: "Sign in", exact: true })).toBeEnabled();
   expect(
     await restored.evaluate(() => {
-      const value = JSON.parse(localStorage.getItem("pei:logout:https://synthetic.supabase.co")!);
+      const value = JSON.parse(
+        localStorage.getItem("greenapple:logout:https://synthetic.supabase.co")!,
+      );
       return value.revision === "newer-startup-denial" && value.blocked === true;
     }),
   ).toBe(true);
@@ -255,7 +276,7 @@ test("login acknowledgement cannot erase a concurrent logout after failed cleanu
   await signOutFromAccount(page);
   await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeEnabled();
   await page.evaluate(() => {
-    const key = "pei:logout:https://synthetic.supabase.co";
+    const key = "greenapple:logout:https://synthetic.supabase.co";
     const native = Storage.prototype.setItem;
     let competing = false;
     Storage.prototype.setItem = function (name, data) {
@@ -270,7 +291,9 @@ test("login acknowledgement cannot erase a concurrent logout after failed cleanu
   await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeEnabled();
   expect(
     await page.evaluate(() => {
-      const value = JSON.parse(localStorage.getItem("pei:logout:https://synthetic.supabase.co")!);
+      const value = JSON.parse(
+        localStorage.getItem("greenapple:logout:https://synthetic.supabase.co")!,
+      );
       return value.revision === "newer-login-denial" && value.blocked === true;
     }),
   ).toBe(true);
@@ -376,7 +399,7 @@ for (const cleanup of ["success", "failure"])
     await signOutFromAccount(page);
     await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeEnabled();
     const barrier = await page.evaluate(() =>
-      localStorage.getItem("pei:logout:https://synthetic.supabase.co"),
+      localStorage.getItem("greenapple:logout:https://synthetic.supabase.co"),
     );
     auth.loginStatus = 503;
     await login(page);
@@ -387,7 +410,7 @@ for (const cleanup of ["success", "failure"])
     expect(await page.getByLabel("Password").count()).toBe(0);
     expect(
       (await page.evaluate(() =>
-        localStorage.getItem("pei:logout:https://synthetic.supabase.co"),
+        localStorage.getItem("greenapple:logout:https://synthetic.supabase.co"),
       )) === barrier,
     ).toBe(true);
     expect(backend.calls).toBe(1);
@@ -630,6 +653,9 @@ test("SDK refresh replaces an initial bootstrap credential without accepting its
   backend.gatedCalls = new Set([1]);
   try {
     await page.goto("/login");
+    // The SDK starts its 30 s refresh ticker when the client initializes after
+    // hydration; advancing the clock before that pushes the tick past this test.
+    await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeEnabled();
     await page.clock.runFor(25_000);
     await login(page);
     await expect.poll(() => backend.calls).toBe(1);

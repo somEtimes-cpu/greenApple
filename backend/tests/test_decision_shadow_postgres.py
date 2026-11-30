@@ -461,9 +461,9 @@ def test_real_rq_id_only_delivery(
     job_runtime: UploadSetup, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     setup = job_runtime
-    raw_url = os.environ.get("PEI_TEST_REDIS_URL")
+    raw_url = os.environ.get("GREENAPPLE_TEST_REDIS_URL")
     if not raw_url:
-        pytest.skip("PEI_TEST_REDIS_URL required")
+        pytest.skip("GREENAPPLE_TEST_REDIS_URL required")
     parsed = urlsplit(raw_url)
     assert parsed.hostname in {"localhost", "127.0.0.1"} and parsed.path in {
         "/12",
@@ -481,7 +481,7 @@ def test_real_rq_id_only_delivery(
     monkeypatch.setattr(jobs, "DecisionClient", lambda _: client)
     with Redis.from_url(raw_url) as connection:
         queue = Queue(
-            "pei-shadow-test-" + uuid4().hex,
+            "greenapple-shadow-test-" + uuid4().hex,
             connection=connection,
             serializer=JSONSerializer,
         )

@@ -215,7 +215,7 @@ export function createProviderSession() {
       try {
         const { data, error } = await sdk.auth.mfa.enroll({
           factorType: "totp",
-          issuer: "Personal Expense Intelligence",
+          issuer: "greenApple",
         });
         if (error) throw failure(error);
         security = undefined;

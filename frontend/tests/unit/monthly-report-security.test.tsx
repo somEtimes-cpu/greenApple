@@ -227,7 +227,7 @@ function delayedRequests() {
   const calls: ApiRequest<unknown>[] = [];
   const request = async <T,>(options: ApiRequest<T>): Promise<T> => {
     calls.push(options);
-    const month = new URL(options.path, "https://pei.invalid").searchParams.get("month")!;
+    const month = new URL(options.path, "https://greenapple.invalid").searchParams.get("month")!;
     const value = queue.length ? await queue.shift()!.promise : gold(month);
     const parsed = options.schema.safeParse(value);
     if (!parsed.success) throw new ApiFailure("contract");
@@ -352,7 +352,7 @@ beforeEach(() => {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: RequestInfo | URL, options?: RequestInit) => {
-      const url = new URL(String(input), "https://pei.invalid");
+      const url = new URL(String(input), "https://greenapple.invalid");
       if (url.pathname === "/api/v1/me") return Response.json(profile);
       if (url.pathname.endsWith("/categories")) return Response.json({ categories: [category] });
       if (url.pathname.endsWith("/payment-methods")) return Response.json({ payment_methods: [] });
@@ -603,7 +603,7 @@ test("ledger switch and current missing-ledger denial discard old report control
     draftMonth: "2026-09",
     appliedMonth: "2026-09",
   });
-  expect(new URL(boundary.calls.at(-1)!.path, "https://pei.invalid").pathname).toBe(
+  expect(new URL(boundary.calls.at(-1)!.path, "https://greenapple.invalid").pathname).toBe(
     `/api/v1/ledgers/${otherLedgerId}/reports/monthly`,
   );
   if (oldOwner.tag === "ready") act(() => scope.reject(oldOwner, "permission"));
@@ -639,7 +639,7 @@ test("fresh membership snapshot cannot restore a removed ledger report or draft"
     appliedMonth: "2026-09",
     resource: { tag: "ready", data: gold() },
   });
-  expect(new URL(boundary.calls.at(-1)!.path, "https://pei.invalid").pathname).toBe(
+  expect(new URL(boundary.calls.at(-1)!.path, "https://greenapple.invalid").pathname).toBe(
     `/api/v1/ledgers/${otherLedgerId}/reports/monthly`,
   );
   expect(JSON.stringify(controller.getSnapshot())).not.toContain("2026-10");

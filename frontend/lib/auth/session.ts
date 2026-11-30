@@ -760,7 +760,7 @@ export function createSessionCoordinator() {
       if (started || !alive) return;
       started = true;
       try {
-        barrierKey = `pei:logout:${readPublicAuthConfig().url}`;
+        barrierKey = `greenapple:logout:${readPublicAuthConfig().url}`;
       } catch {
         set({ tag: "auth_error", reason: "configuration" });
         return;

@@ -138,9 +138,9 @@ def test_two_sessions_only_one_transition_wins(upload_setup: UploadSetup) -> Non
 def test_concurrent_process_delivers_one_real_job(
     upload_setup: UploadSetup, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    raw_url = os.environ.get("PEI_TEST_REDIS_URL")
+    raw_url = os.environ.get("GREENAPPLE_TEST_REDIS_URL")
     if not raw_url:
-        pytest.skip("PEI_TEST_REDIS_URL is required for Redis integration tests")
+        pytest.skip("GREENAPPLE_TEST_REDIS_URL is required for Redis integration tests")
     # Use the same strict local/dedicated-DB boundary as the PEI-040 worker tests.
     from urllib.parse import urlsplit
 
@@ -155,7 +155,9 @@ def test_concurrent_process_delivers_one_real_job(
     receipt = setup.post([PNG]).json()
     with Redis.from_url(raw_url) as connection:
         work = Queue(
-            "pei-test-" + uuid4().hex, connection=connection, serializer=JSONSerializer
+            "greenapple-test-" + uuid4().hex,
+            connection=connection,
+            serializer=JSONSerializer,
         )
         monkeypatch.setenv("REDIS_URL", raw_url)
         monkeypatch.setattr(queue, "evidence_queue", lambda _: work)
@@ -188,9 +190,9 @@ def test_concurrent_process_delivers_one_real_job(
 def test_concurrent_missing_job_read_cannot_remove_new_delivery(
     upload_setup: UploadSetup, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    raw_url = os.environ.get("PEI_TEST_REDIS_URL")
+    raw_url = os.environ.get("GREENAPPLE_TEST_REDIS_URL")
     if not raw_url:
-        pytest.skip("PEI_TEST_REDIS_URL is required for Redis integration tests")
+        pytest.skip("GREENAPPLE_TEST_REDIS_URL is required for Redis integration tests")
     from urllib.parse import urlsplit
 
     parsed = urlsplit(raw_url)
@@ -218,7 +220,9 @@ def test_concurrent_missing_job_read_cannot_remove_new_delivery(
     monkeypatch.setenv("REDIS_URL", raw_url)
     with Redis.from_url(raw_url) as connection:
         work = Queue(
-            "pei-test-" + uuid4().hex, connection=connection, serializer=JSONSerializer
+            "greenapple-test-" + uuid4().hex,
+            connection=connection,
+            serializer=JSONSerializer,
         )
         monkeypatch.setattr(queue, "evidence_queue", lambda _: work)
         try:

@@ -495,7 +495,7 @@ struct DashedDivider: View {
 /// `.auth-mark`: the "pe" mark on the light green band color.
 struct BrandMark: View {
     var body: some View {
-        Text("pe")
+        Text("ga")
             .font(.subheadline.weight(.bold))
             .foregroundStyle(Palette.leafInk)
             .frame(width: 40, height: 40)

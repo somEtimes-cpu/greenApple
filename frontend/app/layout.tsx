@@ -22,7 +22,7 @@ import { MonthlyTargetProvider } from "../features/targets/provider";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Personal Expense Intelligence",
+  title: "greenApple",
   description: "Your spending, with the receipts to back it up.",
 };
 // Browser chrome matches the canvas in each appearance.
@@ -33,7 +33,7 @@ export const viewport: Viewport = {
   ],
 };
 
-const exactMoneyGuard = `if(typeof BigInt!=="function"){const show=()=>{if(!document.body)return;if(document.body.children.length===1&&document.getElementById("pei-money-unsupported"))return;const main=document.createElement("main");main.id="pei-money-unsupported";const message=document.createElement("p");message.setAttribute("role","alert");message.textContent="This browser does not support exact money entry. Use a browser with BigInt support.";main.append(message);document.body.replaceChildren(main)};new MutationObserver(show).observe(document.documentElement,{childList:true,subtree:true});addEventListener("DOMContentLoaded",show,{once:true});show()}`;
+const exactMoneyGuard = `if(typeof BigInt!=="function"){const show=()=>{if(!document.body)return;if(document.body.children.length===1&&document.getElementById("greenapple-money-unsupported"))return;const main=document.createElement("main");main.id="greenapple-money-unsupported";const message=document.createElement("p");message.setAttribute("role","alert");message.textContent="This browser does not support exact money entry. Use a browser with BigInt support.";main.append(message);document.body.replaceChildren(main)};new MutationObserver(show).observe(document.documentElement,{childList:true,subtree:true});addEventListener("DOMContentLoaded",show,{once:true});show()}`;
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
   const nonce = (await headers()).get("x-nonce") ?? "";

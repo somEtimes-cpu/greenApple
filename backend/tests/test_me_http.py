@@ -361,7 +361,9 @@ def test_startup_is_lazy_and_closes_engine(
     auth_settings: AuthSettings, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     settings = ProvisioningSettings(
-        database_url=SecretStr("postgresql+psycopg://localhost/pei_unreachable_test"),
+        database_url=SecretStr(
+            "postgresql+psycopg://localhost/greenapple_unreachable_test"
+        ),
         default_ledger_timezone="UTC",
     )
     app = create_app(auth_settings=auth_settings, provisioning_settings=settings)

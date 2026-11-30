@@ -41,7 +41,7 @@ def test_s3_bulk_delete_checks_scope_before_io_and_detects_partial_errors() -> N
             "delete_objects",
             {"Errors": [{"Key": KEY, "Code": "AccessDenied"}]},
             {
-                "Bucket": "pei-evidence",
+                "Bucket": "greenapple-evidence",
                 "Delete": {"Objects": [{"Key": KEY}], "Quiet": True},
             },
         )
@@ -52,7 +52,7 @@ def test_s3_bulk_delete_checks_scope_before_io_and_detects_partial_errors() -> N
             "delete_objects",
             {},
             {
-                "Bucket": "pei-evidence",
+                "Bucket": "greenapple-evidence",
                 "Delete": {"Objects": [{"Key": KEY}], "Quiet": True},
             },
         )
@@ -68,7 +68,7 @@ def test_s3_listing_is_bounded_to_private_namespace_and_continuation() -> None:
                 "Contents": [{"Key": KEY}],
                 "NextContinuationToken": "next-page",
             },
-            {"Bucket": "pei-evidence", "Prefix": "ledgers/", "MaxKeys": 1000},
+            {"Bucket": "greenapple-evidence", "Prefix": "ledgers/", "MaxKeys": 1000},
         )
         assert asyncio.run(store.list_objects()) == ([KEY], "next-page")
         private_bucket(stub)
@@ -76,7 +76,7 @@ def test_s3_listing_is_bounded_to_private_namespace_and_continuation() -> None:
             "list_objects_v2",
             {},
             {
-                "Bucket": "pei-evidence",
+                "Bucket": "greenapple-evidence",
                 "Prefix": "ledgers/",
                 "MaxKeys": 1000,
                 "ContinuationToken": "next-page",
@@ -88,7 +88,9 @@ def test_s3_listing_is_bounded_to_private_namespace_and_continuation() -> None:
 def test_dry_run_storage_open_never_creates_a_missing_bucket() -> None:
     with stub_storage() as (store, stub):
         stub.add_client_error(
-            "head_bucket", "NoSuchBucket", expected_params={"Bucket": "pei-evidence"}
+            "head_bucket",
+            "NoSuchBucket",
+            expected_params={"Bucket": "greenapple-evidence"},
         )
         with pytest.raises(EvidenceStorageUnavailable):
             asyncio.run(

@@ -13,7 +13,7 @@ from app.provisioning.settings import ProvisioningSettings, make_engine
 def settings(**changes: object) -> ProvisioningSettings:
     values: dict[str, object] = {
         "database_url": SecretStr(
-            "postgresql+psycopg://user:private-sentinel@localhost/pei_settings_test"
+            "postgresql+psycopg://user:private-sentinel@localhost/greenapple_settings_test"
         ),
         "default_ledger_timezone": "America/Chicago",
     }
@@ -26,7 +26,7 @@ def test_required_provisioning_environment(monkeypatch: pytest.MonkeyPatch) -> N
     with pytest.raises(ValueError):
         ProvisioningSettings.from_environment()
     monkeypatch.setenv(
-        "DATABASE_URL", "postgresql+psycopg://localhost/pei_settings_test"
+        "DATABASE_URL", "postgresql+psycopg://localhost/greenapple_settings_test"
     )
     with pytest.raises(ValueError):
         ProvisioningSettings.from_environment()
@@ -115,7 +115,7 @@ def test_packaged_timezone_data_without_platform_paths() -> None:
 from importlib import metadata
 from datetime import datetime, timedelta
 import zoneinfo
-assert "tzdata==2026.4" in metadata.requires("personal-expense-intelligence-backend")
+assert "tzdata==2026.4" in metadata.requires("greenapple-backend")
 assert metadata.version("tzdata") == "2026.4"
 assert zoneinfo.TZPATH == ()
 assert "America/Chicago" in zoneinfo.available_timezones()

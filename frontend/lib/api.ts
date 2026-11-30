@@ -98,7 +98,7 @@ export async function requestApi<T>(request: ApiRequest<T>, wiring: Wiring): Pro
     request.path.includes("#") ||
     pathname.includes("//") ||
     pathname.split("/").some((part) => part === "." || part === "..") ||
-    new URL(request.path, "https://pei.invalid").pathname !== pathname
+    new URL(request.path, "https://greenapple.invalid").pathname !== pathname
   ) {
     throw new ApiFailure("contract");
   }

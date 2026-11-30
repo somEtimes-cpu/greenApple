@@ -1,4 +1,4 @@
-# PEI for iPhone
+# greenApple for iPhone
 
 A small native companion to the web app. It does the things a phone is best at:
 
@@ -21,10 +21,10 @@ It is a thin client. The backend checks every request and does all money logic. 
 
 ## Setup
 
-1. Copy `ios/Config.example.plist` to `ios/PEI/Config.plist` (git-ignored) and fill in:
+1. Copy `ios/Config.example.plist` to `ios/GreenApple/Config.plist` (git-ignored) and fill in:
    - `APIOrigin`: your Serve URL, `https://<host>.<tailnet>.ts.net`
    - `SupabaseURL` and `SupabasePublishableKey`: the same values as the frontend's `NEXT_PUBLIC_SUPABASE_*`. Only ever the publishable key.
-2. Open `ios/PEI.xcodeproj` in Xcode.
+2. Open `ios/GreenApple.xcodeproj` in Xcode.
 
 ### Run in the Simulator (free, no time limit)
 
@@ -33,9 +33,9 @@ Choose an iPhone simulator and press Run. The Mac needs Tailscale on. The simula
 ### Run on your iPhone with a free Apple ID
 
 1. Xcode → Settings → Accounts: add your Apple ID.
-2. Select the PEI target → Signing & Capabilities:
+2. Select the GreenApple target → Signing & Capabilities:
    - set Team to your Personal Team;
-   - change Bundle Identifier to something unique, e.g. `com.yourname.pei`.
+   - change Bundle Identifier to something unique, e.g. `com.yourname.greenapple`.
 3. Connect the iPhone and select it as the destination. Turn on Developer Mode when the phone asks (Settings → Privacy & Security).
 4. Press Run. On the phone, trust the developer under Settings → General → VPN & Device Management.
 
@@ -44,8 +44,8 @@ A free-account install expires after **7 days**; press Run again to renew it. Th
 ## Develop
 
 ```sh
-make check-ios        # PEICore unit tests (swift test) + simulator build
+make check-ios        # GreenAppleCore unit tests (swift test) + simulator build
 ```
 
-- `PEICore/` holds the API, auth, session and money code, tested with `swift test` on the Mac.
-- `PEI/` holds the SwiftUI screens. The Xcode project syncs that folder, so new Swift files are picked up without editing the project.
+- `GreenAppleCore/` holds the API, auth, session and money code, tested with `swift test` on the Mac.
+- `GreenApple/` holds the SwiftUI screens. The Xcode project syncs that folder, so new Swift files are picked up without editing the project.

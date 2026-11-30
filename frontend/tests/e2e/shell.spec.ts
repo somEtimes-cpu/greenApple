@@ -52,7 +52,7 @@ test("production shell loads with responsive Tailwind styles", async ({ page }) 
   const errors = observeErrors(page);
   const response = await page.goto("/login");
   expect(response?.status()).toBe(200);
-  await expect(page).toHaveTitle("Personal Expense Intelligence");
+  await expect(page).toHaveTitle("greenApple");
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
   const main = page.getByRole("main");
   await expect(main).toBeVisible();
@@ -108,9 +108,7 @@ test("responsive shell exposes navigation and account actions in both themes", a
   const navigation = page.getByRole("navigation", { name: "Transactions", exact: true });
   await expect(page.getByRole("heading", { name: "History", exact: true })).toBeVisible();
   await expect(page.getByText(actor.displayName, { exact: true })).toHaveCount(0);
-  await expect(
-    page.getByRole("heading", { name: "Personal Expense Intelligence", exact: true }),
-  ).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "greenApple", exact: true })).toHaveCount(0);
   for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme });
     // The canvas follows the system appearance.

@@ -108,7 +108,10 @@ def reserved_post(
     receipts: list[tuple[int, UUID | None]] = []
 
     def completed(response: httpx.Response) -> None:
-        if response.request.extensions.get("pei_category_creation") is not marker:
+        if (
+            response.request.extensions.get("greenapple_category_creation")
+            is not marker
+        ):
             return
         created: UUID | None = None
         if response.status_code == 201:
@@ -126,7 +129,7 @@ def reserved_post(
             path(ledger),
             headers=auth,
             json={"name": submitted_name, "direction_scope": "both", **fields},
-            extensions={"pei_category_creation": marker},
+            extensions={"greenapple_category_creation": marker},
         )
         if response.status_code == 201:
             if len(receipts) != 1 or receipts[0][0] != 201 or receipts[0][1] is None:
@@ -554,8 +557,8 @@ def test_privacy_assertion_failure_output_is_sanitized(
         "import httpx\n"
         "from test_category_http import test_safe_validation as check\n"
         "def test_disclosure(caplog):\n"
-        "    secret = os.environ['PEI_ASSERTION_SENTINEL']\n"
-        "    channel = os.environ['PEI_ASSERTION_CHANNEL']\n"
+        "    secret = os.environ['GREENAPPLE_ASSERTION_SENTINEL']\n"
+        "    channel = os.environ['GREENAPPLE_ASSERTION_CHANNEL']\n"
         "    if channel == 'commit':\n"
         "        from test_category_http import assert_private_absent\n"
         "        assert_private_absent(values=[secret], forbidden=['sentinel'])\n"
@@ -574,8 +577,8 @@ def test_privacy_assertion_failure_output_is_sanitized(
     environment = {
         **os.environ,
         "PYTHONPATH": str(Path(__file__).parent.resolve()),
-        "PEI_ASSERTION_SENTINEL": sentinel,
-        "PEI_ASSERTION_CHANNEL": channel,
+        "GREENAPPLE_ASSERTION_SENTINEL": sentinel,
+        "GREENAPPLE_ASSERTION_CHANNEL": channel,
     }
     artifact = tmp_path / "failure.xml"
     try:

@@ -32,7 +32,7 @@ test("login", async ({ page }) => {
 test("manual transaction", async ({ page }) => {
   let id: string | undefined;
   try {
-    await createExpense(page, session, `PEI-smoke-${randomUUID()}`, (value) => {
+    await createExpense(page, session, `greenApple-smoke-${randomUUID()}`, (value) => {
       id = value;
     });
     await page.getByRole("button", { name: "Void transaction", exact: true }).click();
@@ -51,7 +51,7 @@ test("upload, proposal and evidence", async ({ page }) => {
   try {
     await test.step("upload", async () => {
       await page.goto("/evidence");
-      const receipt = await syntheticReceipt(page, `PEI-smoke-${randomUUID()}`);
+      const receipt = await syntheticReceipt(page, `greenApple-smoke-${randomUUID()}`);
       const response = page.waitForResponse(
         (response) =>
           new URL(response.url()).pathname === `${session.root}/evidence/bundles` &&
@@ -119,7 +119,7 @@ test("upload, proposal and evidence", async ({ page }) => {
 test("reimbursement", async ({ page }) => {
   let expenseId: string | undefined;
   let claimId: string | undefined;
-  const name = `PEI-smoke-${randomUUID()}`;
+  const name = `greenApple-smoke-${randomUUID()}`;
   try {
     await createExpense(page, session, name, (id) => {
       expenseId = id;

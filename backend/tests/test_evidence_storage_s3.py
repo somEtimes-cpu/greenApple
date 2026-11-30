@@ -39,7 +39,7 @@ def private_bucket(stub: Stubber) -> None:
     stub.add_client_error(
         "get_bucket_policy",
         "NoSuchBucketPolicy",
-        expected_params={"Bucket": "pei-evidence"},
+        expected_params={"Bucket": "greenapple-evidence"},
     )
     stub.add_response(
         "get_bucket_acl",
@@ -52,7 +52,7 @@ def private_bucket(stub: Stubber) -> None:
                 }
             ],
         },
-        {"Bucket": "pei-evidence"},
+        {"Bucket": "greenapple-evidence"},
     )
 
 
@@ -182,7 +182,7 @@ def test_put_supplies_verified_hash_and_attachment() -> None:
             "put_object",
             {},
             {
-                "Bucket": "pei-evidence",
+                "Bucket": "greenapple-evidence",
                 "Key": KEY,
                 "Body": DATA,
                 "ContentType": "image/png",

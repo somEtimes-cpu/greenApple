@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import PEICore
+@testable import GreenAppleCore
 
 @Suite struct AuthClientTests {
     @Test func signInPostsThePasswordGrantWithThePublishableKeyOnly() async throws {
@@ -20,7 +20,7 @@ import Testing
     @Test func wrongPasswordSurfacesTheAuthErrorCode() async {
         let transport = StubTransport { _ in (400, ["error_code": "invalid_credentials", "msg": "x"]) }
         let auth = AuthClient(config: config, transport: transport)
-        await #expect(throws: PEIError.http(status: 400, code: "invalid_credentials")) {
+        await #expect(throws: APIError.http(status: 400, code: "invalid_credentials")) {
             try await auth.signIn(email: "a@example.invalid", password: "bad")
         }
     }
@@ -81,7 +81,7 @@ import Testing
         let manager = SessionManager(
             auth: AuthClient(config: config, transport: transport), store: store, now: { fixedNow }
         )
-        await #expect(throws: PEIError.signedOut) { try await manager.accessToken() }
+        await #expect(throws: APIError.signedOut) { try await manager.accessToken() }
         #expect(store.load() == nil)
     }
 }
@@ -106,7 +106,7 @@ import Testing
         #expect(me.user.email == "a@example.invalid")
         #expect(me.ledgers.first?.id == ledger)
         #expect(me.ledgers.first?.canEdit == false)
-        #expect(transport.requests[0].url?.absoluteString == "https://pei.example.ts.net/api/v1/me")
+        #expect(transport.requests[0].url?.absoluteString == "https://greenapple.example.ts.net/api/v1/me")
         #expect(transport.requests[0].value(forHTTPHeaderField: "Authorization")?.hasPrefix("Bearer ") == true)
     }
 
@@ -179,7 +179,7 @@ import Testing
         #expect((week.dateFrom, week.dateTo) == ("2026-11-30", "2026-12-06"))
         let today = glance.history(for: category, in: .today)
         #expect((today.dateFrom, today.dateTo) == ("2026-11-30", "2026-11-30"))
-        #expect(api.fullReportURL.absoluteString == "https://pei.example.ts.net/reports?view=cash-flow")
+        #expect(api.fullReportURL.absoluteString == "https://greenapple.example.ts.net/reports?view=cash-flow")
     }
 
     @Test func receiptProgressFollowsTheWebStages() async throws {
@@ -275,7 +275,7 @@ import Testing
 
     @Test func anotherLedgersPaymentIsNotFound() async {
         let transport = StubTransport { _ in (404, ["error": ["code": "not_found", "message": "x", "details": [:]]]) }
-        await #expect(throws: PEIError.http(status: 404, code: "not_found")) {
+        await #expect(throws: APIError.http(status: 404, code: "not_found")) {
             try await client(transport).transaction(UUID(), ledger: UUID())
         }
     }
@@ -295,7 +295,7 @@ import Testing
     @Test func mfaRequiredIsReportedNotRetried() async {
         let transport = StubTransport { _ in (401, ["error": ["code": "mfa_required", "message": "x", "details": [:]]]) }
         let api = client(transport)
-        await #expect(throws: PEIError.http(status: 401, code: "mfa_required")) { try await api.me() }
+        await #expect(throws: APIError.http(status: 401, code: "mfa_required")) { try await api.me() }
         #expect(transport.requests.count == 1)
     }
 

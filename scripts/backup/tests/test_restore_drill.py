@@ -41,7 +41,7 @@ if "verify" in args:
                         "EVENTS": str(events),
                         "FAIL_STEP": failure,
                         "BACKUP_ENV_FILE": "/dev/null",
-                        "COMPOSE_PROJECT_NAME": "pei-prod",
+                        "COMPOSE_PROJECT_NAME": "greenapple-prod",
                     }
                     result = subprocess.run(
                         ["bash", str(SCRIPT)],
@@ -56,7 +56,7 @@ if "verify" in args:
                         json.loads(line) for line in events.read_text().splitlines()
                     ]
                     project = calls[0][calls[0].index("--project-name") + 1]
-                    self.assertRegex(project, r"^pei-drill-[0-9a-f]{24}$")
+                    self.assertRegex(project, r"^greenapple-drill-[0-9a-f]{24}$")
                     for call in calls:
                         self.assertEqual(
                             call[call.index("--project-name") + 1], project

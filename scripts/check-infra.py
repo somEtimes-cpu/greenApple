@@ -14,7 +14,7 @@ PARTIAL = parser.parse_args().without_minio
 SERVICES = ["postgres", "redis"] if PARTIAL else ["postgres", "redis", "minio"]
 
 ROOT = Path(__file__).resolve().parents[1]
-PROJECT = f"pei-check-{secrets.token_hex(6)}"
+PROJECT = f"greenapple-check-{secrets.token_hex(6)}"
 ENV = {**os.environ, **{name: secrets.token_hex(24) for name in (
     "POSTGRES_PASSWORD", "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY"
 )}}

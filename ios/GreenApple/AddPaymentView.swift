@@ -1,4 +1,4 @@
-import PEICore
+import GreenAppleCore
 import SwiftUI
 
 struct AddPaymentView: View {
@@ -10,7 +10,7 @@ struct AddPaymentView: View {
     @State private var day = Date()
     @State private var category = CategoryChoice.unclassified
     @State private var notes = ""
-    @State private var categories: [PEICore.Category] = []
+    @State private var categories: [GreenAppleCore.Category] = []
     @State private var status: String?
     @State private var error: String?
     @State private var working = false
@@ -109,7 +109,7 @@ struct AddPaymentView: View {
                 status = "Saved \(Money.display(value, currency: ledger.baseCurrency))."
                 (amount, merchant, notes, category, day) = ("", "", "", .unclassified, Date())
             } catch {
-                self.error = (error as? PEIError) == .network
+                self.error = (error as? APIError) == .network
                     ? AppModel.message(for: error)
                     : "Couldn’t save this payment. " + AppModel.message(for: error)
             }
@@ -121,7 +121,7 @@ struct AddPaymentView: View {
 /// A category, or none: the payment is then saved as Unclassified.
 enum CategoryChoice: Hashable, Identifiable {
     case unclassified
-    case category(PEICore.Category)
+    case category(GreenAppleCore.Category)
 
     var id: UUID? {
         if case .category(let category) = self { return category.id }

@@ -37,7 +37,7 @@ test("URL round-trips both views and bounded ranges, rejects malformed month", (
     const selection = { view, period: "6" as const, month: "2026-09" };
     expect(
       parseReportSelection(
-        new URL(reportUrl(selection), "https://pei.invalid").searchParams,
+        new URL(reportUrl(selection), "https://greenapple.invalid").searchParams,
         "2026-10",
       ),
     ).toEqual(selection);

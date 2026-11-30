@@ -25,7 +25,7 @@ from app.main import create_app
 from app.models import Category, Ledger, LedgerMembership, User
 from app.provisioning.settings import ProvisioningSettings
 
-if not os.environ.get("PEI_TEST_DATABASE_URL"):
+if not os.environ.get("GREENAPPLE_TEST_DATABASE_URL"):
     raise RuntimeError("Browser backend acceptance requires a guarded test database")
 
 PRIVATE_PASSWORD = "synthetic-password-private-sentinel"
@@ -153,8 +153,8 @@ def test_browser_backend_session_flow(
                     "/auth/v1"
                 ),
                 "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY": publishable_key,
-                "PEI_BACKEND_ORIGIN": origin,
-                "PEI_BROWSER_FIXTURE_PATH": str(private_file),
+                "GREENAPPLE_BACKEND_ORIGIN": origin,
+                "GREENAPPLE_BROWSER_FIXTURE_PATH": str(private_file),
                 "NEXT_TELEMETRY_DISABLED": "1",
             }
             commands = [

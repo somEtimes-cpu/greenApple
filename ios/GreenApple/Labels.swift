@@ -1,4 +1,4 @@
-import PEICore
+import GreenAppleCore
 
 // Plain-language names for API values; the app never shows raw enum strings.
 

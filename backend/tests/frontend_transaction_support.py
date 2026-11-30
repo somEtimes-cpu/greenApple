@@ -249,7 +249,7 @@ class FinancialBrowserSetup:
             },
         )
         self.storage = self._stack.enter_context(
-            TemporaryDirectory(prefix="pei-financial-")
+            TemporaryDirectory(prefix="greenapple-financial-")
         )
         self.fixture_file = Path(self.storage) / "actors.json"
         self.output_dir = Path(self.storage) / "output"
@@ -782,8 +782,8 @@ class FinancialBrowserSetup:
             **os.environ,
             "NEXT_PUBLIC_SUPABASE_URL": fixture["provider"],
             "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY": publishable_key,
-            "PEI_BACKEND_ORIGIN": self.origin,
-            "PEI_BROWSER_FIXTURE_PATH": str(self.fixture_file),
+            "GREENAPPLE_BACKEND_ORIGIN": self.origin,
+            "GREENAPPLE_BROWSER_FIXTURE_PATH": str(self.fixture_file),
             "NEXT_TELEMETRY_DISABLED": "1",
         }
         try:

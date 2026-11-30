@@ -1,7 +1,7 @@
-name: pei-prod
+name: greenapple-prod
 
 x-app: &app
-  image: pei-backend:${PEI_IMAGE_TAG:?Set PEI_IMAGE_TAG to the approved commit}
+  image: greenapple-backend:${GREENAPPLE_IMAGE_TAG:?Set GREENAPPLE_IMAGE_TAG to the approved commit}
   build:
     context: ..
     dockerfile: backend/Dockerfile
@@ -49,7 +49,7 @@ x-app-dependencies: &app-dependencies
 
 services:
   frontend:
-    image: pei-frontend:${PEI_IMAGE_TAG:?Set PEI_IMAGE_TAG}
+    image: greenapple-frontend:${GREENAPPLE_IMAGE_TAG:?Set GREENAPPLE_IMAGE_TAG}
     build:
       context: ..
       dockerfile: frontend/Dockerfile
@@ -58,7 +58,7 @@ services:
         NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:?Set public auth key}
     restart: unless-stopped
     environment:
-      PEI_BACKEND_ORIGIN: http://backend:8000
+      GREENAPPLE_BACKEND_ORIGIN: http://backend:8000
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/login', {signal: AbortSignal.timeout(3000)}).then(r => process.exit(r.status === 200 ? 0 : 1)).catch(() => process.exit(1))"]
       interval: 15s
@@ -153,7 +153,7 @@ services:
     logging: *logging
 
   minio:
-    image: pei-minio:2025-09-07
+    image: greenapple-minio:2025-09-07
     build:
       context: ..
       dockerfile: scripts/minio/Dockerfile
@@ -173,7 +173,7 @@ services:
     logging: *logging
 
   minio-init:
-    image: pei-minio:2025-09-07
+    image: greenapple-minio:2025-09-07
     restart: "no"
     entrypoint: ["/bin/sh", "-ec"]
     command:
@@ -192,7 +192,7 @@ services:
     logging: *logging
 
   backup:
-    image: pei-backup:${PEI_IMAGE_TAG:?Set PEI_IMAGE_TAG}
+    image: greenapple-backup:${GREENAPPLE_IMAGE_TAG:?Set GREENAPPLE_IMAGE_TAG}
     build:
       context: ..
       dockerfile: scripts/backup/Dockerfile
@@ -204,7 +204,7 @@ services:
     security_opt: ["no-new-privileges:true"]
     tmpfs: ["/tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777"]
     environment:
-      PEI_IMAGE_TAG: ${PEI_IMAGE_TAG:?Set PEI_IMAGE_TAG}
+      GREENAPPLE_IMAGE_TAG: ${GREENAPPLE_IMAGE_TAG:?Set GREENAPPLE_IMAGE_TAG}
       PGHOST: postgres
       PGPORT: 5432
       PGUSER: expense_app
@@ -273,7 +273,7 @@ services:
     image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
     restart: unless-stopped
     ports:
-      - "${PEI_BIND_ADDRESS:-127.0.0.1}:${PEI_HTTP_PORT:-8080}:80"
+      - "${GREENAPPLE_BIND_ADDRESS:-127.0.0.1}:${GREENAPPLE_HTTP_PORT:-8080}:80"
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
@@ -306,12 +306,22 @@ networks:
   data:
     internal: true
 
+# Pinned to the names from before the greenApple rename (project pei-prod), so the
+# live data is reused. Never rename these: a new name is an empty volume.
 volumes:
   postgres_data:
+    name: pei-prod_postgres_data
   redis_data:
+    name: pei-prod_redis_data
   minio_data:
+    name: pei-prod_minio_data
   caddy_data:
+    name: pei-prod_caddy_data
   backup_work:
+    name: pei-prod_backup_work
   backup_status:
+    name: pei-prod_backup_status
   backup_repository:
+    name: pei-prod_backup_repository
   monitor_state:
+    name: pei-prod_monitor_state

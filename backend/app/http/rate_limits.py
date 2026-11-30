@@ -19,7 +19,7 @@ from app.auth.identity import ExternalIdentity
 from app.http.errors import ApiError
 
 logger = logging.getLogger(__name__)
-KEY_PREFIX = "pei:rate:v1"
+KEY_PREFIX = "greenapple:rate:v1"
 # (admissions, seconds).
 COST_WINDOWS = ((60, 3600), (300, 86400))
 WRITE_WINDOWS = ((600, 60),)

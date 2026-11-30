@@ -55,7 +55,7 @@ def test_audit_commands_and_failure_exit(
         "export",
         "--frozen",
         "--package",
-        "personal-expense-intelligence-backend",
+        "greenapple-backend",
         "--no-dev",
         "--no-hashes",
         "--no-emit-workspace",

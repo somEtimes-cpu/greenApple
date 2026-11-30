@@ -1,7 +1,7 @@
 import Foundation
 import LocalAuthentication
 import Observation
-import PEICore
+import GreenAppleCore
 
 /// The app's one source of truth: where the person is in sign-in and which ledger is open.
 @MainActor @Observable
@@ -113,9 +113,9 @@ final class AppModel {
             if let id = ledgerID, !me.ledgers.contains(where: { $0.id == id }) { ledgerID = nil }
             if ledgerID == nil, me.ledgers.count == 1 { ledgerID = me.ledgers[0].id }
             phase = .ready(me)
-        } catch PEIError.http(status: 401, code: .some("mfa_required")) {
+        } catch APIError.http(status: 401, code: .some("mfa_required")) {
             await askForCode()
-        } catch PEIError.signedOut, PEIError.http(status: 401, code: _) {
+        } catch APIError.signedOut, APIError.http(status: 401, code: _) {
             await sessions.replace(with: nil)
             phase = .signedOut
         } catch {
@@ -140,7 +140,7 @@ final class AppModel {
 
     /// Plain-language text for every failure the app can show. Never includes server text.
     static func message(for error: Error) -> String {
-        guard let error = error as? PEIError else { return "Something went wrong. Try again." }
+        guard let error = error as? APIError else { return "Something went wrong. Try again." }
         switch error {
         case .network:
             return "Couldn’t reach the server. Check that Tailscale is on, then try again."

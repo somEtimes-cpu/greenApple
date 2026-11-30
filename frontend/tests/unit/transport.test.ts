@@ -5,7 +5,7 @@ beforeEach(() => {
   vi.resetModules();
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://synthetic.supabase.co");
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "sb_publishable_synthetic_test_only");
-  vi.stubEnv("PEI_BACKEND_ORIGIN", "http://127.0.0.1:8103");
+  vi.stubEnv("GREENAPPLE_BACKEND_ORIGIN", "http://127.0.0.1:8103");
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -17,7 +17,7 @@ test.each([
   "http://172.16.0.2:8000",
   "http://10.1.2.3:8000",
 ])("fixed approved upstream produces only the API prefix rewrite (%s)", async (origin) => {
-  vi.stubEnv("PEI_BACKEND_ORIGIN", origin);
+  vi.stubEnv("GREENAPPLE_BACKEND_ORIGIN", origin);
   const { default: config } = await import("../../next.config");
   expect(await config.rewrites?.()).toEqual([
     { source: "/api/v1/:path*", destination: `${origin}/api/v1/:path*` },
@@ -35,7 +35,7 @@ test.each([
   "https://example.invalid/\n",
   "//example.invalid",
 ])("bad upstream fails with a fixed cause-free message", async (value) => {
-  vi.stubEnv("PEI_BACKEND_ORIGIN", value);
+  vi.stubEnv("GREENAPPLE_BACKEND_ORIGIN", value);
   await expect(import("../../next.config")).rejects.toThrow("backend_configuration_invalid");
 });
 

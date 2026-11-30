@@ -5,7 +5,7 @@ import { readPublicAuthConfig } from "./lib/auth/config";
 readPublicAuthConfig();
 let origin: string;
 try {
-  const raw = process.env.PEI_BACKEND_ORIGIN;
+  const raw = process.env.GREENAPPLE_BACKEND_ORIGIN;
   if (!raw || /[\s?#]/.test(raw)) throw new Error();
   const url = new URL(raw);
   const host = url.hostname.replace(/^\[|\]$/g, "");
