@@ -408,6 +408,14 @@ export async function closeHistoryFilters(page: Page) {
   if (await sheet.isVisible())
     await sheet.getByRole("button", { name: "Close dialog", exact: true }).click();
 }
+// A History row opens the receipt sheet at phone width, headed by the payment's name;
+// wider, the full detail headed "Transaction".
+export function detailHeading(page: Page) {
+  return page.viewportSize()!.width < 768
+    ? page.locator("#receipt-heading")
+    : page.getByRole("heading", { name: "Transaction", exact: true });
+}
+
 export async function closeDetailPanel(page: Page) {
   const panel = page.getByRole("dialog", { name: "Transaction detail", exact: true });
   if (await panel.isVisible())

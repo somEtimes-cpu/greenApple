@@ -48,6 +48,73 @@ public struct TransactionSummary: Decodable, Sendable, Equatable, Identifiable {
     public enum Status: String, Decodable, Sendable { case confirmed, voided }
 }
 
+/// One payment in full, as the web's detail reads it. Amounts stay the API's strings:
+/// the app shows them and never adds them up.
+public struct TransactionDetail: Decodable, Sendable, Equatable, Identifiable {
+    public let id: UUID
+    public let direction: Direction
+    public let transactionKind: TransactionKind
+    public let amount: String
+    public let currency: String
+    public let occurredOn: String
+    public let merchantDisplayName: String?
+    public let sourceName: String?
+    public let notes: String?
+    public let status: TransactionSummary.Status
+    public let allocations: [Allocation]
+    public let items: [Item]
+
+    public struct Allocation: Decodable, Sendable, Equatable {
+        public let categoryId: UUID
+        public let amount: String
+    }
+
+    /// A line read from the receipt. Any of its numbers may be unknown.
+    public struct Item: Decodable, Sendable, Equatable, Identifiable {
+        public let id: UUID
+        public let itemOrder: Int
+        public let rawDescription: String
+        public let displayName: String?
+        public let quantity: String?
+        public let totalAmount: String?
+
+        public var name: String { displayName ?? rawDescription }
+    }
+
+    /// Money in, except a transfer, which is neither income nor spending.
+    public var isInflow: Bool { direction == .inflow && transactionKind != .transfer }
+
+    /// Merchant for money out, source for money in: the web's counterparty.
+    public var counterparty: String? { direction == .outflow ? merchantDisplayName : sourceName }
+
+    /// The other party, when there is one: the source of money out, the merchant of money in.
+    public var otherParty: (label: String, name: String)? {
+        if direction == .outflow { return sourceName.map { ("Source", $0) } }
+        return merchantDisplayName.map { ("Merchant", $0) }
+    }
+}
+
+/// A receipt attached to a payment, without its bytes.
+public struct AttachedReceipt: Decodable, Sendable, Equatable, Identifiable {
+    public let id: UUID
+    public let title: String?
+    public let fileCount: Int
+}
+
+struct AttachedReceiptPage: Decodable { let items: [AttachedReceipt] }
+
+/// One page of a receipt. Only processed images have a photo to show; a PDF doesn't.
+public struct ReceiptFile: Decodable, Sendable, Equatable, Identifiable {
+    public let id: UUID
+    public let fileOrder: Int
+    public let mediaType: String
+    public let state: String
+
+    public var hasPhoto: Bool { state == "processed" && mediaType.hasPrefix("image/") }
+}
+
+struct ReceiptFiles: Decodable { let files: [ReceiptFile] }
+
 /// The phone's History filters: the web's everyday fields, sent as the same query.
 /// Dates are ledger business dates (yyyy-MM-dd); the server stays the authority.
 public struct HistoryFilter: Equatable, Sendable {

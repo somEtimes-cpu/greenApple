@@ -134,6 +134,8 @@ test("manual transaction attaches, views and detaches generated evidence", async
     await expect(
       page.getByRole("dialog", { name: "Transaction detail", exact: true }),
     ).toBeVisible();
+  // On a phone the row opens the receipt sheet; attaching lives on the full detail.
+  else await page.getByRole("link", { name: "All details", exact: true }).click();
   const section = page.getByRole("region", { name: "Receipts" });
   await section.getByRole("button", { name: "Attach a receipt", exact: true }).click();
   const picker = page.getByRole("dialog", { name: "Attach a receipt", exact: true });

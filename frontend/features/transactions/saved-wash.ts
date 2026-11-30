@@ -32,6 +32,19 @@ export function washSavedTransaction(ledgerId: string, id: string, element: HTML
   function changed() {
     if (preference?.matches) cleanup();
   }
+  // A colour change the browser never animated (one made while rendering was held back, say)
+  // sends no transition events, so there is nothing to wait for.
+  const animations = element.getAnimations?.();
+  if (
+    animations &&
+    !animations.some(
+      (animation) =>
+        animation instanceof CSSTransition && animation.transitionProperty === "background-color",
+    )
+  ) {
+    cleanup();
+    return cleanup;
+  }
   element.addEventListener("transitionend", ended);
   element.addEventListener("transitioncancel", ended);
   preference?.addEventListener?.("change", changed);

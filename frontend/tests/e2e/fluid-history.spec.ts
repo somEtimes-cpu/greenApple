@@ -1,7 +1,9 @@
 import type { Page } from "@playwright/test";
 import { reviewEnvironment } from "./proposal-support";
 import { expect, observeErrors, test } from "./auth-support";
+import { syntheticJpeg } from "./evidence-support";
 import {
+  categoryId,
   enterPurchase,
   moreDetails,
   newTransactionLink,
@@ -123,6 +125,14 @@ async function expectMorph(page: Page, since: number, id: string) {
   }
   await expect(page.locator('[style*="view-transition-name: transaction-"]')).toHaveCount(0);
 }
+// At phone width History opens the receipt sheet; wider, the full detail.
+function detailSurface(page: Page) {
+  return page.locator(page.viewportSize()!.width < 768 ? ".receipt-detail" : ".transaction-detail");
+}
+function detailName(page: Page) {
+  return detailSurface(page).locator(".detail-counterparty, #receipt-heading");
+}
+
 async function backToHistory(page: Page) {
   const panel = page.getByRole("dialog", { name: "Transaction detail", exact: true });
   if (await panel.isVisible()) await panel.getByRole("button", { name: "Close dialog" }).click();
@@ -159,7 +169,7 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
     const row = page.getByRole("link", { name: "F3 Market", exact: true });
     let before = await countCalls(page);
     await row.click();
-    await expect(page.locator(".transaction-detail .detail-counterparty")).toHaveText("F3 Market");
+    await expect(detailName(page)).toHaveText("F3 Market");
     if (reducedMotion === "no-preference") await expectMorph(page, before, market.id);
     before = await countCalls(page);
     await backToHistory(page);
@@ -209,7 +219,7 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
     if (reducedMotion === "no-preference") expect(await countCalls(page)).toBeGreaterThan(before);
 
     await row.click();
-    await expect(page.locator(".detail-counterparty")).toHaveText("F3 Market");
+    await expect(detailName(page)).toHaveText("F3 Market");
     await finishMotion(page);
     before = await countCalls(page);
     await page.getByRole("link", { name: "Edit transaction", exact: true }).click();
@@ -220,7 +230,7 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
     await page.getByLabel("Notes", { exact: true }).fill("F3 saved edit");
     before = await countCalls(page);
     await page.getByRole("button", { name: "Save", exact: true }).click();
-    await expect(page.locator(".transaction-detail")).toContainText("F3 saved edit");
+    await expect(detailSurface(page)).toContainText("F3 saved edit");
     if (reducedMotion === "no-preference") {
       await expectMorph(page, before, market.id);
       await expect
@@ -239,9 +249,7 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
       .getByRole("dialog", { name: "Void this transaction?" })
       .getByRole("button", { name: "Void transaction", exact: true })
       .click();
-    await expect(
-      page.locator(".transaction-detail").getByText("Voided", { exact: true }),
-    ).toBeVisible();
+    await expect(detailSurface(page).getByText("Voided", { exact: true })).toBeVisible();
     await finishMotion(page);
     if (reducedMotion === "no-preference" && page.viewportSize()!.width >= 1024) {
       const captures = await page.evaluate(
@@ -320,6 +328,8 @@ for (const width of [1440, 390, 320]) {
     resources.records.push(saved({ merchant_display_name: "Polish market" }));
     await page.getByRole("button", { name: "Discard", exact: true }).click();
     await page.getByRole("link", { name: "Polish market", exact: true }).click();
+    // At phone width the slip opens as a receipt; its full details are one link away.
+    if (width < 768) await page.getByRole("link", { name: "All details", exact: true }).click();
     await expect(page.locator(".detail-counterparty")).toHaveText("Polish market");
     const content = page.locator(".detail-scroll");
     await expect(content).toBeVisible();
@@ -352,3 +362,162 @@ for (const width of [1440, 390, 320]) {
     }
   });
 }
+
+// Phone History, shared with the iPhone app: a slip opens as a paper receipt that lists
+// four items, opens the rest in place, and turns over to the saved photo on demand.
+test("phone receipt sheet opens full with every item and flips to the photo", async ({
+  page,
+  context,
+}) => {
+  test.skip(page.viewportSize()!.width >= 768, "phone only");
+  const { resources } = await startCapture(page, context);
+  const items = Array.from({ length: 10 }, (_, index) => ({
+    id: crypto.randomUUID(),
+    item_order: index,
+    raw_description: `SYNTHETIC ITEM ${index + 1}`,
+    display_name: `Synthetic item ${index + 1}`,
+    quantity: index === 0 ? "2.0000" : null,
+    unit_price: null,
+    total_amount: index === 9 ? null : "1.0001",
+    category_id: null,
+    user_confirmed: false,
+  }));
+  const market = saved({
+    merchant_display_name: "Receipt market",
+    amount: "10.0009",
+    allocations: [{ category_id: categoryId, amount: "10.0009" }],
+    items,
+  });
+  const plain = saved({ merchant_display_name: "Plain cafe", notes: null });
+  resources.records.push(market, plain);
+  const bundleId = "00000000-0000-4000-8000-000000000301";
+  const files = [0, 1].map((order) => ({
+    id: `00000000-0000-4000-8000-00000000031${order}`,
+    file_order: order,
+    media_type: "image/png",
+    state: "processed",
+  }));
+  const reads = { bundle: 0, downloads: [] as string[] };
+  await context.route(
+    /\/api\/v1\/ledgers\/[^/]+\/(?:evidence\/|transactions\/[^/]+\/evidence)/,
+    async (route) => {
+      const url = new URL(route.request().url());
+      const headers = { "cache-control": "no-store", "x-content-type-options": "nosniff" };
+      const meta = { id: bundleId, title: null, created_at: "2026-10-18T12:00:00Z" };
+      if (url.pathname.includes(`/transactions/${market.id}/`))
+        await route.fulfill({
+          headers,
+          json: {
+            items: [
+              {
+                ...meta,
+                status: "saved",
+                pending_proposal_id: null,
+                file_count: 2,
+                first_file: files[0],
+              },
+            ],
+            next_cursor: null,
+          },
+        });
+      else if (url.pathname.includes("/transactions/"))
+        await route.fulfill({ headers, json: { items: [], next_cursor: null } });
+      else if (url.pathname.endsWith(`/bundles/${bundleId}`)) {
+        reads.bundle += 1;
+        await route.fulfill({
+          headers,
+          json: {
+            ...meta,
+            status: "saved",
+            pending_proposal_id: null,
+            files,
+            next_file_order: null,
+          },
+        });
+      } else if (url.pathname.includes("/files/")) {
+        reads.downloads.push(url.pathname.split("/").at(-2)!);
+        // Image derivatives are JPEG or WebP, whatever was uploaded.
+        await route.fulfill({
+          headers: {
+            ...headers,
+            "content-type": "image/jpeg",
+            "content-length": `${syntheticJpeg.length}`,
+          },
+          body: syntheticJpeg,
+        });
+      } else await route.abort();
+    },
+  );
+  await page.getByRole("button", { name: "Discard", exact: true }).click();
+  await page.getByRole("link", { name: "Receipt market", exact: true }).click();
+  const sheet = page.getByRole("dialog", { name: "Transaction detail", exact: true });
+  await expect(sheet.getByRole("heading", { name: "Receipt market", level: 1 })).toBeVisible();
+  // The API's money, exactly; an unknown item amount stays blank.
+  await expect(sheet.locator(".receipt-amount")).toHaveText("$10.0009");
+  const listed = sheet.getByRole("region", { name: "Items", exact: true }).getByRole("listitem");
+  // The sheet opens full, as the iPhone's does, with every item listed and none folded away.
+  const viewport = page.viewportSize()!;
+  await expect
+    .poll(async () => (await sheet.boundingBox())!.height)
+    .toBeGreaterThanOrEqual(viewport.height - 48 - 1);
+  await expect(listed).toHaveCount(10);
+  await expect(listed.first()).toHaveText("2 × Synthetic item 1$1.0001");
+  await expect(listed.last()).toHaveText("Synthetic item 10");
+  await expect(sheet.getByRole("button", { name: /more item|Show fewer/ })).toHaveCount(0);
+  // The list scrolls inside the sheet, not the page.
+  await listed.last().scrollIntoViewIfNeeded();
+  await expect(listed.last()).toBeInViewport();
+  await expect(sheet.getByRole("link", { name: "Edit transaction", exact: true })).toBeVisible();
+  await expect(sheet.getByRole("link", { name: "All details", exact: true })).toHaveAttribute(
+    "href",
+    `/transactions/${market.id}`,
+  );
+
+  // Nothing about the photo is fetched until the receipt is turned over.
+  expect(reads).toEqual({ bundle: 0, downloads: [] });
+  await sheet.getByRole("button", { name: "Show photo", exact: true }).click();
+  const flip = sheet.locator(".receipt-flip");
+  await expect(flip).toHaveAttribute("data-flipped", "");
+  // The side turned away is inert: out of reach of the keyboard and screen readers.
+  await expect(sheet.locator(".receipt-front")).toHaveAttribute("inert");
+  await expect(sheet.locator(".receipt-back")).not.toHaveAttribute("inert");
+  await expect(sheet.getByRole("button", { name: "Show details", exact: true })).toBeFocused();
+  const first = sheet.getByRole("button", { name: "Open receipt photo 1 of 2", exact: true });
+  await expect
+    .poll(() =>
+      first.locator("img").evaluate((node) => (node as HTMLImageElement).naturalWidth > 0),
+    )
+    .toBe(true);
+  expect(reads).toEqual({ bundle: 1, downloads: [files[0].id] });
+  await sheet.getByRole("button", { name: "Photo 2", exact: true }).click();
+  const second = sheet.getByRole("button", { name: "Open receipt photo 2 of 2", exact: true });
+  await second.click();
+  const viewer = page.getByRole("dialog", { name: "Receipt image", exact: true });
+  await expect(viewer).toBeVisible();
+  const box = (await viewer.boundingBox())!;
+  expect(box.width).toBeGreaterThanOrEqual(viewport.width - 1);
+  await page.keyboard.press("Escape");
+  await expect(viewer).toHaveCount(0);
+  await sheet.getByRole("button", { name: "Show details", exact: true }).click();
+  await expect(flip).not.toHaveAttribute("data-flipped");
+  await expect(sheet.locator(".receipt-back")).toHaveAttribute("inert");
+  await expect(sheet.getByRole("heading", { name: "Receipt market", level: 1 })).toBeVisible();
+
+  // Reduce Motion: a crossfade, never a turn.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await sheet.getByRole("button", { name: "Show photo", exact: true }).click();
+  await expect(flip).toHaveCSS("transform", "none");
+  await expect(sheet.locator(".receipt-front")).toHaveCSS("opacity", "0");
+  await sheet.getByRole("button", { name: "Show details", exact: true }).click();
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+
+  // No items and no saved photo: the money still shows, and there is no corner.
+  await page.keyboard.press("Escape");
+  await expect(sheet).toHaveCount(0);
+  await page.getByRole("link", { name: "Plain cafe", exact: true }).click();
+  await expect(sheet.getByRole("heading", { name: "Plain cafe", level: 1 })).toBeVisible();
+  await expect(sheet.getByText("No items read from this receipt", { exact: true })).toBeVisible();
+  await expect(sheet.locator(".receipt-amount")).toHaveText("$1.00");
+  await expect(sheet.getByRole("button", { name: "Show photo", exact: true })).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});

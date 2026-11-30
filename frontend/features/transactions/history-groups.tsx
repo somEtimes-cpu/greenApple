@@ -52,6 +52,8 @@ type HistoryGroupsProps = {
   ledgerId?: string;
   voidedId?: string;
   selectedId?: string;
+  /** False while a sheet covers the list: the sheet shows the saved transaction instead. */
+  washes?: boolean;
   payment?: (row: TransactionSummary) => string | null;
   onOpen?: (event: MouseEvent<HTMLAnchorElement>, id: string) => void;
 };
@@ -75,7 +77,8 @@ export class HistoryGroups extends Component<HistoryGroupsProps, { rows: Transac
   };
 
   private savedWash() {
-    if (!this.props.ledgerId || this.state.rows !== this.props.rows) return;
+    if (!this.props.ledgerId || this.props.washes === false || this.state.rows !== this.props.rows)
+      return;
     for (const row of this.list.current?.querySelectorAll<HTMLElement>(".history-row") ?? []) {
       const cleanup = washSavedTransaction(this.props.ledgerId, row.dataset.transactionId!, row);
       if (cleanup) {

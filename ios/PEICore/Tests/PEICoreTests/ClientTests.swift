@@ -174,6 +174,78 @@ import Testing
         #expect(try status("something_new").status == .unknown)
     }
 
+    @Test func transactionDetailKeepsTheAPIsMoneyAndUnknownItemAmounts() async throws {
+        let (ledger, id, category) = (UUID(), UUID(), UUID())
+        let transport = StubTransport { _ in
+            (200, ["id": id.uuidString, "direction": "inflow", "transaction_kind": "refund", "amount": "19.9900",
+                   "currency": "USD", "occurred_on": "2026-11-28", "occurred_at": NSNull(),
+                   "merchant_display_name": "Hardware Depot", "source_name": "Hardware Depot",
+                   "payment_method_id": NSNull(), "status": "confirmed", "notes": "Returned the drill",
+                   "created_at": "2026-11-28T10:00:00Z", "updated_at": "2026-11-28T10:00:00Z",
+                   "allocations": [["category_id": category.uuidString, "amount": "19.9900"]],
+                   "items": [["id": UUID().uuidString, "item_order": 0, "raw_description": "DRILL 18V",
+                              "display_name": "Cordless drill", "quantity": NSNull(), "unit_price": NSNull(),
+                              "total_amount": NSNull(), "category_id": NSNull(), "user_confirmed": false]]])
+        }
+        let detail = try await client(transport).transaction(id, ledger: ledger)
+        #expect(transport.requests[0].url?.path == "/api/v1/ledgers/\(ledger)/transactions/\(id)")
+        #expect(detail.amount == "19.9900")
+        #expect(detail.allocations == [.init(categoryId: category, amount: "19.9900")])
+        #expect(detail.items.first?.name == "Cordless drill")
+        #expect(detail.items.first?.totalAmount == nil)
+        #expect(detail.isInflow)
+        #expect(detail.counterparty == "Hardware Depot")
+        #expect(detail.otherParty?.label == "Merchant")
+    }
+
+    @Test func receiptPhotosAreListedThenDownloadedOnlyWhenAsked() async throws {
+        let (ledger, transaction, bundle, file) = (UUID(), UUID(), UUID(), UUID())
+        let jpeg = Data([0xFF, 0xD8, 0xFF, 0xE0])
+        let transport = StubTransport { request in
+            switch request.url!.path {
+            case "/api/v1/ledgers/\(ledger)/transactions/\(transaction)/evidence":
+                return (200, ["items": [["id": bundle.uuidString, "title": NSNull(), "status": "saved",
+                                         "created_at": "2026-11-28T10:00:00Z", "pending_proposal_id": NSNull(),
+                                         "file_count": 2, "first_file": NSNull()]],
+                              "next_cursor": NSNull()])
+            case "/api/v1/ledgers/\(ledger)/evidence/bundles/\(bundle)":
+                return (200, ["id": bundle.uuidString, "title": NSNull(), "status": "saved",
+                              "created_at": "2026-11-28T10:00:00Z", "pending_proposal_id": NSNull(),
+                              "next_file_order": NSNull(), "files": [
+                                ["id": file.uuidString, "file_order": 0, "media_type": "image/jpeg", "state": "processed"],
+                                ["id": UUID().uuidString, "file_order": 1, "media_type": "application/pdf",
+                                 "state": "document"],
+                              ]])
+            case "/api/v1/ledgers/\(ledger)/evidence/files/\(file)/download":
+                return (200, jpeg)
+            default:
+                return (404, ["error": ["code": "not_found"]])
+            }
+        }
+        let api = client(transport)
+        let receipts = try await api.receipts(for: transaction, ledger: ledger)
+        #expect(receipts.map(\.fileCount) == [2])
+        let query = URLComponents(url: transport.requests[0].url!, resolvingAgainstBaseURL: false)?.queryItems
+        #expect(query == [URLQueryItem(name: "limit", value: "20")])
+        let files = try await api.receiptFiles(bundle, ledger: ledger)
+        #expect(files.map(\.hasPhoto) == [true, false])
+        #expect(transport.requests.count == 2)
+        #expect(try await api.photo(file, ledger: ledger, full: true) == jpeg)
+        let download = transport.requests[2]
+        #expect(download.url?.query == "variant=archival")
+        #expect(download.value(forHTTPHeaderField: "Accept") == "image/*")
+        #expect(download.value(forHTTPHeaderField: "Authorization")?.hasPrefix("Bearer ") == true)
+        _ = try await api.photo(file, ledger: ledger)
+        #expect(transport.requests[3].url?.query == "variant=thumbnail")
+    }
+
+    @Test func anotherLedgersPaymentIsNotFound() async {
+        let transport = StubTransport { _ in (404, ["error": ["code": "not_found", "message": "x", "details": [:]]]) }
+        await #expect(throws: PEIError.http(status: 404, code: "not_found")) {
+            try await client(transport).transaction(UUID(), ledger: UUID())
+        }
+    }
+
     @Test func aRejectedTokenIsRefreshedOnceThenRetried() async throws {
         let transport = StubTransport { request in
             if request.url!.path.hasPrefix("/auth/v1/token") { return (200, tokenBody(access: "new.token.x")) }

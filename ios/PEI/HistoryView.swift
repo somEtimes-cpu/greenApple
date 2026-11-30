@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The web's History at phone width: a handwritten heading per day (Today, Yesterday,
 /// then "Sat, Nov 28") over its payments as torn receipt slips, two to a row. Money in
-/// gets the leaf slip and a plus sign.
+/// gets the leaf slip and a plus sign. Tapping a slip unrolls it as a `ReceiptSheet`.
 struct HistoryView: View {
     let api: APIClient
     let ledger: Ledger
@@ -15,6 +15,7 @@ struct HistoryView: View {
     @State private var shownFilter: HistoryFilter?
     @State private var filtering = false
     @State private var categories: [PEICore.Category] = []
+    @State private var opened: TransactionSummary?
     @Environment(\.dynamicTypeSize) private var typeSize
 
     private var days: [(day: String, rows: [TransactionSummary])] {
@@ -51,8 +52,12 @@ struct HistoryView: View {
                         // One slip per row at accessibility sizes, so names and money never squeeze.
                         LazyVGrid(columns: columns, alignment: .leading, spacing: 12) {
                             ForEach(Array(group.rows.enumerated()), id: \.element.id) { index, row in
-                                PaymentSlip(transaction: row, tilt: index.isMultiple(of: 2) ? -0.8 : 0.8)
-                                    .task { if row.id == transactions.last?.id { await loadMore() } }
+                                Button { opened = row } label: {
+                                    PaymentSlip(transaction: row, tilt: index.isMultiple(of: 2) ? -0.8 : 0.8)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityHint("Opens the receipt.")
+                                .task { if row.id == transactions.last?.id { await loadMore() } }
                             }
                         }
                     }
@@ -66,6 +71,9 @@ struct HistoryView: View {
             }
             .sheet(isPresented: $filtering) {
                 HistoryFilterSheet(filter: $filter, categories: categories)
+            }
+            .sheet(item: $opened) { row in
+                ReceiptSheet(api: api, ledger: ledger, summary: row, categories: categories)
             }
             .refreshable { await reload() }
             // Loads once per filter, not on every return to the tab.

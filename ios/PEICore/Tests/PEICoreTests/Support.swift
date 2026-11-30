@@ -16,7 +16,8 @@ final class StubTransport: HTTPTransport, @unchecked Sendable {
     func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         lock.withLock { sent.append(request) }
         let (status, body) = try handler(request)
-        let data = try JSONSerialization.data(withJSONObject: body)
+        // Raw bytes pass through as-is (photo downloads); everything else is JSON.
+        let data = try body as? Data ?? JSONSerialization.data(withJSONObject: body)
         let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!
         return (data, response)
     }

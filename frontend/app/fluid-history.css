@@ -190,3 +190,227 @@
     font-size: 1.25rem;
   }
 }
+
+/* A History slip, opened at phone width: the payment as an unrolled paper receipt, torn
+   along the bottom like the slips, with a folded corner that turns it over to the photo.
+   The iPhone app's ReceiptSheet is the same design. */
+.receipt-detail {
+  perspective: 1600px;
+}
+.receipt-flip {
+  display: grid;
+  transform-style: preserve-3d;
+  transition: transform var(--dur-fluid) var(--ease-fluid);
+}
+.receipt-flip[data-flipped] {
+  transform: rotateY(180deg);
+}
+.receipt-face {
+  --slip-fill: var(--card);
+  --slip-edge: var(--line);
+  position: relative;
+  isolation: isolate;
+  grid-area: 1 / 1;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  padding: 24px 20px 9px;
+  backface-visibility: hidden;
+}
+.receipt-back {
+  transform: rotateY(180deg);
+}
+.receipt-face::before,
+.receipt-face::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  mask:
+    linear-gradient(#000 0 0) top / 100% calc(100% - 5px) no-repeat,
+    conic-gradient(from -45deg at 50% 100%, #000 90deg, #0000 0) bottom / 12px 5px repeat-x;
+}
+.receipt-face::before {
+  inset: 0;
+  background: var(--slip-edge);
+}
+.receipt-face::after {
+  inset: 1px 1px 1.5px;
+  background: var(--slip-fill);
+}
+.receipt-head {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  text-align: center;
+}
+.receipt-head h1 {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.receipt-head time,
+.receipt-muted {
+  color: var(--ink-muted);
+}
+.receipt-head .transaction-tags {
+  margin: 0;
+}
+.receipt-amount {
+  margin-top: 4px;
+  font-size: 2.125rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.receipt-section {
+  display: grid;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--line);
+}
+.receipt-section h2 {
+  margin: 0;
+  color: var(--ink-muted);
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.receipt-section p {
+  margin: 0;
+}
+.receipt-section ul {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.receipt-section li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 12px;
+}
+.receipt-section li > span:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.receipt-section li .money {
+  margin-left: auto;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.receipt-face .detail-footer {
+  padding-top: 4px;
+}
+.receipt-face .detail-actions {
+  display: grid;
+  gap: 8px;
+}
+.receipt-face .detail-footer > .ui-button {
+  justify-self: stretch;
+}
+.receipt-corner {
+  display: grid;
+  place-items: end;
+  align-self: flex-end;
+  width: 44px;
+  height: 44px;
+  margin: auto -8px 0 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.receipt-corner svg {
+  width: 26px;
+  height: 26px;
+  fill: var(--sunken);
+  stroke: var(--control-line);
+}
+.receipt-photos {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+}
+.receipt-photo {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: zoom-in;
+}
+.receipt-photo .evidence-image {
+  aspect-ratio: auto;
+  height: min(56dvh, 30rem);
+  padding: 0;
+  border-radius: 8px;
+}
+.receipt-dots {
+  display: flex;
+  gap: 4px;
+}
+.receipt-dots button {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.receipt-dots button::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--control-line) 50%, transparent);
+}
+.receipt-dots button[aria-current="true"]::before {
+  background: var(--ink);
+}
+@media (max-width: 767px) {
+  .ui-sheet.receipt-sheet {
+    padding: 12px 16px max(16px, env(safe-area-inset-bottom));
+    background: var(--canvas);
+  }
+  .receipt-sheet > .ui-dialog-heading {
+    margin-bottom: 8px;
+  }
+  /* Opens full, as the iPhone sheet does: every item shown, scrolling inside the sheet. */
+  .ui-sheet.receipt-sheet {
+    height: calc(100dvh - 48px);
+  }
+  /* The photo opens full screen; pinch zoom is the browser's own. */
+  .receipt-sheet .ui-dialog:has(.evidence-viewer) {
+    width: 100vw;
+    height: 100dvh;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+  }
+  .receipt-sheet .evidence-viewer .evidence-image-archival {
+    height: calc(100dvh - 180px);
+  }
+}
+/* Reduce Motion: a crossfade instead of the turn. */
+@media (prefers-reduced-motion: reduce) {
+  .receipt-flip,
+  .receipt-flip[data-flipped],
+  .receipt-back {
+    transform: none;
+  }
+  .receipt-face {
+    transition: opacity var(--dur-snappy) var(--ease-snappy) !important;
+  }
+  .receipt-flip[data-flipped] .receipt-front,
+  .receipt-flip:not([data-flipped]) .receipt-back {
+    opacity: 0;
+  }
+}
