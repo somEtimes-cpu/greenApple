@@ -80,6 +80,7 @@ export async function reviewEnvironment(
   const controls = {
     proposal,
     exists: !options.capture,
+    uploads: [] as string[][],
     processing: false,
     processingReads: 0,
     listReads: 0,
@@ -219,6 +220,12 @@ export async function reviewEnvironment(
       });
     }
     if (request.method() === "POST") {
+      controls.uploads.push(
+        Array.from(
+          (request.postDataBuffer()?.toString("latin1") ?? "").matchAll(/filename="([^"]+)"/g),
+          (match) => match[1],
+        ),
+      );
       controls.exists = true;
       controls.processing = true;
       controls.processingReads = 0;

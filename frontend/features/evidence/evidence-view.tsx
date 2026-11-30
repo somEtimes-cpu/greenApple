@@ -105,42 +105,114 @@ function DateLabel({ value }: { value: string }) {
     </time>
   );
 }
+const MAX_FILES = 20;
+type Shot = { file: File; url: string };
+
 function UploadCard({
   onUpload,
 }: {
-  onUpload: (files: File[], origin: HTMLElement | null) => void;
+  onUpload: (files: File[], origin: HTMLElement | null) => Promise<boolean>;
 }) {
   const { state } = useEvidence();
   const pending = state.upload.tag === "pending";
   const camera = useRef<HTMLInputElement>(null);
   const captureControl = useRef<HTMLButtonElement>(null);
   const uploadControl = useRef<HTMLButtonElement>(null);
+  const sendControl = useRef<HTMLButtonElement>(null);
   const filesInput = useRef<HTMLInputElement>(null);
+  // Camera shots wait here so a long receipt can be photographed in parts.
+  const [shots, setShots] = useState<Shot[]>([]);
+  const latest = useRef(shots);
+  const focusSend = useRef(false);
+  useEffect(() => {
+    latest.current = shots;
+    if (focusSend.current) sendControl.current?.focus();
+    focusSend.current = false;
+  }, [shots]);
+  useEffect(() => () => latest.current.forEach((shot) => URL.revokeObjectURL(shot.url)), []);
   const disabled =
     pending || state.reorder.pending || state.processing.pending || state.retryAll.pending;
   if (state.readOnly) return null;
+  function discard(keep: (index: number) => boolean = () => false) {
+    shots.forEach((shot, index) => keep(index) || URL.revokeObjectURL(shot.url));
+    setShots(shots.filter((_, index) => keep(index)));
+  }
+  async function send() {
+    if (
+      await onUpload(
+        shots.map((shot) => shot.file),
+        captureControl.current,
+      )
+    )
+      discard();
+  }
+  const count = shots.length;
   return (
     <Card className="evidence-upload">
+      {count > 0 && (
+        <>
+          <ul className="capture-tray" aria-label="Photos for this receipt">
+            {shots.map((shot, index) => (
+              <li key={shot.url}>
+                <img src={shot.url} alt={`Photo ${index + 1}`} />
+                <Button
+                  variant="secondary"
+                  size="icon"
+                  aria-label={`Remove photo ${index + 1}`}
+                  disabled={disabled}
+                  onClick={() => {
+                    discard((other) => other !== index);
+                    captureControl.current?.focus();
+                  }}
+                >
+                  <Icon name="close" />
+                </Button>
+              </li>
+            ))}
+          </ul>
+          <p className="field-help" role="status">
+            {count === 1 ? "1 photo" : `${count} photos`} for this receipt. Long receipt? Take it in
+            parts, top to bottom, overlapping a little.
+          </p>
+        </>
+      )}
       <div className="receipt-capture-actions">
+        {count > 0 && (
+          <Button
+            ref={sendControl}
+            variant="capture"
+            size="lg"
+            disabled={disabled}
+            onClick={() => void send()}
+          >
+            Upload receipt
+          </Button>
+        )}
         <Button
           ref={captureControl}
-          variant="capture"
+          variant={count ? "secondary" : "capture"}
           size="lg"
-          disabled={disabled}
+          disabled={disabled || count >= MAX_FILES}
           onClick={() => camera.current?.click()}
         >
           <Icon name="camera" />
-          Take a photo
+          {count ? "Add another photo" : "Take a photo"}
         </Button>
-        <Button
-          ref={uploadControl}
-          variant="secondary"
-          size="lg"
-          disabled={disabled}
-          onClick={() => filesInput.current?.click()}
-        >
-          Upload files
-        </Button>
+        {count > 0 ? (
+          <Button variant="quiet" size="lg" disabled={disabled} onClick={() => discard()}>
+            Discard
+          </Button>
+        ) : (
+          <Button
+            ref={uploadControl}
+            variant="secondary"
+            size="lg"
+            disabled={disabled}
+            onClick={() => filesInput.current?.click()}
+          >
+            Upload files
+          </Button>
+        )}
       </div>
       <div hidden>
         {([true, false] as const).map((capture) => (
@@ -160,14 +232,24 @@ function UploadCard({
               onChange={(event) => {
                 const files = Array.from(event.currentTarget.files ?? []);
                 event.currentTarget.value = "";
-                if (files.length)
-                  onUpload(files, (capture ? captureControl : uploadControl).current);
+                if (!files.length) return;
+                if (!capture) {
+                  void onUpload(files, uploadControl.current);
+                  return;
+                }
+                focusSend.current = true;
+                setShots([
+                  ...shots,
+                  ...files
+                    .slice(0, MAX_FILES - shots.length)
+                    .map((file) => ({ file, url: URL.createObjectURL(file) })),
+                ]);
               }}
             />
           </Field>
         ))}
       </div>
-      <p className="field-help">JPEG, PNG, WEBP or PDF · up to 20 files</p>
+      {count === 0 && <p className="field-help">JPEG, PNG, WEBP or PDF · up to 20 files</p>}
       {pending && (
         <div className="evidence-progress" role="status">
           <progress aria-label="Uploading files" />
@@ -489,9 +571,10 @@ function ReadyEvidenceView({
           setDetailOpen(false);
           setUploading(true);
           const id = await upload(files);
-          if (!alive.current) return;
+          if (!alive.current) return false;
           if (id) setUploadedReceipt({ id, origin });
           setUploading(false);
+          return !!id;
         }}
       />
       {notice && (

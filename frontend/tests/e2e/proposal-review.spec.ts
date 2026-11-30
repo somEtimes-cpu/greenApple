@@ -2,6 +2,49 @@ import { expect, test } from "./auth-support";
 import { reviewEnvironment } from "./proposal-support";
 import { fallbackId, financialValuesAbsentFromPersistence } from "./transaction-support";
 
+test("a long receipt is photographed in parts and sent as one receipt", async ({
+  page,
+  context,
+}) => {
+  const e = await reviewEnvironment(page, context, { capture: true });
+  const tray = page.getByRole("list", { name: "Photos for this receipt", exact: true });
+  for (const part of ["top", "middle", "bottom"]) {
+    const chooser = page.waitForEvent("filechooser");
+    await page
+      .getByRole("button", { name: part === "top" ? "Take a photo" : "Add another photo" })
+      .click();
+    await (
+      await chooser
+    ).setFiles({ name: `synthetic-${part}.png`, mimeType: "image/png", buffer: e.image });
+  }
+  await expect(tray.getByRole("img")).toHaveCount(3);
+  await expect(page.getByText("3 photos for this receipt.", { exact: false })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Upload files", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Remove photo 2", exact: true }).click();
+  await expect(tray.getByRole("img")).toHaveCount(2);
+  await expect(page.getByRole("button", { name: "Add another photo" })).toBeFocused();
+  expect(e.controls.uploads).toEqual([]);
+  await page.getByRole("button", { name: "Upload receipt", exact: true }).click();
+  await expect(page.getByText("In progress", { exact: true })).toBeVisible();
+  expect(e.controls.uploads).toEqual([["synthetic-top.png", "synthetic-bottom.png"]]);
+  await expect(tray).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Take a photo", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Upload files", exact: true })).toBeVisible();
+});
+
+test("discarding camera shots uploads nothing", async ({ page, context }) => {
+  const e = await reviewEnvironment(page, context, { capture: true });
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Take a photo", exact: true }).click();
+  await (
+    await chooser
+  ).setFiles({ name: "synthetic-camera.png", mimeType: "image/png", buffer: e.image });
+  await page.getByRole("button", { name: "Discard", exact: true }).click();
+  await expect(page.getByRole("list", { name: "Photos for this receipt" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Take a photo", exact: true })).toBeVisible();
+  expect(e.controls.uploads).toEqual([]);
+});
+
 test("camera capture processes a receipt, corrections accept exact money once and show returned transaction", async ({
   page,
   context,
@@ -17,6 +60,9 @@ test("camera capture processes a receipt, corrections accept exact money once an
   await (
     await chooser
   ).setFiles({ name: "synthetic-camera.png", mimeType: "image/png", buffer: e.image });
+  await expect(page.getByRole("img", { name: "Photo 1", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Upload receipt", exact: true })).toBeFocused();
+  await page.getByRole("button", { name: "Upload receipt", exact: true }).click();
   await expect(page.getByText("In progress", { exact: true })).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Check Synthetic receipt", exact: true }),

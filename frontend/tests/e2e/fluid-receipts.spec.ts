@@ -207,6 +207,10 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
       await (
         await chooser
       ).setFiles({ name: "synthetic-receipt.png", mimeType: "image/png", buffer: e.image });
+      if (source === "Take a photo") {
+        before = await count(page);
+        await page.getByRole("button", { name: "Upload receipt", exact: true }).click();
+      }
       const card = page.locator(`[data-receipt-id="${receiptId}"]`);
       await expect(card.getByRole("img", { name: "Reading the receipt" })).toBeVisible();
       if (reducedMotion === "no-preference") {
