@@ -33,8 +33,11 @@ import { ReceiptList } from "./receipt-list";
 import { ReceiptItems } from "./receipt-items";
 import { receiptCapture } from "./receipt-motion";
 
-function isBeingRead(bundle: Pick<EvidenceBundle, "status">) {
-  return ["preprocessing", "extracting", "interpreting"].includes(bundle.status);
+/** Still uploading or being read: it can be cancelled, which removes it. */
+function inProgress(bundle: Pick<EvidenceBundle, "status">) {
+  return ["uploaded", "queued", "preprocessing", "extracting", "interpreting"].includes(
+    bundle.status,
+  );
 }
 
 export function EvidenceImage({
@@ -113,7 +116,7 @@ function UploadCard({
 }: {
   onUpload: (files: File[], origin: HTMLElement | null) => Promise<boolean>;
 }) {
-  const { state } = useEvidence();
+  const { state, cancelUpload } = useEvidence();
   const pending = state.upload.tag === "pending";
   const camera = useRef<HTMLInputElement>(null);
   const captureControl = useRef<HTMLButtonElement>(null);
@@ -251,10 +254,15 @@ function UploadCard({
       </div>
       {count === 0 && <p className="field-help">JPEG, PNG, WEBP or PDF · up to 20 files</p>}
       {pending && (
-        <div className="evidence-progress" role="status">
-          <progress aria-label="Uploading files" />
-          <span>Uploading files…</span>
-        </div>
+        <>
+          <div className="evidence-progress" role="status">
+            <progress aria-label="Uploading files" />
+            <span>Uploading files…</span>
+          </div>
+          <Button variant="quiet" onClick={cancelUpload}>
+            Cancel upload
+          </Button>
+        </>
       )}
       {state.upload.error && (
         <InlineNotice tone={state.upload.tag === "uncertain" ? "warn" : "error"}>
@@ -419,6 +427,7 @@ function ReadyEvidenceView({
     retryProcessing,
     upload,
     deleteBundle,
+    cancelReceipt,
   } = useEvidence();
   useLayoutEffect(() => {
     setFilter(initialFilter);
@@ -463,7 +472,8 @@ function ReadyEvidenceView({
       : selectedReview;
   const [reprocess, setReprocess] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [deleted, setDeleted] = useState(false);
+  const [confirmCancel, setConfirmCancel] = useState<string | null>(null);
+  const [removed, setRemoved] = useState("");
   const [notice, setNotice] = useState("");
   function selectFilter(filter: EvidenceStateFilter) {
     const params = new URLSearchParams(window.location.search);
@@ -508,6 +518,12 @@ function ReadyEvidenceView({
   }, [state.list, state.filter, uploading, uploadedReceipt, dismissed]);
   if (state.tag !== "ready") return <p role="status">Choose a ledger to see receipts.</p>;
   const showingBundle = detailOpen && state.bundle.tag !== "idle";
+  const removing =
+    !!state.deleting ||
+    state.processing.pending ||
+    state.reorder.pending ||
+    state.retryAll.pending ||
+    state.upload.tag === "pending";
   return (
     <div className="evidence-workspace">
       <div className="section-heading">
@@ -595,7 +611,7 @@ function ReadyEvidenceView({
       )}
       {state.error && <InlineNotice tone="error">{state.error}</InlineNotice>}
       <p className="sr-only" role="status">
-        {deleted && !showingBundle ? "Receipt deleted." : ""}
+        {showingBundle ? "" : removed}
       </p>
       {!showingBundle && !review && state.bundle.tag === "failed" && (
         <InlineNotice tone="error">{state.bundle.error}</InlineNotice>
@@ -710,24 +726,22 @@ function ReadyEvidenceView({
               <ReceiptItems bundle={bundle} />
               {!state.readOnly && (
                 <div className="receipt-delete">
-                  <Button
-                    variant="danger"
-                    disabled={
-                      isBeingRead(bundle) ||
-                      state.deleting ||
-                      state.processing.pending ||
-                      state.reorder.pending ||
-                      state.upload.tag === "pending"
-                    }
-                    aria-describedby={isBeingRead(bundle) ? "receipt-delete-hint" : undefined}
-                    onClick={() => setConfirmDelete(true)}
-                  >
-                    {state.deleting ? "Deleting…" : "Delete receipt"}
-                  </Button>
-                  {isBeingRead(bundle) && (
-                    <p id="receipt-delete-hint" className="text-ink-muted">
-                      You can delete it once reading finishes.
-                    </p>
+                  {inProgress(bundle) ? (
+                    <Button
+                      variant="danger"
+                      disabled={removing}
+                      onClick={() => setConfirmCancel(bundle.id)}
+                    >
+                      {state.deleting === bundle.id ? "Cancelling…" : "Cancel receipt"}
+                    </Button>
+                  ) : (
+                    <Button
+                      variant="danger"
+                      disabled={removing}
+                      onClick={() => setConfirmDelete(true)}
+                    >
+                      {state.deleting ? "Deleting…" : "Delete receipt"}
+                    </Button>
                   )}
                 </div>
               )}
@@ -781,6 +795,16 @@ function ReadyEvidenceView({
                   </span>
                 </button>
                 <ReceiptStages bundle={bundle} />
+                {!state.readOnly && inProgress(bundle) && (
+                  <Button
+                    variant="quiet"
+                    aria-label={`${state.deleting === bundle.id ? "Cancelling" : "Cancel"} ${bundle.title || "untitled receipt"}`}
+                    disabled={removing}
+                    onClick={() => setConfirmCancel(bundle.id)}
+                  >
+                    {state.deleting === bundle.id ? "Cancelling…" : "Cancel"}
+                  </Button>
+                )}
                 {bundle.pending_proposal_id && (
                   <Button
                     variant="primary"
@@ -825,11 +849,32 @@ function ReadyEvidenceView({
               if (!(await deleteBundle()) || !alive.current) return;
               setDetailOpen(false);
               setUploadedReceipt(null);
-              setDeleted(true);
+              setRemoved("Receipt deleted.");
               document.getElementById("receipts-heading")?.focus();
             }}
           >
             Delete receipt
+          </Button>
+        </Dialog>
+      )}
+      {confirmCancel && (
+        <Dialog open title="Cancel this receipt?" onClose={() => setConfirmCancel(null)}>
+          <p>Reading stops, and the receipt and its photos are removed. You can’t undo this.</p>
+          <Button onClick={() => setConfirmCancel(null)}>Keep it</Button>
+          <Button
+            variant="danger"
+            onClick={async () => {
+              const id = confirmCancel;
+              setConfirmCancel(null);
+              if (!(await cancelReceipt(id)) || !alive.current) return;
+              setDetailOpen(false);
+              setDismissed((ids) => [...ids, id]);
+              if (uploadedReceipt?.id === id) setUploadedReceipt(null);
+              setRemoved("Receipt cancelled.");
+              document.getElementById("receipts-heading")?.focus();
+            }}
+          >
+            Cancel receipt
           </Button>
         </Dialog>
       )}

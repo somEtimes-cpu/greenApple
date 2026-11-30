@@ -50,6 +50,7 @@ const errorCodes: Record<number, readonly string[]> = {
     "monthly_target_state_conflict",
     "duplicate_evidence_file",
     "evidence_bundle_not_reorderable",
+    "evidence_bundle_busy",
   ],
   413: [
     "request_body_too_large",

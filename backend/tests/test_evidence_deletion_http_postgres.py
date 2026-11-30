@@ -17,6 +17,7 @@ from test_proposal_actions_postgres import action_case, post
 
 from app.auth.ledger import LedgerAccess
 from app.evidence.cleanup import purge_pending
+from app.jobs import evidence
 from app.models import (
     AuditEvent,
     DocumentExtractionRecord,
@@ -32,6 +33,7 @@ from app.models import (
     TransactionItemSource,
     TransactionProposal,
 )
+from app.proposals.semantic import create_semantic_provider
 
 __all__ = ["upload_setup", "job_runtime", "extraction_setup", "action_case"]
 
@@ -141,17 +143,8 @@ def test_other_users_and_viewers_cannot_delete(upload_setup: UploadSetup) -> Non
     assert count(setup, EvidenceDeletion) == 0
 
 
-@pytest.mark.parametrize(
-    "status",
-    [
-        EvidenceBundleStatus.PREPROCESSING,
-        EvidenceBundleStatus.EXTRACTING,
-        EvidenceBundleStatus.INTERPRETING,
-    ],
-)
-def test_receipt_being_read_is_not_deleted(
-    upload_setup: UploadSetup, status: EvidenceBundleStatus
-) -> None:
+def test_receipt_being_prepared_is_not_deleted(upload_setup: UploadSetup) -> None:
+    status = EvidenceBundleStatus.PREPROCESSING
     setup = upload_setup
     bundle = UUID(setup.post([PNG]).json()["id"])
     with setup.engine.begin() as conn:
@@ -165,6 +158,50 @@ def test_receipt_being_read_is_not_deleted(
     assert setup.storage._objects == objects
     assert count(setup, EvidenceBundle, EvidenceBundle.id == bundle) == 1
     assert count(setup, EvidenceDeletion) == 0
+
+
+@pytest.mark.parametrize("stage", ["extracting", "interpreting"])
+def test_cancelling_mid_reading_removes_the_receipt_and_the_job_saves_nothing(
+    extraction_setup: ExtractionSetup,
+    monkeypatch: pytest.MonkeyPatch,
+    stage: str,
+) -> None:
+    case = extraction_setup
+    setup = case.upload
+    responses: list[int] = []
+
+    def cancel() -> None:
+        with Session(setup.engine) as session:
+            status = session.scalar(
+                select(EvidenceBundle.status).where(EvidenceBundle.id == case.bundle_id)
+            )
+        assert status == EvidenceBundleStatus(stage)
+        responses.append(delete_receipt(setup, case.bundle_id).status_code)
+
+    if stage == "extracting":
+        extract = case.provider.extract
+
+        async def extract_then_cancel(**kwargs: Any) -> Any:
+            cancel()
+            return await extract(**kwargs)
+
+        monkeypatch.setattr(case.provider, "extract", extract_then_cancel)
+    else:
+        provider = create_semantic_provider()
+        interpret = provider.interpret
+
+        async def interpret_then_cancel(**kwargs: Any) -> Any:
+            cancel()
+            return await interpret(**kwargs)
+
+        monkeypatch.setattr(provider, "interpret", interpret_then_cancel)
+        monkeypatch.setattr(evidence, "create_semantic_provider", lambda: provider)
+    assert case.run() is None
+    assert responses == [204]
+    assert count(setup, EvidenceBundle, EvidenceBundle.id == case.bundle_id) == 0
+    assert count(setup, DocumentExtractionRecord) == 0
+    assert count(setup, TransactionProposal) == 0
+    assert setup.storage._objects == {}
 
 
 def test_unsaved_reading_and_draft_go_with_the_receipt(
