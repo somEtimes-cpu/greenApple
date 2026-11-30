@@ -34,7 +34,9 @@ type Fixture = {
 function fixture(info: TestInfo) {
   let value: Fixture | undefined;
   try {
-    value = JSON.parse(readFileSync(process.env.PEI_BROWSER_FIXTURE_PATH!, "utf8")) as Fixture;
+    value = JSON.parse(
+      readFileSync(process.env.GREENAPPLE_BROWSER_FIXTURE_PATH!, "utf8"),
+    ) as Fixture;
   } catch {
     /* Fixed boundary below. */
   }

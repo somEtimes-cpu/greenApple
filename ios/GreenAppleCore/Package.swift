@@ -3,11 +3,11 @@
 import PackageDescription
 
 let package = Package(
-    name: "PEICore",
+    name: "GreenAppleCore",
     platforms: [.iOS(.v18), .macOS(.v14)],
-    products: [.library(name: "PEICore", targets: ["PEICore"])],
+    products: [.library(name: "GreenAppleCore", targets: ["GreenAppleCore"])],
     targets: [
-        .target(name: "PEICore"),
-        .testTarget(name: "PEICoreTests", dependencies: ["PEICore"]),
+        .target(name: "GreenAppleCore"),
+        .testTarget(name: "GreenAppleCoreTests", dependencies: ["GreenAppleCore"]),
     ]
 )

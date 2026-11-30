@@ -8,20 +8,20 @@ lint: lint-backend
 	pnpm --filter frontend lint
 
 lint-backend:
-	uv run --frozen --package personal-expense-intelligence-backend ruff check backend
-	uv run --frozen --package personal-expense-intelligence-backend ruff format --check backend
+	uv run --frozen --package greenapple-backend ruff check backend
+	uv run --frozen --package greenapple-backend ruff format --check backend
 
 typecheck: typecheck-backend
 	pnpm --filter frontend typecheck
 
 typecheck-backend:
-	uv run --frozen --package personal-expense-intelligence-backend mypy --config-file backend/pyproject.toml backend/app backend/tests
+	uv run --frozen --package greenapple-backend mypy --config-file backend/pyproject.toml backend/app backend/tests
 
 test: test-backend
 	pnpm --filter frontend test
 
 test-backend:
-	uv run --frozen --package personal-expense-intelligence-backend pytest backend/tests
+	uv run --frozen --package greenapple-backend pytest backend/tests
 
 check-backend: lint-backend typecheck-backend test-backend
 
@@ -32,12 +32,12 @@ dev-frontend:
 	pnpm --filter frontend dev
 
 dev-backend:
-	uv run --frozen --package personal-expense-intelligence-backend uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-proxy-headers
+	uv run --frozen --package greenapple-backend uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-proxy-headers
 
 .PHONY: check-ios
 check-ios:
-	cd ios/PEICore && swift test
-	xcodebuild -quiet -project ios/PEI.xcodeproj -scheme PEI \
+	cd ios/GreenAppleCore && swift test
+	xcodebuild -quiet -project ios/GreenApple.xcodeproj -scheme GreenApple \
 		-destination 'generic/platform=iOS Simulator' -derivedDataPath ios/DerivedData \
 		CODE_SIGNING_ALLOWED=NO build
 
@@ -67,7 +67,7 @@ infra-check:
 
 .PHONY: dev-worker
 dev-worker:
-	uv run --frozen --package personal-expense-intelligence-backend python -m app.jobs.worker
+	uv run --frozen --package greenapple-backend python -m app.jobs.worker
 
 BACKUP_ENV_FILE ?= deploy/.env.prod
 PROD_COMPOSE = $(COMPOSE) -f deploy/docker-compose.prod.yml --env-file $(BACKUP_ENV_FILE)
@@ -77,6 +77,9 @@ prod-build:
 
 # Stop writers before migrations; rerun completed jobs even for config-only releases.
 prod-up:
+# The pre-rename pei-prod project uses the same pinned volumes: never run both.
+	@if docker ps -q --filter label=com.docker.compose.project=pei-prod | grep -q .; then \
+		echo 'FAIL the old pei-prod project is still running; stop it first (docs/OPERATIONS.md section 4)'; exit 1; fi
 	$(PROD_COMPOSE) stop monitor backup reverse_proxy frontend backend worker
 	$(PROD_COMPOSE) rm -f migrate minio-init
 	$(PROD_COMPOSE) up -d --wait --wait-timeout 180 frontend backend worker reverse_proxy
@@ -110,8 +113,8 @@ restore-drill:
 	@COMPOSE='$(COMPOSE)' BACKUP_ENV_FILE='$(BACKUP_ENV_FILE)' bash scripts/restore-drill.sh $(SNAPSHOT)
 
 test-backup:
-	uv run --frozen --package personal-expense-intelligence-backend python -m unittest discover -s scripts/backup/tests -v
-	uv run --frozen --package personal-expense-intelligence-backend python scripts/backup/tests/check_compose.py
+	uv run --frozen --package greenapple-backend python -m unittest discover -s scripts/backup/tests -v
+	uv run --frozen --package greenapple-backend python scripts/backup/tests/check_compose.py
 
 .PHONY: monitor-status monitor-test-alert
 monitor-status:

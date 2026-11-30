@@ -32,9 +32,11 @@ def isolated_rate_limit_store(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture
 def redis_store(monkeypatch: pytest.MonkeyPatch) -> Iterator[Redis]:
-    url = os.environ.get("PEI_TEST_REDIS_URL")
+    url = os.environ.get("GREENAPPLE_TEST_REDIS_URL")
     if not url:
-        pytest.skip("PEI_TEST_REDIS_URL is required for rate limit integration tests")
+        pytest.skip(
+            "GREENAPPLE_TEST_REDIS_URL is required for rate limit integration tests"
+        )
     parsed = urlsplit(url)
     if parsed.hostname not in {"127.0.0.1", "localhost"} or parsed.path not in {
         "/12",
@@ -44,7 +46,7 @@ def redis_store(monkeypatch: pytest.MonkeyPatch) -> Iterator[Redis]:
     }:
         raise ValueError("Rate limit tests require a local dedicated test Redis DB")
     monkeypatch.setenv("REDIS_URL", url)
-    prefix = "pei:test:rate:" + uuid4().hex
+    prefix = "greenapple:test:rate:" + uuid4().hex
     monkeypatch.setattr(rate_limits, "KEY_PREFIX", prefix)
     with Redis.from_url(url, socket_timeout=2) as store:
         assert store.ping()

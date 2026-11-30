@@ -22,7 +22,7 @@ afterEach(() => {
 });
 
 test("edited display role does not alter the current bearer or backend authorization", async () => {
-  const privatePath = process.env.PEI_BROWSER_FIXTURE_PATH;
+  const privatePath = process.env.GREENAPPLE_BROWSER_FIXTURE_PATH;
   let token = "access-private-sentinel";
   let backend: string | undefined;
   let shared = "00000000-0000-4000-8000-000000000002";

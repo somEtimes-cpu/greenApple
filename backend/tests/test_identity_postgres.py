@@ -29,10 +29,10 @@ def _reject(connection: Connection, statement: Executable, sqlstate: str) -> Non
 @pytest.mark.parametrize(
     "raw_url",
     (
-        "sqlite:///pei_010_test",
+        "sqlite:///greenapple_010_test",
         "postgresql+psycopg://localhost/production",
-        "postgresql+psycopg://db.example.com/pei_010_test",
-        "postgresql+psycopg://localhost/pei_010_test?options=-csearch_path%3Dpublic",
+        "postgresql+psycopg://db.example.com/greenapple_010_test",
+        "postgresql+psycopg://localhost/greenapple_010_test?options=-csearch_path%3Dpublic",
     ),
 )
 def test_postgres_fixture_refuses_suspicious_targets(raw_url: str) -> None:

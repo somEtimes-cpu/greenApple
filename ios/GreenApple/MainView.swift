@@ -1,4 +1,4 @@
-import PEICore
+import GreenAppleCore
 import SwiftUI
 
 /// The phone tabs, the same four as the web at phone width. Capturing a receipt is the

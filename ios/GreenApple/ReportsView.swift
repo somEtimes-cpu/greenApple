@@ -1,4 +1,4 @@
-import PEICore
+import GreenAppleCore
 import SwiftUI
 
 /// The web's Reports at phone width: one summary for today, this week or this month,
@@ -103,7 +103,7 @@ struct ReportsView: View {
             glance = try await api.glance(ledger: ledger.id)
             error = nil
         } catch {
-            self.error = (error as? PEIError) == .http(status: 409, code: "report_state_conflict")
+            self.error = (error as? APIError) == .http(status: 409, code: "report_state_conflict")
                 ? "Some saved transactions need fixing before this report can load."
                 : "Couldn’t load your totals. " + AppModel.message(for: error)
         }

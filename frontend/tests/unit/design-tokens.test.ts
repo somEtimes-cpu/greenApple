@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { expect, test } from "vitest";
 
 const css = readFileSync(resolve(__dirname, "../../app/globals.css"), "utf8");
-const swift = readFileSync(resolve(__dirname, "../../../ios/PEI/Theme.swift"), "utf8");
+const swift = readFileSync(resolve(__dirname, "../../../ios/GreenApple/Theme.swift"), "utf8");
 
 function block(start: string) {
   const from = css.indexOf(start);

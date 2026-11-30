@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- Copy to ios/PEI/Config.plist (git-ignored) and fill in. HTTPS origins only, no path. -->
+<!-- Copy to ios/GreenApple/Config.plist (git-ignored) and fill in. HTTPS origins only, no path. -->
 <plist version="1.0">
 <dict>
 	<!-- The Tailscale Serve URL the web app uses: https://<host>.<tailnet>.ts.net -->

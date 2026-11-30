@@ -9,7 +9,7 @@ COPY frontend frontend
 ARG NEXT_PUBLIC_SUPABASE_URL
 ARG NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
 # Next validates/serializes rewrites at build time; this internal address is fixed.
-RUN PEI_BACKEND_ORIGIN=http://backend:8000 pnpm --filter frontend build
+RUN GREENAPPLE_BACKEND_ORIGIN=http://backend:8000 pnpm --filter frontend build
 
 FROM node:26.13.1-bookworm-slim@sha256:0042e17d232a87a2cd485be1da7900fca4d10a4ad11b29e9285da1d2e54798c9 AS runtime
 WORKDIR /app

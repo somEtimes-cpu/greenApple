@@ -15,7 +15,7 @@ services:
     networks: [drill]
 
   minio:
-    image: pei-minio:2025-09-07
+    image: greenapple-minio:2025-09-07
     command: [server, /data, --console-address, ':9001']
     environment:
       MINIO_ROOT_USER: ${DRILL_S3_ACCESS_KEY_ID:?Set drill access key}
@@ -30,13 +30,13 @@ services:
     networks: [drill]
 
   backup:
-    image: pei-backup:${PEI_IMAGE_TAG:?Use the snapshot release image}
+    image: greenapple-backup:${GREENAPPLE_IMAGE_TAG:?Use the snapshot release image}
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     tmpfs: ["/tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777"]
     environment:
-      PEI_IMAGE_TAG: ${PEI_IMAGE_TAG:?Use the snapshot release image}
+      GREENAPPLE_IMAGE_TAG: ${GREENAPPLE_IMAGE_TAG:?Use the snapshot release image}
       PGHOST: postgres
       PGPORT: 5432
       PGUSER: expense_app
@@ -63,7 +63,7 @@ services:
     networks: [drill, restore_egress]
 
   migrate:
-    image: pei-backend:${PEI_IMAGE_TAG:?Use the snapshot release image}
+    image: greenapple-backend:${GREENAPPLE_IMAGE_TAG:?Use the snapshot release image}
     command: [alembic, upgrade, head]
     environment:
       DATABASE_URL: postgresql+psycopg://expense_app:${DRILL_POSTGRES_PASSWORD:?Set drill password}@postgres:5432/expense_app
@@ -83,7 +83,8 @@ volumes:
   work:
   status:
   # Without RESTIC_LOCAL_PATH, production keeps a local repository in this
-  # volume. External, so the drill's `down --volumes` never removes it.
+  # volume. External, so the drill's `down --volumes` never removes it. The pei-prod
+  # name predates the greenApple rename and is pinned in docker-compose.prod.yml.
   repository:
     name: pei-prod_backup_repository
     external: true

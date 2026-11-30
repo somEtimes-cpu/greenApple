@@ -125,7 +125,7 @@ def create_app(
                 if application.state.rate_limit_store is not None:
                     await application.state.rate_limit_store.aclose()
 
-    application = FastAPI(title="Personal Expense Intelligence", lifespan=lifespan)
+    application = FastAPI(title="greenApple", lifespan=lifespan)
     application.add_middleware(ErrorMetrics)
     application.state.evidence_storage = None
     application.add_exception_handler(AuthHTTPError, me_auth_error_response)

@@ -1,1 +1,1 @@
-"""Personal Expense Intelligence API package."""
+"""greenApple API package."""

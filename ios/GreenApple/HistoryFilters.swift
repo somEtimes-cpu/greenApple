@@ -1,4 +1,4 @@
-import PEICore
+import GreenAppleCore
 import SwiftUI
 
 /// One option in a filter list; `nil` is the "all" row.
@@ -12,11 +12,11 @@ struct FilterChoice<Value: Hashable>: Hashable, Identifiable {
 /// name and type. Edits a draft; only Apply changes what History shows.
 struct HistoryFilterSheet: View {
     @Binding var filter: HistoryFilter
-    let categories: [PEICore.Category]
+    let categories: [GreenAppleCore.Category]
     @State private var draft: HistoryFilter
     @Environment(\.dismiss) private var dismiss
 
-    init(filter: Binding<HistoryFilter>, categories: [PEICore.Category]) {
+    init(filter: Binding<HistoryFilter>, categories: [GreenAppleCore.Category]) {
         _filter = filter
         self.categories = categories
         _draft = State(initialValue: filter.wrappedValue)
@@ -106,7 +106,7 @@ struct HistoryFilterSheet: View {
 /// The applied filters as removable chips, worded like the web's.
 struct AppliedFilters: View {
     @Binding var filter: HistoryFilter
-    let categories: [PEICore.Category]
+    let categories: [GreenAppleCore.Category]
 
     private var chips: [(label: String, remove: (inout HistoryFilter) -> Void)] {
         var chips: [(String, (inout HistoryFilter) -> Void)] = []

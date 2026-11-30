@@ -15,12 +15,12 @@ public struct URLSessionTransport: HTTPTransport {
 
     public func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         let (data, response) = try await session.data(for: request)
-        guard let http = response as? HTTPURLResponse else { throw PEIError.invalidResponse }
+        guard let http = response as? HTTPURLResponse else { throw APIError.invalidResponse }
         return (data, http)
     }
 }
 
-public enum PEIError: Error, Equatable, Sendable {
+public enum APIError: Error, Equatable, Sendable {
     /// The request never got an answer (offline, Tailscale off, timeout).
     case network
     /// The server answered with an error status and, when it sent one, a code.
@@ -43,12 +43,12 @@ enum Wire {
         return encoder
     }()
 
-    /// Sends a request and decodes a 2xx body; maps everything else to `PEIError`.
+    /// Sends a request and decodes a 2xx body; maps everything else to `APIError`.
     static func exchange<T: Decodable>(
         _ request: URLRequest, with transport: HTTPTransport, as type: T.Type
     ) async throws -> T {
         let data = try await body(request, with: transport)
-        do { return try decoder.decode(T.self, from: data) } catch { throw PEIError.invalidResponse }
+        do { return try decoder.decode(T.self, from: data) } catch { throw APIError.invalidResponse }
     }
 
     static func body(_ request: URLRequest, with transport: HTTPTransport) async throws -> Data {
@@ -56,13 +56,13 @@ enum Wire {
         let response: HTTPURLResponse
         do {
             (data, response) = try await transport.send(request)
-        } catch let error as PEIError {
+        } catch let error as APIError {
             throw error
         } catch {
-            throw PEIError.network
+            throw APIError.network
         }
         guard (200..<300).contains(response.statusCode) else {
-            throw PEIError.http(status: response.statusCode, code: errorCode(data))
+            throw APIError.http(status: response.statusCode, code: errorCode(data))
         }
         return data
     }

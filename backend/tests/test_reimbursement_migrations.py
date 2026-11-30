@@ -234,7 +234,7 @@ def test_sqlite_reimbursement_roundtrip(tmp_path: Path) -> None:
 
 def test_postgres_reimbursement_roundtrip(postgres_engine: Engine) -> None:
     # Keep migration isolation inside the assigned database, never create another DB.
-    schema = "pei_reimbursements_" + uuid4().hex
+    schema = "greenapple_reimbursements_" + uuid4().hex
     with postgres_engine.begin() as connection:
         connection.execute(CreateSchema(schema))
     engine = create_engine(

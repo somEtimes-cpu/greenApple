@@ -19,7 +19,7 @@ from app.models import Category, Ledger, LedgerMembership, User
 
 @contextmanager
 def owned_database(parent: Engine) -> Iterator[Engine]:
-    name = "pei_021_" + uuid4().hex + "_test"
+    name = "greenapple_021_" + uuid4().hex + "_test"
     url = parent.url.set(database=name)
     _checked_test_database_url(url.render_as_string(hide_password=False))
     created = False

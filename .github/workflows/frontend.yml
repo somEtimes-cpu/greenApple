@@ -31,7 +31,7 @@ jobs:
       NEXT_TELEMETRY_DISABLED: '1'
       NEXT_PUBLIC_SUPABASE_URL: https://synthetic.supabase.co
       NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_synthetic_test_only
-      PEI_BACKEND_ORIGIN: http://127.0.0.1:8103
+      GREENAPPLE_BACKEND_ORIGIN: http://127.0.0.1:8103
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

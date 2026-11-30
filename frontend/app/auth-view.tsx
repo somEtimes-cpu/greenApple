@@ -359,9 +359,9 @@ export function AuthView({
             <Card className="auth-card fluid-ledger-picker">
               <div className="auth-brand">
                 <span className="auth-mark" aria-hidden="true">
-                  pe
+                  ga
                 </span>
-                <p className="auth-wordmark">Personal Expense Intelligence</p>
+                <p className="auth-wordmark">greenApple</p>
               </div>
               <h1>Choose ledger</h1>
               <div ref={status} tabIndex={-1} className="outline-none">
@@ -382,11 +382,11 @@ export function AuthView({
       <Card className="auth-card">
         <div className="auth-brand">
           <span className="auth-mark" aria-hidden="true">
-            pe
+            ga
           </span>
-          <p className="auth-wordmark">Personal Expense Intelligence</p>
+          <p className="auth-wordmark">greenApple</p>
         </div>
-        <h1>{route === "login" ? "Sign in" : "Personal Expense Intelligence"}</h1>
+        <h1>{route === "login" ? "Sign in" : "greenApple"}</h1>
         <div ref={status} tabIndex={-1} className="space-y-4 outline-none">
           {content}
         </div>

@@ -62,7 +62,9 @@ def _owned_pids(marker: str) -> list[int]:
     )
     if result.returncode:
         raise AssertionError("Acceptance process ownership scan failed")
-    pattern = re.compile(rf"(?:^|\s)PEI_ACCEPTANCE_PROCESS_OWNER={marker}(?:\s|$)")
+    pattern = re.compile(
+        rf"(?:^|\s)GREENAPPLE_ACCEPTANCE_PROCESS_OWNER={marker}(?:\s|$)"
+    )
     return [
         int(line.split(maxsplit=1)[0])
         for line in result.stdout.splitlines()
@@ -117,7 +119,7 @@ def run_acceptance_command(
         process = subprocess.Popen(
             command,
             cwd=cwd,
-            env={**env, "PEI_ACCEPTANCE_PROCESS_OWNER": marker},
+            env={**env, "GREENAPPLE_ACCEPTANCE_PROCESS_OWNER": marker},
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,

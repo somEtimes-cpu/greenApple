@@ -22,8 +22,9 @@ private data. Use `config --quiet` to validate.
    sudo tailscale serve --bg --https=443 http://127.0.0.1:8080
    tailscale serve status        # use this exact https://<host>.<tailnet>.ts.net URL
    ```
-4. Add a policy grant that allows only the owner's devices to reach `tag:pei` on
-   `tcp:443`, and remove any broader rule.
+4. Add a policy grant that allows only the owner's devices to reach the host's tag
+   (for example `tag:greenapple`) on `tcp:443`, and remove any broader rule. Nothing
+   in the app reads the tag name, so an existing `tag:pei` grant keeps working.
 5. Run `bash scripts/check-exposure.sh`. It must show PostgreSQL, Redis and MinIO
    (5432/6379/9000/9001) with no non-loopback listeners.
 
@@ -72,7 +73,7 @@ cp deploy/.env.prod.example deploy/.env.prod && chmod 600 deploy/.env.prod
 openssl rand -hex 32          # one per secret; keep DB/Redis passwords hex
 ```
 
-Fill in `deploy/.env.prod`. Set `PEI_IMAGE_TAG` to the approved commit
+Fill in `deploy/.env.prod`. Set `GREENAPPLE_IMAGE_TAG` to the approved commit
 (`git rev-parse --short HEAD`). Choose `gemini` providers with their model and key,
 or `mock` for synthetic smoke runs. Leave `DECISION1_SHADOW` off. Set the restic
 variables (section 5).
@@ -91,11 +92,11 @@ open its evidence and run the smoke suite (section 7).
 
 ## 4. Upgrade and rollback
 
-Record the current commit, `PEI_IMAGE_TAG` and Alembic revision, and take a backup
+Record the current commit, `GREENAPPLE_IMAGE_TAG` and Alembic revision, and take a backup
 (`make backup-now`) before any schema change. Then:
 
 ```sh
-git pull --ff-only           # set a new PEI_IMAGE_TAG in deploy/.env.prod
+git pull --ff-only           # set a new GREENAPPLE_IMAGE_TAG in deploy/.env.prod
 make prod-build && make prod-up && make prod-ps
 ```
 
@@ -111,8 +112,12 @@ Roll back to the previous checkout and tag with `make prod-up` only when the
 Alembic revision is unchanged. For releases that change the schema, ship a forward
 fix or restore from backup. Never auto-downgrade.
 
-Data lives in Docker volumes `pei-prod_{postgres,redis,minio,caddy}_data`.
-`make prod-down` keeps them. **Never** run `down -v` or prune volumes in production.
+Data lives in Docker volumes `pei-prod_{postgres,redis,minio,caddy}_data`. The
+project is `greenapple-prod`, but the volumes keep the names they had before the
+rename (pinned with `name:` in the Compose file), so Compose warns that they were
+created for `pei-prod`; that warning is expected. `make prod-up` refuses to start
+while containers of the old `pei-prod` project are running.
+`make prod-down` keeps the volumes. **Never** run `down -v` or prune volumes in production.
 
 ## 5. Backup and restore
 
@@ -215,19 +220,19 @@ Do these in order, so the hostname is never reachable without Access:
    (the free plan covers 50 users). Under Settings → Authentication, add the
    One-time PIN login method.
 2. **Access application.** Access → Applications → Add → Self-hosted. Use a
-   non-sensitive hostname such as `pei.<domain>`. Add one policy, action Allow,
+   non-sensitive hostname such as `greenapple.<domain>`. Add one policy, action Allow,
    Include → Emails, listing exactly the invited addresses. Set the session duration
    (24 hours by default; a week is reasonable). No other policies.
 3. **Tunnel.** Networks → Tunnels → Create a tunnel → Cloudflared, name it, choose
    Docker and copy only the token (the value after `--token`). In
    `deploy/.env.prod` set `COMPOSE_PROFILES=tunnel` and `CLOUDFLARE_TUNNEL_TOKEN`.
    The token is a secret: never paste it into chat, a commit or a command line.
-4. **Route.** In the tunnel, add a public hostname: the same `pei.<domain>`,
+4. **Route.** In the tunnel, add a public hostname: the same `greenapple.<domain>`,
    service type HTTP, URL `reverse_proxy:8081`. That listener is unpublished and
    takes the client IP from Cloudflare, so rate limits stay per person.
 5. **Domain settings.** Keep Rocket Loader, Email Address Obfuscation and other
    script-injecting features off for the zone; the frontend's CSP blocks them anyway.
-6. **Supabase.** Under URL Configuration, set the Site URL to `https://pei.<domain>`
+6. **Supabase.** Under URL Configuration, set the Site URL to `https://greenapple.<domain>`
    and allow that origin and its `/login`, keeping the Tailscale origin entries.
 7. **Start it.** Run `make prod-up`, then check that
    `docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.env.prod logs --tail 20 tunnel`

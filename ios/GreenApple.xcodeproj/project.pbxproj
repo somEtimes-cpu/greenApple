@@ -7,15 +7,15 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		A1000000000000000000F001 /* PEICore in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000D001 /* PEICore */; };
+		A1000000000000000000F001 /* GreenAppleCore in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000D001 /* GreenAppleCore */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
-		A1000000000000000000A002 /* PEI.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = PEI.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A1000000000000000000A002 /* GreenApple.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = GreenApple.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
-		A1000000000000000000B001 /* PEI */ = {isa = PBXFileSystemSynchronizedRootGroup; path = PEI; sourceTree = "<group>"; };
+		A1000000000000000000B001 /* GreenApple */ = {isa = PBXFileSystemSynchronizedRootGroup; path = GreenApple; sourceTree = "<group>"; };
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -23,7 +23,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				A1000000000000000000F001 /* PEICore in Frameworks */,
+				A1000000000000000000F001 /* GreenAppleCore in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -33,7 +33,7 @@
 		A1000000000000000000E001 = {
 			isa = PBXGroup;
 			children = (
-				A1000000000000000000B001 /* PEI */,
+				A1000000000000000000B001 /* GreenApple */,
 				A1000000000000000000E002 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -41,7 +41,7 @@
 		A1000000000000000000E002 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				A1000000000000000000A002 /* PEI.app */,
+				A1000000000000000000A002 /* GreenApple.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -49,9 +49,9 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		A1000000000000000000A001 /* PEI */ = {
+		A1000000000000000000A001 /* GreenApple */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = A10000000000000000009002 /* Build configuration list for PBXNativeTarget "PEI" */;
+			buildConfigurationList = A10000000000000000009002 /* Build configuration list for PBXNativeTarget "GreenApple" */;
 			buildPhases = (
 				A1000000000000000000C001 /* Sources */,
 				A1000000000000000000C002 /* Frameworks */,
@@ -62,14 +62,14 @@
 			dependencies = (
 			);
 			fileSystemSynchronizedGroups = (
-				A1000000000000000000B001 /* PEI */,
+				A1000000000000000000B001 /* GreenApple */,
 			);
-			name = PEI;
+			name = GreenApple;
 			packageProductDependencies = (
-				A1000000000000000000D001 /* PEICore */,
+				A1000000000000000000D001 /* GreenAppleCore */,
 			);
-			productName = PEI;
-			productReference = A1000000000000000000A002 /* PEI.app */;
+			productName = GreenApple;
+			productReference = A1000000000000000000A002 /* GreenApple.app */;
 			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */
@@ -87,24 +87,25 @@
 					};
 				};
 			};
-			buildConfigurationList = A10000000000000000009001 /* Build configuration list for PBXProject "PEI" */;
+			buildConfigurationList = A10000000000000000009001 /* Build configuration list for PBXProject "GreenApple" */;
 			developmentRegion = en;
 			hasScannedForEncodings = 0;
 			knownRegions = (
 				en,
+				"zh-Hans",
 				Base,
 			);
 			mainGroup = A1000000000000000000E001;
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
-				A1000000000000000000D002 /* XCLocalSwiftPackageReference "PEICore" */,
+				A1000000000000000000D002 /* XCLocalSwiftPackageReference "GreenAppleCore" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = A1000000000000000000E002 /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
-				A1000000000000000000A001 /* PEI */,
+				A1000000000000000000A001 /* GreenApple */,
 			);
 		};
 /* End PBXProject section */
@@ -170,7 +171,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_CFBundleDisplayName = PEI;
+				INFOPLIST_KEY_CFBundleDisplayName = greenApple;
 				INFOPLIST_KEY_NSCameraUsageDescription = "Scan receipts to add them to your ledger.";
 				INFOPLIST_KEY_NSFaceIDUsageDescription = "Unlock your expenses with Face ID.";
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -180,7 +181,7 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 0.1;
-				PRODUCT_BUNDLE_IDENTIFIER = "local.pei.app";
+				PRODUCT_BUNDLE_IDENTIFIER = "local.greenapple.app";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SWIFT_VERSION = 6.0;
@@ -195,7 +196,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_CFBundleDisplayName = PEI;
+				INFOPLIST_KEY_CFBundleDisplayName = greenApple;
 				INFOPLIST_KEY_NSCameraUsageDescription = "Scan receipts to add them to your ledger.";
 				INFOPLIST_KEY_NSFaceIDUsageDescription = "Unlock your expenses with Face ID.";
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -205,7 +206,7 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 0.1;
-				PRODUCT_BUNDLE_IDENTIFIER = "local.pei.app";
+				PRODUCT_BUNDLE_IDENTIFIER = "local.greenapple.app";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SWIFT_VERSION = 6.0;
@@ -216,7 +217,7 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		A10000000000000000009001 /* Build configuration list for PBXProject "PEI" */ = {
+		A10000000000000000009001 /* Build configuration list for PBXProject "GreenApple" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				A10000000000000000008001 /* Debug */,
@@ -225,7 +226,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		A10000000000000000009002 /* Build configuration list for PBXNativeTarget "PEI" */ = {
+		A10000000000000000009002 /* Build configuration list for PBXNativeTarget "GreenApple" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				A10000000000000000008003 /* Debug */,
@@ -237,16 +238,16 @@
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
-		A1000000000000000000D002 /* XCLocalSwiftPackageReference "PEICore" */ = {
+		A1000000000000000000D002 /* XCLocalSwiftPackageReference "GreenAppleCore" */ = {
 			isa = XCLocalSwiftPackageReference;
-			relativePath = PEICore;
+			relativePath = GreenAppleCore;
 		};
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
-		A1000000000000000000D001 /* PEICore */ = {
+		A1000000000000000000D001 /* GreenAppleCore */ = {
 			isa = XCSwiftPackageProductDependency;
-			productName = PEICore;
+			productName = GreenAppleCore;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

@@ -15,7 +15,7 @@ done < .github/audit-ignores.txt
 
 requirements=$(mktemp)
 trap 'rm -f "$requirements"' EXIT
-uv export --frozen --package personal-expense-intelligence-backend --no-dev \
+uv export --frozen --package greenapple-backend --no-dev \
   --no-hashes --no-emit-workspace --output-file "$requirements" > /dev/null
 failed=0
 "${backend_audit[@]}" -r "$requirements" || failed=1

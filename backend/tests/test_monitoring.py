@@ -218,8 +218,8 @@ def test_delivery_retries_survive_restart_and_recovery(
     send.reset_mock()
     monitor.notify(state, 400)
     assert [call.args[0] for call in send.call_args_list] == [
-        "PEI alert: worker FAIL unavailable",
-        "PEI resolved: worker OK healthy",
+        "greenApple alert: worker FAIL unavailable",
+        "greenApple resolved: worker OK healthy",
     ]
     assert state.delivery_ok and state.alerts["worker"].pending is None
     monitor.write_state(state)
@@ -278,8 +278,8 @@ def test_webhook_fixed_plain_payload_and_no_redirects(
     assert len(requests) == 1
     request = requests[0]
     assert request.method == "POST"
-    assert request.content == b"PEI alert: worker FAIL unavailable"
-    assert request.headers["title"] == "PEI monitoring"
+    assert request.content == b"greenApple alert: worker FAIL unavailable"
+    assert request.headers["title"] == "greenApple monitoring"
     assert request.headers["content-type"] == "text/plain"
     assert b"secret" not in request.content
     with pytest.raises(ValueError):

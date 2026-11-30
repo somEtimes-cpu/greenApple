@@ -137,7 +137,7 @@ def alert_text(name: CheckName, result: Result) -> str:
     safe = Result.model_validate(result.model_dump())
     State(results={name: safe})
     event = "resolved" if safe.status == "OK" else "alert"
-    return f"PEI {event}: {name} {safe.status} {safe.code}"
+    return f"greenApple {event}: {name} {safe.status} {safe.code}"
 
 
 def healthy(state: State, now: float) -> bool:

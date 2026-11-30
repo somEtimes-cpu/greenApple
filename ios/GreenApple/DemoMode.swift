@@ -1,6 +1,6 @@
 #if DEBUG
 import Foundation
-import PEICore
+import GreenAppleCore
 import Synchronization
 import UIKit
 

@@ -20,6 +20,8 @@ from botocore.config import Config
 
 WORK = Path("/work")
 STATUS = Path("/status/status.json")
+# The restic tags and `--host pei` predate the greenApple rename. They identify
+# existing snapshots, so they never change.
 TAG = "pei-complete-v1"
 DAY = 24 * 60 * 60
 MAX_AGE = 26 * 60 * 60
@@ -176,7 +178,7 @@ def capture(root):
         manifest = {
             "format": 1,
             "created_at": utc_now(),
-            "release": os.environ["PEI_IMAGE_TAG"],
+            "release": os.environ["GREENAPPLE_IMAGE_TAG"],
             **db_manifest(connection),
         }
         command(

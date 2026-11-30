@@ -7,7 +7,7 @@ from frontend_transaction_support import financial_setup, private_financial_fail
 
 pytest_plugins = ["transaction_support", "transaction_api_support"]
 
-if not os.environ.get("PEI_TEST_DATABASE_URL"):
+if not os.environ.get("GREENAPPLE_TEST_DATABASE_URL"):
     raise RuntimeError("Financial browser acceptance requires a guarded test database")
 
 

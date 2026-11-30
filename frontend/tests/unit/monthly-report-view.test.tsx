@@ -84,7 +84,9 @@ beforeEach(() => {
         ? { categories: [] }
         : options.path.includes("/payment-methods?")
           ? { payment_methods: [] }
-          : reportGold(new URL(options.path, "https://pei.invalid").searchParams.get("month")!),
+          : reportGold(
+              new URL(options.path, "https://greenapple.invalid").searchParams.get("month")!,
+            ),
     ),
   );
 });

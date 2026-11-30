@@ -9,14 +9,14 @@ from pathlib import Path
 environment = {
     "PATH": os.environ["PATH"],
     "COMPOSE_DISABLE_ENV_FILE": "1",
-    "PEI_IMAGE_TAG": "synthetic",
+    "GREENAPPLE_IMAGE_TAG": "synthetic",
     "POSTGRES_PASSWORD": "synthetic",
     "REDIS_PASSWORD": "synthetic",
     "S3_ACCESS_KEY_ID": "synthetic",
     "S3_SECRET_ACCESS_KEY": "synthetic",
     "RESTIC_PASSWORD": "synthetic",
     "RESTIC_REPOSITORY": "/repository",
-    "RESTIC_LOCAL_PATH": "/tmp/pei-synthetic-repo",
+    "RESTIC_LOCAL_PATH": "/tmp/greenapple-synthetic-repo",
     "OCR_PROVIDER": "mock",
     "SEMANTIC_PROVIDER": "mock",
     "NEXT_PUBLIC_SUPABASE_URL": "https://synthetic.invalid",
@@ -36,7 +36,7 @@ def config(file, **overrides):
             "--env-file",
             "/dev/null",
             "--project-name",
-            "pei-static",
+            "greenapple-static",
             "-f",
             file,
             "config",
@@ -73,7 +73,13 @@ assert {key for key, value in drill["volumes"].items() if value.get("external")}
 }
 assert drill["volumes"]["repository"]["name"] == "pei-prod_backup_repository"
 assert "backup_repository" in prod["volumes"]
-assert Path("deploy/docker-compose.prod.yml").read_text().startswith("name: pei-prod\n")
+assert Path("deploy/docker-compose.prod.yml").read_text().startswith(
+    "name: greenapple-prod\n"
+)
+# Volumes keep their pre-rename pei-prod names so the live data is reused.
+assert all(
+    volume["name"] == "pei-prod_" + key for key, volume in prod["volumes"].items()
+)
 for name, service in drill["services"].items():
     assert not service.get("ports") and not service.get("container_name")
     assert set(service["networks"]) == (

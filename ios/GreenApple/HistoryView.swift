@@ -1,4 +1,4 @@
-import PEICore
+import GreenAppleCore
 import SwiftUI
 
 /// The web's History at phone width: a mono legend per day (Today, Yesterday, then
@@ -16,7 +16,7 @@ struct HistoryView: View {
     @State private var filter = HistoryFilter()
     @State private var shownFilter: HistoryFilter?
     @State private var filtering = false
-    @State private var categories: [PEICore.Category] = []
+    @State private var categories: [GreenAppleCore.Category] = []
     @State private var opened: TransactionSummary?
 
     private var days: [(day: String, rows: [TransactionSummary])] {
@@ -113,7 +113,7 @@ struct HistoryView: View {
     }
 
     private static func failure(_ error: Error) -> String {
-        error as? PEIError == .network ? AppModel.message(for: error) : "Couldn’t load history. Pull down to try again."
+        error as? APIError == .network ? AppModel.message(for: error) : "Couldn’t load history. Pull down to try again."
     }
 }
 

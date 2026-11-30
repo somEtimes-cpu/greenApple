@@ -25,7 +25,7 @@ type Fixture = {
   >;
 };
 function fixture(): Fixture {
-  const path = process.env.PEI_BROWSER_FIXTURE_PATH;
+  const path = process.env.GREENAPPLE_BROWSER_FIXTURE_PATH;
   if (!path) throw new Error("private_fixture_required");
   try {
     return JSON.parse(readFileSync(path, "utf8")) as Fixture;

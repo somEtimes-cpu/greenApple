@@ -34,7 +34,7 @@ jobs:
         image: postgres:17.12-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7
         env:
           POSTGRES_HOST_AUTH_METHOD: trust
-          POSTGRES_DB: pei_ci_test
+          POSTGRES_DB: greenapple_ci_test
         ports:
           - 127.0.0.1:5432:5432
         options: >-
@@ -55,7 +55,7 @@ jobs:
       # Every run includes the full PostgreSQL integration suite (tenant isolation,
       # concurrency); this workflow only runs when backend code changes.
       - name: Use PostgreSQL for the full suite
-        run: echo "PEI_TEST_DATABASE_URL=postgresql+psycopg://postgres@127.0.0.1:5432/pei_ci_test" >> "$GITHUB_ENV"
+        run: echo "GREENAPPLE_TEST_DATABASE_URL=postgresql+psycopg://postgres@127.0.0.1:5432/greenapple_ci_test" >> "$GITHUB_ENV"
       - name: Ruff, mypy and pytest
         run: make check-backend
       - name: Backup tool and Compose contract

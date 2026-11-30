@@ -64,7 +64,7 @@ public struct AuthClient: Sendable {
 
     /// Exchanges a six-digit code for an aal2 session.
     public func verifyTOTP(factorID: String, code: String, session: AuthSession) async throws -> AuthSession {
-        guard factorID.wholeMatch(of: /[0-9a-fA-F-]{36}/) != nil else { throw PEIError.invalidResponse }
+        guard factorID.wholeMatch(of: /[0-9a-fA-F-]{36}/) != nil else { throw APIError.invalidResponse }
         struct Challenge: Decodable { let id: String }
         let challenge = try await Wire.exchange(
             request("factors/\(factorID)/challenge", method: "POST", session: session, body: [:]),
@@ -159,7 +159,7 @@ public actor SessionManager {
     }
 
     public func accessToken() async throws -> String {
-        guard let held = session else { throw PEIError.signedOut }
+        guard let held = session else { throw APIError.signedOut }
         if held.expiresAt > now().addingTimeInterval(60) { return held.accessToken }
         return try await refreshed().accessToken
     }
@@ -167,7 +167,7 @@ public actor SessionManager {
     /// Refreshes now, sharing one request between concurrent callers.
     public func refreshed() async throws -> AuthSession {
         if let refreshing { return try await refreshing.value }
-        guard let held = session else { throw PEIError.signedOut }
+        guard let held = session else { throw APIError.signedOut }
         let task = Task { try await auth.refresh(held) }
         refreshing = task
         defer { refreshing = nil }
@@ -175,10 +175,10 @@ public actor SessionManager {
             let fresh = try await task.value
             replace(with: fresh)
             return fresh
-        } catch PEIError.http(let status, _) where (400..<500).contains(status) {
+        } catch APIError.http(let status, _) where (400..<500).contains(status) {
             // The refresh token was revoked, reused or expired: sign in again.
             replace(with: nil)
-            throw PEIError.signedOut
+            throw APIError.signedOut
         }
     }
 

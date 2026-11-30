@@ -148,7 +148,7 @@ def test_sqlite_suggestion_migration(tmp_path: Path) -> None:
 
 
 def test_postgres_suggestion_migration(postgres_engine: Engine) -> None:
-    schema = "pei_suggestions_" + uuid4().hex
+    schema = "greenapple_suggestions_" + uuid4().hex
     with postgres_engine.begin() as connection:
         connection.execute(CreateSchema(schema))
     engine = create_engine(

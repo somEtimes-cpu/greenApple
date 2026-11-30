@@ -309,7 +309,7 @@ test("enrollment returns only transient setup data and sanitized failures", asyn
   expect(enrollment.secret === "setup-private-sentinel").toBe(true);
   expect(sdk.enroll).toHaveBeenCalledWith({
     factorType: "totp",
-    issuer: "Personal Expense Intelligence",
+    issuer: "greenApple",
   });
   sdk.enroll.mockRejectedValueOnce(new Error("setup-private-sentinel"));
   await expect(value.enrollFactor()).rejects.toMatchObject({ kind: "unavailable" });

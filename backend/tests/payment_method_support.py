@@ -212,7 +212,7 @@ def owned_post(
     receipt = _Receipt()
 
     def completed(response: httpx.Response) -> None:
-        if response.request.extensions.get("pei_payment_creation") is not marker:
+        if response.request.extensions.get("greenapple_payment_creation") is not marker:
             return
         receipt.count += 1
         receipt.status = response.status_code
@@ -232,7 +232,7 @@ def owned_post(
                     f"/api/v1/ledgers/{ledger}/payment-methods",
                     headers=auth,
                     json=data,
-                    extensions={"pei_payment_creation": marker},
+                    extensions={"greenapple_payment_creation": marker},
                 )
                 yield response
             finally:

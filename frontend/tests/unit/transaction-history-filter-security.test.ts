@@ -126,7 +126,7 @@ function expectCleared(labels: Record<string, string> = {}, state = workspace.st
 }
 function lastQuery() {
   const options = control.request.mock.calls.at(-1)![0] as ApiRequest<unknown>;
-  return new URL(options.path, "https://pei.invalid");
+  return new URL(options.path, "https://greenapple.invalid");
 }
 function fillFinancialDraft() {
   act(() => {

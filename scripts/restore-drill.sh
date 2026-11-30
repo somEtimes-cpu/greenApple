@@ -11,7 +11,7 @@ if [[ "$snapshot" != latest && ! "$snapshot" =~ ^[0-9a-f]{8,64}$ ]]; then
 fi
 
 # Never accept a caller-supplied project name or reuse another project's volumes.
-project="pei-drill-$(openssl rand -hex 12)"
+project="greenapple-drill-$(openssl rand -hex 12)"
 export DRILL_POSTGRES_PASSWORD="$(openssl rand -hex 32)"
 export DRILL_S3_ACCESS_KEY_ID="$(openssl rand -hex 16)"
 export DRILL_S3_SECRET_ACCESS_KEY="$(openssl rand -hex 32)"

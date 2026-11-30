@@ -33,7 +33,7 @@ class BackupTests(unittest.TestCase):
                 os.environ,
                 S3_BUCKET="synthetic",
                 PGDATABASE="synthetic",
-                PEI_IMAGE_TAG="synthetic",
+                GREENAPPLE_IMAGE_TAG="synthetic",
             )
         )
         self.output = self.enterContext(contextlib.redirect_stdout(io.StringIO()))

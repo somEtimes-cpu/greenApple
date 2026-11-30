@@ -141,7 +141,7 @@ def send_alert(body: str) -> None:
         response = client.post(
             os.environ["ALERT_WEBHOOK_URL"],
             content=body.encode("ascii"),
-            headers={"Title": "PEI monitoring", "Content-Type": "text/plain"},
+            headers={"Title": "greenApple monitoring", "Content-Type": "text/plain"},
         )
         response.raise_for_status()
 
@@ -237,7 +237,7 @@ def main() -> int:
         elif command in {"status", "health"}:
             state = read_state()
         elif command == "test-alert":
-            send_alert("PEI test: monitor FAIL test_alert")
+            send_alert("greenApple test: monitor FAIL test_alert")
             print("OK test_alert_sent")
             return 0
         else:

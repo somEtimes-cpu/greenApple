@@ -6,7 +6,7 @@ import Security
 public struct KeychainSessionStore: SessionStore {
     private let service: String
 
-    public init(service: String = "pei.session") {
+    public init(service: String = "greenapple.session") {
         self.service = service
     }
 

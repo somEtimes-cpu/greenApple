@@ -1,4 +1,4 @@
-"""Check host TCP listeners and PEI Docker publications without printing processes."""
+"""Check host TCP listeners and greenApple Docker publications without printing processes."""
 
 import ipaddress
 import json
@@ -112,7 +112,7 @@ def main():
                 "ps",
                 "-q",
                 "--filter",
-                "label=com.docker.compose.project=pei-prod",
+                "label=com.docker.compose.project=greenapple-prod",
             ]
         ).split()
         publications = []

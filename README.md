@@ -1,4 +1,4 @@
-# Personal Expense Intelligence
+# greenApple
 
 A private, receipt-first record of personal income and spending. Photograph or
 upload evidence (receipts, screenshots, PDFs, notes), let models extract and
@@ -28,14 +28,14 @@ the `AUTH_*` settings and `S3_*`/`REDIS_URL` (names in `.env.example`; host runs
 not load `.env` automatically), then:
 
 ```sh
-uv run --frozen --package personal-expense-intelligence-backend \
+uv run --frozen --package greenapple-backend \
   alembic -c backend/alembic.ini upgrade head
 make dev-backend      # http://127.0.0.1:8000  (GET /health/live)
 make dev-worker       # evidence processing queue
 ```
 
 Frontend: put `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` and
-`PEI_BACKEND_ORIGIN` in `frontend/.env.local`, then `make dev-frontend`
+`GREENAPPLE_BACKEND_ORIGIN` in `frontend/.env.local`, then `make dev-frontend`
 (http://127.0.0.1:3000).
 
 Set `OCR_PROVIDER=mock` / `SEMANTIC_PROVIDER=mock` to run without model calls.
@@ -48,8 +48,8 @@ make check-frontend   # prettier, eslint, tsc, vitest, build
 make test-e2e         # Playwright, desktop + mobile Chromium
 ```
 
-PostgreSQL integration tests run only when `PEI_TEST_DATABASE_URL` points at an
-empty disposable database named `pei_*_test`; otherwise SQLite smoke tests run.
+PostgreSQL integration tests run only when `GREENAPPLE_TEST_DATABASE_URL` points at an
+empty disposable database named `greenapple_*_test`; otherwise SQLite smoke tests run.
 CI runs on pull requests, only for the parts they touch, with no secrets:
 `backend.yml` runs `check-backend` with the PostgreSQL suite, `frontend.yml` runs
 `check-frontend`, `ios.yml` runs the iOS checks and `ci.yml` runs the dependency

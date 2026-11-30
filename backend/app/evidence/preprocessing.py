@@ -82,7 +82,7 @@ def generate_image_derivatives(*, data: bytes, media_type: str) -> ProcessedImag
         ):
             raise EvidencePreprocessingError
         with (
-            TemporaryDirectory(prefix="pei-image-") as directory,
+            TemporaryDirectory(prefix="greenapple-image-") as directory,
             TemporaryFile() as src,
         ):
             src.write(data)

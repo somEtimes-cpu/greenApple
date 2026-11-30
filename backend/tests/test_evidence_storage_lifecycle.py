@@ -31,7 +31,7 @@ def test_configured_storage_is_available_and_closed(
 ) -> None:
     for name, value in {
         "S3_ENDPOINT_URL": "http://minio:9000",
-        "S3_BUCKET": "pei-evidence",
+        "S3_BUCKET": "greenapple-evidence",
         "S3_ACCESS_KEY_ID": "synthetic",
         "S3_SECRET_ACCESS_KEY": "synthetic",
     }.items():
@@ -39,7 +39,7 @@ def test_configured_storage_is_available_and_closed(
     fake = TrackingStorage()
 
     async def open_storage(settings: EvidenceStorageSettings) -> TrackingStorage:
-        assert settings.bucket == "pei-evidence"
+        assert settings.bucket == "greenapple-evidence"
         return fake
 
     monkeypatch.setattr("app.main.S3EvidenceStorage.open", open_storage)
@@ -70,7 +70,7 @@ def test_storage_failure_always_disposes_database_engine(
         return fake
 
     monkeypatch.setattr("app.main.S3EvidenceStorage.open", open_storage)
-    monkeypatch.setenv("S3_BUCKET", "pei-evidence")
+    monkeypatch.setenv("S3_BUCKET", "greenapple-evidence")
     monkeypatch.setenv("S3_ACCESS_KEY_ID", "synthetic")
     monkeypatch.setenv("S3_SECRET_ACCESS_KEY", "synthetic")
     with pytest.raises(EvidenceStorageUnavailable):

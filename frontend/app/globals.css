@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 /* Light green carries the theme, white cards sit on a pale page, and forest green marks
-   the one main action. iOS mirrors every value in ios/PEI/Theme.swift (Palette). */
+   the one main action. iOS mirrors every value in ios/GreenApple/Theme.swift (Palette). */
 :root {
   color-scheme: light dark;
   --canvas: #f7f8f3;

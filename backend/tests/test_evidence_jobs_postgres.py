@@ -139,9 +139,9 @@ def test_enqueue_and_burst_worker_execute_real_preprocessing(
     outcome: str,
     legacy: bool,
 ) -> None:
-    raw_url = os.environ.get("PEI_TEST_REDIS_URL")
+    raw_url = os.environ.get("GREENAPPLE_TEST_REDIS_URL")
     if not raw_url:
-        pytest.skip("PEI_TEST_REDIS_URL is required for Redis integration tests")
+        pytest.skip("GREENAPPLE_TEST_REDIS_URL is required for Redis integration tests")
     parsed = urlsplit(raw_url)
     if parsed.hostname not in {"127.0.0.1", "localhost"} or parsed.path not in {
         "/12",
@@ -149,12 +149,14 @@ def test_enqueue_and_burst_worker_execute_real_preprocessing(
         "/14",
         "/15",
     }:
-        raise ValueError("PEI Redis tests require local dedicated DB 12, 13, 14 or 15")
+        raise ValueError("Redis tests require local dedicated DB 12, 13, 14 or 15")
     setup = job_runtime
     monkeypatch.setenv("REDIS_URL", raw_url)
     with Redis.from_url(raw_url) as connection:
         work = Queue(
-            "pei-test-" + uuid4().hex, connection=connection, serializer=JSONSerializer
+            "greenapple-test-" + uuid4().hex,
+            connection=connection,
+            serializer=JSONSerializer,
         )
         monkeypatch.setattr(queue, "evidence_queue", lambda _: work)
         if not legacy:

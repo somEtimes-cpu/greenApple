@@ -1,5 +1,5 @@
 import Foundation
-@testable import PEICore
+@testable import GreenAppleCore
 
 /// Answers requests from a handler and records what was sent.
 final class StubTransport: HTTPTransport, @unchecked Sendable {
@@ -35,7 +35,7 @@ final class MemoryStore: SessionStore, @unchecked Sendable {
 let fixedNow = Date(timeIntervalSince1970: 1_800_000_000)
 
 let config = try! AppConfig(
-    apiOrigin: "https://pei.example.ts.net",
+    apiOrigin: "https://greenapple.example.ts.net",
     supabaseURL: "https://project.supabase.co",
     publishableKey: "sb_publishable_synthetic"
 )

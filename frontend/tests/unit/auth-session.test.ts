@@ -53,7 +53,7 @@ let credential: {
   expiresAt: number;
 } | null;
 const coordinators: ReturnType<typeof createSessionCoordinator>[] = [];
-const barrierKey = "pei:logout:https://synthetic.supabase.co";
+const barrierKey = "greenapple:logout:https://synthetic.supabase.co";
 // Node 25 exposes a different global localStorage; exercise the browser realm.
 const localStorage = (globalThis as unknown as { jsdom: { window: Window } }).jsdom.window
   .localStorage;

@@ -1,4 +1,4 @@
-import PEICore
+import GreenAppleCore
 import PhotosUI
 import SwiftUI
 import VisionKit
@@ -127,7 +127,7 @@ struct ScanView: View {
                 let bundle = try await api.uploadReceipt(pages: pages, ledger: ledger.id)
                 state = .added(ReceiptProgress(id: bundle.id, title: nil, status: .uploaded, pendingProposalId: nil))
             } catch {
-                state = .failed((error as? PEIError) == .network
+                state = .failed((error as? APIError) == .network
                     ? AppModel.message(for: error)
                     : "Couldn’t add this receipt. " + AppModel.message(for: error))
             }

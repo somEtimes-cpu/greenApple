@@ -26,7 +26,7 @@ def test_currency_catalog_and_packaging(tmp_path: Path) -> None:
             "build",
             "--offline",
             "--package",
-            "personal-expense-intelligence-backend",
+            "greenapple-backend",
             "--wheel",
             "--out-dir",
             str(tmp_path),
