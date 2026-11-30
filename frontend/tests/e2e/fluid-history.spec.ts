@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { reviewEnvironment } from "./proposal-support";
 import { expect, observeErrors, test } from "./auth-support";
 import { syntheticJpeg } from "./evidence-support";
@@ -125,6 +125,13 @@ async function expectMorph(page: Page, since: number, id: string) {
   }
   await expect(page.locator('[style*="view-transition-name: transaction-"]')).toHaveCount(0);
 }
+/** Whether a receipt side's corner sits at its bottom right, where the fold is drawn. */
+async function cornerFolds(sheet: Locator, side: "front" | "back", label: string) {
+  const face = (await sheet.locator(`.receipt-${side}`).boundingBox())!;
+  const corner = (await sheet.getByRole("button", { name: label, exact: true }).boundingBox())!;
+  return corner.x > face.x + face.width / 2 && corner.y + corner.height > face.y + face.height - 64;
+}
+
 // At phone width History opens the receipt sheet; wider, the full detail.
 function detailSurface(page: Page) {
   return page.locator(page.viewportSize()!.width < 768 ? ".receipt-detail" : ".transaction-detail");
@@ -473,6 +480,7 @@ test("phone receipt sheet opens full with every item and flips to the photo", as
     `/transactions/${market.id}`,
   );
 
+  await expect.poll(() => cornerFolds(sheet, "front", "Show photo")).toBe(true);
   // Nothing about the photo is fetched until the receipt is turned over.
   expect(reads).toEqual({ bundle: 0, downloads: [] });
   await sheet.getByRole("button", { name: "Show photo", exact: true }).click();
@@ -482,6 +490,8 @@ test("phone receipt sheet opens full with every item and flips to the photo", as
   await expect(sheet.locator(".receipt-front")).toHaveAttribute("inert");
   await expect(sheet.locator(".receipt-back")).not.toHaveAttribute("inert");
   await expect(sheet.getByRole("button", { name: "Show details", exact: true })).toBeFocused();
+  // Turned over, the back reads unmirrored: its corner folds at the bottom right.
+  await expect.poll(() => cornerFolds(sheet, "back", "Show details")).toBe(true);
   const first = sheet.getByRole("button", { name: "Open receipt photo 1 of 2", exact: true });
   await expect
     .poll(() =>
