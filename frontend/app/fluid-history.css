@@ -193,17 +193,11 @@
 
 /* A History slip, opened at phone width: the payment as an unrolled paper receipt, torn
    along the bottom like the slips, with a folded corner that turns it over to the photo.
-   The iPhone app's ReceiptSheet is the same design. */
-.receipt-detail {
-  perspective: 1600px;
-}
+   The iPhone app's ReceiptSheet is the same design. Each face turns on its own under one
+   perspective, so the side showing has no transform and lays out exactly as it reads. */
 .receipt-flip {
   display: grid;
-  transform-style: preserve-3d;
-  transition: transform var(--dur-fluid) var(--ease-fluid);
-}
-.receipt-flip[data-flipped] {
-  transform: rotateY(180deg);
+  perspective: 1600px;
 }
 .receipt-face {
   --slip-fill: var(--card);
@@ -211,15 +205,26 @@
   position: relative;
   isolation: isolate;
   grid-area: 1 / 1;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
+  /* A grid, as every workspace section is; the corner sits in the last row. */
+  display: grid;
+  align-content: start;
+  gap: 24px;
   min-width: 0;
   padding: 24px 20px 9px;
   backface-visibility: hidden;
+  transition: transform var(--dur-fluid) var(--ease-fluid);
 }
+/* The photo at the top and the corner at the foot, as on the iPhone. */
 .receipt-back {
+  grid-template-rows: auto 1fr;
+  align-content: stretch;
   transform: rotateY(180deg);
+}
+.receipt-flip[data-flipped] .receipt-front {
+  transform: rotateY(-180deg);
+}
+.receipt-flip[data-flipped] .receipt-back {
+  transform: none;
 }
 .receipt-face::before,
 .receipt-face::after {
@@ -316,10 +321,10 @@
 .receipt-corner {
   display: grid;
   place-items: end;
-  align-self: flex-end;
+  place-self: end;
   width: 44px;
   height: 44px;
-  margin: auto -8px 0 0;
+  margin: 0 -8px 0 0;
   padding: 0;
   border: 0;
   background: none;
@@ -401,9 +406,8 @@
 }
 /* Reduce Motion: a crossfade instead of the turn. */
 @media (prefers-reduced-motion: reduce) {
-  .receipt-flip,
-  .receipt-flip[data-flipped],
-  .receipt-back {
+  .receipt-face,
+  .receipt-flip[data-flipped] .receipt-face {
     transform: none;
   }
   .receipt-face {
