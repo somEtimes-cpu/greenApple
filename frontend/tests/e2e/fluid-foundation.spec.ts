@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, login, mockMe, observeErrors, provider, test } from "./auth-support";
+import { accountMenu, expect, login, mockMe, observeErrors, provider, test } from "./auth-support";
 import { financialResources } from "./transaction-support";
 import { reportGold, reportResources } from "./report-support";
 
@@ -168,12 +168,12 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
         await expect(nav.getByRole("link")).toHaveCount(4);
       }
       if (width < 1024) {
-        await page.getByRole("button", { name: "Account", exact: true }).click();
+        await accountMenu(page).click();
         await expect(
           page.locator(".account-menu").getByRole("link", { name: "Targets" }),
         ).toHaveAttribute("href", "/targets");
         await page.keyboard.press("Escape");
-        await expect(page.getByRole("button", { name: "Account", exact: true })).toBeFocused();
+        await expect(accountMenu(page)).toBeFocused();
       }
     }
     const records = await page.evaluate(() => (window as unknown as MotionWindow).f1Transitions);

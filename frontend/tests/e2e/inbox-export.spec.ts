@@ -1,5 +1,5 @@
 import { expect } from "@playwright/test";
-import { test, actor, login, mockMe, observeErrors, provider } from "./auth-support";
+import { accountMenu, test, actor, login, mockMe, observeErrors, provider } from "./auth-support";
 import { financialResources } from "./transaction-support";
 
 test("receipt state URLs, counts and sequential failed retry", async ({ page, context }) => {
@@ -120,7 +120,7 @@ for (const format of ["csv", "json"] as const) {
     await page.goto("/login");
     await login(page);
     await expect(page.getByRole("heading", { name: "Today", exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "Account", exact: true }).click();
+    await accountMenu(page).click();
     await page.getByRole("button", { name: "Data & account", exact: true }).click();
     await page.getByRole("button", { name: "Export", exact: true }).click();
     const form = page.getByRole("form", { name: "Export transactions", exact: true });

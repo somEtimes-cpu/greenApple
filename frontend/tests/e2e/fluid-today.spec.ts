@@ -1,5 +1,6 @@
 import type { BrowserContext, Page } from "@playwright/test";
 import {
+  accountMenu,
   actor,
   expect,
   gate,
@@ -361,7 +362,7 @@ test("ledger picker remains reachable and signing out purges Today", async ({ pa
   await startToday(page, context);
   // Top left goes home once a ledger is open; switching lives in the Account menu.
   await expect(page.locator(".top-bar-ledger")).toHaveAttribute("href", "/");
-  await page.getByRole("button", { name: "Account", exact: true }).click();
+  await accountMenu(page).click();
   await page.getByRole("link", { name: "Choose ledger", exact: true }).click();
   await expect(page.getByRole("list", { name: "Ledgers" })).toBeVisible();
   await expect(

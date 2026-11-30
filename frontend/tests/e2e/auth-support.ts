@@ -423,10 +423,14 @@ export async function assertPrivateValuesAbsent(page: Page, values: string[]) {
   expect(absent).toBe(true);
 }
 
+/** The account menu button; its name is "Account" plus the signed-in email. */
+export function accountMenu(page: Page) {
+  return page.getByRole("button", { name: /^Account(, |$)/ });
+}
+
 export async function signOutFromAccount(page: Page) {
   const signOut = page.getByRole("button", { name: "Sign out", exact: true });
-  if (!(await signOut.isVisible()))
-    await page.getByRole("button", { name: "Account", exact: true }).click();
+  if (!(await signOut.isVisible())) await accountMenu(page).click();
   await signOut.click();
 }
 

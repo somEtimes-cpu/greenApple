@@ -1,5 +1,6 @@
 import type { BrowserContext, Page } from "@playwright/test";
 import {
+  accountMenu,
   clickSidebarLink,
   expect,
   login,
@@ -137,7 +138,7 @@ async function setup(page: Page, context: BrowserContext) {
 }
 async function openTargets(page: Page) {
   if (page.viewportSize()!.width < 1024) {
-    await page.getByRole("button", { name: "Account", exact: true }).click();
+    await accountMenu(page).click();
     await page.locator(".account-menu").getByRole("link", { name: "Targets", exact: true }).click();
   } else await clickSidebarLink(page, "Targets");
   await expect(page.getByRole("region", { name: "Saved target", exact: true })).toBeVisible();

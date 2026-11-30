@@ -343,6 +343,7 @@ export function AuthView({
         ledgerName={ledgerName}
         readOnly={readOnly}
         activePath={activePath}
+        accountEmail={state.me.user.email}
         accountAction={
           <>
             <AccountSettings />

@@ -8,6 +8,7 @@ import { DesktopNavigation, NavigationLink } from "./navigation";
 export function TopBar({
   ledgerName,
   readOnly,
+  accountEmail,
   accountAction,
   action,
   compactTitle,
@@ -16,6 +17,7 @@ export function TopBar({
 }: {
   ledgerName?: string;
   readOnly?: boolean;
+  accountEmail?: string | null;
   accountAction: ReactNode;
   action?: ReactNode;
   compactTitle?: string;
@@ -95,9 +97,14 @@ export function TopBar({
             }
           }}
         >
-          <summary className="glass" role="button" aria-label="Account">
+          <summary
+            className="glass"
+            role="button"
+            aria-label={accountEmail ? `Account, ${accountEmail}` : "Account"}
+            title={accountEmail ?? undefined}
+          >
             <Icon name="account" />
-            <span className="account-menu-label">Account</span>
+            <span className="account-menu-label">{accountEmail ?? "Account"}</span>
           </summary>
           <div className="account-menu-content">
             <NavigationLink

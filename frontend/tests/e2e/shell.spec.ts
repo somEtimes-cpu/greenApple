@@ -1,4 +1,5 @@
 import {
+  accountMenu,
   actor,
   expect,
   login,
@@ -178,12 +179,12 @@ test("responsive shell exposes navigation and account actions in both themes", a
   await expect(page.locator("body")).toHaveCSS("background-color", "rgb(239, 234, 224)");
   await page.locator("html").evaluate((element) => element.setAttribute("data-theme", "dark"));
   await expect(page.locator("body")).toHaveCSS("background-color", "rgb(239, 234, 224)");
-  await page.getByRole("button", { name: "Account", exact: true }).click();
+  await accountMenu(page).click();
   await expect(
     page.locator(".account-menu").getByRole("link", { name: "Choose ledger", exact: true }),
   ).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("button", { name: "Account", exact: true })).toBeFocused();
+  await expect(accountMenu(page)).toBeFocused();
   await signOutFromAccount(page);
   await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeEnabled();
 });
