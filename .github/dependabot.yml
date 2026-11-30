@@ -19,6 +19,9 @@ updates:
       images:
         patterns: ["*"]
     ignore:
+      # uv is one toolchain pin with `required-version` in pyproject.toml, the
+      # uv_build requirement and CI's setup-uv; moving only the image breaks it.
+      - dependency-name: "ghcr.io/astral-sh/uv"
       - dependency-name: "*"
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
   - package-ecosystem: docker-compose
