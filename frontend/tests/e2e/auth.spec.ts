@@ -39,7 +39,25 @@ let upstream: Server;
 let sink: Server;
 let sinkCalls = 0;
 
+// The build fixes the backend at 127.0.0.1:8103, so this file's desktop and mobile
+// runs cannot hold the port at the same time: wait for the other worker to release it.
+async function listenWhenFree(server: Server, port: number) {
+  for (;;) {
+    const error = await new Promise<NodeJS.ErrnoException | undefined>((resolve) => {
+      server.once("error", resolve);
+      server.listen(port, "127.0.0.1", () => {
+        server.off("error", resolve);
+        resolve(undefined);
+      });
+    });
+    if (!error) return;
+    if (error.code !== "EADDRINUSE") throw error;
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+}
+
 test.beforeAll(async () => {
+  test.setTimeout(300_000);
   sink = createServer((_request, response) => {
     sinkCalls += 1;
     response.end();
@@ -68,7 +86,7 @@ test.beforeAll(async () => {
       );
     }
   });
-  await new Promise<void>((resolve) => upstream.listen(8103, "127.0.0.1", resolve));
+  await listenWhenFree(upstream, 8103);
 });
 test.afterAll(async () => {
   await Promise.all(

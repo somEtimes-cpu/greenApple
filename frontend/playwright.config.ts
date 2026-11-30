@@ -9,7 +9,8 @@ export default defineConfig({
   testDir: "./tests/e2e",
   forbidOnly: !!process.env.CI,
   retries: 0,
-  workers: 1,
+  // Files run in parallel (tests within a file stay in order); every route is mocked per page.
+  workers: 4,
   preserveOutput: "never",
   reporter: [["./tests/safe-reporter.ts"]],
   use: {
