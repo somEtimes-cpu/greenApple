@@ -1509,28 +1509,6 @@ main dialog::backdrop {
   color: var(--leaf-ink);
   font-weight: 600;
 }
-.tab-capture {
-  display: grid;
-  place-items: center;
-  flex: 0 0 72px;
-  width: 72px;
-  height: 72px;
-  border-radius: 50%;
-  color: var(--ink);
-}
-.tab-capture > span {
-  display: grid;
-  place-items: center;
-  width: 58px;
-  height: 58px;
-  border-radius: 50%;
-  background: var(--leaf);
-  color: var(--on-leaf);
-}
-.tab-capture .icon {
-  width: 26px;
-  height: 26px;
-}
 .target-value,
 .transaction-detail dd,
 .transaction-detail li {

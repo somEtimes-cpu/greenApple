@@ -182,6 +182,51 @@ public struct Category: Decodable, Sendable, Equatable, Identifiable, Hashable {
 
 struct CategoryList: Decodable { let categories: [Category] }
 
+/// The phone Reports page, as the web shows it. The backend computes every total and
+/// every period in the ledger's timezone (weeks run Monday to Sunday); the app only
+/// formats them. The ledger's own currency comes first.
+public struct Glance: Decodable, Sendable, Equatable {
+    public let today: String
+    public let weekFrom: String
+    public let weekTo: String
+    public let month: String
+    public let monthFrom: String
+    public let monthTo: String
+    public let previousMonth: String
+    public let currencies: [Currency]
+
+    public struct Currency: Decodable, Sendable, Equatable {
+        public let currency: String
+        public let todayOutflows: String
+        public let weekOutflows: String
+        public let monthInflows: String
+        public let monthOutflows: String
+        public let monthNet: String
+        public let previousMonthOutflows: String
+        /// This month's money out minus all of last month's; negative is less.
+        public let monthChange: String
+        public let topCategories: [TopCategory]
+    }
+
+    public struct TopCategory: Decodable, Sendable, Equatable, Identifiable {
+        public let categoryId: UUID
+        public let name: String
+        public let isUnclassified: Bool
+        public let outflows: String
+
+        public var id: UUID { categoryId }
+    }
+
+    /// History showing this month's payments in one category.
+    public func history(for category: UUID) -> HistoryFilter {
+        var filter = HistoryFilter()
+        filter.categoryIDs = [category]
+        filter.dateFrom = monthFrom
+        filter.dateTo = monthTo
+        return filter
+    }
+}
+
 public struct UploadedBundle: Decodable, Sendable, Equatable {
     public let id: UUID
 }

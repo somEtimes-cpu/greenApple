@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { expect, observeErrors, test } from "./auth-support";
+import { expect, observeErrors, receiptsLink, test } from "./auth-support";
 import { enterPurchase, startCapture } from "./transaction-support";
 import { syntheticJpeg, syntheticPng } from "./evidence-support";
 
@@ -123,7 +123,7 @@ test("manual transaction attaches, views and detaches generated evidence", async
   await page.getByLabel("Merchant", { exact: true }).fill("Synthetic evidence purchase");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Transaction", exact: true })).toBeVisible();
-  await page.getByRole("link", { name: "Receipts", exact: true }).click();
+  await receiptsLink(page).click();
   await page
     .getByLabel("Upload files", { exact: true })
     .setInputFiles({ name: "synthetic-attachment.png", mimeType: "image/png", buffer: image });

@@ -278,7 +278,11 @@ export async function reviewEnvironment(
   await expect(page.locator(".today-skeleton")).toHaveCount(0);
   await page.getByRole("link", { name: "History", exact: true }).filter({ visible: true }).click();
   await expect(page.getByRole("heading", { name: "History", exact: true })).toBeVisible();
-  await page.getByRole("link", { name: /^Receipts(?:, 1 to review)?$/ }).click();
+  await page
+    .locator(".desktop-navigation, .mobile-navigation")
+    .getByRole("link", { name: /^(Receipts|Add receipt)(?:, 1 to review)?$/ })
+    .filter({ visible: true })
+    .click();
   await expect(
     options.capture
       ? page.getByText("No receipts yet. Take a photo or upload a file to start.", { exact: true })

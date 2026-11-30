@@ -1,6 +1,6 @@
 import type { BrowserContext, Page } from "@playwright/test";
 import {
-  accountMenu,
+  openAccountLink,
   clickSidebarLink,
   expect,
   login,
@@ -10,7 +10,7 @@ import {
   test,
 } from "./auth-support";
 import { financialResources } from "./transaction-support";
-import { reportGold, reportResources } from "./report-support";
+import { openFullReport, reportGold, reportResources } from "./report-support";
 import { targetResources } from "./target-support";
 
 type MotionRecord = {
@@ -138,8 +138,7 @@ async function setup(page: Page, context: BrowserContext) {
 }
 async function openTargets(page: Page) {
   if (page.viewportSize()!.width < 1024) {
-    await accountMenu(page).click();
-    await page.locator(".account-menu").getByRole("link", { name: "Targets", exact: true }).click();
+    await openAccountLink(page, "Targets");
   } else await clickSidebarLink(page, "Targets");
   await expect(page.getByRole("region", { name: "Saved target", exact: true })).toBeVisible();
 }
@@ -151,10 +150,7 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
   }) => {
     await page.emulateMedia({ reducedMotion });
     const { reports, errors } = await setup(page, context);
-    await page
-      .getByRole("link", { name: "Reports", exact: true })
-      .filter({ visible: true })
-      .click();
+    await openFullReport(page);
     await expect(page.getByRole("status")).toContainText("Report ready");
     await resetMotion(page);
     for (const [nextMonth, direction, action] of [
@@ -338,10 +334,7 @@ for (const width of [1440, 390, 320]) {
   test(`polish: empty Money in uses the list inset at ${width}px`, async ({ page, context }) => {
     await page.setViewportSize({ width, height: 900 });
     await setup(page, context);
-    await page
-      .getByRole("link", { name: "Reports", exact: true })
-      .filter({ visible: true })
-      .click();
+    await openFullReport(page);
     await expect(page.getByRole("status")).toContainText("Report ready");
     await settle(page);
     const eur = page.getByRole("region", { name: "EUR cash flow", exact: true });

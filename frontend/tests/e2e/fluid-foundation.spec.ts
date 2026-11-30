@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
-import { accountMenu, expect, login, mockMe, observeErrors, provider, test } from "./auth-support";
+import { expect, login, mockMe, observeErrors, provider, test } from "./auth-support";
 import { financialResources } from "./transaction-support";
-import { reportGold, reportResources } from "./report-support";
+import { openFullReport, reportGold, reportResources } from "./report-support";
 
 type TransitionRecord = {
   direction: string | null;
@@ -117,13 +117,22 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
     for (const width of [1440, 1024, 390, 320]) {
       await page.setViewportSize({ width, height: 900 });
       const nav = page.locator(width < 1024 ? ".tab-bar" : ".desktop-navigation");
-      // The sidebar shows the same four everyday places as the phone tabs; Claims,
-      // Targets and Learned stay folded under "More" until it is opened.
-      const expected = ["Today", "History", "Reports", "Receipts"];
+      // The sidebar shows four everyday places, with Claims, Targets and Learned folded
+      // under "More". Phones swap Today for Account; Today stays on the ledger button.
+      const phone = width < 1024;
+      const expected = phone
+        ? ["Add receipt", "History", "Reports", "Account"]
+        : ["Today", "History", "Reports", "Receipts"];
+      const visits = phone
+        ? ["History", "Add receipt, 3 to review", "Reports", "History", "Account"]
+        : ["History", "Receipts, 3 to review", "Reports", "History", "Today"];
       await expect(nav.getByRole("link")).toHaveCount(expected.length);
       for (const [index, name] of expected.entries())
-        await expect(nav.getByRole("link").nth(index)).toHaveAccessibleName(name);
-      for (const name of ["History", "Receipts, 3 to review", "Reports", "History", "Today"]) {
+        // Receipts carries the review count once a page has read it.
+        await expect(nav.getByRole("link").nth(index)).toHaveAccessibleName(
+          new RegExp(`^${name}(, \\d+ to review)?$`),
+        );
+      for (const name of visits) {
         await nav.getByRole("link", { name, exact: true }).click();
         await expect(nav.getByRole("link", { name, exact: true })).toHaveAttribute(
           "aria-current",
@@ -167,14 +176,10 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
         await more.locator("summary").click();
         await expect(nav.getByRole("link")).toHaveCount(4);
       }
-      if (width < 1024) {
-        await accountMenu(page).click();
+      if (phone)
         await expect(
-          page.locator(".account-menu").getByRole("link", { name: "Targets" }),
+          page.locator(".account-view").getByRole("link", { name: "Targets" }),
         ).toHaveAttribute("href", "/targets");
-        await page.keyboard.press("Escape");
-        await expect(accountMenu(page)).toBeFocused();
-      }
     }
     const records = await page.evaluate(() => (window as unknown as MotionWindow).f1Transitions);
     const calls = await page.evaluate(() => (window as unknown as MotionWindow).f1TransitionCalls);
@@ -226,7 +231,7 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
       .getByRole("link", { name: "History", exact: true })
       .filter({ visible: true })
       .click();
-    await page.getByRole("link", { name: "Reports", exact: true }).click();
+    await openFullReport(page);
     const view = page.getByRole("region", { name: "Cash flow report", exact: true });
     await expect(view.getByRole("status")).toContainText("Report ready");
     const rollsBefore = await page.evaluate(() => (window as unknown as MotionWindow).f1Rolls);

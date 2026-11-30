@@ -58,7 +58,7 @@ test("receipt state URLs, counts and sequential failed retry", async ({ page, co
   await page
     .getByRole("navigation", { name: "Transactions" })
     .filter({ visible: true })
-    .getByRole("link", { name: /^Receipts/ })
+    .getByRole("link", { name: /^(Receipts|Add receipt)/ })
     .click();
   const filters = page.getByRole("group", { name: "Show" });
   await expect(filters.getByRole("radio", { name: "All (5)", exact: true })).toBeChecked();

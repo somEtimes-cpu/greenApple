@@ -71,21 +71,24 @@ test("read-only shell hides capture and creation", () => {
       <h1>T</h1>
     </AppShell>,
   );
-  expect(screen.queryByRole("link", { name: "Add receipt" })).toBeNull();
-  expect(screen.queryByRole("link", { name: "Add payment" })).toBeNull();
+  // The phone tab still opens Receipts, where a viewer sees saved receipts only.
+  const top = within(document.querySelector(".top-bar") as HTMLElement);
+  expect(top.queryByRole("link", { name: "Add receipt" })).toBeNull();
+  expect(top.queryByRole("link", { name: "Add payment" })).toBeNull();
 });
 
-test("phone capture is outside the four tabs and omitted in entry focus mode", () => {
+test("phone tabs start with Add receipt and end with Account; entry focus hides them", () => {
   const { rerender } = render(
     <AppShell ledgerName={"L".repeat(80)} activePath="/reports" accountAction={null}>
       <h1>R</h1>
     </AppShell>,
   );
   const tabs = document.querySelector(".tab-bar") as HTMLElement;
-  expect(within(tabs).getAllByRole("link")).toHaveLength(4);
-  const capture = document.querySelector(".tab-capture") as HTMLElement;
-  expect(capture.parentElement).toBe(tabs.parentElement);
-  expect(capture.getAttribute("href")).toBe("/evidence");
+  expect(
+    within(tabs)
+      .getAllByRole("link")
+      .map((link) => link.getAttribute("href")),
+  ).toEqual(["/evidence", "/transactions", "/reports", "/account"]);
   const top = document.querySelector(".top-bar") as HTMLElement;
   expect(top.querySelector(".top-bar-ledger")?.getAttribute("title")).toBe("L".repeat(80));
   expect(within(top).getByRole("link", { name: "Add payment" }).getAttribute("href")).toBe(
@@ -100,7 +103,7 @@ test("phone capture is outside the four tabs and omitted in entry focus mode", (
         <h1>Entry</h1>
       </AppShell>,
     );
-    expect(document.querySelector(".tab-capture")).toBeNull();
+    expect(document.querySelector(".tab-bar")).toBeNull();
   }
 });
 
@@ -393,7 +396,7 @@ test("Receipts compact title preserves names in the fluid tab order", () => {
   );
   expect(document.querySelector(".top-bar-compact-title")?.textContent).toBe("Receipts");
   for (const [selector, expected] of [
-    [".tab-bar", ["Today", "History", "Reports", "Receipts"]],
+    [".tab-bar", ["Add receipt", "History", "Reports", "Account"]],
     [
       ".desktop-navigation",
       ["Today", "History", "Reports", "Receipts", "Claims", "Targets", "Learned"],

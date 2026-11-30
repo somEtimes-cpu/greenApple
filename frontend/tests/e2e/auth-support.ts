@@ -423,9 +423,37 @@ export async function assertPrivateValuesAbsent(page: Page, values: string[]) {
   expect(absent).toBe(true);
 }
 
+/** The Receipts destination: "Receipts" in the desktop sidebar, the "Add receipt" tab on phones. */
+export function receiptsLink(page: Page, toReview?: number) {
+  const count = toReview === undefined ? "" : `, ${toReview} to review`;
+  return page
+    .locator(".desktop-navigation, .mobile-navigation")
+    .getByRole("link", { name: new RegExp(`^(Receipts|Add receipt)${count}$`) })
+    .filter({ visible: true });
+}
+
+/** Today: the sidebar link on desktop, the ledger button at the top left on phones. */
+export function todayLink(page: Page) {
+  return page.viewportSize()!.width >= 1024
+    ? page.locator(".desktop-navigation").getByRole("link", { name: "Today", exact: true })
+    : page.locator(".top-bar-ledger");
+}
+
 /** The account menu button; its name is "Account" plus the signed-in email. */
 export function accountMenu(page: Page) {
-  return page.getByRole("button", { name: /^Account(, |$)/ });
+  // Phones reach the account from the Account tab; desktop from the sidebar menu.
+  return page
+    .getByRole("button", { name: /^Account(, |$)/ })
+    .or(page.locator(".tab-bar").getByRole("link", { name: "Account", exact: true }));
+}
+
+/** Follows a link in the Account tab (phones) or the account menu (desktop). */
+export async function openAccountLink(page: Page, name: string) {
+  await accountMenu(page).click();
+  await page
+    .locator(".account-menu, .account-view")
+    .getByRole("link", { name, exact: true })
+    .click();
 }
 
 export async function signOutFromAccount(page: Page) {

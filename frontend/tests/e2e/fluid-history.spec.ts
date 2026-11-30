@@ -6,7 +6,7 @@ import {
   categoryId,
   enterPurchase,
   moreDetails,
-  newTransactionLink,
+  openNewTransaction,
   openHistoryFilters,
   saved,
   startCapture,
@@ -273,7 +273,7 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
     expect(resources.fixedList).toBe(true);
     expect(resources.writes).toHaveLength(2);
 
-    await newTransactionLink(page).click();
+    await openNewTransaction(page);
     await enterPurchase(page, "3.2500");
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(page.locator(".transaction-detail .detail-hero .money")).toHaveText("$3.25");

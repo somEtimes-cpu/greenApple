@@ -148,6 +148,34 @@ import Testing
         #expect(blank.isEmpty && blank.queryItems.isEmpty)
     }
 
+    @Test func glanceReadsTheLedgerReportAndLinksToFilteredHistory() async throws {
+        let (ledger, category) = (UUID(), UUID())
+        let transport = StubTransport { _ in
+            (200, ["today": "2026-11-30", "week_from": "2026-11-30", "week_to": "2026-12-06",
+                   "month": "2026-11", "month_from": "2026-11-01", "month_to": "2026-11-30",
+                   "previous_month": "2026-10",
+                   "currencies": [["currency": "USD", "today_outflows": "0.0001", "week_outflows": "2.5001",
+                                   "month_inflows": "5.0000", "month_outflows": "10.1235",
+                                   "month_net": "-5.1235", "previous_month_outflows": "20.0000",
+                                   "month_change": "-9.8765",
+                                   "top_categories": [["category_id": category.uuidString.lowercased(),
+                                                       "name": "Unclassified", "is_unclassified": true,
+                                                       "outflows": "10.1234"]]]]])
+        }
+        let api = client(transport)
+        let glance = try await api.glance(ledger: ledger)
+        let request = try #require(transport.requests.first)
+        #expect(request.url?.path == "/api/v1/ledgers/\(ledger)/reports/glance")
+        #expect(request.url?.query == nil)
+        let usd = try #require(glance.currencies.first)
+        #expect((usd.weekOutflows, usd.monthChange) == ("2.5001", "-9.8765"))
+        #expect(usd.topCategories.first?.isUnclassified == true)
+        let filter = glance.history(for: category)
+        #expect(filter.categoryIDs == [category])
+        #expect((filter.dateFrom, filter.dateTo) == ("2026-11-01", "2026-11-30"))
+        #expect(api.fullReportURL.absoluteString == "https://pei.example.ts.net/reports?view=cash-flow")
+    }
+
     @Test func receiptProgressFollowsTheWebStages() async throws {
         let (ledger, id, proposal) = (UUID(), UUID(), UUID())
         let transport = StubTransport { _ in

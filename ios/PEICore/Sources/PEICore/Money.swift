@@ -34,7 +34,8 @@ public enum Money {
         formatter.numberStyle = .currency
         formatter.locale = locale
         formatter.currencyCode = currency
-        let decimals = amount.split(separator: ".").dropFirst().first?.count ?? 0
+        // Report totals always carry four places ("86.0000"); trailing zeros add nothing.
+        let decimals = amount.split(separator: ".").dropFirst().first?.reversed().drop { $0 == "0" }.count ?? 0
         formatter.maximumFractionDigits = max(formatter.minimumFractionDigits, decimals)
         return formatter.string(from: value as NSDecimalNumber) ?? "\(amount) \(currency)"
     }

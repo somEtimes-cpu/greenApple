@@ -19,6 +19,8 @@ enum Palette {
     static let leafInk = Color(light: 0x1D3811, dark: 0xB9DC95)
     static let instrument = Color(light: 0x16181A, dark: 0x0D0E0F)
     static let instrumentGlow = Color(light: 0x9CCB6B, dark: 0x9CCB6B)
+    static let instrumentInk = Color(light: 0xF2EDE3, dark: 0xF2EDE3)
+    static let instrumentLabel = Color(light: 0xA8B0A0, dark: 0xA8B0A0)
     static let danger = Color(light: 0xA33A28, dark: 0xF0907C)
     static let dangerSoft = Color(light: 0xF6E3DF, dark: 0x3D201A)
     static let warn = Color(light: 0x9A6B12, dark: 0xE0B354)

@@ -11,6 +11,8 @@ import {
   provider,
   signOutFromAccount,
   test,
+  receiptsLink,
+  todayLink,
 } from "./auth-support";
 import { categories, methods, saved } from "./transaction-support";
 import { reportGold } from "./report-support";
@@ -207,7 +209,7 @@ test("Latest opens its existing detail route and the target card reaches Targets
     .getByRole("link", { name: "Today payment 0", exact: true })
     .click();
   await expect(page.getByRole("heading", { name: "Transaction", exact: true })).toBeVisible();
-  await page.getByRole("link", { name: "Today", exact: true }).filter({ visible: true }).click();
+  await todayLink(page).click();
   await page.locator(".today-target").getByRole("link", { name: "Targets", exact: true }).click();
   await expect(page.getByRole("region", { name: "Monthly targets", exact: true })).toBeVisible();
 });
@@ -343,7 +345,7 @@ for (const reducedMotion of ["reduce", "no-preference"] as const)
     controls.interpreting = true;
     await page.getByRole("link", { name: "See all", exact: true }).click();
     await expect(page.getByRole("heading", { name: "History", exact: true })).toBeVisible();
-    await page.getByRole("link", { name: "Today", exact: true }).filter({ visible: true }).click();
+    await todayLink(page).click();
     await expect(page.locator('.today-receipt .receipt-track[data-stage="2"]')).toHaveCount(2);
     const tracks = await page.evaluate(
       () =>
@@ -368,7 +370,7 @@ test("ledger picker remains reachable and signing out purges Today", async ({ pa
   await expect(
     page.getByRole("button", { name: `Open ledger: ${actor.ledgerName}`, exact: true }),
   ).toBeVisible();
-  await page.getByRole("link", { name: "Today", exact: true }).filter({ visible: true }).click();
+  await todayLink(page).click();
   await expect(page.getByRole("heading", { name: "Today", level: 1 })).toBeVisible();
   await signOutFromAccount(page);
   await expect(page.locator(".today-workspace")).toHaveCount(0);
@@ -449,11 +451,7 @@ for (const width of [1440, 390, 320]) {
     );
     expect(offsets).toHaveLength(4);
     for (const offset of offsets) expect(Math.abs(offset)).toBeLessThanOrEqual(1);
-    await page
-      .locator(".desktop-navigation, .mobile-navigation")
-      .getByRole("link", { name: "Receipts", exact: true })
-      .filter({ visible: true })
-      .click();
+    await receiptsLink(page).click();
     await expect(page.getByRole("heading", { name: "Receipts", exact: true })).toBeVisible();
     // Refresh shares the heading's row, at its trailing edge.
     const refresh = page.getByRole("button", { name: "Refresh", exact: true });

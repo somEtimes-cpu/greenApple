@@ -10,6 +10,7 @@ struct ScanView: View {
     @State private var picked: [PhotosPickerItem] = []
     @State private var slips: [CapturedReceipt] = []
     @State private var notice: String?
+    @State private var typing = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var canScan: Bool { VNDocumentCameraViewController.isSupported }
@@ -51,6 +52,11 @@ struct ScanView: View {
                         photos(asTile: true)
                             .buttonStyle(CaptureTileStyle())
                     }
+                    // No receipt: the payment form, a thumb's reach below the camera.
+                    Button { typing = true } label: {
+                        Label("Type it in instead", systemImage: "plus").padding(.vertical, 6)
+                    }
+                    .buttonStyle(.pill(.quiet, fullWidth: true))
                 }
                 .disabled(uploading || !ledger.canEdit)
                 .padding(.horizontal, 16)
@@ -61,6 +67,9 @@ struct ScanView: View {
                 let added = new.filter { $0.isAdded }.count > old.filter { $0.isAdded }.count
                 let failed = new.filter { $0.isFailed }.count > old.filter { $0.isFailed }.count
                 return added ? .success : failed ? .error : nil
+            }
+            .sheet(isPresented: $typing) {
+                AddPaymentView(api: api, ledger: ledger)
             }
             .fullScreenCover(isPresented: $scanning) {
                 DocumentScanner { pages in

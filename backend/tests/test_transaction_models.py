@@ -194,6 +194,7 @@ def test_exact_metadata_and_route_inventory() -> None:
         "/api/v1/ledgers/{ledger_id}/proposals/{proposal_id}/reject": {"post"},
         "/api/v1/ledgers/{ledger_id}/reports/monthly": {"get"},
         "/api/v1/ledgers/{ledger_id}/reports/cash-flow": {"get"},
+        "/api/v1/ledgers/{ledger_id}/reports/glance": {"get"},
         "/api/v1/ledgers/{ledger_id}/reports/personal-spending": {"get"},
         "/api/v1/ledgers/{ledger_id}/reports/merchants": {"get"},
         "/api/v1/ledgers/{ledger_id}/monthly-targets": {"get", "post"},

@@ -1,6 +1,7 @@
-import type { BrowserContext } from "@playwright/test";
+import type { BrowserContext, Page } from "@playwright/test";
 import { rangeFixtures } from "../report-range-fixtures";
 import type { MonthlyReport } from "../../features/reports/contracts";
+import type { Glance } from "../../features/reports/glance";
 
 // Literal EUR/USD subset of the backend totals-and-splits gold; no browser aggregation.
 export function reportGold(month: string): MonthlyReport {
@@ -102,7 +103,67 @@ export type ReportOutcome = {
   retryAfter?: string;
   wait?: Promise<void>;
 };
+/** The phone Reports summary for September 2026 (Tuesday 15th). */
+export function glanceGold(): Glance {
+  return {
+    today: "2026-09-15",
+    week_from: "2026-09-14",
+    week_to: "2026-09-20",
+    month: "2026-09",
+    month_from: "2026-09-01",
+    month_to: "2026-09-30",
+    previous_month: "2026-08",
+    currencies: [
+      {
+        currency: "USD",
+        today_outflows: "0.0001",
+        week_outflows: "12.5001",
+        month_inflows: "5.0000",
+        month_outflows: "40.1235",
+        month_net: "-35.1235",
+        previous_month_outflows: "126.1235",
+        month_change: "-86.0000",
+        top_categories: [
+          {
+            category_id: "00000000-0000-4000-8000-000000000011",
+            name: "Groceries",
+            is_unclassified: false,
+            outflows: "30.0001",
+          },
+          {
+            category_id: "00000000-0000-4000-8000-000000000012",
+            name: "Unclassified",
+            is_unclassified: true,
+            outflows: "10.1234",
+          },
+        ],
+      },
+      {
+        currency: "EUR",
+        today_outflows: "0.0000",
+        week_outflows: "0.0000",
+        month_inflows: "0.0000",
+        month_outflows: "2.0000",
+        month_net: "-2.0000",
+        previous_month_outflows: "0.0000",
+        month_change: "2.0000",
+        top_categories: [],
+      },
+    ],
+  };
+}
+
+/** Opens Reports from the navigation. Phones land on the short summary, so go on to the rest. */
+export async function openFullReport(page: Page) {
+  await page.getByRole("link", { name: "Reports", exact: true }).filter({ visible: true }).click();
+  if (page.viewportSize()!.width < 1024)
+    await page.getByRole("link", { name: "See full report", exact: true }).click();
+}
+
 export async function reportResources(context: BrowserContext, issuedTokens: Set<string>) {
+  await context.route(/\/api\/v1\/ledgers\/[^/]+\/reports\/glance$/, (route) =>
+    route.fulfill({ headers: { "cache-control": "no-store" }, json: glanceGold() }),
+  );
   await context.route(/\/api\/v1\/ledgers\/[^/]+\/reports\/cash-flow\?/, async (route) => {
     const query = new URL(route.request().url()).searchParams;
     const body = rangeFixtures(query.get("date_from")!, query.get("date_to")!).cash;

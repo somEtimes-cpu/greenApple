@@ -6,12 +6,13 @@ import type {
   TransactionDetail,
 } from "../../features/transactions/contracts";
 const timestamp = "2026-10-08T12:00:00.123456Z";
-// The shared top bar owns New transaction at both breakpoints.
-export function newTransactionLink(page: Page) {
-  return page
-    .locator(".top-bar")
-    .getByRole("link", { name: "Add payment", exact: true })
-    .filter({ visible: true });
+/** Opens Add payment: the top-bar link on desktop, Add receipt → Type it in instead on phones. */
+export async function openNewTransaction(page: Page) {
+  if (page.viewportSize()!.width >= 1024)
+    return page.locator(".top-bar").getByRole("link", { name: "Add payment", exact: true }).click();
+  // The Add receipt tab, whatever review count its name carries.
+  await page.locator('.tab-bar a[href="/evidence"]').click();
+  await page.getByRole("link", { name: "Type it in instead", exact: true }).click();
 }
 
 export const categoryId = "00000000-0000-4000-8000-000000000011";
@@ -365,7 +366,7 @@ export async function startCapture(page: Page, context: BrowserContext, expiresA
   await expect(page.locator(".today-skeleton")).toHaveCount(0);
   await page.getByRole("link", { name: "History", exact: true }).filter({ visible: true }).click();
   await expect(page.getByRole("heading", { name: "History", exact: true })).toBeVisible();
-  await newTransactionLink(page).click();
+  await openNewTransaction(page);
   await expect(page.getByRole("form", { name: "Manual transaction" })).toBeVisible();
   return { auth, backend, resources };
 }

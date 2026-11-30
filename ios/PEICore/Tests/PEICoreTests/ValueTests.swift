@@ -49,6 +49,10 @@ import Testing
         #expect(Money.display("12.5", currency: "USD", locale: us) == "$12.50")
         #expect(Money.display("12.3456", currency: "USD", locale: us) == "$12.3456")
         #expect(Money.display("1200", currency: "JPY", locale: us) == "¥1,200")
+        // Report totals pad to four places; the padding isn't shown.
+        #expect(Money.display("86.0000", currency: "USD", locale: us) == "$86.00")
+        #expect(Money.display("0.0001", currency: "USD", locale: us) == "$0.0001")
+        #expect(Money.display("10.1230", currency: "USD", locale: us) == "$10.123")
     }
 
     @Test func businessDateUsesTheLedgerTimezone() {

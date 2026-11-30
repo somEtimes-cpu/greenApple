@@ -1,6 +1,6 @@
 import type { BrowserContext, Page } from "@playwright/test";
 import {
-  accountMenu,
+  openAccountLink,
   clickSidebarLink,
   signOutFromAccount,
   expect,
@@ -16,7 +16,7 @@ import {
   enterPurchase,
   financialResources,
   financialValuesAbsentFromPersistence,
-  newTransactionLink,
+  openNewTransaction,
 } from "./transaction-support";
 import { reportResources } from "./report-support";
 import { targetResources } from "./target-support";
@@ -24,8 +24,7 @@ import { targetResources } from "./target-support";
 async function openTargets(page: Page) {
   // Today also links to Targets from its target card, so open it from the navigation.
   if (page.viewportSize()!.width < 1024) {
-    await accountMenu(page).click();
-    await page.locator(".account-menu").getByRole("link", { name: "Targets", exact: true }).click();
+    await openAccountLink(page, "Targets");
   } else await clickSidebarLink(page, "Targets");
 }
 
@@ -103,7 +102,7 @@ test("reference set edit clear keeps zero and absence distinct", async ({ page, 
 test("dirty selection and navigation retain only same-scope draft", async ({ page, context }) => {
   const { targets, view, selection } = await startTargets(page, context);
   await page.getByRole("link", { name: "History", exact: true }).click();
-  await newTransactionLink(page).click();
+  await openNewTransaction(page);
   await enterPurchase(page, "5.0000");
   await page
     .locator(".transaction-breadcrumb")

@@ -24,6 +24,14 @@
   display: none;
 }
 
+@media (max-width: 1023px) {
+  /* Phones type a payment in from Add receipt and open the account from its tab. */
+  .top-bar .top-bar-new,
+  .top-bar .account-menu {
+    display: none;
+  }
+}
+
 @media (min-width: 1024px) {
   /* The sidebar carries every destination, so the phone tab bar and the menu's
      duplicate destination links are hidden. */

@@ -263,3 +263,66 @@
     white-space: nowrap;
   }
 }
+
+/* Phone Reports: today, this week, this month and where the month's money went. */
+.phone-reports {
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+}
+.phone-reports .instrument-readouts {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.phone-reports h2 {
+  margin: 0;
+  font-size: 1.0625rem;
+}
+.phone-report-month {
+  display: grid;
+  gap: 4px;
+}
+.phone-report-month > .field-help {
+  margin: 0 0 8px;
+}
+.phone-report-compare {
+  margin: 8px 0 0;
+  color: var(--ink-muted);
+}
+.phone-report-categories {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.phone-report-bars {
+  padding: 0;
+  overflow: hidden;
+}
+.phone-report-bars .bar-list li {
+  position: relative;
+}
+.phone-report-category {
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
+}
+/* The whole row opens History for that category. */
+.phone-report-category::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.phone-report-bars li:has(.phone-report-category:focus-visible) {
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
+}
+.phone-report-category:focus-visible {
+  outline: none;
+}
+.phone-report-full {
+  justify-self: start;
+}
+.phone-report-failure {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+}
