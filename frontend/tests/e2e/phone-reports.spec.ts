@@ -51,14 +51,14 @@ test("phone Reports switches one summary between today, this week and this month
 
   const reads = glanceReads.length;
   // Week and Today swap the one card and the category list; only the month compares.
-  await period.getByText("Week", { exact: true }).click();
+  await period.getByRole("radio", { name: "Week", exact: true }).check();
   const week = page.getByRole("region", { name: "This week", exact: true });
   await expect(week.locator(".phone-report-figure")).toHaveText("$12.5001");
   await expect(week.locator(".ui-list-row")).toHaveCount(0);
   await expect(page.getByText(/than August/)).toHaveCount(0);
   const weekTop = page.getByRole("list", { name: "Top spending categories this week" });
   await expect(weekTop.getByRole("listitem")).toHaveCount(1);
-  await period.getByText("Today", { exact: true }).click();
+  await period.getByRole("radio", { name: "Today", exact: true }).check();
   const today = page.getByRole("region", { name: "Today", exact: true });
   await expect(today.locator(".phone-report-figure")).toHaveText("$0.00");
   await expect(page.getByText("No spending today yet.", { exact: true })).toBeVisible();
@@ -75,14 +75,14 @@ test("phone Reports switches one summary between today, this week and this month
     const query = new URL(page.url()).searchParams;
     return [query.get("category_id"), query.get("date_from"), query.get("date_to")];
   };
-  await period.getByText("Month", { exact: true }).click();
+  await period.getByRole("radio", { name: "Month", exact: true }).check();
   await top.getByRole("link", { name: "Groceries, see September in History" }).click();
   await expect(page).toHaveURL(/\/transactions\?/);
   expect(filter()).toEqual([categoryId, "2026-09-01", "2026-09-30"]);
   await expect(page.getByRole("heading", { name: "History", exact: true })).toBeVisible();
   await expect(page.locator(".instrument")).toHaveCount(0);
   await reportsTab.click();
-  await period.getByText("Week", { exact: true }).click();
+  await period.getByRole("radio", { name: "Week", exact: true }).check();
   await weekTop.getByRole("link", { name: "Unclassified, see this week in History" }).click();
   await expect(page).toHaveURL(/\/transactions\?/);
   expect(filter()).toEqual([fallbackId, "2026-09-14", "2026-09-20"]);
