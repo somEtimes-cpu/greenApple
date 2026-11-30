@@ -1,0 +1,62 @@
+name: Backend
+
+# Ruff, mypy and pytest with the full PostgreSQL suite, plus the backup tool. Runs on
+# pull requests that touch the backend, weekly and on demand; merges to main don't
+# rerun it, because the pull request already ran the same checks.
+on:
+  pull_request:
+    paths:
+      - 'backend/**'
+      - 'scripts/**'
+      - 'deploy/**'
+      - 'docker-compose*.yml'
+      - 'pyproject.toml'
+      - 'uv.lock'
+      - 'Makefile'
+      - '.github/workflows/backend.yml'
+  schedule:
+    - cron: '23 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backend-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17.12-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: pei_ci_test
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: '0.12.19'
+          enable-cache: false
+      - run: uv lock --check
+      - run: uv sync --frozen --all-packages --group dev
+      # Every run includes the full PostgreSQL integration suite (tenant isolation,
+      # concurrency); this workflow only runs when backend code changes.
+      - name: Use PostgreSQL for the full suite
+        run: echo "PEI_TEST_DATABASE_URL=postgresql+psycopg://postgres@127.0.0.1:5432/pei_ci_test" >> "$GITHUB_ENV"
+      - name: Ruff, mypy and pytest
+        run: make check-backend
+      - name: Backup tool and Compose contract
+        run: make test-backup
