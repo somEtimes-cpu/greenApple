@@ -274,28 +274,6 @@ struct EmptySlip: View {
     }
 }
 
-/// A receipt's outline: square top, zigzag bottom where it was torn off the roll.
-struct TornEdge: Shape {
-    static let depth: CGFloat = 5
-    private let tooth: CGFloat = 12
-
-    func path(in rect: CGRect) -> Path {
-        var path = Path()
-        let count = max(1, Int((rect.width / tooth).rounded()))
-        let step = rect.width / CGFloat(count)
-        path.move(to: CGPoint(x: rect.minX, y: rect.minY))
-        path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
-        path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY - Self.depth))
-        for index in 0..<count {
-            let x = rect.maxX - CGFloat(index) * step
-            path.addLine(to: CGPoint(x: x - step / 2, y: rect.maxY))
-            path.addLine(to: CGPoint(x: x - step, y: rect.maxY - Self.depth))
-        }
-        path.closeSubpath()
-        return path
-    }
-}
-
 enum ReceiptImage {
     /// A JPEG no larger than the scan needs: longest side 2400 points, quality 0.8.
     /// Re-encoding also drops the photo's location and other metadata.

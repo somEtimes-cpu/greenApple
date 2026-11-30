@@ -121,6 +121,33 @@ import Testing
         #expect(items.contains(URLQueryItem(name: "cursor", value: "c1")))
     }
 
+    @Test func historyFiltersUseTheWebQuery() async throws {
+        let (ledger, category) = (UUID(), UUID())
+        var filter = HistoryFilter()
+        filter.dateFrom = "2026-10-01"
+        filter.dateTo = "2026-10-31"
+        filter.direction = .outflow
+        filter.categoryIDs = [category]
+        filter.nameContains = "  Corner\u{7}  "
+        filter.kind = .refund
+        let transport = StubTransport { _ in (200, ["transactions": [], "next_cursor": NSNull()]) }
+        _ = try await client(transport).transactions(ledger: ledger, filter: filter, cursor: "c2")
+        let url = try #require(transport.requests.first?.url)
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        for (name, value) in [("date_from", "2026-10-01"), ("date_to", "2026-10-31"), ("direction", "outflow"),
+                              ("category_id", category.uuidString.lowercased()), ("merchant_q", "Corner"),
+                              ("kind", "refund"), ("status", "confirmed"), ("cursor", "c2")] {
+            #expect(items.contains(URLQueryItem(name: name, value: value)))
+        }
+        #expect(filter.rangeError == nil)
+        filter.dateTo = "2026-09-30"
+        #expect(filter.rangeError == "End date must be on or after start date.")
+        #expect(HistoryFilter().isEmpty)
+        var blank = HistoryFilter()
+        blank.nameContains = "   "
+        #expect(blank.isEmpty && blank.queryItems.isEmpty)
+    }
+
     @Test func receiptProgressFollowsTheWebStages() async throws {
         let (ledger, id, proposal) = (UUID(), UUID(), UUID())
         let transport = StubTransport { _ in

@@ -18,8 +18,11 @@ public struct APIClient: Sendable {
     }
 
     /// Confirmed payments only, newest first; voided ones stay out of history.
-    public func transactions(ledger: UUID, cursor: String? = nil) async throws -> TransactionPage {
+    public func transactions(
+        ledger: UUID, filter: HistoryFilter = HistoryFilter(), cursor: String? = nil
+    ) async throws -> TransactionPage {
         var query = [URLQueryItem(name: "status", value: "confirmed"), URLQueryItem(name: "limit", value: "50")]
+        query += filter.queryItems
         if let cursor { query.append(URLQueryItem(name: "cursor", value: cursor)) }
         return try await send(.get, "api/v1/ledgers/\(ledger)/transactions", query: query, as: TransactionPage.self)
     }

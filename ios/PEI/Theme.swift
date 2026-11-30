@@ -58,6 +58,8 @@ enum Typography {
     static let button = Font.subheadline.weight(.semibold)  // 15
     static let amount = Font.title3.monospacedDigit()  // 20, history amounts
     static let tag = Font.caption  // 12
+    /// History day headings: the sketchbook hand, still scaling with Dynamic Type.
+    static let dayHeading = Font.custom("Noteworthy-Bold", size: 22, relativeTo: .title3)
 }
 
 // MARK: - Surfaces
@@ -375,10 +377,59 @@ struct ChoiceField<Option: Hashable & Identifiable>: View {
     @State private var open = false
 
     var body: some View {
+        FieldButton(label: label, value: title(selection)) { open = true }
+            .sheet(isPresented: $open) {
+                ChoiceSheet(label: label, options: options, title: title, isChosen: { $0 == selection }) {
+                    selection = $0
+                    open = false
+                }
+            }
+    }
+}
+
+/// The web's `MultiSelect`: the same list, where each row toggles and the sheet stays open.
+struct MultiChoiceField<Option: Hashable & Identifiable>: View {
+    let label: String
+    let allLabel: String
+    let options: [Option]
+    @Binding var selection: [Option.ID]
+    let title: (Option) -> String
+    @State private var open = false
+
+    private var summary: String {
+        switch selection.count {
+        case 0: allLabel
+        case 1: options.first { $0.id == selection[0] }.map(title) ?? "1 selected"
+        default: "\(selection.count) selected"
+        }
+    }
+
+    var body: some View {
+        FieldButton(label: label, value: summary) { open = true }
+            .sheet(isPresented: $open) {
+                ChoiceSheet(label: label, options: options, title: title, isChosen: { selection.contains($0.id) }) {
+                    option in
+                    if let index = selection.firstIndex(of: option.id) {
+                        selection.remove(at: index)
+                    } else {
+                        selection.append(option.id)
+                    }
+                }
+            }
+    }
+}
+
+/// A field whose control is a button showing the current value and a chevron.
+private struct FieldButton: View {
+    let label: String
+    let value: String
+    let action: () -> Void
+
+    var body: some View {
         Field(label: label) {
-            Button { open = true } label: {
+            Button(action: action) {
                 HStack {
-                    Text(title(selection)).foregroundStyle(Palette.ink)
+                    Text(value).foregroundStyle(Palette.ink)
                     Spacer()
                     Image(systemName: "chevron.down").font(.footnote.weight(.semibold))
                         .foregroundStyle(Palette.inkMuted)
@@ -386,48 +437,112 @@ struct ChoiceField<Option: Hashable & Identifiable>: View {
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .accessibilityValue(title(selection))
+            .accessibilityValue(value)
         }
-        .sheet(isPresented: $open) {
-            NavigationStack {
-                ScrollView {
-                    Card(padding: 0) {
-                        VStack(spacing: 0) {
-                            ForEach(Array(options.enumerated()), id: \.element.id) { index, option in
-                                if index > 0 { DashedDivider() }
-                                Button {
-                                    selection = option
-                                    open = false
-                                } label: {
-                                    HStack {
-                                        Text(title(option)).foregroundStyle(Palette.ink)
-                                        Spacer()
-                                        if option == selection {
-                                            Image(systemName: "checkmark").foregroundStyle(Palette.leafInk)
-                                        }
+    }
+}
+
+/// The styled option list both choice fields open.
+private struct ChoiceSheet<Option: Hashable & Identifiable>: View {
+    let label: String
+    let options: [Option]
+    let title: (Option) -> String
+    let isChosen: (Option) -> Bool
+    let choose: (Option) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                Card(padding: 0) {
+                    VStack(spacing: 0) {
+                        ForEach(Array(options.enumerated()), id: \.element.id) { index, option in
+                            if index > 0 { DashedDivider() }
+                            Button { choose(option) } label: {
+                                HStack {
+                                    Text(title(option)).foregroundStyle(Palette.ink)
+                                    Spacer()
+                                    if isChosen(option) {
+                                        Image(systemName: "checkmark").foregroundStyle(Palette.leafInk)
                                     }
-                                    .font(Typography.body)
-                                    .padding(.horizontal, 16)
-                                    .frame(minHeight: 52)
-                                    .contentShape(.rect)
                                 }
-                                .buttonStyle(.plain)
-                                .accessibilityAddTraits(option == selection ? .isSelected : [])
+                                .font(Typography.body)
+                                .padding(.horizontal, 16)
+                                .frame(minHeight: 52)
+                                .contentShape(.rect)
                             }
+                            .buttonStyle(.plain)
+                            .accessibilityAddTraits(isChosen(option) ? .isSelected : [])
                         }
                     }
-                    .padding(16)
                 }
-                .background(Palette.canvas.ignoresSafeArea())
-                .navigationTitle(label)
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("Close") { open = false }.tint(Palette.ink)
-                    }
+                .padding(16)
+            }
+            .background(Palette.canvas.ignoresSafeArea())
+            .navigationTitle(label)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close") { dismiss() }.tint(Palette.ink)
                 }
             }
-            .presentationDetents([.medium, .large])
         }
+        .presentationDetents([.medium, .large])
+    }
+}
+
+/// An optional date: "Any date" until set, then the system date picker and a Clear button.
+struct OptionalDateField: View {
+    let label: String
+    @Binding var date: Date?
+
+    var body: some View {
+        Field(label: label) {
+            if let chosen = date {
+                HStack {
+                    DatePicker(label, selection: Binding(get: { chosen }, set: { date = $0 }),
+                               displayedComponents: .date)
+                        .labelsHidden()
+                        .tint(Palette.leafInk)
+                    Spacer()
+                    Button("Clear") { date = nil }
+                        .font(Typography.button)
+                        .foregroundStyle(Palette.ink)
+                        .accessibilityLabel("Clear \(label.lowercased())")
+                }
+            } else {
+                Button { date = Date() } label: {
+                    HStack {
+                        Text("Any date").foregroundStyle(Palette.inkMuted)
+                        Spacer()
+                        Image(systemName: "calendar").foregroundStyle(Palette.inkMuted)
+                    }
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+}
+
+/// A receipt's outline: square top, zigzag bottom where it was torn off the roll.
+struct TornEdge: Shape {
+    static let depth: CGFloat = 5
+    private let tooth: CGFloat = 12
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        let count = max(1, Int((rect.width / tooth).rounded()))
+        let step = rect.width / CGFloat(count)
+        path.move(to: CGPoint(x: rect.minX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY - Self.depth))
+        for index in 0..<count {
+            let x = rect.maxX - CGFloat(index) * step
+            path.addLine(to: CGPoint(x: x - step / 2, y: rect.maxY))
+            path.addLine(to: CGPoint(x: x - step, y: rect.maxY - Self.depth))
+        }
+        path.closeSubpath()
+        return path
     }
 }

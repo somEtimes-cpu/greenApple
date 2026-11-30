@@ -48,6 +48,53 @@ public struct TransactionSummary: Decodable, Sendable, Equatable, Identifiable {
     public enum Status: String, Decodable, Sendable { case confirmed, voided }
 }
 
+/// The phone's History filters: the web's everyday fields, sent as the same query.
+/// Dates are ledger business dates (yyyy-MM-dd); the server stays the authority.
+public struct HistoryFilter: Equatable, Sendable {
+    public var dateFrom: String?
+    public var dateTo: String?
+    public var direction: Direction?
+    public var categoryIDs: [UUID] = []
+    public var nameContains = ""
+    public var kind: TransactionKind?
+
+    public init() {}
+
+    /// The name search as the server accepts it: trimmed, at most 255 characters, no
+    /// control characters.
+    public var name: String? {
+        let cleaned = String(String.UnicodeScalarView(nameContains.unicodeScalars.filter {
+            $0.properties.generalCategory != .control
+        })).trimmingCharacters(in: .whitespacesAndNewlines)
+        return cleaned.isEmpty ? nil : String(cleaned.prefix(255))
+    }
+
+    /// The web's rule: the end date can't come before the start date.
+    public var rangeError: String? {
+        guard let dateFrom, let dateTo, dateTo < dateFrom else { return nil }
+        return "End date must be on or after start date."
+    }
+
+    public var isEmpty: Bool { queryItems.isEmpty }
+
+    /// How many filters are applied, one per chip.
+    public var count: Int {
+        [dateFrom != nil, dateTo != nil, direction != nil, name != nil, kind != nil].filter { $0 }.count
+            + categoryIDs.count
+    }
+
+    var queryItems: [URLQueryItem] {
+        var items: [URLQueryItem] = []
+        if let dateFrom { items.append(URLQueryItem(name: "date_from", value: dateFrom)) }
+        if let dateTo { items.append(URLQueryItem(name: "date_to", value: dateTo)) }
+        if let direction { items.append(URLQueryItem(name: "direction", value: direction.rawValue)) }
+        items += categoryIDs.map { URLQueryItem(name: "category_id", value: $0.uuidString.lowercased()) }
+        if let name { items.append(URLQueryItem(name: "merchant_q", value: name)) }
+        if let kind { items.append(URLQueryItem(name: "kind", value: kind.rawValue)) }
+        return items
+    }
+}
+
 public struct TransactionPage: Decodable, Sendable, Equatable {
     public let transactions: [TransactionSummary]
     public let nextCursor: String?
