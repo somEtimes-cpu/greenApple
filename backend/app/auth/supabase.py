@@ -99,6 +99,10 @@ class SupabaseIdentityVerifier:
             ):
                 raise AuthenticationError()
         # Enrollment policy belongs to the local user; AMR only records past methods.
+        # Refreshing a session mints a new iat, so only real sign-ins count as recent.
+        authenticated = [
+            method["timestamp"] for method in amr if method["method"] != "token_refresh"
+        ]
         profile = claims.get("user_metadata")
         display_name = None
         if isinstance(profile, dict):
@@ -109,7 +113,11 @@ class SupabaseIdentityVerifier:
             issuer=self.settings.issuer,
             subject=subject,
             expires_at=datetime.fromtimestamp(claims["exp"], tz=UTC),
-            issued_at=datetime.fromtimestamp(claims["iat"], tz=UTC),
+            authenticated_at=(
+                datetime.fromtimestamp(max(authenticated), tz=UTC)
+                if authenticated
+                else None
+            ),
             assurance_level=aal,
             email=_metadata(claims.get("email"), 320),
             # user_metadata is editable by the user and cannot prove verification.

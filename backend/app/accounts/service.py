@@ -77,9 +77,9 @@ ACTOR_COLUMNS = (
 
 
 def require_recent_auth(identity: ExternalIdentity) -> None:
-    if identity.issued_at is None:
+    if identity.authenticated_at is None:
         raise RecentAuthRequired
-    age = (datetime.now(UTC) - identity.issued_at).total_seconds()
+    age = (datetime.now(UTC) - identity.authenticated_at).total_seconds()
     if not 0 <= age < 300:
         raise RecentAuthRequired
 

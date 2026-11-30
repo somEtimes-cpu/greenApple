@@ -86,7 +86,7 @@ def test_identity_is_bounded_aware_and_immutable() -> None:
         "issuer",
         "subject",
         "expires_at",
-        "issued_at",
+        "authenticated_at",
         "assurance_level",
         "email",
         "email_verified",
