@@ -53,7 +53,7 @@ test("exact current Bearer and JSON policy; me no-store is not universal", async
       }),
   ).toBe(true);
   expect(init).toMatchObject({
-    credentials: "omit",
+    credentials: "same-origin",
     redirect: "error",
     referrerPolicy: "no-referrer",
     cache: "no-store",
@@ -396,7 +396,7 @@ test("authenticated bounded image bytes use the same credential reconciliation a
   expect(new Headers(init.headers).get("Accept")).toBe("image/jpeg, image/webp");
   expect(init).toMatchObject({
     cache: "no-store",
-    credentials: "omit",
+    credentials: "same-origin",
     redirect: "error",
     referrerPolicy: "no-referrer",
   });
@@ -487,7 +487,7 @@ test("export bytes retain credential reconciliation, no-store fetch and a bounde
   expect(blob.size).toBe(14);
   expect(vi.mocked(fetch).mock.calls[0][1]).toMatchObject({
     cache: "no-store",
-    credentials: "omit",
+    credentials: "same-origin",
     redirect: "error",
   });
   expect(new Headers(vi.mocked(fetch).mock.calls[0][1]!.headers).get("Accept")).toBe("text/csv");

@@ -172,7 +172,9 @@ export async function requestApi<T>(request: ApiRequest<T>, wiring: Wiring): Pro
       headers,
       body,
       signal: controller.signal,
-      credentials: "omit",
+      // Same-origin cookies are sent only so Cloudflare Access (public hostname) admits
+      // the call; the backend authenticates the Bearer token alone and reads no cookies.
+      credentials: "same-origin",
       redirect: "error",
       referrerPolicy: "no-referrer",
       ...(pathname === "/api/v1/me"

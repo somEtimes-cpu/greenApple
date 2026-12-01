@@ -227,7 +227,7 @@ test("test_monthly_report_api_contract", async () => {
   expect(options).toMatchObject({
     method: "GET",
     cache: "no-store",
-    credentials: "omit",
+    credentials: "same-origin",
     redirect: "error",
     referrerPolicy: "no-referrer",
   });
