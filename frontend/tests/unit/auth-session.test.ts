@@ -10,6 +10,8 @@ const provider = vi.hoisted(() => ({
   removeFactor: vi.fn(),
   reauthenticate: vi.fn(),
   signIn: vi.fn(),
+  startOAuth: vi.fn(),
+  exchangeCode: vi.fn(),
   refresh: vi.fn(),
   signOut: vi.fn(),
   dispose: vi.fn(),
@@ -99,6 +101,8 @@ beforeEach(() => {
   };
   provider.readCredential.mockImplementation(async () => credential);
   provider.signIn.mockImplementation(async () => credential);
+  provider.startOAuth.mockResolvedValue(undefined);
+  provider.exchangeCode.mockImplementation(async () => credential);
   provider.refresh.mockImplementation(async () => {
     observe("TOKEN_REFRESHED");
     return credential;
@@ -1098,4 +1102,62 @@ test("sign-out during restored AAL2 policy synchronization rejects the late priv
   for (let index = 0; index < 10; index += 1) await Promise.resolve();
   expect(value.getSnapshot().tag).toBe("unauthenticated");
   expect(tags).not.toContain("authenticated");
+});
+
+test("Google sign-in leaves for the callback route and reports a failed start plainly", async () => {
+  credential = null;
+  const value = coordinator();
+  await vi.waitFor(() => expect(value.getSnapshot().tag).toBe("unauthenticated"));
+  await value.startOAuth();
+  expect(provider.startOAuth).toHaveBeenCalledWith(`${window.location.origin}/auth/callback`);
+  expect(value.getSnapshot()).toMatchObject({ tag: "authenticating", pending: true });
+  provider.startOAuth.mockRejectedValueOnce(new ProviderFailure("oauth_failed"));
+  await value.startOAuth();
+  expect(value.getSnapshot()).toMatchObject({ tag: "unauthenticated", reason: "oauth_failed" });
+});
+
+test("a Google code is exchanged like an explicit sign-in and reopens a prior logout", async () => {
+  const value = coordinator();
+  await authenticated(value);
+  await value.signOut();
+  expect(JSON.parse(localStorage.getItem(barrierKey)!).blocked).toBe(true);
+  // A fresh page load on the callback route still sees the logout until the exchange succeeds.
+  const callback = coordinator();
+  expect(callback.getSnapshot().tag).toBe("unauthenticated");
+  await callback.completeOAuth({ code: "synthetic-code" });
+  expect(provider.exchangeCode).toHaveBeenCalledWith("synthetic-code");
+  await authenticated(callback);
+});
+
+test("a Google sign-in with a verified factor stops at the authenticator step", async () => {
+  credential = null;
+  const value = coordinator();
+  await vi.waitFor(() => expect(value.getSnapshot().tag).toBe("unauthenticated"));
+  credential = {
+    accessToken: "google-private-sentinel",
+    principal: "G",
+    revision: 1,
+    expiresAt: Date.now() + 3600_000,
+  };
+  provider.readSecurity.mockResolvedValue({
+    required: true,
+    factors: [{ id: "factor-id", name: "Authenticator", verified: true }],
+  });
+  await value.completeOAuth({ code: "synthetic-code" });
+  await vi.waitFor(() => expect(value.getSnapshot().tag).toBe("mfa_required"));
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+test.each([
+  ["callback error", { failure: "oauth_not_invited" as const }, "oauth_not_invited"],
+  ["callback failure", { failure: "oauth_failed" as const }, "oauth_failed"],
+  ["rejected code", { code: "expired-code" }, "oauth_failed"],
+])("a Google %s signs nobody in", async (_, callback, reason) => {
+  credential = null;
+  const value = coordinator();
+  await vi.waitFor(() => expect(value.getSnapshot().tag).toBe("unauthenticated"));
+  provider.exchangeCode.mockRejectedValueOnce(new ProviderFailure("oauth_failed"));
+  await value.completeOAuth(callback);
+  expect(value.getSnapshot()).toMatchObject({ tag: "unauthenticated", reason });
+  expect(fetch).not.toHaveBeenCalled();
 });

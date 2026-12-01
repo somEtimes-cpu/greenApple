@@ -1,10 +1,16 @@
 import { createClient, type AuthChangeEvent, type Session } from "@supabase/supabase-js";
 import { readPublicAuthConfig } from "./config";
+import type { OAuthFailure } from "./oauth";
 
 export class ProviderFailure extends Error {
   constructor(
     readonly kind:
-      "unavailable" | "invalid_credentials" | "session_lost" | "disposed" | "invalid_code",
+      | "unavailable"
+      | "invalid_credentials"
+      | "session_lost"
+      | "disposed"
+      | "invalid_code"
+      | OAuthFailure,
   ) {
     super(`provider_${kind}`);
     this.name = "ProviderFailure";
@@ -83,7 +89,14 @@ export function createProviderSession() {
   if (typeof window === "undefined") throw new Error("browser_session_required");
   const config = readPublicAuthConfig();
   client ??= createClient(config.url, config.publishableKey, {
-    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, debug: false },
+    // PKCE: an OAuth redirect returns a one-time code, never tokens in the URL.
+    auth: {
+      persistSession: true,
+      autoRefreshToken: true,
+      detectSessionInUrl: false,
+      flowType: "pkce",
+      debug: false,
+    },
     global: { fetch: providerFetch },
   });
   const sdk = client;
@@ -321,6 +334,31 @@ export function createProviderSession() {
         return credential();
       } catch (error) {
         throw error instanceof ProviderFailure ? error : failure(error, true);
+      }
+    },
+    /** Leaves the page for Google; the SDK keeps the PKCE verifier in storage. */
+    async startOAuth(redirectTo: string) {
+      if (disposed) throw new ProviderFailure("disposed");
+      try {
+        const { error } = await sdk.auth.signInWithOAuth({
+          provider: "google",
+          options: { redirectTo },
+        });
+        if (error) throw new ProviderFailure("oauth_failed");
+      } catch (error) {
+        throw error instanceof ProviderFailure ? error : new ProviderFailure("oauth_failed");
+      }
+    },
+    async exchangeCode(code: string) {
+      if (disposed) throw new ProviderFailure("disposed");
+      const before = sequence;
+      try {
+        const { data, error } = await sdk.auth.exchangeCodeForSession(code);
+        if (error) throw new ProviderFailure("oauth_failed");
+        if (before === sequence) reconcile(data.session);
+        return credential();
+      } catch (error) {
+        throw error instanceof ProviderFailure ? error : new ProviderFailure("oauth_failed");
       }
     },
     async refresh() {

@@ -13,7 +13,7 @@ It is a thin client. The backend checks every request and does all money logic. 
 
 ## Security
 
-- Sign-in is Supabase email and password plus your authenticator code, the same accounts and invite-only allowlist as the web app. It calls Supabase Auth's REST API directly, so there are no third-party dependencies.
+- Sign-in is Supabase email and password, or Continue with Google, plus your authenticator code: the same accounts and invite-only allowlist as the web app. It calls Supabase Auth's REST API directly, so there are no third-party dependencies. Google runs in the system sign-in sheet (`ASWebAuthenticationSession`, private session) with PKCE; it returns to `greenapple://auth-callback`, which must be in the Supabase redirect allowlist (docs/OPERATIONS.md section 2).
 - Tokens are kept in the Keychain, on this device only and only while it's unlocked. Refresh tokens rotate on every refresh.
 - The app locks whenever it goes to the background. Face ID or the device passcode unlocks it, and the app-switcher snapshot is covered.
 - Network calls use an ephemeral session: no disk cache and no cookies. Re-encoding scans to JPEG drops photo metadata, location included.

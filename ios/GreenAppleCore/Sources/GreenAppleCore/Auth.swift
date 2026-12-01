@@ -29,7 +29,7 @@ public struct AuthSession: Codable, Sendable, Equatable {
 /// Talks to Supabase Auth over its REST API with the publishable key. No SDK, so the
 /// app has no third-party dependencies.
 public struct AuthClient: Sendable {
-    private let config: AppConfig
+    let config: AppConfig
     private let transport: HTTPTransport
     private let now: @Sendable () -> Date
 
@@ -98,7 +98,7 @@ public struct AuthClient: Sendable {
         }
     }
 
-    private func token(grant: String, body: [String: String]) async throws -> AuthSession {
+    func token(grant: String, body: [String: String]) async throws -> AuthSession {
         let response = try await Wire.exchange(
             request("token", method: "POST", body: body, query: "grant_type=\(grant)"),
             with: transport, as: TokenResponse.self

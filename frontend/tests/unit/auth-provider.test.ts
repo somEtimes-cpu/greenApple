@@ -12,6 +12,8 @@ const sdk = vi.hoisted(() => ({
   unenroll: vi.fn(),
   getSession: vi.fn(),
   signInWithPassword: vi.fn(),
+  signInWithOAuth: vi.fn(),
+  exchangeCodeForSession: vi.fn(),
   refreshSession: vi.fn(),
   signOut: vi.fn(),
   unsubscribe: vi.fn(),
@@ -46,6 +48,8 @@ beforeEach(() => {
       },
       getSession: sdk.getSession,
       signInWithPassword: sdk.signInWithPassword,
+      signInWithOAuth: sdk.signInWithOAuth,
+      exchangeCodeForSession: sdk.exchangeCodeForSession,
       refreshSession: sdk.refreshSession,
       signOut: sdk.signOut,
       dispose: sdk.dispose,
@@ -70,6 +74,8 @@ beforeEach(() => {
     error: null,
   });
   sdk.signOut.mockResolvedValue({ error: null });
+  sdk.signInWithOAuth.mockResolvedValue({ data: {}, error: null });
+  sdk.exchangeCodeForSession.mockResolvedValue({ data: { session: session() }, error: null });
   sdk.dispose.mockResolvedValue(undefined);
 });
 afterEach(async () => {
@@ -90,6 +96,7 @@ test("SDK owns persistence, refresh and URL detection; logout is local", async (
     persistSession: true,
     autoRefreshToken: true,
     detectSessionInUrl: false,
+    flowType: "pkce",
   });
   await value.signIn("synthetic@example.invalid", "password-private-sentinel");
   await value.signOut();
@@ -369,4 +376,33 @@ test("verified factor count includes provider factors beyond TOTP", async () => 
     error: null,
   });
   expect((await value.readSecurity()).verifiedCount).toBe(2);
+});
+
+test("Google starts a PKCE redirect to the given callback and exchanges only the code", async () => {
+  const value = adapter();
+  await value.startOAuth("https://app.example.invalid/auth/callback");
+  expect(sdk.signInWithOAuth).toHaveBeenCalledWith({
+    provider: "google",
+    options: { redirectTo: "https://app.example.invalid/auth/callback" },
+  });
+  const credential = await value.exchangeCode("synthetic-code");
+  expect(sdk.exchangeCodeForSession).toHaveBeenCalledWith("synthetic-code");
+  expect(credential).toMatchObject({ principal: "provider-hint" });
+});
+
+test("Google start and exchange errors become one plain failure", async () => {
+  const value = adapter();
+  sdk.signInWithOAuth.mockResolvedValueOnce({ data: {}, error: new Error("provider-private") });
+  await expect(value.startOAuth("https://app.example.invalid/auth/callback")).rejects.toMatchObject(
+    { kind: "oauth_failed" },
+  );
+  sdk.exchangeCodeForSession.mockResolvedValueOnce({
+    data: { session: null },
+    error: Object.assign(new Error("provider-private"), { code: "flow_state_not_found" }),
+  });
+  await expect(value.exchangeCode("expired-code")).rejects.toMatchObject({ kind: "oauth_failed" });
+  sdk.exchangeCodeForSession.mockRejectedValueOnce(new Error("AuthPKCECodeVerifierMissingError"));
+  await expect(value.exchangeCode("other-browser")).rejects.toMatchObject({
+    kind: "oauth_failed",
+  });
 });

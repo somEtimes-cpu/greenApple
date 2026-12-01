@@ -29,7 +29,7 @@ function WorkspaceAppShell(props: ComponentProps<typeof AppShell>) {
 const control = "ui-input";
 
 function LoginForm() {
-  const { state, signIn } = useAuth();
+  const { state, signIn, startOAuth } = useAuth();
   const submitting = useRef(false);
   const {
     register,
@@ -64,6 +64,12 @@ function LoginForm() {
     >
       {state.tag === "unauthenticated" && state.reason === "invalid_credentials" && (
         <p role="alert">That email and password don’t match. Try again.</p>
+      )}
+      {state.tag === "unauthenticated" && state.reason === "oauth_failed" && (
+        <p role="alert">Google sign-in didn’t finish. Try again.</p>
+      )}
+      {state.tag === "unauthenticated" && state.reason === "oauth_not_invited" && (
+        <p role="alert">This app is invite-only. Ask the person who runs it for access.</p>
       )}
       {state.tag === "unauthenticated" && state.reason === "cleanup_failed" && (
         <>
@@ -105,6 +111,14 @@ function LoginForm() {
       </label>
       <Button type="submit" disabled={pending || storageFailed} variant="primary">
         {pending ? "Signing in…" : "Sign in"}
+      </Button>
+      <p className="login-divider">or</p>
+      <Button
+        disabled={pending || storageFailed}
+        variant="secondary"
+        onClick={() => void startOAuth()}
+      >
+        Continue with Google
       </Button>
     </form>
   );

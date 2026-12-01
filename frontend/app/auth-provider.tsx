@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import { ApiFailure, type ApiRequest } from "../lib/api";
+import type { OAuthCallback } from "../lib/auth/oauth";
 import { createSessionCoordinator, INITIAL_AUTH_STATE, type AuthState } from "../lib/auth/session";
 
 type Coordinator = ReturnType<typeof createSessionCoordinator>;
@@ -18,6 +19,8 @@ type AuthContextValue = Pick<
   Coordinator,
   | "getSnapshot"
   | "signIn"
+  | "startOAuth"
+  | "completeOAuth"
   | "retry"
   | "signOut"
   | "request"
@@ -42,6 +45,8 @@ const AuthContext = createContext<AuthContextValue>({
     return () => {};
   },
   signIn: async () => {},
+  startOAuth: async () => {},
+  completeOAuth: async () => {},
   retry: () => {},
   signOut: async () => {},
   readSecurity: async () => {
@@ -143,6 +148,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       observeState,
       signIn: async (email: string, password: string) => {
         if (!failed.current) await coordinator.current?.signIn(email, password);
+      },
+      startOAuth: async () => {
+        if (!failed.current) await coordinator.current?.startOAuth();
+      },
+      completeOAuth: async (callback: OAuthCallback) => {
+        if (!failed.current) await coordinator.current?.completeOAuth(callback);
       },
       retry: () => {
         if (!failed.current) coordinator.current?.retry();
