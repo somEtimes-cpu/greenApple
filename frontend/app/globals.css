@@ -1759,6 +1759,19 @@ main dialog::backdrop {
   width: 100%;
   min-height: 48px;
 }
+.login-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--ink-muted);
+  font-size: var(--text-caption);
+}
+.login-divider::before,
+.login-divider::after {
+  content: "";
+  flex: 1;
+  border-top: 1px solid var(--line);
+}
 .ledger-select {
   max-width: 440px;
   min-height: calc(100dvh - 240px);

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { ApiFailure, requestApi, type ApiRequest } from "../api";
 import { MeResponseSchema, type MeResponse } from "../me";
 import { readPublicAuthConfig } from "./config";
+import { OAUTH_CALLBACK_PATH, type OAuthCallback, type OAuthFailure } from "./oauth";
 import {
   createProviderSession,
   ProviderFailure,
@@ -13,7 +14,12 @@ type Presentation =
   | { tag: "initializing" | "authenticating" | "bootstrapping" }
   | {
       tag: "unauthenticated";
-      reason?: "invalid_credentials" | "signed_out" | "cleanup_failed" | "storage_cleanup_failed";
+      reason?:
+        | "invalid_credentials"
+        | OAuthFailure
+        | "signed_out"
+        | "cleanup_failed"
+        | "storage_cleanup_failed";
     }
   | { tag: "authenticated"; me: MeResponse }
   | { tag: "mfa_required"; factors: MfaFactor[] }
@@ -708,6 +714,87 @@ export function createSessionCoordinator() {
     }
   }
 
+  // An explicit sign-in (password or OAuth code) acknowledges the logout barrier
+  // seen when it began; a logout that lands meanwhile still wins.
+  async function explicitSignIn(
+    obtain: (session: NonNullable<typeof provider>) => Promise<Credential>,
+  ) {
+    if (!alive || !provider || authTail || suspended || storageBroken) return;
+    const barrier = readBarrier();
+    if (storageBroken) return;
+    invalidate();
+    owned = true;
+    principal = null;
+    set({ tag: "authenticating" });
+    const captured = owner();
+    let accepting = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const work = Promise.resolve().then(async () => {
+      try {
+        const credential = await obtain(provider!);
+        if (!accepting || !same(captured) || storageBroken) return;
+        if (readBarrier().revision !== barrier.revision) {
+          deny();
+          return;
+        }
+        if (!credential) {
+          lost();
+          return;
+        }
+        if (!acknowledge(barrier.revision)) {
+          deny("storage_cleanup_failed");
+          return;
+        }
+        const reopened = readBarrier();
+        if (storageBroken) {
+          deny("storage_cleanup_failed");
+          return;
+        }
+        if (reopened.blocked || reopened.revision !== barrier.revision) {
+          deny();
+          return;
+        }
+        reconcile(credential);
+        set({ tag: "bootstrapping" });
+      } catch (error) {
+        if (
+          !accepting ||
+          !same(captured) ||
+          storageBroken ||
+          readBarrier().revision !== barrier.revision
+        )
+          return;
+        if (
+          error instanceof ProviderFailure &&
+          (error.kind === "invalid_credentials" ||
+            error.kind === "oauth_failed" ||
+            error.kind === "oauth_not_invited")
+        )
+          set({ tag: "unauthenticated", reason: error.kind });
+        else if (error instanceof ProviderFailure && error.kind === "session_lost") lost();
+        // A prior logout still denies session restoration, not safe feedback
+        // for this current explicit login. Only success can unblock it.
+        else temporary("provider");
+      } finally {
+        clearTimeout(timer);
+      }
+    });
+    trackMutation(work);
+    void work.then(() => {
+      if (same(captured) && state.tag === "bootstrapping" && open()) queueReconcile();
+    });
+    await Promise.race([
+      work,
+      new Promise<void>((resolve) => {
+        timer = setTimeout(() => {
+          accepting = false;
+          if (same(captured)) temporary("provider");
+          resolve();
+        }, 20_000);
+      }),
+    ]);
+  }
+
   return {
     readSecurity: async () => {
       const status = await securityAction((session) => session.readSecurity(true), false);
@@ -801,77 +888,24 @@ export function createSessionCoordinator() {
     getSnapshot(): AuthState {
       return state;
     },
-    async signIn(email: string, password: string) {
+    signIn: (email: string, password: string) =>
+      explicitSignIn((session) => session.signIn(email, password)),
+    /** Leaves for Google. The page comes back to the callback route, which calls completeOAuth. */
+    async startOAuth() {
       if (!alive || !provider || authTail || suspended || storageBroken) return;
-      const barrier = readBarrier();
-      if (storageBroken) return;
-      invalidate();
-      owned = true;
-      principal = null;
       set({ tag: "authenticating" });
-      const captured = owner();
-      let accepting = true;
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      const work = Promise.resolve().then(async () => {
-        try {
-          const credential = await provider!.signIn(email, password);
-          if (!accepting || !same(captured) || storageBroken) return;
-          if (readBarrier().revision !== barrier.revision) {
-            deny();
-            return;
-          }
-          if (!credential) {
-            lost();
-            return;
-          }
-          if (!acknowledge(barrier.revision)) {
-            deny("storage_cleanup_failed");
-            return;
-          }
-          const reopened = readBarrier();
-          if (storageBroken) {
-            deny("storage_cleanup_failed");
-            return;
-          }
-          if (reopened.blocked || reopened.revision !== barrier.revision) {
-            deny();
-            return;
-          }
-          reconcile(credential);
-          set({ tag: "bootstrapping" });
-        } catch (error) {
-          if (
-            !accepting ||
-            !same(captured) ||
-            storageBroken ||
-            readBarrier().revision !== barrier.revision
-          )
-            return;
-          if (error instanceof ProviderFailure && error.kind === "invalid_credentials")
-            set({ tag: "unauthenticated", reason: "invalid_credentials" });
-          else if (error instanceof ProviderFailure && error.kind === "session_lost") lost();
-          // A prior logout still denies session restoration, not safe feedback
-          // for this current explicit login. Only success can unblock it.
-          else temporary("provider");
-        } finally {
-          clearTimeout(timer);
-        }
-      });
-      trackMutation(work);
-      void work.then(() => {
-        if (same(captured) && state.tag === "bootstrapping" && open()) queueReconcile();
-      });
-      await Promise.race([
-        work,
-        new Promise<void>((resolve) => {
-          timer = setTimeout(() => {
-            accepting = false;
-            if (same(captured)) temporary("provider");
-            resolve();
-          }, 20_000);
-        }),
-      ]);
+      try {
+        await provider.startOAuth(`${window.location.origin}${OAUTH_CALLBACK_PATH}`);
+      } catch {
+        if (alive && !suspended) set({ tag: "unauthenticated", reason: "oauth_failed" });
+      }
     },
+    /** Same explicit sign-in as a password: the logout barrier, then MFA before any data. */
+    completeOAuth: (callback: OAuthCallback) =>
+      explicitSignIn(async (session) => {
+        if ("failure" in callback) throw new ProviderFailure(callback.failure);
+        return session.exchangeCode(callback.code);
+      }),
     retry() {
       if (!alive || !provider || suspended || authTail || !open()) return;
       if (state.tag === "temporarily_unavailable" && Date.now() < state.retryAt) return;

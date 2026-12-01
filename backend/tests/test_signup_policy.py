@@ -160,6 +160,62 @@ def test_signed_identity_admission_and_atomic_provisioning(
     assert email is None or email not in caplog.text
 
 
+@pytest.mark.parametrize(
+    "allowlist,hook_claim,allowed",
+    [
+        ("invited@gmail.com", True, True),
+        ("someone-else@gmail.com", True, False),
+        # Google's own email_verified sits in user-editable user_metadata: never enough.
+        ("invited@gmail.com", "missing", False),
+    ],
+)
+def test_google_sign_in_gets_no_extra_trust(
+    monkeypatch: pytest.MonkeyPatch,
+    tenant_client: Callable[..., AbstractContextManager[TestClient]],
+    provisioning_engine: Engine,
+    owned_rows: tuple[list[str], list[UUID]],
+    signing_keys: list[SigningKey],
+    claims: dict[str, object],
+    allowlist: str,
+    hook_claim: object,
+    allowed: bool,
+) -> None:
+    """A Supabase session from "Continue with Google" is admitted by the same rules."""
+    subject = owned_rows[0][0]
+    monkeypatch.setenv("SIGNUP_POLICY", "invite_only")
+    monkeypatch.setenv("SIGNUP_ALLOWLIST", allowlist)
+    iat = claims["iat"]
+    assert isinstance(iat, int)
+    claims.update(
+        sub=subject,
+        email="Invited@gmail.com",
+        amr=[{"method": "oauth", "timestamp": iat}],
+        app_metadata={"provider": "google", "providers": ["email", "google"]},
+        user_metadata={
+            "iss": "https://accounts.google.com",
+            "sub": "108000000000000000000",
+            "email": "Invited@gmail.com",
+            "email_verified": True,
+            "full_name": "Synthetic Google",
+            "provider_id": "108000000000000000000",
+        },
+    )
+    if hook_claim != "missing":
+        claims["email_verified"] = hook_claim
+    token = signing_keys[0].token(claims)
+    with tenant_client() as client:
+        response = client.get(
+            "/api/v1/me", headers={"Authorization": f"Bearer {token}"}
+        )
+    assert response.status_code == (200 if allowed else 403)
+    if allowed:
+        assert response.json()["user"]["display_name"] == "Synthetic Google"
+        assert counts(provisioning_engine)[:3] == (1, 1, 1)
+    else:
+        assert response.json()["error"]["code"] == "not_invited"
+        assert counts(provisioning_engine) == (0, 0, 0, 0)
+
+
 def test_removal_blocks_existing_data_routes_without_deletion_and_reinvite_restores(
     monkeypatch: pytest.MonkeyPatch,
     tenant_client: Callable[..., AbstractContextManager[TestClient]],

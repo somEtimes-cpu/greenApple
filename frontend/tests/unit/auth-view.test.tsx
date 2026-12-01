@@ -3,12 +3,15 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { AuthState } from "../../lib/auth/session";
 import { AuthProvider } from "../../app/auth-provider";
 import { AuthView } from "../../app/auth-view";
+import { OAuthCallbackView } from "../../app/auth/callback/callback-view";
 
 const controlled = vi.hoisted(() => ({
   state: { tag: "initializing", pending: false } as AuthState,
   listeners: new Set<() => void>(),
   replace: vi.fn(),
   signIn: vi.fn(),
+  startOAuth: vi.fn(),
+  completeOAuth: vi.fn(),
   retry: vi.fn(),
   signOut: vi.fn(),
   start: vi.fn(),
@@ -26,6 +29,8 @@ vi.mock("../../lib/auth/session", async (load) => ({
       return () => controlled.listeners.delete(listener);
     },
     signIn: controlled.signIn,
+    startOAuth: controlled.startOAuth,
+    completeOAuth: controlled.completeOAuth,
     retry: controlled.retry,
     signOut: controlled.signOut,
     request: vi.fn(),
@@ -292,4 +297,46 @@ test("each ledger has one full-row button with its metadata and unchanged access
     );
     expect(within(button.closest("li")!).getAllByRole("button")).toHaveLength(1);
   }
+});
+
+test("Continue with Google is a labeled, keyboard-reachable button outside the password submit", () => {
+  controlled.state = { tag: "unauthenticated", pending: false };
+  render(view("login"));
+  const google = screen.getByRole("button", { name: "Continue with Google" }) as HTMLButtonElement;
+  expect(google.type).toBe("button");
+  expect(google.className).toContain("ui-button-secondary");
+  fireEvent.click(google);
+  expect(controlled.startOAuth).toHaveBeenCalledTimes(1);
+  expect(controlled.signIn).not.toHaveBeenCalled();
+  emit({ tag: "authenticating", pending: true });
+  expect(
+    (screen.getByRole("button", { name: "Continue with Google" }) as HTMLButtonElement).disabled,
+  ).toBe(true);
+});
+
+test.each([
+  ["oauth_failed", "Google sign-in didn’t finish. Try again."],
+  ["oauth_not_invited", "This app is invite-only. Ask the person who runs it for access."],
+] as const)("a Google %s outcome is explained in plain language", (reason, text) => {
+  controlled.state = { tag: "unauthenticated", reason, pending: false };
+  render(view("login"));
+  expect(screen.getByRole("alert").textContent).toBe(text);
+  expect(screen.getByRole("button", { name: "Continue with Google" })).toBeTruthy();
+});
+
+test("the callback strips its code from the address bar and completes once the session starts", () => {
+  window.history.replaceState(null, "", "/auth/callback?code=synthetic-code&sb_flow_id=x");
+  render(
+    <AuthProvider>
+      <OAuthCallbackView />
+    </AuthProvider>,
+  );
+  expect(window.location.pathname + window.location.search).toBe("/auth/callback");
+  expect(controlled.completeOAuth).not.toHaveBeenCalled();
+  emit({ tag: "unauthenticated", pending: false });
+  expect(controlled.completeOAuth).toHaveBeenCalledWith({ code: "synthetic-code" });
+  emit({ tag: "authenticating", pending: true });
+  emit({ tag: "mfa_required", factors: [], pending: false });
+  expect(controlled.completeOAuth).toHaveBeenCalledTimes(1);
+  window.history.replaceState(null, "", "/");
 });

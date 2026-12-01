@@ -33,7 +33,8 @@ Turn off access without touching data: `sudo tailscale serve --https=443 off`.
 ## 2. Auth (Supabase)
 
 - Under URL Configuration, set the Site URL to the Serve URL. The redirect
-  allowlist should hold exactly that origin and `/login`, with no wildcards.
+  allowlist should hold exactly that origin, its `/login` and its `/auth/callback`,
+  plus `greenapple://auth-callback` for the iPhone app, with no wildcards.
 - Disable "Allow new users to sign up" and anonymous sign-ins. The backend
   enforces `SIGNUP_POLICY=invite_only` independently.
 - Email allowlist entries need a top-level `email_verified` claim, which Supabase
@@ -62,6 +63,34 @@ Turn off access without touching data: `sudo tailscale serve --https=443 off`.
   ```
   The user then signs in and enrolls a new authenticator. Never ask anyone for
   codes, secrets or passwords.
+- **Continue with Google** (web and iPhone) is optional and adds no trust: a Google
+  session meets the same JWT checks, `SIGNUP_ALLOWLIST`, `email_verified` hook and
+  TOTP step as a password session. To turn it on:
+  1. In Google Cloud → APIs & Services, configure the OAuth consent screen (External,
+     scopes `openid`, `email`, `profile`; while it is in Testing, add each person as a
+     test user). Create an OAuth client ID of type *Web application* with the
+     authorized redirect URI `https://<project-ref>.supabase.co/auth/v1/callback`.
+     No JavaScript origins are needed.
+  2. In Supabase → Authentication → Sign In / Providers → Google, enable it and paste
+     the client ID and secret. The secret lives only in Supabase, never in this repo
+     or an env file.
+  3. Add `<origin>/auth/callback` for every origin people use (Serve URL and, if set
+     up, the Cloudflare hostname) and `greenapple://auth-callback` to the redirect
+     allowlist. A callback missing from the list makes Supabase fall back to the
+     Site URL, and the sign-in silently goes nowhere.
+
+  **Existing accounts.** Supabase links a Google sign-in to the existing user whose
+  email matches Google's verified email and adds a `google`
+  identity to it: same Supabase user id, same `sub`, same ledgers, password still
+  works. This happens whether or not "Allow new users to sign up" is on, because
+  linking is not a sign-up. If that existing user had never confirmed their email,
+  Supabase confirms it and removes their unconfirmed password identity first.
+  **New emails.** With sign-ups off (the setting above), Supabase refuses a Google
+  email it has no user for, and the app says it is invite-only. With sign-ups on,
+  Supabase creates a user, but the backend still answers `not_invited` unless the
+  email or subject is in `SIGNUP_ALLOWLIST`; no app data is created. A Google-only
+  account has no password, so it cannot confirm destructive deletions, which ask
+  for the password.
 - Only the two `NEXT_PUBLIC_SUPABASE_*` values go to the frontend, and they are
   baked in at build time. Never use a service-role key anywhere.
 
@@ -233,7 +262,8 @@ Do these in order, so the hostname is never reachable without Access:
 5. **Domain settings.** Keep Rocket Loader, Email Address Obfuscation and other
    script-injecting features off for the zone; the frontend's CSP blocks them anyway.
 6. **Supabase.** Under URL Configuration, set the Site URL to `https://greenapple.<domain>`
-   and allow that origin and its `/login`, keeping the Tailscale origin entries.
+   and allow that origin, its `/login` and its `/auth/callback`, keeping the Tailscale
+   origin entries.
 7. **Start it.** Run `make prod-up`, then check that
    `docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.env.prod logs --tail 20 tunnel`
    shows registered connections. Rerun `bash scripts/check-exposure.sh`.

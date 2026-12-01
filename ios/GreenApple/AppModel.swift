@@ -81,8 +81,22 @@ final class AppModel {
     }
 
     func signIn(email: String, password: String) async throws {
+        guard let auth else { return }
+        try await begin(try await auth.signIn(email: email, password: password))
+    }
+
+    /// Google through Supabase: `authenticate` shows the system web sheet and returns the
+    /// callback URL. The PKCE verifier never leaves this device until the code exchange.
+    func signInWithGoogle(authenticate: (URL) async throws -> URL) async throws {
+        guard let auth else { return }
+        let pkce = PKCE.random()
+        let callback = try await authenticate(auth.googleSignInURL(pkce: pkce))
+        try await begin(try await auth.completeGoogleSignIn(callback: callback, pkce: pkce))
+    }
+
+    /// Every sign-in ends the same way: keep the session, then the authenticator code if one is set up.
+    private func begin(_ session: AuthSession) async throws {
         guard let auth, let sessions else { return }
-        let session = try await auth.signIn(email: email, password: password)
         await sessions.replace(with: session)
         if session.assuranceLevel != "aal2", let factor = try await auth.verifiedTOTPFactors(session).first {
             phase = .needsCode(factorID: factor)
@@ -140,6 +154,11 @@ final class AppModel {
 
     /// Plain-language text for every failure the app can show. Never includes server text.
     static func message(for error: Error) -> String {
+        switch error as? OAuthError {
+        case .notInvited: return "This app is invite-only. Ask the person who runs it for access."
+        case .failed: return "Google sign-in didn’t finish. Try again."
+        case nil: break
+        }
         guard let error = error as? APIError else { return "Something went wrong. Try again." }
         switch error {
         case .network:

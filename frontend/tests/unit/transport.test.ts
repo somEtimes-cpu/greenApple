@@ -71,6 +71,7 @@ test("production nonce policy is fresh, restricted and supplied to rendering", a
   expect(config.matcher).toEqual([
     "/",
     "/login",
+    "/auth/callback",
     "/transactions/:path*",
     "/reports/:path*",
     "/targets/:path*",

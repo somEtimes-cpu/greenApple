@@ -27,6 +27,7 @@ export const config = {
   matcher: [
     "/",
     "/login",
+    "/auth/callback",
     "/transactions/:path*",
     "/reports/:path*",
     "/targets/:path*",

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { test as base, expect, type BrowserContext, type Page, type Route } from "@playwright/test";
 
 export const test = base;
@@ -55,6 +56,7 @@ export { expect };
 
 export const PASSWORD = "synthetic-password-private-sentinel";
 export const PROVIDER = "https://synthetic.supabase.co";
+export const OAUTH_CODE = "00000000-0000-4000-8000-0000000000c0";
 export const actor = {
   id: "00000000-0000-4000-8000-000000000001",
   email: "synthetic@example.invalid",
@@ -178,6 +180,7 @@ export async function provider(context: BrowserContext, who: Actor = actor, orig
     unexpected: 0,
     cookies: 0,
     passwordCorrect: true,
+    exchange: 0,
   };
   let current = session(who);
   const issuedTokens = new Set([current.access_token]);
@@ -202,6 +205,13 @@ export async function provider(context: BrowserContext, who: Actor = actor, orig
     refreshGate: undefined as ReturnType<typeof gate> | undefined,
     logoutGate: undefined as ReturnType<typeof gate> | undefined,
     who,
+    // The Google round trip: Supabase's /authorize answers straight back to redirect_to,
+    // with a code or, when `error` is set, with Supabase's error parameters.
+    oauth: {
+      authorize: [] as URL[],
+      error: undefined as string | undefined,
+      verifierCorrect: true,
+    },
   };
   await context.route(`${origin}/**`, async (route) => {
     const request = route.request();
@@ -217,11 +227,45 @@ export async function provider(context: BrowserContext, who: Actor = actor, orig
       return;
     }
     if (request.headers().cookie) calls.cookies += 1;
+    if (url.pathname === "/auth/v1/authorize" && request.method() === "GET") {
+      controls.oauth.authorize.push(url);
+      const back = new URL(url.searchParams.get("redirect_to") ?? "http://invalid.invalid/");
+      if (controls.oauth.error) {
+        back.search = controls.oauth.error;
+        back.hash = `${controls.oauth.error}&sb=`;
+      } else back.searchParams.set("code", OAUTH_CODE);
+      await route.fulfill({ status: 302, headers: { location: back.toString() } });
+      return;
+    }
+    if (url.pathname === "/auth/v1/token" && url.searchParams.get("grant_type") === "pkce") {
+      calls.exchange += 1;
+      const body = request.postDataJSON() as Record<string, unknown>;
+      const challenge = controls.oauth.authorize.at(-1)?.searchParams.get("code_challenge");
+      controls.oauth.verifierCorrect &&=
+        body.auth_code === OAUTH_CODE &&
+        typeof body.code_verifier === "string" &&
+        createHash("sha256").update(body.code_verifier).digest("base64url") === challenge;
+      if (!controls.oauth.verifierCorrect) {
+        await route.fulfill({
+          status: 400,
+          headers,
+          json: { code: "bad_code_verifier", message: "provider-private-error-sentinel" },
+        });
+        return;
+      }
+      current = session(
+        { ...controls.who, factors: controls.mfa.factors },
+        calls.login + calls.refresh + calls.exchange,
+      );
+      issuedTokens.add(current.access_token);
+      await route.fulfill({ status: 200, headers, json: current });
+      return;
+    }
     if (url.pathname === "/auth/v1/token") {
       const refresh = url.searchParams.get("grant_type") === "refresh_token";
       if (refresh) calls.refresh += 1;
       else calls.login += 1;
-      const revision = calls.refresh + calls.login;
+      const revision = calls.refresh + calls.login + calls.exchange;
       const currentWho = controls.who;
       if (refresh) await controls.refreshGate?.waiting;
       else {

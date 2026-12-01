@@ -1,3 +1,4 @@
+import AuthenticationServices
 import GreenAppleCore
 import SwiftUI
 
@@ -35,6 +36,7 @@ struct AuthCard<Content: View>: View {
 
 struct SignInView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.webAuthenticationSession) private var webAuthenticationSession
     @State private var email = ""
     @State private var password = ""
     @State private var error: String?
@@ -60,7 +62,37 @@ struct SignInView: View {
                 Button(working ? "Signing in…" : "Sign in", action: submit)
                     .buttonStyle(.pill(.primary, fullWidth: true))
                     .disabled(working || email.isEmpty || password.isEmpty)
+                HStack(spacing: 12) {
+                    Hairline()
+                    Text("or").font(Typography.caption).foregroundStyle(Palette.inkMuted)
+                    Hairline()
+                }
+                Button("Continue with Google", action: google)
+                    .buttonStyle(.pill(.secondary, fullWidth: true))
+                    .disabled(working)
             }
+        }
+    }
+
+    private func google() {
+        guard !working else { return }
+        working = true
+        error = nil
+        Task {
+            do {
+                try await model.signInWithGoogle { url in
+                    // Ephemeral: no Google or Supabase cookies are left in the shared browser.
+                    try await webAuthenticationSession.authenticate(
+                        using: url, callbackURLScheme: AuthClient.callbackScheme,
+                        preferredBrowserSession: .ephemeral
+                    )
+                }
+            } catch ASWebAuthenticationSessionError.canceledLogin {
+                // Closing the Google sheet is a choice, not an error.
+            } catch {
+                self.error = AppModel.message(for: error)
+            }
+            working = false
         }
     }
 
